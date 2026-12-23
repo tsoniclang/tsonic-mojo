@@ -61,9 +61,11 @@ A name such as `std.math` or `acme.text` is what Mojo itself writes after `from`
 | trait | interface, if all of its requirements have a form |
 | `DType`, `SIMD` with more than one element, a condition without a form, a type that cannot be moved, `async` | left out |
 
+**Not available yet.** The shared compiler reads the categories `handle` and `value` today. A struct that would be an `owner` or a `view`, and everything that needs a `protocol`, is left out with this reason until part 14 has it. A type whose category cannot be stated is never called a handle to get around this.
+
 **Categories.** A struct that contains a loan is a `view`; this is seen by an origin parameter. Every other struct is an `owner`. Mojo has no general sign for a handle: a type that can be copied may be plain data or, as `ArcPointer`, a second name for the same object. So `copies` is `no`, unless written rules of the package say that its copy is independent (S7). A function that gives a second name for the same object is left out until the limits of a handle can be stated for it.
 
-**Functions of the program as inputs.** A library compiles its function for the type of the closure. The backend writes a small closure of Mojo at the call that calls our function value (P16). `calls` is "during the call" if the parameter is not `var` and no origin of it is in another place.
+**Functions of the program as inputs.** A library compiles its function for the type of the closure. The backend writes a small closure of Mojo at the call that calls our function value (P16). An origin does not prove that the library made no copy of the function. So `calls` is "during the call" only with a proof: written rules, or a function of Mojo's own library in our list whose documentation says it. Otherwise it has its careful value, and a function with loans in its captures is refused (LINK10).
 
 ## 5. Facts
 
@@ -74,11 +76,11 @@ A name such as `std.math` or `acme.text` is what Mojo itself writes after `from`
 | `keeps`, `escapes` | the origins in the signature. A loan can go only where its origin stands. In the result it is `result`; in another input the function is left out. |
 | `contains` | nothing without an origin parameter; else the loan, for reading or for change |
 | `copies` | `no`; `yes` only from written rules |
-| `release` | the destructor: the platform, cannot fail. A struct that is not `Deinitable` must be finished with one of its functions that take `deinit self`. |
-| `requires` | Mojo does not mark unsafe functions. A name with `unsafe_` or a pointer with an unsafe origin shows that there is a condition. A name without it shows nothing. So `nothing` has only the two sources described below. Otherwise the condition is the text "Mojo does not state whether this call is safe", which the program has to acknowledge. |
+| `release` | the destructor: the platform, cannot fail. It is library code without a place in the source, so it needs written rules or a row in our list; without them the struct is left out. A struct that is not `Deinitable` must be finished with one of its functions that take `deinit self`. |
+| `requires` | Mojo does not mark unsafe functions. A name with `unsafe_` or a pointer with an unsafe origin shows that there is a condition. A name without it shows nothing. So `nothing` has only the two sources described below. Otherwise the condition is a text that the program has to acknowledge at this call; see below. |
 | `thread` | not stated by Mojo. The profile says "program": a library is called on the thread of the caller, and only a native file with its own rules can say `any`. |
 | `sendable`, `shareable` | no |
-| `accepts` | `passes` if the parameter is `raises`, else `no` |
+| `accepts` | `no` if the parameter is not `raises`. Else `native`: that a function of the program may fail does not say that the library passes the failure on. It can handle it or raise something else. `passes` comes only from written rules. |
 | `protocol` | none. Asynchronous functions are left out, because their type is private in Mojo. |
 
 **Guarantee.** "A loan goes only where its origin stands" is the guarantee of Mojo for code without unsafe parts. Mojo does not mark unsafe code in a signature unless its name says so. A library that breaks its own signature is outside of what can be proved, as with every description. The sources of a result include inputs that are passed by value and contain a loan, such as a `Span`. This guarantee is about where a loan goes. It says nothing about `requires`, about threads, or about whether two inputs may overlap; an overlap needs the proof of rule G4 as in every call.
@@ -101,6 +103,28 @@ The third build is needed because `ASSERT=none` belongs to the user of the outpu
 | smallest `Int` `//` -1, `1 << 64`, `factorial(25)` | an arbitrary number | an arbitrary number |
 
 So subscripts of containers are not in the list. Neither are functions whose documentation says nothing about their limits, which is the usual case: of the 2,444 functions in the documentation of the library, counting each overload, 329 mention a check or a condition at all. `sqrt` gave `nan` for -1 in every build, but its documentation does not say so, and it needs an acknowledgement or a native file with rules. Lists, texts and numbers of a Tsonic program are not concerned. They use the runtime and the checks of the language, not descriptions.
+
+**The text of a condition** says what the author vouches for, so that they can check it. It is made from the row of `mojo doc`:
+
+    acme.text.pad(text: String, width: Int) raises -> String, acme 1.4.2:
+    Mojo does not state whether this call is safe. Its documentation says: "width must not be negative."
+    By unsafe you state for these inputs: the call uses only memory that it may use; after it has returned,
+    the library keeps nothing of text; the result, and an error that it raises, can be used and released
+    at any later time.
+
+- The first line has the exact overload, the package and the version from the lock file.
+- The sentence of the documentation is there if the function has a part about safety or limits. It is quoted and not interpreted.
+- The rest follows from the signature: what is kept is named for each input, and the result and the error only if there is one.
+- It replaces only the missing evidence about memory. Where a loan goes, whether inputs overlap, threads and releases need their own statement. If one is missing, the function is left out. A function with such a condition is no function value.
+
+**Steps without a place in the source.** Nobody can acknowledge what the program does not write: the release of an object, a conversion, a step of a loop, the end of a task. If such a step of a library needs a condition, it is left out, or a native file with rules offers it:
+
+| Step | Without written rules or a row in our list |
+| --- | --- |
+| release of a struct of a library | The struct is left out, with the functions that need it. Types with a form of the language, such as `String` and `List`, are not concerned: the runtime owns their release. |
+| a loop over an iterator of a library | left out |
+| text of an error of its own type | belongs to the acknowledged call, and its text says so. The handler writes the text of the error at once and gives the error up, so nothing of it is left later. |
+| conversion of an input or a result | none calls code of a library: the forms are the same types (section 4) |
 
 **Access.** A link states for each input whether it is for reading or for change. Only `weaken` may stand between the program and the library, never the other direction (rule G2). An input for reading of which a loan is returned gets the place and not a value, because Mojo passes small types by value ([values.md](values.md), section 3).
 

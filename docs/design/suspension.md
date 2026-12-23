@@ -87,13 +87,20 @@ Each thread that runs async code has one `Loop`. `start.mojo` makes it, starts `
                    inbox:  what other threads send
     struct Token:  slot, turn
 
-- **A token** names a registered task. It is not an address. When a task ends or is closed, `turn` of its slot goes up, and every token that is still somewhere is stale. A wake with a stale token does nothing, also if the slot has a new task by then.
+- **A token** names one wait of one registered task. It is not an address. `turn` of the slot goes up when a wait begins, when its outcome is delivered, and when the task ends or is closed. A token is good only while its `turn` is the one of the slot. So a wait gets exactly one outcome. A second wake for it, a wake for an earlier wait of the same live task, and a wake after a close find another number and do nothing, also if the slot has a new task by then (P22). The entry in `ready` has the number after the delivery, so a close makes it stale as well.
 - **One step for each outcome.** `frame` and `step` in the place lead to the innermost frame that waits. If it ends, they are set to the frame around it. So going on does not begin at the outermost frame each time.
 - **Order.** An outcome is delivered through `ready`, also if it is there already, as on JavaScript today. Code after a call of an async function therefore runs before what follows the first `await` inside of it. One function, `Loop.next`, decides this. If the language chooses to go on at once, only this function changes.
 - **Loops do not grow.** One step ends before the next begins. A million ready awaits in one body kept the queue at one entry (P17).
 - **The loop is an input.** Mojo has no variables outside of functions. A function that can start a task gets the loop as a hidden first input. `Program` says which functions these are (S3). Every function value and every slot of an interface takes the loop, because a caller does not know what is behind it.
 
-**Closing** goes from the outer frame to the inner one. `closing` is set, and the frame takes the way `closed` of the plan: it passes the handlers, runs the finalizers and releases what is there. `CLOSE01` guarantees that it does not wait. Then the token becomes stale. A chain of tasks in which each one has the next is closed with the list of pending work of [values.md](values.md), section 2, so its length does not matter for the stack.
+**Closing** has two passes.
+
+1. **From the outer frame to the inner one: nothing is delivered any more.** `closing` is set in each frame, and `turn` of each registered task on the way goes up. No code of the program runs in this pass. After it, no outcome can reach a frame that is about to go away, whatever the cleanup does.
+2. **From the inner frame to the outer one: the cleanup.** A frame first really closes what it waits for, with all of its cleanup, and only then runs its own (part 15, section 3). An item that is ready and not taken is released before the cleanup of its generator. The cleanup is the way `closed` of the plan: it passes the handlers around the suspension, runs the finalizers and releases what is there. `CLOSE01` guarantees that it does not wait.
+
+- A request that is open while a sequence closes gets the end, and no item.
+- An error of the inner frame is on its way while the outer one cleans up. The last one goes to whoever closed.
+- A chain of tasks in which each one has the next is walked with the list of pending work of [values.md](values.md), section 2, so its length does not matter for the stack.
 
 **Results from other threads.** Only native code can give a result later. It gets a `Sender[T]` with a token and a share of the inbox, which is a block of its own that lives as long as the loop or a sender.
 
@@ -102,6 +109,8 @@ Each thread that runs async code has one `Loop`. `start.mojo` makes it, starts `
 | a result that may change thread | puts it into the inbox and rings | takes it out. The token is good: it goes into the frame, and the task is ready. The token is stale: it is released here. |
 | the loop is gone | keeps it and releases it, which is allowed because the value may change thread | |
 | a result that is bound to the thread of the owner | never has it. It sends only the token. | the value stays with the owner from the beginning, in the `Pending` of the task. It is used or released here. |
+
+**The end of a loop and a sender decide once.** The inbox has one lock. A sender asks under this lock whether the inbox is open, and puts its result in, in the same step. From then on the loop owns the result. The end of the loop marks the inbox closed and takes everything out, also in one step. The results are released after the lock is given back, because a release can run code of the program. So each result has exactly one owner at every moment.
 
 So a value that is bound to a thread is never released on the thread of a sender. A result that can be taken only once is taken here even after a close, and then released.
 
@@ -138,7 +147,7 @@ An async generator is one frame with both kinds of suspension. The frame lies in
 | State of part 15 | In the frame | Close |
 | --- | --- | --- |
 | not started | `state` 0 | releases the inputs |
-| waits for a task | the number of the `await` | closes the inner frame, then the cleanup of the body |
+| waits for a task | the number of the `await` | closes the inner frame completely, then the cleanup of the body. An open request gets the end. |
 | item ready, not taken | the number of the `yield`, and a `Bool` says that `item` is filled | releases the item, then the cleanup |
 | waits at a `yield` | the same number, `item` is empty | the cleanup |
 | ended | 255 | nothing |
@@ -156,6 +165,11 @@ A method is a function whose first input is the receiver. An arrow is a function
 
 The language starts no thread. A native file or a library does. `Shared`, `Atomic` and `Mutex` work between threads.
 
-**A task belongs to the thread on which it was started.** Its steps, its close and the release of its result happen there. `SEND01` stays as it is in the coming PR, and there `Task<T>` can be sent if `T` can. This target cannot do that: a program that gives a `Task` or an `AsyncSequence` to another thread is refused with MOJO_LIMIT at that place. If the proposal is accepted that tasks are bound to their thread, the shared compiler refuses it, and the check here goes away.
+**A task belongs to the thread on which it was started.** Its steps, its close and the release of its result happen there. `SEND01` stays as it is in the coming PR, and there `Task<T>` can be sent if `T` can. This target cannot do that: a program that gives a `Task` or an `AsyncSequence` to another thread is refused with MOJO_LIMIT at that place. The check asks two places, because a type can be hidden:
+- an input that has to be `Sendable`: its closed type contains a task, in a field, an arm, an element, a key or value of a map, or in a `Shared` or `Mutex`;
+- each `ClosureBuild` and `InterfaceBuild` whose result has to be `Sendable`: a capture or the object contains one. After this step the type is no longer visible.
+
+The tests give a task away directly, in a list, in a map, in a capture, and in an object behind an interface.
+ If the proposal is accepted that tasks are bound to their thread, the shared compiler refuses it, and the check here goes away.
 
 **No loan of the caller crosses a suspension** (part 9, section 6). The frames rely on this rule. It covers an owned input, a capture, an interface value and a value that only a release uses, also if the `await` has its result already, and it does not depend on `Sendable`. A value that ends before the first suspension is not concerned: `f(view: owned<View>)` that consumes `view` before its first `await` is valid, and `view` is a variable of the first part and no field of the frame. A generator accepts no loan as an input at all (ORIGIN02), because nothing of it runs in the call.

@@ -1,6 +1,6 @@
 # Design of the target Mojo
 
-State: proposal of 2026-12-23, corrected after the reviews of the same day (letters A-413 to A-415). No product code exists for it. The code that is in this repository today belongs to an older design and is removed by the first commit of the work described in [work.md](work.md).
+State: accepted on 2026-12-23 (letters A-413 to A-418). The work of [work.md](work.md) has begun. Files that do not exist yet are marked in [output.md](output.md).
 
 | File | Contents |
 | --- | --- |
@@ -16,7 +16,7 @@ State: proposal of 2026-12-23, corrected after the reviews of the same day (lett
 
 ## Coverage of the coming language
 
-Every feature of parts 9, 11 and 13 to 18 of the shared compiler (branch `modules-frontend`, commit b3d7d9966). "Ran" means that a small program written by hand in the planned form was built and gave the right result. "Measured" means that its time or size is in [measurements.md](measurements.md). "Designed" means that nothing was run. No row has product code.
+Every feature of parts 9, 11 and 13 to 18 of the shared compiler (branch `modules-frontend`, commit 4b9c3671c). "Ran" means that a small program written by hand in the planned form was built and gave the right result. "Measured" means that its time or size is in [measurements.md](measurements.md). "Designed" means that nothing was run. No row has product code.
 
 | Feature | Form in Mojo | Section | State | Open |
 | --- | --- | --- | --- | --- |
@@ -51,7 +51,7 @@ Every feature of parts 9, 11 and 13 to 18 of the shared compiler (branch `module
 | `comptime`, static parameters | finished in the shared compiler; parameter for a library | values 7, libraries 6 | ran for a library (P16) | |
 | `Movable`, `Copyable` | trait `Movable`; own copy function | values 7 | ran | |
 | `Sendable`, `Shareable` | nothing is written | values 7 | designed | |
-| `Shared`, `Weak` | block with two counts | values 2 | counts measured (P10); `Weak` designed | atomic until S5 has a proof |
+| `Shared`, `Weak` | block with two counts | values 2 | counts measured (P10); `Weak` ran with threads (P23) | atomic until S5 has a proof |
 | classes that contain themselves | a box; released with a list of pending work | values 2 | measured (P19) | S9 |
 | `Atomic` | `Atomic[T]` | values 7 | ran | |
 | `Mutex`, `using` | word with the owner; guard is a planned value | values 2 | measured without a second thread (P15) | several threads that wait |

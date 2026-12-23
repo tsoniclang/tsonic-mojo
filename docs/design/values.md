@@ -64,7 +64,7 @@ The runtime has functions for a pointer to an arm, for taking the arm out, and f
 
 The tag is the position of the arm in its union. `Widen` between two unions copies the words and maps the tag.
 
-**Deep structures.** A release that calls itself needs a stack as deep as the structure. If a type can contain itself, the runtime keeps a list of pending work instead: an entry is an object and the part that comes next. The last part is a tail and needs no entry that stays. Order of hooks and fields, the first error and "exactly once" are those of `Cleanup`. Tried with a tree of 524,287 nodes with a hook and work after each child, and with chains of a million (P19): the same order and the same error as with calls, 22 ns for each node against 23 ns, a list of 19 entries for the tree, 1 for a chain through the last part, a million for one through the first. Whether the language promises this is S9.
+**Deep structures.** A release that calls itself needs a stack as deep as the structure. If a type can contain itself, the runtime keeps a list of pending work instead: an entry is an object and the part that comes next. The last part is a tail and needs no entry that stays. Order of hooks and fields and "exactly once" are those of `Cleanup`. An error does not stop the list: every release runs once, and a new error takes the place of the one that was on its way (part 0, section 5). So the last one goes on. Tried with a tree of 524,287 nodes with a hook and work after each child, and with chains of a million (P19): the same order and the same last error as with calls, 23 to 26 ns for each node against 24 ns, a list of 19 entries for the tree, 1 for a chain through the last part, a million for one through the first. Whether the language promises this is S9.
 
 **Fixed arrays** are in place, as the language says. An array of planned owners is kept in a `Slot` and released element by element, the last one first (P9). A very large array in a local variable can exhaust the stack. The representation does not change for that, because the language promises the place. The documentation says that a list is the form for large data.
 
@@ -84,7 +84,7 @@ The tag is the position of the arm in its union. `Widen` between two unions copi
 
 `Dict` does not close its gaps when most entries are gone, and part 18 requires that they are closed when there are too many. Its `[k] = v` and `clear` also need values that Mojo can release by itself. Our map is a list of entries and a table of positions, about 200 lines.
 
-**Shared.** One block: strong count, weak count, value. The value is released when the last owner leaves, the block when the last `Weak` leaves. An atomic step up and down costs 3.3 ns (P10). The counts are atomic, unless `Program` proves for the whole program that no owner of this block leaves its thread (S5). That a type is not `Sendable` is no such proof. `ArcPointer` has only atomic counts.
+**Shared.** One block: strong count, weak count, value. The step to zero comes first and closes `upgrade`: it adds an owner only if the count is not zero, in one step with the test. Then the cleanup of the value begins, once. An `upgrade` from inside this cleanup gives `null`. All strong owners together hold one weak count, which is given up after the cleanup. So the block lives through it, also if the last explicit `Weak` is inside the value and goes away there. Tried, also with an upgrade on another thread (P23). An atomic step up and down costs 3.3 ns (P10). The counts are atomic, unless `Program` proves for the whole program that no owner of this block leaves its thread (S5). That a type is not `Sendable` is no such proof. `ArcPointer` has only atomic counts.
 
 **Mutex.** One word with the number of the thread that has the lock. Taking and giving costs 3.6 ns, and a second attempt of the same thread is noticed at once and gives the failure of the language (P15). A thread that has to wait tries for a short time and then sleeps.
 
@@ -110,12 +110,12 @@ A reference of Mojo is enough for inputs. It is written and read like a variable
 | G1 | A loan is made only by a `Borrow` of core, with the access that it states, through the functions `lend`, `lendmut`, `base` and `basemut` of the runtime. An input is a source only if it was passed by address. No other code of the output casts an origin or a mutability. |
 | G2 | A loan is passed on with the same access or a weaker one: into a slot, a field, a capture, an input, a result, a table, a link. From change to reading there is `weaken`. There is no function for the other direction. Mojo refuses it as well, because the types differ. |
 | G3 | Between the making of a loan and its last use, no statement moves, replaces, releases or gives up a source of it. This is asked of the statements in their final order, because `emit/operand` can write an operation later than core has it. A loan with several possible sources, such as the result of `pick(a, b)`, counts for all of them. |
-| G4 | Two loans in one call, of which one is for change, have a proof in `Program`: different slots or fields, different known elements, or two halves of one split and parts of them. |
+| G4 | Two loans in one call, of which one is for change, have a proof in `Program` about what they refer to: different places of owners, different known elements, or two halves of one split and parts of them. That the two loans are in two different slots or fields proves nothing: both can refer to the same place. |
 | G5 | The base of a container is evaluated once. The elements are computed from it: `var at = basemut(row)`, then `swap(at[i], at[j])`. A second call that takes the whole container while the first element is lent is not written. |
 | G6 | No loan is stored across a suspension ([suspension.md](suspension.md), section 1). |
 | G7 | An untracked origin exists only inside the runtime, and there only for blocks whose end the runtime decides. |
 
-`Program` gives the facts for G2 to G4 (S3). The backend does not prove them again.
+The check looks at the finished statements, in their final order and with everything that `emit/operand` nested, and not at core. `Program` gives the facts for G2 to G4 (S3). The backend does not prove them again.
 
 **Structs.** Mojo refuses a wildcard in a field: "struct fields cannot expose AnyOrigin in their type". So a struct that contains loans has a parameter for them: `r` if it contains loans for reading, `m` if it contains loans for change, both if it has both. All its uses give the two wildcards:
 

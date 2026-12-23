@@ -1,21 +1,21 @@
 # What this target needs from the shared compiler
 
-The answers are described in the shared design on the branch `modules-frontend` of tsonic (commit b3d7d9966). "00.7" is `lld/00-core-and-program.md`, section 7, "Answers that several backends need"; "14.4" is part 14, section 4. This file has the reason and an example for each, and what is missing there. `Program` gives each answer before the slice of [work.md](work.md) that needs it. The backend does not compute it itself.
+All answers are described in the shared design on the branch `modules-frontend` of tsonic (commit 4b9c3671c). "00.7" is `lld/00-core-and-program.md`, section 7, "Answers that several backends need"; "14.4" is part 14, section 4. This file has the reason and an example for each. `Program` gives each answer before the slice of [work.md](work.md) that needs it. The backend does not compute it itself.
 
-| | Subject | Described in | Slice | Missing (section "Missing") |
-| --- | --- | --- | --- | --- |
-| S1 | nesting for a target that reads when the operation runs | 00.7 | 1 | M1 |
-| S2 | what is filled at each way out | 00.7 | 6 | |
-| S3 | loans and suspensions as data | 00.7 | 2, 5, 6 | M2, M3 |
-| S4 | whether an environment outlives its function | 00.7 | 5 | |
-| S5 | what a closed type contains; whether a `Shared` reaches another thread | 00.7 | 2, 5 | M4, M5 |
-| S6 | code that is the same in every backend | 00.7 | 1 | |
-| S7 | the fact `copies` | 14.4 | 7 | |
-| S8 | start and end of a program | 00.7 | 1 | |
-| S9 | release of deep structures | open, for Jeswin | 3 | |
-| S10 | native code that gives a result later | open: `protocol` in 14.7 has no values yet | 6 | |
-| S11 | rules for `trim`, `upper`, `lower` | part 18, section 2 | 4 | |
-| S12 | no loan of the caller crosses a suspension | part 9, section 6 | 6 | |
+| | Subject | Described in | Slice |
+| --- | --- | --- | --- |
+| S1 | nesting for a target that reads when the operation runs | 00.7 | 1 |
+| S2 | what is filled at each way out | 00.7 | 6 |
+| S3 | loans and suspensions as data | 00.7 | 2, 5, 6 |
+| S4 | whether an environment outlives its function | 00.7 | 5 |
+| S5 | what a closed type contains; whether a `Shared` reaches another thread | 00.7 | 2, 5 |
+| S6 | code that is the same in every backend | 00.7 | 1 |
+| S7 | the fact `copies` | 14.4 | 7 |
+| S8 | start and end of a program | 00.7 | 1 |
+| S9 | release of deep structures | open, for Jeswin | 3 |
+| S10 | native code that gives a result later | open: `protocol` in 14.7 has no values yet | 6 |
+| S11 | rules for `trim`, `upper`, `lower` | part 18, section 2 | 4 |
+| S12 | no loan of the caller crosses a suspension | part 9, section 6 | 6 |
 
 ## Reasons and examples
 
@@ -47,7 +47,7 @@ A body that is cut into states is not needed. Keeping the written loops was up t
 
 **S7.** `struct Options(Copyable)` of a library: the trait does not say whether the copy is independent. The reader answers `no`. `yes` comes only from written rules of the package. `ArcPointer`, whose copy is a second name for the same object, is not `copies`.
 
-**S9.** `@reference class Node { left: Node | null; right: Node | null; }` with a hook and a million nodes: one release inside another ends the native stack, and the program can catch no error. Proposal for the language: the releases that the compiler generates need a bounded native stack for every shape, also for trees with work after each child. The order, the first error and "released exactly once" stay as they are. The list of pending work is on the heap and may grow with the depth. This promises nothing about recursion that the program writes, also not in a hook. The list costs no time compared with calls: 22 ns against 23 ns for each node (P19).
+**S9.** `@reference class Node { left: Node | null; right: Node | null; }` with a hook and a million nodes: one release inside another ends the native stack, and the program can catch no error. Proposal for the language: the releases that the compiler generates need a bounded native stack for every shape, also for trees with work after each child. The order and "released exactly once" stay as they are, and so does the rule for errors: a new one takes the place of the old one, so the last one goes on. The list of pending work is on the heap and may grow with the depth. This promises nothing about recursion that the program writes, also not in a hook. The list costs no time compared with calls: 23 to 26 ns against 24 ns for each node (P19).
 
 **S10.** Proposed as the first value of `protocol`, `"settled by native code"`:
 1. The result or an error is given once, on any thread. Either side can end first.
@@ -63,19 +63,17 @@ A body that is cut into states is not needed. Keeping the written loops was up t
 
 `View` contains a `borrow<string>`. The caller could release the text while `show` waits. A function that consumes `view` before its first `await` stays valid: the first part runs inside the call, and `view` is no field of the frame.
 
-## Missing
+## Details that the shared design has taken over
 
-| | In 00.7 | What this target needs |
-| --- | --- | --- |
-| M1 | "A read is nested only if nothing until the use can change its root, an index, a loan on its path or a parent." | One more sentence on what counts as a read of a place. In Mojo a `Convert` that changes nothing and a `Call` whose result is a loan are still places, so `same(x)[] + bump(x)` is read late. A move or a release of the root counts as a change. |
-| M2 | "Which functions can start a task? Yes or no for each instance, with its hooks and what it calls." | The same for the bodies of closures. And what counts for a call through a function value or an interface: caller and callee have to agree on the hidden input without knowing each other. Proposal: such a call, and such a release, counts as yes, and every function value and every slot of an interface takes the loop. Then no question about types is needed. |
-| M3 | "for a loan of a temporary the place from which it is made again" | The slots in this place, such as an evaluated index, are part of `live`. Otherwise the frame does not keep them. |
-| M4 | "What does a closed type contain? … itself" | The group, as for functions that wait: which types contain each other. A type that contains itself can have a field whose type contains itself without leading back. Only parts that lead back need the list of pending work. |
-| M5 | "Can an owner of this `Shared` reach another thread?" | A `Weak` counts as an owner here, because it changes a count in the same block. |
+| | In 00.7 now |
+| --- | --- |
+| nesting | A conversion that changes nothing and a call that returns a loan are reads of the place. A move and a release of the root change it. |
+| who can start a task | also for the body of each arrow, with every release in it. A call or a release through a function type or an interface counts as yes. So every function value and every slot of an interface takes the loop, and no question about types is needed. |
+| what lives across a suspension | also the slots in the place of a loan that is made again, such as an index |
+| types that contain themselves | the group, and the field through which it does |
+| `Shared` | a `Weak` counts as an owner |
 
-Part 14, section 4, has a table of guarantees with the row "Mojo: The same with origins", which refers to "Safe functions need nothing" for Rust. That is not true for Mojo: it does not mark unsafe functions ([libraries.md](libraries.md), section 5). The row should say that `requires` comes from a list of the target for the pinned version of Mojo's own library, or from written rules, and that a loan escapes only where its origin stands.
-
-`declareMember`, a function that states a category, and the facts `copies` and `protocol` are described in part 14 and not yet in the interface. Slice 7 needs the first three.
+Part 14, section 4, says for Mojo that `requires` is `nothing` only with written rules or for the functions in the list of this target.
 
 ## What fits and needs no change
 

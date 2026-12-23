@@ -45,7 +45,7 @@ A slot with a loan is a `Pointer`, with the origin for reading or the one for ch
 | `Borrow` for change, into a slot, field or result | `lendmut(place)`; for elements the base once, then `at[i]` |
 | `Write`, first | `x = v` |
 | `Write`, replacement of an automatic value | `x = v`. Mojo frees the old value. |
-| `Write`, replacement of a planned value | the new value into a name, release of the old one, `x = v`. If the release fails, the new value is written and then the error goes on. |
+| `Write`, replacement of a planned value | the new value into a name, release of the old one, `x = v`. If the release fails, the new value is written and then the error goes on (P21). |
 | `Pin`, `Unpin` | nothing |
 | `Arithmetic`: `+ - *`, bits | the operator. All integer types wrap (P4). |
 | `/`, `%` | functions of the runtime |
@@ -122,7 +122,7 @@ The plan comes from `Program`. A list of releases is written at each way out of 
         return count
 
 - Operations one after the other that have the same list on failure share one `try`.
-- A release that can fail has its own `try`: the rest of the list runs, then the new error goes on.
+- A release that can fail has its own `try`. The rest of the list runs, and a new error takes the place of the one that was on its way. If the body fails with E and the releases then throw A and B, each release runs once and B goes on. The same holds for closing a frame and for the list of pending work ([values.md](values.md), section 2). Tried in all three (P19, P21).
 - The list at the end of several ways is written once for each way. Lists longer than four steps become a function of the module.
 - **Flags.** An owner that is there only on some ways is kept in a `Slot` of the runtime beside a `Bool`. The facts `flags` say when it changes. A release reads the flag. At the end of the scope the storage is given up explicitly, so Mojo still checks that it is not forgotten (P1). For automatic values no flag is needed, because Mojo frees them on each way.
 

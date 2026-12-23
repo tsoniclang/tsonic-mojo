@@ -105,16 +105,19 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         options.ts            the options that `mojo build` has to get
         start.ts              `start.mojo`
     libraries/                reading Mojo packages, beside src
-      describe.mjs            the answer to the shared compiler
-      document.mjs            the JSON of `mojo doc` as rows
-      find.mjs                from a name to a package on the disk
-      forms.mjs               the form of a type of Mojo in Tsonic
-      links.mjs               the exact function behind each description
+      describe.ts             the answer to the shared compiler
+      document.ts             the JSON of `mojo doc` as rows
+      find.ts                 from a name to a package on the disk
+      forms.ts                the form of a type of Mojo in Tsonic
+      links.ts                the exact function behind each description
+      signature.ts            the text of a type, an origin and a condition as a tree
       standard.json           functions of Mojo's own library that need nothing, each with its source
-      signature.mjs           the text of a type, an origin and a condition as a tree
-      tool.mjs                starting `mojo doc`, its version, the cache
+      tool.ts                 what the reader needs from the computer: run `mojo doc`, its version, read a file, the cache
+      tool.mjs                the same functions on Node, only for building
+      tool.mojo               the same functions in the finished command
+      tool.rules.json         the statements about them
     command/
-      main.mjs                `tsonic-mojo`: gives the shared command line this target
+      main.ts                 `tsonic-mojo`: gives the shared command line this target
     test/
       architecture/rules.ts   the rules of sections 1 and 2 for the shared architecture test
       structure.test.mjs
@@ -146,7 +149,7 @@ The folders have one order: tree, runtime, printer, layout, selection, emit, pro
 | runtime | `base` |
 | layout, selection, emit, project | `Program` and what its rows refer to |
 
-`tree` and `printer` do not know Tsonic. `libraries` imports nothing from `src`, and `src` nothing from it. No file of `src` contains the name of a library or compares a name of the program with a text.
+`tree` and `printer` do not know Tsonic. `libraries` is written in Tsonic too and imports nothing from `src`, and `src` nothing from it. No file of `src` contains the name of a library or compares a name of the program with a text.
 
 ## 3. What is read from Program
 
@@ -211,7 +214,11 @@ One `Tree` for each output module, made as in the backend for JavaScript: rows t
 
 ## 7. The command `tsonic-mojo`
 
-`command/main.mjs` gives the command line of the shared compiler this target: its name, its backend, its reader of libraries. `build`, `check` and the messages come from `tsonic/command`. The only addition is `options`. Until this backend can compile the compiler, the command runs on Node. Nothing in `src` may use Node, so that this ends without a change.
+`command/main.ts` gives the command line of the shared compiler this target: its name, its backend, its reader of libraries. `build`, `check` and the messages come from `tsonic/command`. The only addition is `options`.
+
+**The finished command is a native program.** `src`, `libraries` and `command` are written in Tsonic. The only code outside of the language is `libraries/tool`, with one file for each platform, and the platform files of the shared compiler. Node is used to build and to run the command until this backend can compile the compiler (slice 8). Then the same sources are compiled with it: `tsonic-mojo build` in this repository, `mojo build`, and the result is `bin/tsonic-mojo` in the package for pixi. No file is written a second time for this.
+
+**Check without Node.** The last test of slice 8 installs the package into a new folder in which `node` and `npm` cannot be found. The installed command then builds a program that uses `std` and a small package from pixi. So it starts `mojo doc` itself, reads a real package and writes modules, and `mojo build` makes a program that gives the expected output. That the compiler can compile itself does not show this.
 
 `tsonic-mojo build` never starts `mojo build` (rule B1). It starts `mojo doc` for libraries, and `mojo --version` once.
 
@@ -240,7 +247,7 @@ A library as output is a package of Mojo: the exported functions are in `tsonic_
 | structure | the list of section 1, imports, circles, length and inputs of functions |
 | output | the text of small bodies, one for each row of the tables in the design |
 | cases | the shared cases that have calls give the expected result. Many cases are joined into one program, because each build takes 3 s before it compiles anything (P13). |
-| programs | whole programs: output, order of releases, and no block left on the heap |
+| programs | whole programs: output, order of releases, and no block left on the heap. Four of them fail with E in the body and with A and B in two releases: in a function, in a tree that is released with the list of pending work, in a frame that is closed, and in a replacement, where the new value has to be in its place. The trace and the final error are compared. |
 | runtime | each file of the runtime, in Mojo |
 | libraries | the description of small packages, and calls with every form of [libraries.md](libraries.md) |
 | cost | time and number of blocks against Mojo written by hand. The limit is 1.1 times for numbers, loops, calls and lists, and 1.5 times for the items of a sequence. |

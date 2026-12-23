@@ -1,6 +1,6 @@
 # Work for phase 2
 
-Phase 2 begins after this design is approved. The tests run after each slice, not during it. Each slice ends with a commit that builds, passes its tests and removes `(not written yet)` from the files that it adds.
+The tests run after each slice, not during it. Each slice ends with a commit that builds, passes its tests and removes `(not written yet)` from the files that it adds.
 
 ## 1. Slices
 
@@ -13,7 +13,7 @@ Phase 2 begins after this design is approved. The tests run after each slice, no
 | 5 | Function values, interface values, `Shared`, `Weak`, `Atomic`, `Mutex` | a program with threads from a native file runs under the address checker | S3 (who can start a task), S4, S5 (`Shared`) |
 | 6 | The loop, tasks, sequences, async generators, `for await`, `Pending` | the proofs of part 15, section 4; the programs of P17 | S2, S3, S10, S12 |
 | 7 | Reader of libraries, links, checks of native files, `Unknown` | a program that uses `std` and a small package from pixi | S7, parts 13 and 14 |
-| 8 | Tsumo and the compiler itself with this backend, comparison with programs written by hand | the compiler that was built by Mojo gives the same output as the one on Node | the platform modules for Mojo |
+| 8 | Tsumo and the compiler itself with this backend, comparison with programs written by hand, `libraries/tool.mojo` and the native command | the compiler that was built by Mojo gives the same output as the one on Node; the installed command reads a real package and builds a program where no Node is found ([output.md](output.md), section 7) | the platform modules for Mojo |
 
 Slices 5 and 6 can change places. Slice 7 needs only slices 1 to 3.
 
