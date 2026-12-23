@@ -12,6 +12,7 @@ const api = await compileClient("test/output/client.ts", { contracts: target.con
 const integer = low => ({ kind: "integer", high: 0, low, signed: false });
 const constant = value => ({ kind: "constant", binding: { wanted: "x" }, type: "Int32", value });
 const line = value => print(api, [constant(value)]).trimEnd().replace("comptime x: Int32 = ", "");
+const declarationLines = text => text.split("\n").map(row => row.trimEnd()).filter(row => row !== "");
 const op = (operator, left, right) => ({ kind: "binary", operator, left, right });
 const routine = (wanted, parameters, result, body) => ({ kind: "function", binding: { wanted }, parameters, result, error: null, body });
 
@@ -147,4 +148,110 @@ test("the start module calls the program and needs the options", () => {
     assert.deepEqual(bad.runtime, ["failure"]);
     limited("ln", ["-s", join(process.cwd(), "src/runtime"), join(folder, "tsonic_runtime")]);
     assert.deepEqual(runMojo(bad.path, options), { code: 1, out: "", errors: "Error: broken\n    at main.ts:3:9\n" });
+});
+
+test("struct field runs stay separate and may reference later structs", () => {
+    const b = api.createBuilder();
+    const first = api.nameBinding(b, "First");
+    const middle = api.nameBinding(b, "Middle");
+    const second = api.nameBinding(b, "Second");
+    api.primitiveField(b, "value", "Int32");
+    api.namedField(b, "other", second);
+    api.structItem(b, first);
+    api.primitiveField(b, "mid", "Int64");
+    api.structItem(b, middle);
+    api.primitiveField(b, "value", "Int64");
+    api.structItem(b, second);
+    assert.deepEqual(declarationLines(api.print(b)), [
+        "@fieldwise_init",
+        "struct First(Movable):",
+        "    var value: Int32",
+        "    var other: Second",
+        "@fieldwise_init",
+        "struct Middle(Movable):",
+        "    var mid: Int64",
+        "@fieldwise_init",
+        "struct Second(Movable):",
+        "    var value: Int64",
+    ]);
+});
+
+test("struct fields escape keywords", () => {
+    const b = api.createBuilder();
+    const escaped = api.nameBinding(b, "Escaped");
+    api.primitiveField(b, "if", "Int32");
+    api.structItem(b, escaped);
+    assert.deepEqual(declarationLines(api.print(b)), [
+        "@fieldwise_init",
+        "struct Escaped(Movable):",
+        "    var `if`: Int32",
+    ]);
+});
+
+test("prelude names get aliases only where declarations need them", () => {
+    const unused = api.createBuilder();
+    const movableName = api.nameBinding(unused, "Movable");
+    const initName = api.nameBinding(unused, "fieldwise_init");
+    api.functionItem(unused, movableName, null, null, api.takeBlock(unused));
+    api.constantItem(unused, initName, "Int32", api.integer(unused, 0, 1, false));
+    const plain = api.print(unused);
+    assert.equal(plain.includes("std.prelude"), false);
+    assert.deepEqual(declarationLines(plain), [
+        "def Movable():",
+        "    pass",
+        "comptime fieldwise_init: Int32 = 1",
+    ]);
+
+    const used = api.createBuilder();
+    const movable = api.nameBinding(used, "Movable");
+    const init = api.nameBinding(used, "fieldwise_init");
+    const shape = api.nameBinding(used, "Shape");
+    api.functionItem(used, movable, null, null, api.takeBlock(used));
+    api.constantItem(used, init, "Int32", api.integer(used, 0, 1, false));
+    api.primitiveField(used, "value", "Int32");
+    api.structItem(used, shape);
+    const text = api.print(used);
+    const movableImport = text.match(/from std\.prelude import Movable as ([A-Za-z0-9_]+)/);
+    assert.ok(movableImport);
+    assert.equal(text.includes("from std.prelude import fieldwise_init"), false);
+    const movableAlias = movableImport[1];
+    assert.notEqual(movableAlias, "Movable");
+    const lines = declarationLines(text);
+    assert.ok(lines.includes("@fieldwise_init"));
+    assert.ok(lines.includes("struct Shape(" + movableAlias + "):"));
+    assert.ok(lines.includes("def Movable():"));
+    assert.ok(lines.includes("comptime fieldwise_init: Int32 = 1"));
+    assert.equal(lines.filter(row => row.startsWith("from std.prelude import Movable as ")).length, 1);
+    assert.equal(lines.filter(row => row.startsWith("from std.prelude import ")).length, 1);
+});
+
+test("a struct without fields is rejected", () => {
+    assert.throws(() => {
+        const b = api.createBuilder();
+        const empty = api.nameBinding(b, "Empty");
+        api.structItem(b, empty);
+        api.print(b);
+    }, /A class without fields has no ordinary declaration/);
+});
+
+test("Mojo constructs and reads printed struct values", () => {
+    const b = api.createBuilder();
+    const second = api.nameBinding(b, "Second");
+    const first = api.nameBinding(b, "First");
+    const movable = api.nameBinding(b, "Movable");
+    const init = api.nameBinding(b, "fieldwise_init");
+    api.functionItem(b, movable, null, null, api.takeBlock(b));
+    api.functionItem(b, init, null, null, api.takeBlock(b));
+    api.primitiveField(b, "if", "Int32");
+    api.namedField(b, "right", second);
+    api.structItem(b, first);
+    api.primitiveField(b, "value", "Int32");
+    api.structItem(b, second);
+    const source = api.print(b) + "\n\ndef main():\n    Movable()\n    fieldwise_init()\n    var p = First(12, Second(30))\n    print(p.`if` + p.right.value)\n";
+    const folder = scratch("structs");
+    writeFileSync(join(folder, "main.mojo"), source);
+    const result = runMojo(join(folder, "main.mojo"));
+    assert.equal(result.code, 0);
+    assert.equal(result.out, "42\n");
+    assert.equal(result.errors, "");
 });

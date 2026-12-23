@@ -215,6 +215,51 @@ Mojo has no names for an export that differ from the name of the function. So `s
 
 **Text.** Indentation of four spaces, one statement on a line, parentheses only where they are needed. `mojo format` is not run: it would add a tool to step 1 and changes nothing in the meaning.
 
+### Field declarations for ordinary classes
+
+A closed class with automatic fields first needs an ordinary declaration.
+For example, a value with two integer fields has this output.
+
+    @fieldwise_init
+    struct Point(Movable):
+        var x: Int32
+        var y: Int32
+
+Use the following boundary for this part of slice 2.
+
+* `tree/item.ts` defines `StructField(name: string, type: Id<Type>)`
+  and `StructItem(binding: Id<Binding>, fields: Run<StructField>)` as
+  implicitly copyable rows. Add the latter to `Item`. The field name is
+  the member spelling chosen for that type. It occupies no module binding.
+  `tree/tree.ts` stores the fields in `fields: Rows<StructField>`.
+  The run follows field order even when other rows intervene in the pool.
+* `printer/module.ts` declares the binding in the module pass before any
+  imports. `printer/code.ts` owns `structure(item: StructItem): void`
+  on mutable `Code`. Print the decorator, name, trait and fields using the
+  normal writer, module binding, identifier escaping and type printer.
+  Restore indentation after the final field. Use the same line breaks as
+  for functions. Reserve `Movable` as a prelude name in
+  `tree/intrinsic.ts` and use `Names.intrinsic` to print it. Import an
+  alias only for a hidden trait that the declaration uses. The decorator
+  `@fieldwise_init` is fixed syntax in Mojo 1.3.0. Always print it
+  literally. A function of that name can coexist with the decorator.
+  Importing `fieldwise_init` from `std.prelude` fails even with an alias.
+* The emitter supplies a byte for a class with no fields, as specified in
+  [values](values.md). A zero-length run at this boundary is an internal
+  error. This declaration form never adds a `Copyable` trait. It is for
+  complete ordinary values only. Construction in source order, partial
+  initialization, storage of loans and planned release belong to later
+  emitter work. Never route a class needing those features to this form.
+
+Check the printer independently through `test/output/client.ts` and
+`test/output.test.mjs`. Compile and run the printed Point in Mojo, read
+fields by name, check the numeric result, repeat with a keyword as a
+field and functions called `Movable` and `fieldwise_init`. Compile the
+combined case and call both functions. Require an alias only for the
+trait. Check two field runs in one module and a type referenced before
+its definition. Reject a run
+without any fields. The source-to-class tests come with the emitter.
+
 **Warnings.** The output adds none of its own: a result that is not used is written `_ = …`. Mojo also warns about three things that the source itself says: a value that is stored and never read, a constant condition, and an operand behind one. The output keeps them, because it is a translation and not an optimizer. The tests refuse every other warning.
 
 **Two properties of the grammar.** `a < b < c` compares twice, so a comparison inside another one always has parentheses. A literal has no type of its own and is exact without a limit, so `emit` gives one of two literals a type: `Int32(1) + 2`.

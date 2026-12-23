@@ -1,11 +1,12 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
-import { type borrow, is, type mut, type uint32 } from "@platform/core";
+import { Error, type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
 import { Binary, Choice, Invoke, Reference, Specialize, Take, Unary, type Expression } from "../tree/expression.js";
 import type { Intrinsic, NumberName } from "../tree/intrinsic.js";
+import type { StructItem } from "../tree/item.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { accessStrength, choiceStrength, orStrength, primaryStrength } from "../tree/precedence.js";
 import type { Parameter, Routine } from "../tree/routine.js";
@@ -187,6 +188,29 @@ export class Code {
         this.out.text(":");
         this.block(routine.body);
         this.names.leave(mark);
+    }
+
+    // The ordinary declaration of a class, with its fields in order.
+    structure(this: mut<Code>, item: StructItem): void {
+        if (item.fields.count === 0) throw new Error("A class without fields has no ordinary declaration");
+        this.out.text("@");
+        this.out.text("fieldwise_init");
+        this.out.line();
+        this.out.text("struct ");
+        this.name(item.binding);
+        this.out.text("(");
+        this.out.text(this.names.intrinsic("Movable"));
+        this.out.text("):");
+        this.out.depth += 1;
+        for (let position: uint32 = 0; position < item.fields.count; position += 1) {
+            this.out.line();
+            const field = this.tree.fields.at(this.tree.fields.item(item.fields, position));
+            this.out.text("var ");
+            identifier(this.out, field.name);
+            this.out.text(": ");
+            this.type(field.type);
+        }
+        this.out.depth -= 1;
     }
 
     // The statements below a line that ends with a colon.

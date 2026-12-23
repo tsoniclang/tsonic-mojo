@@ -12,7 +12,7 @@ import { Binding } from "../../src/tree/binding.js";
 import type { Block } from "../../src/tree/block.js";
 import { Binary, Choice, Invoke, Reference, Unary, type Expression } from "../../src/tree/expression.js";
 import { type Intrinsic, intrinsicBool, intrinsicFloat64, intrinsicInt32, intrinsicInt64, intrinsicString, intrinsicUInt32 } from "../../src/tree/intrinsic.js";
-import { ConstantItem, FunctionItem, Import } from "../../src/tree/item.js";
+import { ConstantItem, FunctionItem, Import, StructField, StructItem } from "../../src/tree/item.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../../src/tree/literal.js";
 import { type BinaryOperator, type UnaryOperator, operatorAdd, operatorAnd, operatorBitAnd, operatorBitOr, operatorBitXor, operatorComplement,
     operatorDivide, operatorEqual, operatorFloorDivide, operatorGreater, operatorGreaterEqual, operatorLess, operatorLessEqual, operatorModulo,
@@ -32,6 +32,7 @@ export class Builder {
     values: IdList<Expression>;
     parameters: IdList<Parameter>;
     statements: IdList<Statement>;
+    fields: IdList<StructField>;
     blocks: Rows<Block>;
 
     constructor() {
@@ -39,6 +40,7 @@ export class Builder {
         this.values = new IdList<Expression>();
         this.parameters = new IdList<Parameter>();
         this.statements = new IdList<Statement>();
+        this.fields = new IdList<StructField>();
         this.blocks = new Rows<Block>();
     }
 }
@@ -92,6 +94,11 @@ function intrinsicOf(name: string): Intrinsic {
 function typeOf(builder: mut<Builder>, name: string): Id<Type> {
     const inputs = builder.tree.types.run(new IdList<Type>());
     return builder.tree.types.add(new Type(intrinsicOf(name), inputs));
+}
+
+function typeFromBinding(builder: mut<Builder>, id: uint32): Id<Type> {
+    const inputs = builder.tree.types.run(new IdList<Type>());
+    return builder.tree.types.add(new Type(binding(id), inputs));
 }
 
 function conventionOf(name: string): Convention {
@@ -174,6 +181,19 @@ export function importItem(builder: mut<Builder>, module: string, name: string, 
 export function constantItem(builder: mut<Builder>, name: uint32, type: string, id: uint32): void {
     const row = new ConstantItem(binding(name), typeOf(builder, type), expression(id));
     builder.tree.items.add(row);
+}
+export function namedField(builder: mut<Builder>, name: string, type: uint32): void {
+    const row = new StructField(name, typeFromBinding(builder, type));
+    builder.fields.append(builder.tree.fields.add(row));
+}
+export function primitiveField(builder: mut<Builder>, name: string, type: string): void {
+    const row = new StructField(name, typeOf(builder, type));
+    builder.fields.append(builder.tree.fields.add(row));
+}
+export function structItem(builder: mut<Builder>, name: uint32): void {
+    const run = builder.tree.fields.run(builder.fields);
+    builder.fields.clear();
+    builder.tree.items.add(new StructItem(binding(name), run));
 }
 // The error is a binding, because every error of the output is a type of the runtime.
 export function functionItem(builder: mut<Builder>, name: uint32, result: string | null, error: uint32 | null, body: uint32): void {

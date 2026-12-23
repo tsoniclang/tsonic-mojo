@@ -16,7 +16,7 @@ The original baseline is `modules-frontend` at `4b9c3671c` in the shared compile
 | S10 | native code that gives a result later | open: `protocol` in 14.7 has no values yet | 6 |
 | S11 | rules for `trim`, `upper`, `lower` | part 18, section 2 | 4 |
 | S12 | No caller loan crosses a suspension. Tasks and both sequence types stay on their owner thread. | Part 9 section 6 at `3be97f557` | 6 |
-| S13 | Explicit copy available for an individual closed type | Agreed, publication pending | 2, 3 |
+| S13 | Explicit copy available for an individual closed type | Part 0 section 7 at `b7fd776ba` | 2, 3 |
 
 ## Reasons and examples
 
@@ -65,12 +65,13 @@ A body that is cut into states is not needed. Keeping the written loops was up t
 `View` contains a `borrow<string>`. The caller could release the text while `show` waits. A function that consumes `view` before its first `await` stays valid: the first part runs inside the call, and `view` is no field of the frame.
 
 **S13.** At `Copy` the source may have a union type which still
-includes a member that the program has already ruled out. Use the
-public query backed by `Layouts.expand` and `supportsCopy` with
-`explicitCopy`. A type with an explicit copy may have no implicit
-copy. Release duties and field layout cannot answer this question.
-Wait for the shared answer before emitting a union helper. [Values](values.md)
-specifies how to implement a permitted operation.
+includes a member that the program has already ruled out. Ask
+`program.copies(arm)` for each closed member of that used union.
+An explicit copy can exist without an implicit copy. A type interned
+during an abandoned attempt may have no layout. Calling the method
+on such an aggregate is an error. Update the shared compiler pin
+before using this method. [Values](values.md) specifies how to
+implement a permitted operation.
 
 ## Details that the shared design has taken over
 

@@ -45,5 +45,6 @@ export const numberUInt64 = new NumberName("uint64");
 export function intrinsicName(name: string): boolean {
     return name === "Bool" || name === "Int8" || name === "Int16" || name === "Int32" || name === "Int64" || name === "UInt8"
         || name === "UInt16" || name === "UInt32" || name === "UInt64" || name === "Float32" || name === "Float64"
-        || name === "String" || name === "StaticString" || name === "Never" || name === "DType";
+        || name === "String" || name === "StaticString" || name === "Never" || name === "DType"
+        || name === "Movable";
 }

@@ -1,7 +1,7 @@
 import { appendText, createText, finishText } from "@platform/unicode";
 import { findUnits, sliceUnits, unitLength } from "@platform/strings";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import { ConstantItem, FunctionItem, Import, type Item } from "../tree/item.js";
+import { ConstantItem, FunctionItem, Import, StructItem, type Item } from "../tree/item.js";
 import { choiceStrength } from "../tree/precedence.js";
 import type { Tree } from "../tree/tree.js";
 import { Code } from "./code.js";
@@ -36,7 +36,10 @@ function link(out: mut<Writer>, module: string, name: string, own: string): void
 
 function printItem(code: mut<Code>, item: Item): void {
     if (is<Import>(item)) return link(code.out, item.module, item.name, code.names.of(item.binding));
-    if (is<FunctionItem>(item)) {
+    if (is<StructItem>(item)) {
+        code.out.text("\n\n");
+        code.structure(item);
+    } else if (is<FunctionItem>(item)) {
         code.out.text("\n\ndef ");
         code.name(item.binding);
         code.routine(item.routine);
@@ -68,6 +71,7 @@ function declare(code: mut<Code>, tree: Tree): void {
         const item = tree.items.row(position);
         if (is<FunctionItem>(item)) code.declare(item.binding);
         else if (is<ConstantItem>(item)) code.declare(item.binding);
+        else if (is<StructItem>(item)) code.declare(item.binding);
     }
     code.names.reserve(tree.bindings);
     for (let position: uint32 = 0; position < count; position += 1) {
