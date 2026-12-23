@@ -271,7 +271,7 @@ Mojo has no names for an export that differ from the name of the function. So `s
 | MOJO_VERSION | the installed Mojo is older than the pinned one, or there is none |
 | MOJO_EXPORT | the selected functions are none, or two have one name in one module |
 | MOJO_LINK | a link is missing, double, old, or cannot be called so that only this overload fits |
-| MOJO_LIMIT | a type is larger than Mojo allows, an application has more than one start, or a task is given to another thread |
+| MOJO_LIMIT | a type is larger than Mojo allows or an application has more than one start |
 
 A library as output is a package of Mojo: the exported functions are in `tsonic_program/<package>/__init__.mojo` under their names. The inputs have the types of [values.md](values.md).
 

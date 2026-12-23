@@ -64,6 +64,39 @@ The runtime has functions for a pointer to an arm, for taking the arm out, and f
 
 The tag is the position of the arm in its union. `Widen` between two unions copies the words and maps the tag.
 
+**Copying after a test.** The `Copy` operation may name the entire
+union even though `is` excluded one or more arms. Keep the tag and
+representation of that whole union. `layout/union.ts` uses the closed
+arm's explicit-copy capability from the shared compiler
+([S13](shared-compiler.md)). `layout/automatic.ts` determines the cost of
+a permitted copy. `emit/union.ts` and the struct's copy function use the
+same arm table.
+
+- Emit a copy path only for arms with an available copy. A class containing
+  a mutable loan has no such path. Keep the arm in construction, widening,
+  move and release. A tag reaching no valid copy path is an invariant
+  failure before any read of a payload. Never use the source as a fallback.
+- For a permitted arm, read the active payload by its own type, make an
+  independent value and publish the tag after initialization. Preserve
+  read loans as loans, including a loan to a list. Copy owned fields by
+  their own operations and retain shared ownership where required.
+  Keep the source live. Never use a transfer of its words as a copy of
+  owned storage that needs a helper.
+- An optional value uses its presence test. The absence path touches no
+  payload. A generated helper for a narrowed union does not confer the
+  Mojo `Copyable` trait on the union or its members.
+
+**Required cases.** Copy a union after excluding a class with a list,
+then after excluding a class with a mutable loan and a changed counter.
+Repeat with another record around the excluded value. There must be no
+copy helper for the excluded member. Next copy a surviving `Copyable`
+class with a read loan to a list and an owned counter at zero. Increment
+only the copy. Both views still read the list, and
+`100 * original.count + copied.count` is 1. Check the tag through
+widening and balance each additional `Shared` owner with one release.
+Exercise both the automatic and explicit release paths under the native
+ownership checks.
+
 **Deep structures.** A release that calls itself needs a stack as deep as the structure. If a type can contain itself, the runtime keeps a list of pending work instead: an entry is an object and the part that comes next. The last part is a tail and needs no entry that stays. Order of hooks and fields and "exactly once" are those of `Cleanup`. An error does not stop the list: every release runs once, and a new error takes the place of the one that was on its way (part 0, section 5). So the last one goes on. Tried with a tree of 524,287 nodes with a hook and work after each child, and with chains of a million (P19): the same order and the same last error as with calls, 23 to 26 ns for each node against 24 ns, a list of 19 entries for the tree, 1 for a chain through the last part, a million for one through the first. Whether the language promises this is S9.
 
 **Fixed arrays** are in place, as the language says. An array of planned owners is kept in a `Slot` and released element by element, the last one first (P9). A very large array in a local variable can exhaust the stack. The representation does not change for that, because the language promises the place. The documentation says that a list is the form for large data.

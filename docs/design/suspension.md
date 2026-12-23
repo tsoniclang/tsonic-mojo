@@ -107,7 +107,7 @@ Each thread that runs async code has one `Loop`. `start.mojo` makes it, starts `
 | | The sender | The owner of the loop |
 | --- | --- | --- |
 | a result that may change thread | puts it into the inbox and rings | takes it out. The token is good: it goes into the frame, and the task is ready. The token is stale: it is released here. |
-| the loop is gone | keeps it and releases it, which is allowed because the value may change thread | |
+| the loop is gone | releases it only if the protocol permits sender disposal. Otherwise the loop must remain until delivery or confirmed cancellation. | |
 | a result that is bound to the thread of the owner | never has it. It sends only the token. | the value stays with the owner from the beginning, in the `Pending` of the task. It is used or released here. |
 
 **The end of a loop and a sender decide once.** The inbox has one lock. A sender asks under this lock whether the inbox is open, and puts its result in, in the same step. From then on the loop owns the result. The end of the loop marks the inbox closed and takes everything out, also in one step. The results are released after the lock is given back, because a release can run code of the program. So each result has exactly one owner at every moment.
@@ -165,12 +165,39 @@ A method is a function whose first input is the receiver. An arrow is a function
 
 The language starts no thread. A native file or a library does. `Shared`, `Atomic` and `Mutex` work between threads.
 
-**A task belongs to the thread on which it was started.** Its steps, its close and the release of its result happen there. `SEND01` stays as it is in the coming PR, and there `Task<T>` can be sent if `T` can. This target cannot do that: a program that gives a `Task` or an `AsyncSequence` to another thread is refused with MOJO_LIMIT at that place. The check asks two places, because a type can be hidden:
-- an input that has to be `Sendable`: its closed type contains a task, in a field, an arm, an element, a key or value of a map, or in a `Shared` or `Mutex`;
-- each `ClosureBuild` and `InterfaceBuild` whose result has to be `Sendable`: a capture or the object contains one. After this step the type is no longer visible.
+**Owner thread.** The shared compiler decides transfer permissions
+under part 9 section 6 at `3be97f557`. The earlier backend pin predates
+that contract. Consume the new checked program before the task slice.
+There is no Mojo-specific second check of captures or aggregates.
 
-The tests give a task away directly, in a list, in a map, in a capture, and in an object behind an interface.
- If the proposal is accepted that tasks are bound to their thread, the shared compiler refuses it, and the check here goes away.
+The shared compiler rejects transfer of `Task`, `Sequence` and
+`AsyncSequence` even for a `Sendable` result or item. Check this in
+direct uses, a record field and a captured value. To run work on
+another thread, transfer the inputs and start a new task there.
+
+The loop that starts a task owns the frame until the final release.
+Resume, close, take an item and release a result on that thread, including
+both kinds of sequence. A caller of an exported async entry needs a
+supported loop on its own thread. Fail before the first user action
+if none is installed or if its dispatcher can switch threads. Give an
+error identifying the required loop. Keep one loop per thread for the
+full lifetime of the work. Process ready entries in arrival order.
+
+A foreign producer may send only a token or a payload with a transferable
+native contract. Never expose a frame pointer to it. Construct any
+thread-bound value or error on the owner. Keep registration and close
+under the inbox lock of section 4. Winning delivery gives the payload
+to the loop, even if the frame closes before dispatch. Winning close
+invalidates that turn and makes a later delivery cleanup-only. A token
+for that turn can never resume a replacement frame.
+
+**Proofs.** Record the thread of entry, each step, close and release for
+a task, a generator and an async generator. Include two independent
+loops, a callback on a worker and both orders of close and delivery.
+Use an owned value that cannot change threads across a wait. Reject a
+missing or incompatible host loop before user code. Exercise stale
+tokens after slot reuse. The owner must release a late outcome exactly
+once when its protocol requires disposal there.
 
 **No loan of the caller crosses a suspension** (part 9, section 6). The frames rely on this rule. It covers an owned input, a capture, an interface value and a value that only a release uses, also if the `await` has its result already, and it does not depend on `Sendable`. A value that ends before the first suspension is not concerned: `f(view: owned<View>)` that consumes `view` before its first `await` is valid, and `view` is a variable of the first part and no field of the frame. A generator accepts no loan as an input at all (ORIGIN02), because nothing of it runs in the call.
 
@@ -192,6 +219,10 @@ options check and generate the body through the ordinary tree and printer.
 A task may fail after a successful call. Protect the whole call and wait
 when `fails || waits`.
 
+At a void entry, each task must be awaited by another task or closed
+before the call returns. Run the loop only if a library has registered
+work. Both forms drain owner-only cleanup before detaching the loop.
+
 The order for a task entry is shown below. The owner first creates the
 loop so even an immediate call can register work.
 
@@ -201,7 +232,7 @@ loop so even an immediate call can register work.
         loop.run(entry^)
     on failure
         retain the failure
-    close the loop and release undelivered values
+    retire waits, drain owner-only cleanup, then close and release remaining values
     report the last failure, if any
 
 `Loop.run` in `src/runtime/loop.mojo` takes the result-free task by
@@ -227,8 +258,16 @@ inbox and live registrations under the lock. Recheck after every wake.
 If a registration remains, sleep without a time limit using a wait that
 releases the lock atomically. If no work or delivery remains and no
 producer can wake the loop, report a stalled entry through the normal
-failure path. On shutdown, detach registrations while closing the inbox.
-Release values outside the lock according to section 4.
+failure path.
+
+Keep an independent count of pending owner-only disposal obligations.
+Closing a frame withdraws its source of progress immediately. Before
+shutting the inbox, drain any owner-only deliveries until consumed
+or cancellation is acknowledged. A closed frame remains closed.
+Then detach the remaining registrations and close the inbox under
+the lock. Release values outside the lock according to section 4.
+A late result may be disposed of by the sender only if the protocol
+authorizes it.
 
 ### Proofs
 

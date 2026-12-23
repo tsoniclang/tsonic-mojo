@@ -7,8 +7,8 @@ The tests run after each slice, not during it. Each slice ends with a commit tha
 | | Contents | Done when | Needs from the shared compiler |
 | --- | --- | --- | --- |
 | 1 | The old code is removed. Tree, printer, start file, options, manifest, command. Functions, numbers with all checks, text with `+` and templates from texts, integers and truth values, branches, loops, failures of the language, one native file for output. The structure test, the runner for cases. | a program of several modules that computes and prints is built by `tsonic-mojo build` and `mojo build` and gives the expected output; all shared cases about numbers and control agree | S1, S6, S8 |
-| 2 | Classes, releases with flags, constructors, copies, errors with `try`, `catch`, `finally`, instances | the recorded order of releases agrees with JavaScript in every shared program; no block is left | S3 (loan flow), S5 |
-| 3 | Unions, absence, fixed arrays, constants, loans in values and results, classes that contain themselves | the same | S9 |
+| 2 | Classes, releases with flags, constructors, copies, errors with `try`, `catch`, `finally`, instances | the recorded order of releases agrees with JavaScript in every shared program; no block is left | S3 (loan flow), S5, S13 |
+| 3 | Unions, absence, fixed arrays, constants, loans in values and results, classes that contain themselves | the same | S9, S13 |
 | 4 | Lists, slices, `split`, text with positions, numbers as text, maps and sets, `for…of` over all of these and `Indexed` | proofs 1 to 3 of part 18 | steps 4 to 6 of part 13, section 12; S11 |
 | 5 | Function values, interface values, `Shared`, `Weak`, `Atomic`, `Mutex` | a program with threads from a native file runs under the address checker | S3 (who can start a task), S4, S5 (`Shared`) |
 | 6 | The loop, tasks, sequences, async generators, `for await`, `Pending` | the proofs of part 15, section 4; the programs of P17 | S2, S3, S10, S12 |
@@ -38,7 +38,6 @@ All were approved in the reviews of 2026-12-23, C3, C7 and C8 in the form below.
 
 **For Jeswin**
 - S9: whether releases of any depth are promised.
-- Whether a task is bound to its thread.
 - Whether `await` of a result that is there already goes on at once or through the queue. The program can see the difference. This design keeps the queue, as on JavaScript. For five nested functions the queue costs 50 ns, going on at once 25 to 44 ns.
 
 **For this work**

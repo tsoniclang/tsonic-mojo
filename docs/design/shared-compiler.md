@@ -1,6 +1,6 @@
 # What this target needs from the shared compiler
 
-All answers are described in the shared design on the branch `modules-frontend` of tsonic (commit 4b9c3671c). "00.7" is `lld/00-core-and-program.md`, section 7, "Answers that several backends need"; "14.4" is part 14, section 4. This file has the reason and an example for each. `Program` gives each answer before the slice of [work.md](work.md) that needs it. The backend does not compute it itself.
+The original baseline is `modules-frontend` at `4b9c3671c` in the shared compiler. Later decisions below identify the relevant revisions. “00.7” means section 7 of `lld/00-core-and-program.md` and “14.4” means part 14 section 4. Each answer belongs to the shared compiler before the slice of [work.md](work.md) that consumes it.
 
 | | Subject | Described in | Slice |
 | --- | --- | --- | --- |
@@ -15,7 +15,8 @@ All answers are described in the shared design on the branch `modules-frontend` 
 | S9 | release of deep structures | open, for Jeswin | 3 |
 | S10 | native code that gives a result later | open: `protocol` in 14.7 has no values yet | 6 |
 | S11 | rules for `trim`, `upper`, `lower` | part 18, section 2 | 4 |
-| S12 | no loan of the caller crosses a suspension | part 9, section 6 | 6 |
+| S12 | No caller loan crosses a suspension. Tasks and both sequence types stay on their owner thread. | Part 9 section 6 at `3be97f557` | 6 |
+| S13 | Explicit copy available for an individual closed type | Agreed, publication pending | 2, 3 |
 
 ## Reasons and examples
 
@@ -52,8 +53,8 @@ A body that is cut into states is not needed. Keeping the written loops was up t
 **S10.** Proposed as the first value of `protocol`, `"settled by native code"`:
 1. The result or an error is given once, on any thread. Either side can end first.
 2. Another thread can give only a value that may change its thread, or a sign without a value. A result that is bound to the thread of the owner is made, used and released there, never on the thread of the producer.
-3. The program goes on, closes and releases on the thread on which the task was started. Whether the language says that tasks are bound to their thread is open, for Jeswin. Until then this target refuses to give a task to another thread.
-4. After a close, a late result is released, by the thread of the owner if it is still there. Closing stops the waiting and not the producer, so a producer that goes on after the call can use no input that is lent.
+3. The program continues, closes and releases on the thread where execution started, as required by part 9 section 6.
+4. Close ends the wait. An operation still running after close may keep no input loan. If the outcome requires owner-thread disposal, retain the loop until the delivery or confirmed cancellation. Otherwise the native protocol must authorize disposal after loop shutdown.
 
 **S11.** `lower` of Mojo gives `ασ` for `ΑΣ`, and `strip` leaves white space outside ASCII (P4). The runtime has its own tables. They should be generated from one list in the shared compiler, so that the version of Unicode is the same for every target.
 
@@ -62,6 +63,14 @@ A body that is cut into states is not needed. Keeping the written loops was up t
     async function show(view: owned<View>): Task<void> { await tick(); print(view.text); }
 
 `View` contains a `borrow<string>`. The caller could release the text while `show` waits. A function that consumes `view` before its first `await` stays valid: the first part runs inside the call, and `view` is no field of the frame.
+
+**S13.** At `Copy` the source may have a union type which still
+includes a member that the program has already ruled out. Use the
+public query backed by `Layouts.expand` and `supportsCopy` with
+`explicitCopy`. A type with an explicit copy may have no implicit
+copy. Release duties and field layout cannot answer this question.
+Wait for the shared answer before emitting a union helper. [Values](values.md)
+specifies how to implement a permitted operation.
 
 ## Details that the shared design has taken over
 
