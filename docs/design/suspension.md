@@ -50,7 +50,7 @@ Mojo has no `goto`, so a step begins at the top and skips to its place. The writ
 | written loops with skipping | 0.74 to 0.92 |
 | one loop over states | 1.16 to 1.24 |
 
-The optimizer can still see the loop in the first form. So the shared compiler should give the suspensions of a body and what lives across each, and not a body that is already cut into states (S3).
+The optimizer can still see the loop in the first form. So this backend needs the suspensions of a body and what lives across each, and not a body that is already cut into states (S3).
 
 ## 3. Where a frame lies
 
@@ -91,7 +91,7 @@ Each thread that runs async code has one `Loop`. `start.mojo` makes it, starts `
 - **One step for each outcome.** `frame` and `step` in the place lead to the innermost frame that waits. If it ends, they are set to the frame around it. So going on does not begin at the outermost frame each time.
 - **Order.** An outcome is delivered through `ready`, also if it is there already, as on JavaScript today. Code after a call of an async function therefore runs before what follows the first `await` inside of it. One function, `Loop.next`, decides this. If the language chooses to go on at once, only this function changes.
 - **Loops do not grow.** One step ends before the next begins. A million ready awaits in one body kept the queue at one entry (P17).
-- **The loop is an input.** Mojo has no variables outside of functions. A function that can start a task gets the loop as a hidden first input. `Program` has to say which functions these are, also for hooks, function types and interfaces (S3).
+- **The loop is an input.** Mojo has no variables outside of functions. A function that can start a task gets the loop as a hidden first input. `Program` says which functions these are (S3). Every function value and every slot of an interface takes the loop, because a caller does not know what is behind it.
 
 **Closing** goes from the outer frame to the inner one. `closing` is set, and the frame takes the way `closed` of the plan: it passes the handlers, runs the finalizers and releases what is there. `CLOSE01` guarantees that it does not wait. Then the token becomes stale. A chain of tasks in which each one has the next is closed with the list of pending work of [values.md](values.md), section 2, so its length does not matter for the stack.
 
@@ -158,4 +158,4 @@ The language starts no thread. A native file or a library does. `Shared`, `Atomi
 
 **A task belongs to the thread on which it was started.** Its steps, its close and the release of its result happen there. `SEND01` stays as it is in the coming PR, and there `Task<T>` can be sent if `T` can. This target cannot do that: a program that gives a `Task` or an `AsyncSequence` to another thread is refused with MOJO_LIMIT at that place. If the proposal is accepted that tasks are bound to their thread, the shared compiler refuses it, and the check here goes away.
 
-**Loans inside of an owned input.** A frame must not contain a loan of the caller. Part 9 refuses `owned<View>` across an `await` only because `View` is not `Sendable`. This design relies on the refusal itself, also on one thread (S12).
+**No loan of the caller crosses a suspension** (part 9, section 6). The frames rely on this rule. It covers an owned input, a capture, an interface value and a value that only a release uses, also if the `await` has its result already, and it does not depend on `Sendable`. A value that ends before the first suspension is not concerned: `f(view: owned<View>)` that consumes `view` before its first `await` is valid, and `view` is a variable of the first part and no field of the frame. A generator accepts no loan as an input at all (ORIGIN02), because nothing of it runs in the call.

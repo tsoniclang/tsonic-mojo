@@ -138,7 +138,7 @@ Two pointers: the environment, and a function that gets the environment as its f
 - A function of the program as a value has an empty environment.
 - **Environment in the frame**, if the closure does not outlive its function: a struct in a local variable, no block.
 - **Environment on the heap** otherwise. The block begins with the function that releases it. It has one owner, and the plan says when it is released.
-- Which of the two it is should be a fact in `Program` (S4). Without it, every closure that is stored or returned needs a block.
+- `Program` says which of the two it is (S4).
 - A call costs 1.1 ns, and 0.2 ns if Mojo can inline the function that takes the closure (P8). `ValueTarget.known` in `Program` names the only function that can be called, if there is one. Then the call is written directly.
 
 By hand one would write a parameter `[F: def(Int32) -> Int32]`, which costs nothing at run time and makes a copy of the function for each closure. A Tsonic program that wants this uses an interface as a bound of a type parameter.
@@ -182,7 +182,7 @@ Every file has its own tests in Mojo and knows no type of a program. Functions t
 | place | `lend`, `lendmut`, `base`, `basemut`, `weaken`: the only functions that make a loan | |
 | number | division and remainder toward zero, remainder of floats, conversions with a check, checked arithmetic, shifts | failure |
 | numbertext | text of each number type, `parse` | |
-| text | compare, find, split, join, trim, upper and lower, counts, bytes, characters | failure |
+| text | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | failure |
 | position | `Position` and its functions | text, failure |
 | list | remove, resize, release of a list of planned elements | failure, slot |
 | slice | checked part, split | failure |

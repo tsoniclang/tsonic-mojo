@@ -1,6 +1,6 @@
 # Design of the target Mojo
 
-State: proposal of 2026-12-23, corrected after the review of the same day (letters A-413 to A-415). No product code exists for it. The code that is in this repository today belongs to an older design and is removed by the first commit of the work described in [work.md](work.md).
+State: proposal of 2026-12-23, corrected after the reviews of the same day (letters A-413 to A-415). No product code exists for it. The code that is in this repository today belongs to an older design and is removed by the first commit of the work described in [work.md](work.md).
 
 | File | Contents |
 | --- | --- |
@@ -16,7 +16,7 @@ State: proposal of 2026-12-23, corrected after the review of the same day (lette
 
 ## Coverage of the coming language
 
-Every feature of parts 9, 11 and 13 to 18 of the shared compiler (branch `modules-and-targets`, commit 2df41aa12). "Ran" means that a small program written by hand in the planned form was built and gave the right result. "Measured" means that its time or size is in [measurements.md](measurements.md). "Designed" means that nothing was run. No row has product code.
+Every feature of parts 9, 11 and 13 to 18 of the shared compiler (branch `modules-frontend`, commit b3d7d9966). "Ran" means that a small program written by hand in the planned form was built and gave the right result. "Measured" means that its time or size is in [measurements.md](measurements.md). "Designed" means that nothing was run. No row has product code.
 
 | Feature | Form in Mojo | Section | State | Open |
 | --- | --- | --- | --- | --- |
@@ -61,7 +61,7 @@ Every feature of parts 9, 11 and 13 to 18 of the shared compiler (branch `module
 | copies of plain values that cross | none needed: both sides have the same types, and an input is lent or moved | libraries 4 | designed | S7 |
 | functions as inputs | a small closure around the function value | libraries 4 | ran (P16) | |
 | **Modules** | | | | |
-| `wantedModules`, `describeModule`, `declareItem`, `state…`, `omitItem` | answered by the reader from `mojo doc` | libraries 5, 8 | reading ran (P16), answers designed | `protocol` |
+| `wantedModules`, `describeModule`, `declareItem`, `stateRequires` and the other statements, `omitItem`, `omittedInput`, `omittedKind` | answered by the reader from `mojo doc` | libraries 5, 8 | reading ran (P16), answers designed | `protocol` |
 | ids and links | id from the signature, exact choice of the overload | libraries 6 | ran for functions (P16) | methods with equal overloads |
 | native files | compiled in place through a link to the folder | output 5, libraries 7 | ran (P7) | |
 | files for one target, ambient modules, installed packages | finished before the backend | libraries 8 | nothing to do | |
@@ -81,7 +81,7 @@ None of these changes a rule of the language.
 | F7 | With a wildcard origin Mojo checks neither overlap nor the life of the owner. | its manual, P18 | the backend checks rules of its own before it prints |
 | F8 | An input of a small type is passed by value, so a loan of it does not refer to the variable of the caller. The address checker does not report the error. | its manual, P18 | such inputs are declared with `ref` |
 | F9 | There are no variables outside of functions. | Mojo refuses one: "global variables are not supported" | the loop is a hidden input (S3) |
-| F10 | Nothing says that a function of a library is safe to call. | its documentation, P16 | it has to be acknowledged, unless the package has written rules |
+| F10 | Nothing says that a function of a library is safe to call. Subscripts of its containers are checked by default, and the option `ASSERT=none` removes the check. | its documentation, P16, P20 | the call has to be acknowledged, unless the package has written rules or the function is in our list for Mojo's own library ([libraries.md](libraries.md), section 5) |
 
 The shared compiler is described in `spec/current` of the repository tsonic: `HLD.md` and the parts `lld/00` to `lld/18`. "Part 14" in these files means `lld/14-descriptions.md`. Numbers such as P9 refer to rows in [measurements.md](measurements.md), and numbers such as S1 to [shared-compiler.md](shared-compiler.md).
 

@@ -12,6 +12,7 @@ How the target answers `find` and `describe` of the shared compiler (part 14), a
 | libraries/signature | the text of a type, an origin, a condition as a tree | forms |
 | libraries/forms | the form of a type in Tsonic, for inputs and results | which function is chosen |
 | libraries/describe | the answer: modules, declarations, facts, omissions | the rules of the checker |
+| libraries/standard | the functions of Mojo's own library that need nothing, for the pinned version | everything about other packages |
 | libraries/links | for each id the exact function, its parameters and conversions | |
 | src/emit/library | the call with its conversions | choosing |
 
@@ -74,13 +75,32 @@ A name such as `std.math` or `acme.text` is what Mojo itself writes after `from`
 | `contains` | nothing without an origin parameter; else the loan, for reading or for change |
 | `copies` | `no`; `yes` only from written rules |
 | `release` | the destructor: the platform, cannot fail. A struct that is not `Deinitable` must be finished with one of its functions that take `deinit self`. |
-| `requires` | Mojo does not mark unsafe functions. A name with `unsafe_` or a pointer with an unsafe origin shows that there is a condition. A name without it shows nothing. So `nothing` comes only from written rules of the package or of its native file. Without rules the condition is the text "Mojo does not state whether this call is safe", which the program has to acknowledge. |
+| `requires` | Mojo does not mark unsafe functions. A name with `unsafe_` or a pointer with an unsafe origin shows that there is a condition. A name without it shows nothing. So `nothing` has only the two sources described below. Otherwise the condition is the text "Mojo does not state whether this call is safe", which the program has to acknowledge. |
 | `thread` | not stated by Mojo. The profile says "program": a library is called on the thread of the caller, and only a native file with its own rules can say `any`. |
 | `sendable`, `shareable` | no |
 | `accepts` | `passes` if the parameter is `raises`, else `no` |
 | `protocol` | none. Asynchronous functions are left out, because their type is private in Mojo. |
 
 **Guarantee.** "A loan goes only where its origin stands" is the guarantee of Mojo for code without unsafe parts. Mojo does not mark unsafe code in a signature unless its name says so. A library that breaks its own signature is outside of what can be proved, as with every description. The sources of a result include inputs that are passed by value and contain a loan, such as a `Span`. This guarantee is about where a loan goes. It says nothing about `requires`, about threads, or about whether two inputs may overlap; an overlap needs the proof of rule G4 as in every call.
+
+**Who states that a call needs nothing.** There are two sources, and no setting in `tsonic.json` that trusts a package.
+
+1. **Written rules**: `rules.json` of a package, or of a native file for its own functions.
+2. **A list of this target for Mojo's own library**, `libraries/standard.json`. It is a list of what is allowed and not of exceptions. It holds only for the pinned version. With another version of Mojo it states nothing. A function gets a row if both are true:
+   - The documentation says that the call is checked, or that it has a result for every input. The row has the full signature, this sentence and its page.
+   - A test calls it at its limits, with `-O0`, with `-O3`, and with `-O3 -D ASSERT=none`. All three give the documented result.
+
+The third build is needed because `ASSERT=none` belongs to the user of the output, and it removes checks (P20):
+
+| Call | `-O3` | `-O3 -D ASSERT=none` |
+| --- | --- | --- |
+| `list[5]`, `list[-1]`, `span[5]`, `array[5]` of three elements, `text[byte=9]` | ends the program | reads other memory |
+| `list[1:9]`, `pop` of an empty list | ends the program | goes on without a message; the part has the length 8 |
+| `value()` of an empty `Optional` | ends the program | ends the program |
+| `atof("no")` | raises an error | raises an error |
+| smallest `Int` `//` -1, `1 << 64`, `factorial(25)` | an arbitrary number | an arbitrary number |
+
+So subscripts of containers are not in the list. Neither are functions whose documentation says nothing about their limits, which is the usual case: of the 2,444 functions in the documentation of the library, counting each overload, 329 mention a check or a condition at all. `sqrt` gave `nan` for -1 in every build, but its documentation does not say so, and it needs an acknowledgement or a native file with rules. Lists, texts and numbers of a Tsonic program are not concerned. They use the runtime and the checks of the language, not descriptions.
 
 **Access.** A link states for each input whether it is for reading or for change. Only `weaken` may stand between the program and the library, never the other direction (rule G2). An input for reading of which a loan is returned gets the place and not a value, because Mojo passes small types by value ([values.md](values.md), section 3).
 
@@ -102,15 +122,22 @@ A native file uses ordinary types of Mojo, those of section 4. It can import the
 
 ## 8. How the functions of the interface are used
 
-| Function of part 11 | By the reader |
+The names are those of `docs/guide/frontend.md` in tsonic (branch `modules-frontend`).
+
+| Function | By the reader |
 | --- | --- |
 | `wantedModules`, `spelledMembers` | come from the shared command. The reader gets all rows at once and starts `mojo doc` once for each package. |
+| `answerMissing` | comes from the shared command: a file of the program is not there |
 | `answerUnknown` | no package has the name; the reason names the folders that were searched |
 | `describeModule` | one for each module of a package that something is used from |
-| `declareItem`, `declareMember` | the text in Tsonic. The id is instance, module, owner, name and the signature as Mojo writes it. |
+| `declareItem`, and `declareMember` (part 14, not yet in the interface) | the text in Tsonic. The id is instance, module, owner, name and the signature as Mojo writes it. |
 | `referTo`, `passOn` | a type of another module; a name that `__init__.mojo` passes on. The JSON gives the path of each type. |
-| the `state…` functions | section 5 |
-| `omitItem`, `omittedInput` | every overload without a form, with what is known of its inputs |
+| `stateRequires`, `stateThread` | always, because both have to be stated: section 5 |
+| `stateFact` | `fails`, `keeps`, `escapes`, `accepts`. `ends` and `reenters` are not stated, so they have their careful values. |
+| `stateWrites` | for a `mut` input: `replace` after success, and after an error if the function can fail |
+| `stateCalls` | for an input that is a function: section 4 |
+| `stateText`, `stateNumber`, `stateTruth` | never: Mojo has no types for single values |
+| `omitItem`, then `omittedInput` or `omittedKind` | every overload without a form: its owner, name, number of inputs and reason. For each input its type if it has one in Tsonic, else one of the kinds `text`, `number`, `truth`, `list`, `function`, `object`, `null` if that is certain. |
 | `nameItems`, `nameItem` | the external declarations of a native file |
 
 Ambient modules, files for one target (`name.mojo.ts`) and names of installed Tsonic packages are finished in the shared compiler and its command. Nothing of them reaches the backend: `Program` has only the module that is in force.

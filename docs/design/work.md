@@ -10,7 +10,7 @@ Phase 2 begins after this design is approved. The tests run after each slice, no
 | 2 | Classes, releases with flags, constructors, copies, errors with `try`, `catch`, `finally`, instances | the recorded order of releases agrees with JavaScript in every shared program; no block is left | S3 (loan flow), S5 |
 | 3 | Unions, absence, fixed arrays, constants, loans in values and results, classes that contain themselves | the same | S9 |
 | 4 | Lists, slices, `split`, text with positions, numbers as text, maps and sets, `for…of` over all of these and `Indexed` | proofs 1 to 3 of part 18 | steps 4 to 6 of part 13, section 12; S11 |
-| 5 | Function values, interface values, `Shared`, `Weak`, `Atomic`, `Mutex` | a program with threads from a native file runs under the address checker | S4 |
+| 5 | Function values, interface values, `Shared`, `Weak`, `Atomic`, `Mutex` | a program with threads from a native file runs under the address checker | S3 (who can start a task), S4, S5 (`Shared`) |
 | 6 | The loop, tasks, sequences, async generators, `for await`, `Pending` | the proofs of part 15, section 4; the programs of P17 | S2, S3, S10, S12 |
 | 7 | Reader of libraries, links, checks of native files, `Unknown` | a program that uses `std` and a small package from pixi | S7, parts 13 and 14 |
 | 8 | Tsumo and the compiler itself with this backend, comparison with programs written by hand | the compiler that was built by Mojo gives the same output as the one on Node | the platform modules for Mojo |
@@ -19,7 +19,7 @@ Slices 5 and 6 can change places. Slice 7 needs only slices 1 to 3.
 
 ## 2. Choices
 
-C1, C2, C4, C5, C6, C9 and C10 were approved in the review of 2026-12-23. C3, C7 and C8 were changed after it and wait for approval.
+All were approved in the reviews of 2026-12-23, C3, C7 and C8 in the form below.
 
 | | Choice | Alternative |
 | --- | --- | --- |

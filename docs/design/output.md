@@ -110,6 +110,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       find.mjs                from a name to a package on the disk
       forms.mjs               the form of a type of Mojo in Tsonic
       links.mjs               the exact function behind each description
+      standard.json           functions of Mojo's own library that need nothing, each with its source
       signature.mjs           the text of a type, an origin and a condition as a tree
       tool.mjs                starting `mojo doc`, its version, the cache
     command/
@@ -125,7 +126,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       runtime.test.mjs        builds and runs the tests of the runtime
       runtime/                tests in Mojo, one for each file of the runtime
       libraries.test.mjs
-      libraries/              small Mojo packages, their descriptions
+      libraries/              small Mojo packages, their descriptions; calls at the limits for `standard.json`
       cost.test.mjs           ours against Mojo written by hand
       cost/
       support/
@@ -133,7 +134,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         build.mjs             `mojo build` with limits for memory, time and processes
         join.mjs              many cases as one program
 
-**Files that should not be here.** The backend for JavaScript has files that contain nothing of JavaScript: `layout/bodies`, `layout/order`, `emit/outline`, `emit/exits`, `emit/releases`, `emit/cases`, `selection/reach`, `selection/exports` and `selection/operands`. This design expects them in the shared compiler (S6). If they stay in the backends, each of them is added here.
+**Files that are not here.** The backend for JavaScript has files that contain nothing of JavaScript: `layout/bodies`, `layout/order`, `emit/outline`, `emit/exits`, `emit/releases`, `emit/cases`, `selection/reach`, `selection/exports` and `selection/operands`. They move to the shared compiler before slice 1 (S6).
 
 ## 2. Imports
 
@@ -157,8 +158,8 @@ The folders have one order: tree, runtime, printer, layout, selection, emit, pro
 | what a release does | `Cleanup { hook, parts }` | layout/automatic, emit/release |
 | when what is released | `exits`, `replaced`, `continuations`, `flags` | emit/failure, emit/release |
 | what can fail, and what ends | `fails`, `completes` | emit/failure, emit/control |
-| which temporaries can be written at their use | `nesting` | emit/operand |
-| what lives across a suspension, what is filled at each exit | `live`, S2 | emit/suspend |
+| which temporaries can be written at their use | the second function of `program/nesting` (S1) | emit/operand |
+| what lives across a suspension, what is filled at each way out | `live`, S2 | emit/suspend |
 | who made a task, who can start one | S3 | layout/suspended, emit/call |
 | access, sources and last use of each loan, proofs of no overlap | S3 | emit/grant |
 | functions behind an interface | deliveries | layout/table |

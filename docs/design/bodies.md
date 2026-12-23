@@ -59,6 +59,8 @@ A slot with a loan is a `Pointer`, with the origin for reading or the one for ch
 | `ClosureBuild`, `InterfaceBuild` | [values.md](values.md), sections 4 and 5 |
 | `Widen` | nothing if the form is the same, else a new union with the mapped tag |
 | `Call` | `f(a, b)`; the receiver is the first input |
+| `Join` | `join` of the runtime: it measures all parts, takes one block and writes them |
+| `Find` | one search in the map. The result is the position of the entry, or none. The step to the value uses the position. |
 | `Scope` | nothing; its slots are declared inside |
 | `Leave` | section 6 |
 
@@ -100,7 +102,7 @@ More cases that ran (P3): `o.inner.value + replace(o)` gives 51 instead of 6, `a
 - A real loan, such as an input `mut<T>`, is never replaced by a copy. Its base and its indexes get names instead.
 - Checks and errors keep their order: the check of an index runs where core has it.
 
-The answer comes from `nesting` of `Program` (S1). It says only when something is read. Whether an address, a copy or a block can be left out is decided separately, in `layout`. A test compares each program with one in which nothing is nested.
+The answer comes from the second function of `program/nesting`, for targets that read when the operation runs (S1). It says only when something is read. Whether an address, a copy or a block can be left out is decided separately, in `layout`. A test compares each program with one in which nothing is nested.
 
 An operation that becomes a statement first gives a name to every open expression. An expression is at most 100 deep.
 
