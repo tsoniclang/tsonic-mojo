@@ -6,7 +6,7 @@ The tests run after each slice, not during it. Each slice ends with a commit tha
 
 | | Contents | Done when | Needs from the shared compiler |
 | --- | --- | --- | --- |
-| 1 | The old code is removed. Tree, printer, start file, options, manifest, command. Functions, numbers with all checks, text with `+` and templates, branches, loops, failures of the language, one native file for output. The structure test, the runner for cases. | a program of several modules that computes and prints is built by `tsonic-mojo build` and `mojo build` and gives the expected output; all shared cases about numbers and control agree | S1, S6, S8 |
+| 1 | The old code is removed. Tree, printer, start file, options, manifest, command. Functions, numbers with all checks, text with `+` and templates from texts, integers and truth values, branches, loops, failures of the language, one native file for output. The structure test, the runner for cases. | a program of several modules that computes and prints is built by `tsonic-mojo build` and `mojo build` and gives the expected output; all shared cases about numbers and control agree | S1, S6, S8 |
 | 2 | Classes, releases with flags, constructors, copies, errors with `try`, `catch`, `finally`, instances | the recorded order of releases agrees with JavaScript in every shared program; no block is left | S3 (loan flow), S5 |
 | 3 | Unions, absence, fixed arrays, constants, loans in values and results, classes that contain themselves | the same | S9 |
 | 4 | Lists, slices, `split`, text with positions, numbers as text, maps and sets, `for…of` over all of these and `Indexed` | proofs 1 to 3 of part 18 | steps 4 to 6 of part 13, section 12; S11 |

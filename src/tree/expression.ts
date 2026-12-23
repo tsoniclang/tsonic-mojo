@@ -69,5 +69,12 @@ export class Choice implements ImplicitlyCopyable {
     }
 }
 
+// `x^` moves the value out of a place.
+export class Take implements ImplicitlyCopyable {
+    readonly place: Id<Expression>;
+
+    constructor(place: Id<Expression>) { this.place = place; }
+}
+
 export type Expression = Reference | Intrinsic | TextLiteral | TruthLiteral | IntegerLiteral | FloatLiteral | Invoke | Specialize
-    | Unary | Binary | Choice;
+    | Unary | Binary | Choice | Take;

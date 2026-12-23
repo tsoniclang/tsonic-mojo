@@ -4,7 +4,7 @@ import { Uint32Vector } from "@base/uint32-vector";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
-import { Binary, Choice, Invoke, Reference, Specialize, Unary, type Expression } from "../tree/expression.js";
+import { Binary, Choice, Invoke, Reference, Specialize, Take, Unary, type Expression } from "../tree/expression.js";
 import type { Intrinsic } from "../tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { accessStrength, choiceStrength, orStrength, primaryStrength } from "../tree/precedence.js";
@@ -57,12 +57,19 @@ export class Code {
         this.out.text("]");
     }
 
-    private intrinsic(this: mut<Code>, row: Intrinsic): void { this.out.text(this.names.intrinsic(row.name)); }
+    private intrinsic(this: mut<Code>, row: Intrinsic): void {
+        this.out.text(this.names.intrinsic(row.name));
+        const member = row.member;
+        if (member === null) return;
+        this.out.text(".");
+        this.out.text(member);
+    }
 
     // The operand that begins the text of an expression.
     private first(row: Expression): Id<Expression> | null {
         if (is<Binary>(row)) return row.left;
         if (is<Invoke>(row)) return row.callee;
+        if (is<Take>(row)) return row.place;
         return is<Choice>(row) ? row.yes : null;
     }
 
@@ -110,6 +117,7 @@ export class Code {
             this.list(row.inputs);
             return this.out.text(")");
         }
+        if (is<Take>(row)) return this.out.text("^");
         if (is<Choice>(row)) {
             this.out.text(" if ");
             this.expression(row.test, orStrength);

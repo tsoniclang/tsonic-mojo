@@ -1,5 +1,5 @@
 import { is, type uint32 } from "@platform/core";
-import { Binary, Choice, Invoke, Unary, type Expression, type Reference, type Specialize } from "../tree/expression.js";
+import { Binary, Choice, Invoke, Take, Unary, type Expression, type Reference, type Specialize } from "../tree/expression.js";
 import type { Intrinsic } from "../tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral, type TextLiteral, type TruthLiteral } from "../tree/literal.js";
 import { accessStrength, choiceStrength, primaryStrength, relationStrength } from "../tree/precedence.js";
@@ -9,6 +9,7 @@ export function strength(row: Expression): uint32 {
     if (is<Binary>(row)) return row.operator.strength;
     if (is<Unary>(row)) return row.operator.strength;
     if (is<Invoke>(row)) return accessStrength;
+    if (is<Take>(row)) return accessStrength;
     if (is<IntegerLiteral>(row)) return integerStrength(row);
     if (is<FloatLiteral>(row)) return floatStrength(row);
     if (is<Choice>(row)) return choiceStrength;

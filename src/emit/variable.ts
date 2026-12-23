@@ -1,0 +1,171 @@
+import { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
+import type { BodyRows } from "@core/body";
+import { Leave, ReturnExit } from "@core/control";
+import { Inputs, resultOf } from "@core/inputs";
+import type { OperationId, OperationRow } from "@core/operation";
+import { ElementStep, type PlaceId } from "@core/place";
+import { type Continuation } from "@core/release";
+import { isResult, type Slot, type SlotId, SlotUse } from "@core/slot";
+import { Write } from "@core/transfer";
+import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
+import { type Outline, Spot } from "@program/outline";
+import type { Levels } from "./level.js";
+import type { Source } from "./source.js";
+
+// Finds for every slot whether it has a variable, and where that is declared: in the innermost block that contains every
+// use, before the first of them.
+export class Variables {
+    // One more than the block, or zero, and the position there.
+    private blocks: Uint32Vector;
+    private positions: Uint32Vector;
+    // One more than the first operation that writes, or zero, and whether the slot is declared there.
+    private writers: Uint32Vector;
+    private starts: Uint32Vector;
+    private reads: Uint32Vector;
+    // One for a result slot of which every write is followed by the return.
+    private direct: Uint32Vector;
+
+    constructor(source: Source, outline: Outline, levels: Levels) {
+        const rows: borrow<BodyRows> = source.code.body.rows;
+        const count = rows.slots.count();
+        this.blocks = zeros(count);
+        this.positions = zeros(count);
+        this.writers = zeros(count);
+        this.starts = zeros(count);
+        this.reads = zeros(count);
+        this.direct = zeros(count);
+        this.operations(source, levels);
+        for (let position: uint32 = 0; position < count; position += 1) if (this.first(source, levels, position)) this.starts.replace(position, 1);
+        this.results(source, outline);
+    }
+
+    private operations(this: mut<Variables>, source: Source, levels: Levels): void {
+        const rows: borrow<BodyRows> = source.code.body.rows;
+        let inputs = new Inputs();
+        for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
+            const id = new Id<OperationRow>(position);
+            const operation = rows.operations.at(id).operation;
+            const spot = levels.operation(id);
+            inputs.read(rows, operation);
+            for (let input: uint32 = 0; input < inputs.count(); input += 1) this.use(source, levels, inputs.at(input).slot, spot);
+            const result = resultOf(operation);
+            if (result !== null) this.write(levels, result, id);
+            if (!is<Write>(operation)) continue;
+            const place = source.place(operation.place);
+            const root = place.root;
+            if (is<Id<Slot>>(root) && place.steps.count === 0) this.write(levels, root, id);
+        }
+    }
+
+    private mention(this: mut<Variables>, levels: Levels, slot: SlotId, spot: Spot): void {
+        const block = this.blocks.at(slot.position);
+        const joined = block === 0 ? spot : levels.join(new Spot(block - 1, this.positions.at(slot.position)), spot);
+        this.blocks.replace(slot.position, joined.block + 1);
+        this.positions.replace(slot.position, joined.position);
+    }
+
+    // A loan that only names a place uses what is in that place.
+    private use(this: mut<Variables>, source: Source, levels: Levels, slot: SlotId, spot: Spot): void {
+        this.reads.replace(slot.position, 1);
+        this.mention(levels, slot, spot);
+        const named = source.named(slot);
+        if (named !== null) this.place(source, levels, named, spot);
+    }
+
+    private place(this: mut<Variables>, source: Source, levels: Levels, id: PlaceId, spot: Spot): void {
+        const rows: borrow<BodyRows> = source.code.body.rows;
+        const place = rows.places.at(id);
+        const root = place.root;
+        if (is<Id<Slot>>(root)) this.use(source, levels, root, spot);
+        for (let position: uint32 = 0; position < place.steps.count; position += 1) {
+            const step = rows.steps.at(rows.pool.at(place.steps, position));
+            if (!is<ElementStep>(step)) continue;
+            const index = step.index;
+            if (is<Id<Slot>>(index)) this.use(source, levels, index, spot);
+        }
+    }
+
+    private write(this: mut<Variables>, levels: Levels, slot: SlotId, id: OperationId): void {
+        const spot = levels.operation(id);
+        const first = this.writers.at(slot.position);
+        if (first === 0 || spot.position < levels.operation(new Id<OperationRow>(first - 1)).position) {
+            this.writers.replace(slot.position, id.position + 1);
+        }
+        this.mention(levels, slot, spot);
+    }
+
+    // Whether the first operation that writes the slot is where the slot is declared.
+    private first(source: Source, levels: Levels, slot: uint32): boolean {
+        if (this.writers.at(slot) === 0) return false;
+        const id = new Id<OperationRow>(this.writers.at(slot) - 1);
+        if (source.code.facts.operations.at(id).previous !== null) return false;
+        const written = levels.operation(id);
+        return written.block + 1 === this.blocks.at(slot) && written.position === this.positions.at(slot);
+    }
+
+    private results(this: mut<Variables>, source: Source, outline: Outline): void {
+        const rows: borrow<BodyRows> = source.code.body.rows;
+        const late = delayed(source, outline);
+        for (let position: uint32 = 0; position < rows.slots.count(); position += 1) {
+            if (!isResult(rows.slots.at(new Id<Slot>(position)))) continue;
+            if (this.reads.at(position) === 0 && late.at(position) === 0) this.direct.replace(position, 1);
+            // The return reads it.
+            this.reads.replace(position, 1);
+        }
+    }
+
+    // Whether something uses the value after it was written.
+    read(slot: SlotId): boolean { return this.reads.at(slot.position) !== 0; }
+
+    // Whether the value is written in the `return`.
+    returned(slot: SlotId): boolean { return this.direct.at(slot.position) !== 0; }
+
+    // Whether the slot has a variable of its own. An input has the one of the function.
+    declared(source: Source, slot: SlotId): boolean {
+        if (!is<SlotUse>(source.slot(slot).role) || this.returned(slot) || !this.read(slot)) return false;
+        return !source.nested(slot) && source.named(slot) === null && !source.pin(slot);
+    }
+
+    // Whether the variable is declared together with its first value.
+    begins(slot: SlotId): boolean { return this.starts.at(slot.position) !== 0; }
+    // Whether this operation gives it that value.
+    beginsAt(slot: SlotId, id: OperationId): boolean { return this.begins(slot) && this.writers.at(slot.position) === id.position + 1; }
+
+    // Null for a slot that no operation mentions.
+    at(slot: SlotId): Spot | null {
+        const block = this.blocks.at(slot.position);
+        return block === 0 ? null : new Spot(block - 1, this.positions.at(slot.position));
+    }
+}
+
+// The slots with a write that is not followed by the return of this slot, or with a finalizer in between.
+function delayed(source: Source, outline: Outline): Uint32Vector {
+    const rows: borrow<BodyRows> = source.code.body.rows;
+    let result = zeros(rows.slots.count());
+    for (let position: uint32 = 0; position < source.code.facts.continuations.count(); position += 1) {
+        const value = source.code.facts.continuations.at(new Id<Continuation>(position)).value;
+        if (value !== null) result.replace(value.position, 1);
+    }
+    for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
+        const id = new Id<OperationRow>(position);
+        const operation = rows.operations.at(id).operation;
+        const other = resultOf(operation);
+        if (other !== null) result.replace(other.position, 1);
+        if (!is<Write>(operation)) continue;
+        const place = rows.places.at(operation.place);
+        const root = place.root;
+        if (!is<Id<Slot>>(root)) continue;
+        const next = outline.following(rows, id);
+        const given = next === null ? null : returnedSlot(rows, next);
+        if (place.steps.count !== 0 || given === null || !given.same(root)) result.replace(root.position, 1);
+    }
+    return move(result);
+}
+
+function returnedSlot(rows: BodyRows, id: OperationId): SlotId | null {
+    const operation = rows.operations.at(id).operation;
+    if (!is<Leave>(operation)) return null;
+    const exit = operation.exit;
+    return is<ReturnExit>(exit) ? exit.value : null;
+}

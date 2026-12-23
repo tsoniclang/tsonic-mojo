@@ -7,18 +7,22 @@ Covers `src/emit` without suspension. The input is a verified body: slots, block
 | File | Owns | Excludes |
 | --- | --- | --- |
 | body | one body: its operations in their order | |
+| source | the body and the answers about its slots: written at its use, only the name of a place, or a variable | |
+| level, variable | the blocks of the output, and the place where the variable of a slot is declared | |
 | frame | names of slots, open expressions, statements written so far | |
-| operand | an operand at its use, or as a name before | how a place is written |
+| operand | an operand as an expression, and where a result goes | how a place is written |
 | place | a place as an expression: field, element, arm, referent, payload | |
 | transfer | `Move`, `Copy`, `Borrow`, `Write` | |
 | number | arithmetic, comparison, conversion, their checks | places |
 | build, array, constant | objects, unions, arrays, lists, constants | |
 | union | tests of an arm, `Widen` | |
+| text | `Join` and the operations on texts | |
 | call | conventions of the inputs, the result | which function: `Program` |
 | closure, view | function values and interface values | layouts |
 | shared | the calls for `Shared`, `Weak`, `Atomic`, `Mutex` | how they count |
 | iterate | how a loop over a value goes on | |
 | control | `Choose`, `Loop`, `Leave` | releases |
+| crossing | which ways out of an outer loop need a flag | |
 | failure | the `try` around operations with the same releases on failure | written `try` |
 | grant | checks the rules G1 to G7 for loans in a finished body ([values.md](values.md), section 3) | proving what `Program` states |
 | protect | `Protect` | |
@@ -29,9 +33,11 @@ Covers `src/emit` without suspension. The input is a verified body: slots, block
 
 ## 2. Slots
 
-A slot is one variable, declared where it is first written. If branches write it, it is declared before them without a value, and Mojo checks that every way fills it. A slot whose owner is there only on some ways has a flag (section 5).
+A slot is one variable, declared where it is first written. If branches write it, it is declared before them without a value, and Mojo checks that every way fills it. A slot that nothing reads has no variable. A slot whose owner is there only on some ways has a flag (section 5).
 
-A slot with a loan is a `Pointer`, with the origin for reading or the one for change as its `Borrow` says. It never gets a stronger loan than its type has. The slot of the source stays declared, and is not moved or replaced, until the last use of every loan that can refer to it (rule G3).
+**A loan that only names a place.** A temporary gets a loan of a place and keeps it while it is there, so nothing can replace that place. If the way to the place is fixed too, because it has only fields and an input, the temporary has no variable: every use of it is written as the place itself. `x += 1` is such a loan in core, and `x += 1` in Mojo.
+
+Any other slot with a loan is a `Pointer`, with the origin for reading or the one for change as its `Borrow` says. It never gets a stronger loan than its type has. The slot of the source stays declared, and is not moved or replaced, until the last use of every loan that can refer to it (rule G3).
 
 ## 3. Operations
 
@@ -104,7 +110,7 @@ More cases that ran (P3): `o.inner.value + replace(o)` gives 51 instead of 6, `a
 
 The answer comes from the second function of `program/nesting`, for targets that read when the operation runs (S1). It says only when something is read. Whether an address, a copy or a block can be left out is decided separately, in `layout`. A test compares each program with one in which nothing is nested.
 
-An operation that becomes a statement first gives a name to every open expression. An expression is at most 100 deep.
+An operation that becomes a statement first gives a name to every open expression. A place, a loan of one and a constant stay open: the answer above says that they mean the same at their use, so a text is not copied for this. An expression is at most 100 deep.
 
 ## 5. Releases
 
@@ -135,12 +141,28 @@ The plan comes from `Program`. A list of releases is written at each way out of 
 | Operation | Mojo |
 | --- | --- |
 | `Choose` | `if`, `elif`, `else`; `a if c else b` if both sides are short expressions |
+| `Choose` with a value, of which one side leaves | `if` for the side that leaves; the other side goes on after it without a block |
 | `Loop` with a step | `while True:` with the body, then the step. `while c:` if the loop begins with its condition. |
 | `Leave` of the inner loop | `break`, `continue` |
-| `continue` in a loop with a step | the step is written before `continue` if it is short, else the body is a loop of one round |
-| `Leave` of an outer loop | a flag is set, `break`, and after the inner loop `if leave: break` |
+| `continue` in a loop with a step | the step, then `continue`. The step of a loop is one short statement in practice, and its slots belong to it. |
+| `Leave` of an outer loop | below |
 | `Return` | `return value^` |
 | `Throw` | `raise error^` |
+
+**Out of several loops.** Mojo has no labels. A way out that passes a loop is `break` in it, and what follows is written after that loop. If the loop also ends in another way, a flag says which one it was. It is declared in the target loop before the loop that is passed, so each round begins with `False`:
+
+    while i < n:
+        var leave: Bool = False
+        while j < i:
+            if found(i, j):
+                leave = True
+                break
+            j += 1
+        if leave:
+            break
+        i += 1
+
+Without another way, no flag is needed. The last one of several ways is never asked for, so Mojo sees where control ends. With a flag Mojo sees ways that nobody can take, on which a variable has no value. So in a body with a flag a number, a truth value or a text that is declared without a value begins with 0, `False` or an empty text.
 
 ## 7. Loops over values
 

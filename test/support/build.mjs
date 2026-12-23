@@ -20,12 +20,14 @@ export function limited(command, args, options = {}) {
     return { code: child.status, out: child.stdout, errors: child.stderr };
 }
 
-// Builds a program and gives its path. A warning fails too, with one exception: a program can store a value that it never reads,
-// and the output does what the program says.
+// What the source itself can say: a value that is stored and never read, a constant condition, and an operand behind one.
+const said = /assignment to '.*' was never used|condition always evaluates to|expression of '.*' is dead/;
+
+// Builds a program and gives its path. Every other warning fails.
 export function buildMojo(source, options = []) {
     const program = source.replace(/\.mojo$/, "");
     const { code, errors } = limited(mojo, ["build", "-j", String(cores), ...options, source, "-o", program]);
-    const warnings = errors.split("\n").filter(line => line.includes(": warning: ") && !/assignment to '.*' was never used/.test(line));
+    const warnings = errors.split("\n").filter(line => line.includes(": warning: ") && !said.test(line));
     if (code !== 0 || warnings.length > 0) throw new Error("mojo build " + source + " (" + code + ")\n" + (code === 0 ? warnings.join("\n") : errors).slice(0, 6000));
     return program;
 }

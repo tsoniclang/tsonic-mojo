@@ -1,0 +1,44 @@
+import { Id } from "@base/id";
+import type { Instance } from "@core/function";
+import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
+import { appendRow, createList, type List, rowAt } from "@platform/list";
+import { type borrow, Error, move, type owned, type uint32 } from "@platform/core";
+import type { Program } from "@program/program";
+import type { Reach } from "@program/reach";
+import type { FunctionLinks } from "./links.js";
+import type { OutputModules } from "./modules.js";
+import { TakenNames } from "./taken.js";
+
+// The name of each function and constant in its module. They are fixed before the first module is written, because a module
+// imports the others by them. The first of several functions with one name keeps it.
+export class OutputNames {
+    readonly modules: OutputModules;
+    readonly functions: FunctionLinks;
+    // By instance and by module constant. Null if the output does not have it.
+    private instances: List<string | null>;
+    private constants: List<string | null>;
+
+    constructor(program: Program, reach: Reach, modules: owned<OutputModules>, functions: owned<FunctionLinks>) {
+        this.modules = move(modules);
+        this.functions = move(functions);
+        this.instances = createList<string | null>();
+        this.constants = createList<string | null>();
+        let names = new TakenNames();
+        for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
+            const row: borrow<Instance> = program.rows.instances.at(new Id<InstanceKey>(position));
+            appendRow<string | null>(this.instances, reach.instances.at(position) === 0 ? null : names.free(row.module.position, row.name));
+        }
+        for (let position: uint32 = 0; position < program.rows.moduleConstants.count(); position += 1) {
+            const row = program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position));
+            appendRow<string | null>(this.constants, reach.constants.at(position) === 0 ? null : names.free(row.module.position, row.name));
+        }
+    }
+
+    instance(id: InstanceId): string { return known(rowAt(this.instances, id.position)); }
+    constant(id: ModuleConstantId): string { return known(rowAt(this.constants, id.position)); }
+}
+
+function known(name: string | null): string {
+    if (name === null) throw new Error("A reference to something that was not found before");
+    return name;
+}

@@ -44,27 +44,27 @@ def pairs[D: DType](mut r: Report):
         var fault = String("")
         try: made = negative(a, "p")
         except e: fault = e.text
-        same(r, "negative", made, fault, -x, inside[D](-x), "Overflow")
+        same(r, "negative", made, fault, -x, inside[D](-x), "The result does not fit the type")
         for b in values[D]():
             var y = exact(b)
             made = 0; fault = ""
             try: made = plus(a, b, "p")
             except e: fault = e.text
-            same(r, "plus", made, fault, x + y, inside[D](x + y), "Overflow")
+            same(r, "plus", made, fault, x + y, inside[D](x + y), "The result does not fit the type")
             made = 0; fault = ""
             try: made = minus(a, b, "p")
             except e: fault = e.text
-            same(r, "minus", made, fault, x - y, inside[D](x - y), "Overflow")
+            same(r, "minus", made, fault, x - y, inside[D](x - y), "The result does not fit the type")
             made = 0; fault = ""
             # The product of two uint64 can need all 128 bits, so it is tested by division.
             var fits = inside[D](x * y) if bits < 64 or not D.is_unsigned() else y == 0 or a <= Scalar[D].max // b
             try: made = times(a, b, "p")
             except e: fault = e.text
-            same(r, "times", made, fault, x * y, fits, "Overflow")
+            same(r, "times", made, fault, x * y, fits, "The result does not fit the type")
             made = 0; fault = ""
             try: made = divide(a, b, "p")
             except e: fault = e.text
-            if b == 0: r.expect("divide by zero", fault == "ZeroDivisor")
+            if b == 0: r.expect("divide by zero", fault == "Division by zero")
             else:
                 var q = toward(x, y)
                 r.expect("divide", fault == "" and made == q.cast[D]() and made == quotient(a, b))
@@ -72,27 +72,27 @@ def pairs[D: DType](mut r: Report):
             made = 0; fault = ""
             try: made = modulo(a, b, "p")
             except e: fault = e.text
-            r.expect("modulo", fault == "ZeroDivisor" if b == 0 else exact(made) == x - toward(x, y) * y)
+            r.expect("modulo", fault == "Division by zero" if b == 0 else exact(made) == x - toward(x, y) * y)
             made = 0; fault = ""
             try: made = dividechecked(a, b, "p")
             except e: fault = e.text
-            if b == 0: r.expect("checked divide by zero", fault == "ZeroDivisor")
-            else: same(r, "checked divide", made, fault, toward(x, y), inside[D](toward(x, y)), "Overflow")
+            if b == 0: r.expect("checked divide by zero", fault == "Division by zero")
+            else: same(r, "checked divide", made, fault, toward(x, y), inside[D](toward(x, y)), "The result does not fit the type")
         for count in range(bits + 3):
             made = 0; fault = ""
             try: made = left(a, UInt32(count), "p")
             except e: fault = e.text
             var moved = (a.cast[DType.uint128]() << UInt128(count)).cast[D]()
-            r.expect("left", fault == "ShiftRange" if count >= bits else fault == "" and made == moved)
+            r.expect("left", fault == "The shift count is out of range" if count >= bits else fault == "" and made == moved)
             made = 0; fault = ""
             try: made = leftchecked(a, UInt32(count), "p")
             except e: fault = e.text
-            if count >= bits: r.expect("checked left", fault == "ShiftRange")
-            else: same(r, "checked left", made, fault, x * (Int128(1) << Int128(count)), inside[D](x * (Int128(1) << Int128(count))) if x >= 0 or count < 64 else False, "Overflow")
+            if count >= bits: r.expect("checked left", fault == "The shift count is out of range")
+            else: same(r, "checked left", made, fault, x * (Int128(1) << Int128(count)), inside[D](x * (Int128(1) << Int128(count))) if x >= 0 or count < 64 else False, "The result does not fit the type")
             made = 0; fault = ""
             try: made = right(a, UInt32(count), "p")
             except e: fault = e.text
-            r.expect("right", fault == "ShiftRange" if count >= bits else exact(made) == x >> Int128(count))
+            r.expect("right", fault == "The shift count is out of range" if count >= bits else exact(made) == x >> Int128(count))
 
 def narrowed[To: DType, From: DType](mut r: Report):
     for a in values[From]():
@@ -100,7 +100,7 @@ def narrowed[To: DType, From: DType](mut r: Report):
         var fault = String("")
         try: made = narrow[To](a, "p")
         except e: fault = e.text
-        same(r, "narrow", made, fault, exact(a), inside[To](exact(a)), "Overflow")
+        same(r, "narrow", made, fault, exact(a), inside[To](exact(a)), "The result does not fit the type")
 
 def cut[To: DType, From: DType](mut r: Report):
     var power = Scalar[From](UInt64(1) << UInt64(bit_width_of[To]() - 1))
@@ -113,7 +113,7 @@ def cut[To: DType, From: DType](mut r: Report):
         except e: fault = e.text
         var t = x
         if x == x and abs(x) < 1e30: t = x.cast[DType.int128]().cast[From]()
-        if not (t >= below and t < above): r.expect("whole fails", fault == "ConversionRange")
+        if not (t >= below and t < above): r.expect("whole fails", fault == "The value does not fit the type")
         else: r.expect("whole", fault == "" and exact(made) == x.cast[DType.int128]())
 
 def all[D: DType](mut r: Report):

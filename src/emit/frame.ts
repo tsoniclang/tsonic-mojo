@@ -1,0 +1,208 @@
+import { Id } from "@base/id";
+import { IdList } from "@base/id-list";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
+import type { OperationId, OperationRow } from "@core/operation";
+import type { SlotId } from "@core/slot";
+import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
+import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
+import { Binding } from "../tree/binding.js";
+import type { Block } from "../tree/block.js";
+import type { Expression } from "../tree/expression.js";
+import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
+import { type Statement, Variable } from "../tree/statement.js";
+import type { Tree } from "../tree/tree.js";
+import type { Type } from "../tree/type.js";
+import { type ExpressionId, reference } from "./expression.js";
+import type { Link } from "./link.js";
+
+// How many expressions can be inside each other. A deeper one gets a name.
+const highest: uint32 = 100;
+
+// An expression that no statement has used yet.
+export class Open implements ImplicitlyCopyable {
+    readonly value: ExpressionId;
+    readonly type: Id<Type>;
+    // It means the same at its use as here: a constant, or a place that nothing changes until then.
+    readonly late: boolean;
+
+    constructor(value: ExpressionId, type: Id<Type>, late: boolean) {
+        this.value = value;
+        this.type = type;
+        this.late = late;
+    }
+}
+
+// What an operation gives.
+export class Result implements ImplicitlyCopyable {
+    readonly value: ExpressionId;
+    readonly late: boolean;
+
+    constructor(value: ExpressionId, late: boolean) {
+        this.value = value;
+        this.late = late;
+    }
+}
+
+export function literal(tree: Tree, value: ExpressionId): boolean {
+    const row = tree.expressions.at(value);
+    return is<IntegerLiteral>(row) || is<FloatLiteral>(row) || is<TextLiteral>(row) || is<TruthLiteral>(row);
+}
+
+// The statements of one body while it is written, and its open expressions.
+export class Frame {
+    link: mut<Link>;
+    // The operation that is translated.
+    current: OperationId;
+    // By slot: one more than the binding of its variable, or zero.
+    private variables: Uint32Vector;
+    private statements: IdList<Statement>;
+    // Where the statements and the open expressions of each open block begin.
+    private starts: Uint32Vector;
+    private bases: Uint32Vector;
+    // The open expressions, in the order of their operations, and how many are inside each other in each of them.
+    private open: List<Open>;
+    private heights: Uint32Vector;
+    // What the current operation took, how much of it was read, its height, and whether all of it can be read late.
+    private taken: List<Open>;
+    private position: uint32;
+    height: uint32;
+    late: boolean;
+
+    constructor(link: mut<Link>, slots: uint32) {
+        this.link = link;
+        this.current = new Id<OperationRow>(0);
+        this.variables = zeros(slots);
+        this.statements = new IdList<Statement>();
+        this.starts = new Uint32Vector(0xffff_ffff);
+        this.bases = new Uint32Vector(0xffff_ffff);
+        this.open = createList<Open>();
+        this.heights = new Uint32Vector(0xffff_ffff);
+        this.taken = createList<Open>();
+        this.position = 0;
+        this.height = 0;
+        this.late = true;
+    }
+
+    // The variable of a slot.
+    bind(this: mut<Frame>, slot: SlotId, binding: Id<Binding>): void { this.variables.replace(slot.position, binding.position + 1); }
+
+    variable(this: mut<Frame>, slot: SlotId): ExpressionId {
+        const binding = this.variables.at(slot.position);
+        if (binding === 0) throw new Error("A slot without a variable");
+        return reference(this.link.tree, new Id<Binding>(binding - 1));
+    }
+
+    // Adds the result of the current operation, for a later one that takes it.
+    push(this: mut<Frame>, value: Open): void {
+        if (literal(this.link.tree, value.value)) return this.add(new Open(value.value, value.type, true), 0);
+        const height = this.height + 1;
+        if (height <= highest) return this.add(value, height);
+        this.flush();
+        const named = this.name(value);
+        this.add(named, 0);
+    }
+
+    private add(this: mut<Frame>, value: Open, height: uint32): void {
+        appendRow(this.open, value);
+        this.heights.append(height);
+    }
+
+    // An operation takes the last open expressions, and then reads them from left to right with `next`.
+    take(this: mut<Frame>, count: uint32): void {
+        const start = rowCount(this.open) - count;
+        this.taken = createList<Open>();
+        this.position = 0;
+        this.height = 0;
+        this.late = true;
+        for (let position = start; position < rowCount(this.open); position += 1) {
+            const row = rowAt(this.open, position);
+            appendRow(this.taken, row);
+            if (this.heights.at(position) > this.height) this.height = this.heights.at(position);
+        }
+        this.truncate(start);
+    }
+
+    private truncate(this: mut<Frame>, count: uint32): void {
+        while (rowCount(this.open) > count) popRow(this.open);
+        this.heights.truncate(count);
+    }
+
+    next(this: mut<Frame>): ExpressionId {
+        const value = rowAt(this.taken, this.position);
+        this.position += 1;
+        if (!value.late) this.late = false;
+        return value.value;
+    }
+
+    private base(): uint32 { return this.bases.count() === 0 ? 0 : this.bases.at(this.bases.count() - 1); }
+
+    // The open expressions of this block.
+    pending(): uint32 { return rowCount(this.open) - this.base(); }
+
+    pop(this: mut<Frame>): Open {
+        const height = this.heights.pop();
+        if (height > this.height) this.height = height;
+        return popRow(this.open);
+    }
+
+    // Every open expression of this block that cannot be read late is computed before what comes next.
+    flush(this: mut<Frame>): void {
+        const start = this.base();
+        let rows = createList<Open>();
+        for (let position = start; position < rowCount(this.open); position += 1) {
+            const row = this.row(position);
+            appendRow(rows, row.late ? row : this.name(row));
+        }
+        this.truncate(start);
+        for (let position: uint32 = 0; position < rowCount(rows); position += 1) {
+            const row = rowAt(rows, position);
+            this.add(row, 0);
+        }
+    }
+
+    private row(position: uint32): Open { return rowAt(this.open, position); }
+
+    private name(this: mut<Frame>, value: Open): Open {
+        const binding = this.link.tree.bindings.add(new Binding(null));
+        this.append(new Variable(binding, value.type, value.value));
+        return new Open(reference(this.link.tree, binding), value.type, true);
+    }
+
+    private append(this: mut<Frame>, statement: Statement): void {
+        const id = this.link.tree.addStatement(statement);
+        this.statements.append(id);
+    }
+
+    statement(this: mut<Frame>, statement: Statement): void {
+        this.flush();
+        this.append(statement);
+    }
+
+    // A statement that is in the tree already.
+    include(this: mut<Frame>, statement: Id<Statement>): void {
+        this.flush();
+        this.statements.append(statement);
+    }
+
+    // Statements and open expressions belong to a new block until `leave`.
+    enter(this: mut<Frame>): void {
+        this.starts.append(this.statements.count());
+        this.bases.append(rowCount(this.open));
+    }
+
+    leave(this: mut<Frame>): IdList<Statement> {
+        if (this.pending() !== 0) throw new Error("A value that nothing uses");
+        this.bases.pop();
+        const start = this.starts.pop();
+        let inside = new IdList<Statement>();
+        for (let position = start; position < this.statements.count(); position += 1) inside.append(this.statements.at(position));
+        this.statements.truncate(start);
+        return move(inside);
+    }
+
+    // The statements of a body that is complete.
+    finish(this: mut<Frame>): Block {
+        if (this.starts.count() !== 0 || rowCount(this.open) !== 0) throw new Error("The body is not complete");
+        return this.link.tree.block(this.statements);
+    }
+}

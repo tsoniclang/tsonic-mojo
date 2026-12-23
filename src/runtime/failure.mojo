@@ -14,32 +14,32 @@ struct Failure(Copyable, Movable):
         self.place = place
 
 
-# The texts are the same on every target. They are constants, so an error of the language needs no memory.
+# The texts are the ones of `Fault` in the shared compiler, and `test/cases.test.mjs` compares them. They are constants, so an error of the language needs no memory.
 
 
 @no_inline
 def divisor(place: StaticString) -> Failure:
-    return Failure("ZeroDivisor", place)
+    return Failure("Division by zero", place)
 
 
 @no_inline
 def overflow(place: StaticString) -> Failure:
-    return Failure("Overflow", place)
+    return Failure("The result does not fit the type", place)
 
 
 @no_inline
 def shiftrange(place: StaticString) -> Failure:
-    return Failure("ShiftRange", place)
+    return Failure("The shift count is out of range", place)
 
 
 @no_inline
 def conversion(place: StaticString) -> Failure:
-    return Failure("ConversionRange", place)
+    return Failure("The value does not fit the type", place)
 
 
 @no_inline
 def bounds(place: StaticString) -> Failure:
-    return Failure("Bounds", place)
+    return Failure("The index is out of range", place)
 
 
 def report(failure: Failure):

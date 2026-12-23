@@ -7,7 +7,7 @@ Covers `src/tree`, `src/printer`, `src/runtime`, `src/selection`, `src/project`,
 This is the complete list. `test/structure.test.mjs` compares it with the disk in both directions. `(not written yet)` stands behind a file that is planned; the mark goes away in the commit that adds the file. A folder without files in this list can contain any.
 
     src/
-      index.ts                what a caller of the backend can use (not written yet)
+      index.ts                what a caller of the backend can use
       tree/                   Mojo as data
         binding.ts            bindings: a wanted name, or none
         block.ts              the statements of a block
@@ -51,7 +51,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         slice.mojo            (not written yet)
         slot.mojo             (not written yet)
         task.mojo             (not written yet)
-        text.mojo             (not written yet)
+        text.mojo
         unknown.mojo          (not written yet)
       layout/                 how values and loans are represented
         automatic.ts          which types Mojo releases by itself (not written yet)
@@ -59,47 +59,56 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         class.ts              the struct of a class: fields, traits (not written yet)
         counts.ts             whether the owners of a `Shared` are counted atomically (not written yet)
         environment.ts        the environment of each closure: in the frame or on the heap (not written yet)
-        layout.ts             the answers of all files (not written yet)
+        layout.ts             the answers of all files
         loan.ts               which types contain a loan for reading or for change (not written yet)
         suspended.ts          whether the frame of a task or sequence lies in place or in a block (not written yet)
         table.ts              the tables of interface values (not written yet)
-        type.ts               the type of Mojo for a closed type (not written yet)
+        type.ts               the type of Mojo for a closed type
         union.ts              tag, size and arms of a union (not written yet)
       selection/              what is emitted, into which file, under which name
-        diagnostic.ts         why a program cannot be emitted (not written yet)
-        links.ts              external operations and what implements them (not written yet)
-        modules.ts            which module becomes which file (not written yet)
+        diagnostic.ts         why a program cannot be emitted
+        exports.ts            the functions that a caller of the output can use
+        links.ts              external operations and what implements them
+        modules.ts            which module becomes which file
+        names.ts              the name of each function and constant in its module
         native.ts             native files and how the output names them (not written yet)
-        options.ts            what the caller selects (not written yet)
+        options.ts            what the caller selects
+        taken.ts              the names that are taken in several places
       emit/                   from operations to the tree
         array.ts              fixed arrays and lists from their elements (not written yet)
-        body.ts               one body, operation by operation (not written yet)
+        body.ts               one body, operation by operation
         build.ts              classes, unions, absence (not written yet)
-        call.ts               calls: inputs, conventions, results (not written yet)
+        call.ts               calls: inputs, conventions, results
         closure.ts            environments and function values (not written yet)
-        constant.ts           constants in place and of a module (not written yet)
-        control.ts            branches, loops, ways out of several loops (not written yet)
-        failure.ts            the `try` around operations that can fail (not written yet)
-        frame.ts              the state of one body: names, open expressions, statements (not written yet)
+        constant.ts           constants in place and of a module
+        control.ts            branches, loops, ways out of several loops
+        crossing.ts           which loops a way out of an outer loop passes, and where that needs a flag
+        expression.ts         short names for making rows of the tree
+        failure.ts            the `try` around operations that can fail
+        frame.ts              the state of one body: names, open expressions, statements
         grant.ts              checks the rules for loans in a finished body (not written yet)
         iterate.ts            the step of a loop over a value (not written yet)
+        level.ts              the blocks of the output, and the innermost one around two operations
         library.ts            calls of a Mojo library with their conversions (not written yet)
-        link.ts               names from other modules, and the imports they need (not written yet)
-        module.ts             one output module (not written yet)
-        number.ts             arithmetic, comparison, conversion and their checks (not written yet)
-        operand.ts            an operand at its use, or a name before (not written yet)
-        place.ts              a place as an expression of Mojo (not written yet)
+        link.ts               names from other modules, and the imports they need
+        module.ts             one output module
+        number.ts             arithmetic, comparison, conversion and their checks
+        operand.ts            an operand at its use, or a name before
+        place.ts              a place as an expression of Mojo
         protect.ts            written `try`, `catch`, `finally` (not written yet)
         release.ts            lists of releases, the release function of a type (not written yet)
         resume.ts             the way back to a point of suspension (not written yet)
         shared.ts             `Shared`, `Weak`, `Atomic`, `Mutex` (not written yet)
+        source.ts             the body that is translated, with the answers about its slots
         struct.ts             the struct of a class or a union with its functions (not written yet)
         suspend.ts            the frame of a task or a sequence (not written yet)
-        transfer.ts           moves, copies, loans, stores (not written yet)
+        text.ts               texts from parts, operations on texts
+        transfer.ts           moves, copies, loans, stores
         union.ts              tests of an arm, a value in a wider union (not written yet)
+        variable.ts           where the variable of each slot is declared
         view.ts               interface values (not written yet)
       project/                from modules to files
-        emission.ts           the order of the steps, and the result (not written yet)
+        emission.ts           the order of the steps, and the result
         files.ts              a generated file, a link to a folder
         manifest.ts           `manifest.json` (not written yet)
         options.ts            the options that `mojo build` has to get
@@ -117,7 +126,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       tool.mojo               the same functions in the finished command (not written yet)
       tool.rules.json         the statements about them (not written yet)
     compiler/
-      target.d.ts             the declarations of what `src/index.ts` exports, for a caller in JavaScript (not written yet)
+      target.d.ts             the declarations of what `src/index.ts` exports, for a caller in JavaScript
     scripts/                  building with the released compiler
       build.mjs               builds `dist`
       target-sources.mjs      the modules of `src`, and the four functions on text that have no body
@@ -144,7 +153,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         build.mjs             `mojo build` with limits for memory, time and processes
         join.mjs              many cases as one program (not written yet)
 
-**Files that are not here.** The backend for JavaScript has files that contain nothing of JavaScript: `layout/bodies`, `layout/order`, `emit/outline`, `emit/exits`, `emit/releases`, `emit/cases`, `selection/reach`, `selection/exports` and `selection/operands`. They move to the shared compiler before slice 1 (S6).
+**Answers of the shared compiler.** What every backend asks of a program is in its folder `program`: `body-list`, `outline`, `order`, `operands`, `reach`, `nesting`. No file here repeats one of them.
 
 ## 2. Imports
 
@@ -168,7 +177,7 @@ The folders have one order: tree, runtime, printer, layout, selection, emit, pro
 | what a release does | `Cleanup { hook, parts }` | layout/automatic, emit/release |
 | when what is released | `exits`, `replaced`, `continuations`, `flags` | emit/failure, emit/release |
 | what can fail, and what ends | `fails`, `completes` | emit/failure, emit/control |
-| which temporaries can be written at their use | the second function of `program/nesting` (S1) | emit/operand |
+| which temporaries can be written at their use | `lateNesting` of `program/nesting` | emit/source |
 | what lives across a suspension, what is filled at each way out | `live`, S2 | emit/suspend |
 | who made a task, who can start one | S3 | layout/suspended, emit/call |
 | access, sources and last use of each loan, proofs of no overlap | S3 | emit/grant |
@@ -188,6 +197,8 @@ One `Tree` for each output module, made as in the backend for JavaScript: rows t
 | item | import, struct with parameters, traits, fields and functions, function, `comptime` constant |
 
 **Names.** The spelling of the program stays. A reserved word is written in backticks. A name that is taken gets a number: `value_1`. An overloaded function gets a number after the first one, because Mojo would otherwise choose again between them. A closed instance of a generic function is a function of its own, `first`, `first_1`. A name of the program can hide a name of Mojo's prelude, such as `List`. So the printer writes names of the library through an import with a name that is free, only in modules where this happens.
+
+Mojo has no names for an export that differ from the name of the function. So `selection/names` gives every function and constant of a module its name before any module is written, and the others import it by that. The printer gives a definition exactly this name, and moves everything else out of its way.
 
 **Text.** Indentation of four spaces, one statement on a line, parentheses only where they are needed. `mojo format` is not run: it would add a tool to step 1 and changes nothing in the meaning.
 
@@ -240,10 +251,12 @@ One `Tree` for each output module, made as in the backend for JavaScript: rows t
 | links | compares the ids of `Program` with the table of the reader: exactly one link for each, with the same package and content | calling it |
 | native | the folder and module of each native file | its contents |
 | modules | the path of each output module | names inside |
+| names | the name of each function and constant in its module | names inside a function |
 
 | Code | Case |
 | --- | --- |
 | MOJO_VERSION | the installed Mojo is older than the pinned one, or there is none |
+| MOJO_EXPORT | the selected functions are none, or two have one name in one module |
 | MOJO_LINK | a link is missing, double, old, or cannot be called so that only this overload fits |
 | MOJO_LIMIT | a type is larger than Mojo allows, an application has more than one start, or a task is given to another thread |
 

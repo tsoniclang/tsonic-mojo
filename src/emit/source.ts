@@ -1,0 +1,101 @@
+import { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
+import type { Body, BodyRows } from "@core/body";
+import { resultOf } from "@core/inputs";
+import type { OperationId, OperationRow } from "@core/operation";
+import { FieldStep, type Place, type PlaceId, TargetStep } from "@core/place";
+import { InputSlot, type Slot, type SlotId, SlotUse, temporarySlot } from "@core/slot";
+import { Borrow, Pin } from "@core/transfer";
+import type { Verified } from "@core/verified";
+import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
+import { lateNesting, type Nesting } from "@program/nesting";
+import type { Program } from "@program/program";
+import type { Layout } from "../layout/layout.js";
+
+function temporary(rows: BodyRows, slot: SlotId): boolean {
+    const role = rows.slots.at(slot).role;
+    return is<SlotUse>(role) && role.same(temporarySlot);
+}
+
+// The body that is translated, with the answers about its slots. Nothing here changes.
+export class Source {
+    readonly program: borrow<Program, program>;
+    readonly code: borrow<Verified, code>;
+    private readonly nesting: Nesting;
+    // One more than the place that a loan only names, or zero.
+    private names: Uint32Vector;
+    // Temporaries in such places.
+    private kept: Uint32Vector;
+    // Results of a `Pin`. They hold nothing.
+    private pins: Uint32Vector;
+
+    constructor(program: Program, layout: Layout, code: Verified) {
+        const count = code.body.rows.slots.count();
+        this.program = program;
+        this.code = code;
+        this.nesting = lateNesting(program, layout.contents, code);
+        this.names = zeros(count);
+        this.kept = zeros(count);
+        this.pins = zeros(count);
+        const writes = resultCounts(code.body);
+        for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
+            const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
+            if (is<Pin>(operation)) this.pins.replace(operation.result.position, 1);
+            else if (is<Borrow>(operation) && writes.at(operation.result.position) === 1) this.name(code.body.rows, operation);
+        }
+    }
+
+    // While the loan is there, nothing replaces the place or something around it. So a way with only fields and inputs
+    // leads to the same place at each use.
+    private name(this: mut<Source>, rows: BodyRows, operation: Borrow): void {
+        const root = rows.places.at(operation.place).root;
+        if (!is<Id<Slot>>(root) || !temporary(rows, operation.result) || this.nesting.nests(operation.result)) return;
+        if (!this.fixed(rows, operation.place, root)) return;
+        this.names.replace(operation.result.position, operation.place.position + 1);
+        if (temporary(rows, root)) this.kept.replace(root.position, 1);
+    }
+
+    private fixed(rows: BodyRows, id: PlaceId, root: SlotId): boolean {
+        const steps = rows.places.at(id).steps;
+        const input = is<InputSlot>(rows.slots.at(root).role) || this.names.at(root.position) !== 0;
+        for (let position: uint32 = 0; position < steps.count; position += 1) {
+            const step = rows.steps.at(rows.pool.at(steps, position));
+            if (is<TargetStep>(step) && position === 0 && input) continue;
+            if (!is<FieldStep>(step)) return false;
+        }
+        return true;
+    }
+
+    slot(id: SlotId): Slot { return this.code.body.rows.slots.at(id); }
+    place(id: PlaceId): Place { return this.code.body.rows.places.at(id); }
+
+    wanted(id: SlotId): string | null {
+        const name = this.slot(id).name;
+        return name === null ? null : name.text;
+    }
+
+    // Whether the value of a temporary is written where it is used.
+    nested(id: SlotId): boolean {
+        return this.nesting.nests(id) && this.kept.at(id.position) === 0 && this.pins.at(id.position) === 0;
+    }
+
+    // The place that stands for the loan in this slot, or null.
+    named(id: SlotId): PlaceId | null {
+        const place = this.names.at(id.position);
+        return place === 0 ? null : new Id<Place>(place - 1);
+    }
+
+    pin(id: SlotId): boolean { return this.pins.at(id.position) !== 0; }
+    completes(id: OperationId): boolean { return this.code.facts.operations.at(id).completes; }
+}
+
+function resultCounts(body: Body): Uint32Vector {
+    let counts = zeros(body.rows.slots.count());
+    for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
+        const result = resultOf(body.rows.operations.at(new Id<OperationRow>(position)).operation);
+        if (result === null) continue;
+        const count = counts.at(result.position) + 1;
+        counts.replace(result.position, count);
+    }
+    return move(counts);
+}
