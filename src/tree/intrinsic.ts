@@ -3,42 +3,43 @@ import type { ImplicitlyCopyable } from "@platform/core";
 // A name that Mojo offers in every module without an import.
 class Intrinsic implements ImplicitlyCopyable {
     readonly name: string;
-    // What stands behind the name and a point.
-    readonly member: string | null;
 
-    constructor(name: string, member: string | null) {
-        this.name = name;
-        this.member = member;
-    }
+    constructor(name: string) { this.name = name; }
 }
 
-export type { Intrinsic };
+// A kind of number as the input of a function of the runtime. It is written behind `DType.`.
+class NumberName implements ImplicitlyCopyable {
+    readonly name: string;
 
-export const intrinsicBool = new Intrinsic("Bool", null);
-export const intrinsicInt8 = new Intrinsic("Int8", null);
-export const intrinsicInt16 = new Intrinsic("Int16", null);
-export const intrinsicInt32 = new Intrinsic("Int32", null);
-export const intrinsicInt64 = new Intrinsic("Int64", null);
-export const intrinsicUInt8 = new Intrinsic("UInt8", null);
-export const intrinsicUInt16 = new Intrinsic("UInt16", null);
-export const intrinsicUInt32 = new Intrinsic("UInt32", null);
-export const intrinsicUInt64 = new Intrinsic("UInt64", null);
-export const intrinsicFloat32 = new Intrinsic("Float32", null);
-export const intrinsicFloat64 = new Intrinsic("Float64", null);
-export const intrinsicString = new Intrinsic("String", null);
+    constructor(name: string) { this.name = name; }
+}
+
+export type { Intrinsic, NumberName };
+
+export const intrinsicBool = new Intrinsic("Bool");
+export const intrinsicInt8 = new Intrinsic("Int8");
+export const intrinsicInt16 = new Intrinsic("Int16");
+export const intrinsicInt32 = new Intrinsic("Int32");
+export const intrinsicInt64 = new Intrinsic("Int64");
+export const intrinsicUInt8 = new Intrinsic("UInt8");
+export const intrinsicUInt16 = new Intrinsic("UInt16");
+export const intrinsicUInt32 = new Intrinsic("UInt32");
+export const intrinsicUInt64 = new Intrinsic("UInt64");
+export const intrinsicFloat32 = new Intrinsic("Float32");
+export const intrinsicFloat64 = new Intrinsic("Float64");
+export const intrinsicString = new Intrinsic("String");
 // The type of a text that is written in the program.
-export const intrinsicStaticString = new Intrinsic("StaticString", null);
-export const intrinsicNever = new Intrinsic("Never", null);
+export const intrinsicStaticString = new Intrinsic("StaticString");
+export const intrinsicNever = new Intrinsic("Never");
 
-// The numbers as a function of the runtime is told about them.
-export const intrinsicKindInt8 = new Intrinsic("DType", "int8");
-export const intrinsicKindInt16 = new Intrinsic("DType", "int16");
-export const intrinsicKindInt32 = new Intrinsic("DType", "int32");
-export const intrinsicKindInt64 = new Intrinsic("DType", "int64");
-export const intrinsicKindUInt8 = new Intrinsic("DType", "uint8");
-export const intrinsicKindUInt16 = new Intrinsic("DType", "uint16");
-export const intrinsicKindUInt32 = new Intrinsic("DType", "uint32");
-export const intrinsicKindUInt64 = new Intrinsic("DType", "uint64");
+export const numberInt8 = new NumberName("int8");
+export const numberInt16 = new NumberName("int16");
+export const numberInt32 = new NumberName("int32");
+export const numberInt64 = new NumberName("int64");
+export const numberUInt8 = new NumberName("uint8");
+export const numberUInt16 = new NumberName("uint16");
+export const numberUInt32 = new NumberName("uint32");
+export const numberUInt64 = new NumberName("uint64");
 
 // Whether a binding with this name hides the one of Mojo.
 export function intrinsicName(name: string): boolean {

@@ -80,7 +80,14 @@ export function printModule(tree: Tree): string {
     let code = new Code(tree);
     declare(code, tree);
     const count = tree.items.count();
-    for (let position: uint32 = 0; position < count; position += 1) printItem(code, tree.items.row(position));
+    let linked = false;
+    for (let position: uint32 = 0; position < count; position += 1) {
+        const item = tree.items.row(position);
+        // An empty line ends the imports.
+        if (linked && is<ConstantItem>(item)) code.out.text("\n");
+        linked = is<Import>(item);
+        printItem(code, item);
+    }
     let text = createText();
     appendText(text, hidden(code));
     appendText(text, code.out.finish());

@@ -79,7 +79,7 @@ def digits[D: DType](value: Scalar[D]) -> DigitsPiece:
 
 
 @always_inline
-def truth(value: Bool) -> TextPiece[StaticConstantOrigin]:
+def truth(value: Bool) -> TextPiece[ImmStaticOrigin]:
     return TextPiece(StaticString("true") if value else StaticString("false"))
 
 

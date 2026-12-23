@@ -5,13 +5,12 @@ import type { Block } from "@core/block";
 import { type Build, Join } from "@core/build";
 import { Call } from "@core/call";
 import type { Compute } from "@core/compute";
-import { Choose, Leave, Loop, ReturnExit, Scope, ThrowExit } from "@core/control";
+import { BreakExit, Choose, ContinueExit, Leave, Loop, ReturnExit, Scope } from "@core/control";
 import { Inputs } from "@core/inputs";
 import type { Operation, OperationId } from "@core/operation";
-import type { LoopId } from "@core/marks";
 import type { Slot, SlotId } from "@core/slot";
 import type { Transfer } from "@core/transfer";
-import { kindBoolean, kindString, numeric } from "@types/domains";
+import { kindNever } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import { type borrow, Error, is, move, type mut, type owned, type uint32 } from "@platform/core";
@@ -19,16 +18,14 @@ import { Outline } from "@program/outline";
 import { plainType } from "../layout/type.js";
 import { runtimeFailure } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
-import { IntegerLiteral } from "../tree/literal.js";
 import { Reference, Take } from "../tree/expression.js";
 import { conventionChange, conventionOwn, conventionRead } from "../tree/type.js";
 import { Outcome, Parameter, Routine } from "../tree/routine.js";
 import { Assign, jumpBreak, jumpContinue, Raise, Return, type Statement, Variable } from "../tree/statement.js";
 import { call } from "./call.js";
 import { compute } from "./compute.js";
-import { branch, choice, Loops, repeat } from "./control.js";
-import { type Crossing, crossingOf, Crossings } from "./crossing.js";
-import { type ExpressionId, reference, text, truth } from "./expression.js";
+import { branch, choice, repeat } from "./control.js";
+import { type ExpressionId, reference } from "./expression.js";
 import { canFail } from "./failure.js";
 import { type Frame, literal, Open, Result } from "./frame.js";
 import { Levels } from "./level.js";
@@ -83,9 +80,7 @@ class Writer {
     private readonly source: borrow<Source, source>;
     private readonly variables: Variables;
     private readonly declarations: Declarations;
-    private readonly crossings: Crossings;
     private inputs: Inputs;
-    private loops: Loops;
     // The steps of the open loops, outermost first.
     private steps: List<Block>;
 
@@ -97,9 +92,7 @@ class Writer {
         this.source = source;
         this.declarations = new Declarations(source, levels, variables);
         this.variables = move(variables);
-        this.crossings = new Crossings(source, outline);
         this.inputs = new Inputs();
-        this.loops = new Loops();
         this.steps = createList<Block>();
     }
 
@@ -149,18 +142,9 @@ class Writer {
             const row = this.source.slot(slot);
             const binding = this.frame.link.tree.bindings.add(new Binding(this.source.wanted(slot)));
             const type = this.frame.link.type(row.type);
-            const start = this.crossings.flagged ? this.zero(row.type) : null;
-            this.frame.statement(new Variable(binding, type, start));
+            this.frame.statement(new Variable(binding, type, null));
             this.frame.bind(slot, binding);
         }
-    }
-
-    // With flags Mojo sees ways that nobody can take. A variable has a value on them too.
-    private zero(this: mut<Writer>, type: TypeId): ExpressionId | null {
-        const kind = this.source.program.types.kind(type);
-        if (kind.same(kindBoolean)) return truth(this.frame.link.tree, false);
-        if (kind.same(kindString)) return text(this.frame.link.tree, "");
-        return numeric(kind) === null ? null : this.frame.link.tree.expressions.add(new IntegerLiteral(0, 0, false));
     }
 
     // Takes the open expressions that the operation uses.
@@ -251,60 +235,27 @@ class Writer {
     }
 
     private loop(this: mut<Writer>, loop: Loop): void {
-        this.loops.enter(loop.mark);
         appendRow(this.steps, loop.step);
         this.frame.enter();
         this.block(loop.body);
         if (this.completes(loop.body)) this.block(loop.step);
         const body = this.frame.leave();
         popRow(this.steps);
-        this.loops.leave();
-        this.loops.declare(this.frame);
         repeat(this.frame, body);
-        this.passed(loop.mark);
-    }
-
-    // After a loop, the ways that went through it go on.
-    private passed(this: mut<Writer>, loop: LoopId): void {
-        let last: uint32 = 0;
-        for (let row = this.crossings.first(loop); row !== 0; row = this.crossings.after(row)) {
-            const way = this.crossings.at(row);
-            if (!this.crossings.tested(loop, way)) {
-                last = row;
-                continue;
-            }
-            this.frame.enter();
-            this.jump(way);
-            const inside = this.frame.leave();
-            const test = this.loops.test(this.frame.link.tree, way);
-            branch(this.frame, test, inside, new IdList<Statement>());
-        }
-        if (last === 0) return;
-        const way = this.crossings.at(last);
-        this.jump(way);
     }
 
     private step(): Block { return rowAt(this.steps, rowCount(this.steps) - 1); }
 
-    // Leaves the innermost loop, or goes on with it. Its step comes first.
-    private jump(this: mut<Writer>, way: Crossing): void {
-        const next = way.next && this.loops.reaches(way);
-        if (next) {
+    private leave(this: mut<Writer>, id: OperationId, leave: Leave): void {
+        const exit = leave.exit;
+        if (is<BreakExit>(exit)) return this.frame.statement(jumpBreak);
+        if (is<ContinueExit>(exit)) {
+            // Mojo goes on with the test, so the step comes first.
             const step = this.step();
             this.block(step);
+            return this.frame.statement(jumpContinue);
         }
-        this.frame.statement(next ? jumpContinue : jumpBreak);
-    }
-
-    private leave(this: mut<Writer>, id: OperationId, leave: Leave): void {
-        const way = crossingOf(leave);
-        if (way !== null) {
-            this.loops.set(this.frame, this.crossings, id, way);
-            return this.jump(way);
-        }
-        const exit = leave.exit;
         if (is<ReturnExit>(exit)) return this.leaveBody(id, exit.value);
-        if (!is<ThrowExit>(exit)) return;
         const error = taken(this.frame, this.source, exit.error);
         const value = this.moved(error);
         this.frame.statement(new Raise(value));
@@ -332,8 +283,8 @@ class Writer {
     }
 }
 
-// The function of the output for a body.
-export function writeBody(frame: mut<Frame>, source: Source): Routine {
+// The function of the output for a body. `output` is the type of its result in the source.
+export function writeBody(frame: mut<Frame>, source: Source, output: TypeId): Routine {
     const result = source.code.body.result;
     if (result !== null && !result.content.owned()) throw new Error("A returned loan is not written yet");
     let writer = new Writer(frame, source);
@@ -341,7 +292,9 @@ export function writeBody(frame: mut<Frame>, source: Source): Routine {
     writer.root();
     const body = writer.frame.finish();
     const parameters = writer.frame.link.tree.parameters.run(inputs);
-    const type = result === null ? null : writer.frame.link.type(result.type);
+    // Mojo has to know that nothing goes on after a call of a function that never returns.
+    const never = source.program.types.kind(output).same(kindNever);
+    const type = result !== null ? writer.frame.link.type(result.type) : never ? writer.frame.link.type(output) : null;
     const error = canFail(source.code) ? writer.frame.link.runtimeType(runtimeFailure) : null;
     return new Routine(parameters, new Outcome(type, error), body);
 }

@@ -17,7 +17,7 @@ import { siteOf } from "../selection/diagnostic.js";
 import type { OutputNames } from "../selection/names.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, Invoke, Reference } from "../tree/expression.js";
-import type { Intrinsic } from "../tree/intrinsic.js";
+import type { Intrinsic, NumberName } from "../tree/intrinsic.js";
 import { Import, type Item } from "../tree/item.js";
 import { TextLiteral } from "../tree/literal.js";
 import type { Run } from "../tree/run.js";
@@ -127,7 +127,7 @@ export class Link {
     }
 
     // A type without parts.
-    plain(this: mut<Link>, name: Intrinsic): Id<Type> { return this.tree.types.add(new Type(name, this.nothing)); }
+    plain(this: mut<Link>, name: Intrinsic | NumberName): Id<Type> { return this.tree.types.add(new Type(name, this.nothing)); }
 
     type(this: mut<Link>, id: TypeId): Id<Type> {
         const known = this.types.at(id.position);

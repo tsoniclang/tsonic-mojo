@@ -14,8 +14,7 @@ import { runtimeDivide, runtimeDivideChecked, runtimeLeft, runtimeLeftChecked, r
     runtimeNegative, runtimePlus, runtimeQuotient, runtimeRemainder, runtimeRemainder32, runtimeRemainder64, runtimeRight, runtimeTimes,
     runtimeWhole } from "../runtime/catalog.js";
 import { type Expression, Specialize } from "../tree/expression.js";
-import { type Intrinsic, intrinsicKindInt16, intrinsicKindInt32, intrinsicKindInt64, intrinsicKindInt8, intrinsicKindUInt16,
-    intrinsicKindUInt32, intrinsicKindUInt64, intrinsicKindUInt8 } from "../tree/intrinsic.js";
+import { type Intrinsic, numberInt16, numberInt32, numberInt64, numberInt8, numberUInt16, numberUInt32, numberUInt64, numberUInt8, type NumberName } from "../tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral } from "../tree/literal.js";
 import { type BinaryOperator, operatorAdd, operatorBitAnd, operatorBitOr, operatorBitXor, operatorComplement, operatorDivide, operatorEqual,
     operatorFloorDivide, operatorGreater, operatorGreaterEqual, operatorLess, operatorLessEqual, operatorModulo, operatorMultiply,
@@ -29,14 +28,14 @@ export function signed(domain: NumericDomain): boolean {
     return domain.same(domainInt8) || domain.same(domainInt16) || domain.same(domainInt32) || domain.same(domainInt64);
 }
 
-function kind(domain: NumericDomain): Intrinsic {
-    if (domain.same(domainInt8)) return intrinsicKindInt8;
-    if (domain.same(domainInt16)) return intrinsicKindInt16;
-    if (domain.same(domainInt32)) return intrinsicKindInt32;
-    if (domain.same(domainInt64)) return intrinsicKindInt64;
-    if (domain.same(domainUInt8)) return intrinsicKindUInt8;
-    if (domain.same(domainUInt16)) return intrinsicKindUInt16;
-    return domain.same(domainUInt32) ? intrinsicKindUInt32 : intrinsicKindUInt64;
+function kind(domain: NumericDomain): NumberName {
+    if (domain.same(domainInt8)) return numberInt8;
+    if (domain.same(domainInt16)) return numberInt16;
+    if (domain.same(domainInt32)) return numberInt32;
+    if (domain.same(domainInt64)) return numberInt64;
+    if (domain.same(domainUInt8)) return numberUInt8;
+    if (domain.same(domainUInt16)) return numberUInt16;
+    return domain.same(domainUInt32) ? numberUInt32 : numberUInt64;
 }
 
 export function relation(relation: Relation): BinaryOperator {

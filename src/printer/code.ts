@@ -5,7 +5,7 @@ import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
 import { Binary, Choice, Invoke, Reference, Specialize, Take, Unary, type Expression } from "../tree/expression.js";
-import type { Intrinsic } from "../tree/intrinsic.js";
+import type { Intrinsic, NumberName } from "../tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { accessStrength, choiceStrength, orStrength, primaryStrength } from "../tree/precedence.js";
 import type { Parameter, Routine } from "../tree/routine.js";
@@ -43,6 +43,7 @@ export class Code {
         const row = this.tree.types.at(id);
         const name = row.name;
         if (is<Id<Binding>>(name)) this.name(name);
+        else if (is<NumberName>(name)) this.kind(name);
         else this.intrinsic(name);
         if (row.inputs.count !== 0) this.types(row.inputs);
     }
@@ -59,10 +60,12 @@ export class Code {
 
     private intrinsic(this: mut<Code>, row: Intrinsic): void {
         this.out.text(this.names.intrinsic(row.name));
-        const member = row.member;
-        if (member === null) return;
+    }
+
+    private kind(this: mut<Code>, row: NumberName): void {
+        this.out.text(this.names.intrinsic("DType"));
         this.out.text(".");
-        this.out.text(member);
+        this.out.text(row.name);
     }
 
     // The operand that begins the text of an expression.

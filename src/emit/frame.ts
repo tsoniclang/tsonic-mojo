@@ -7,7 +7,6 @@ import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from 
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
-import type { Expression } from "../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { type Statement, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";

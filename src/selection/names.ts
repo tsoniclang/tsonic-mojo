@@ -24,6 +24,8 @@ export class OutputNames {
         this.instances = createList<string | null>();
         this.constants = createList<string | null>();
         let names = new TakenNames();
+        // In every module of Mojo `main` is the start of a program, and it cannot raise an error of our type.
+        for (let position: uint32 = 0; position < program.rows.modules.count(); position += 1) names.take(position, "main");
         for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
             const row: borrow<Instance> = program.rows.instances.at(new Id<InstanceKey>(position));
             appendRow<string | null>(this.instances, reach.instances.at(position) === 0 ? null : names.free(row.module.position, row.name));

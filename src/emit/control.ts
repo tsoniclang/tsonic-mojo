@@ -1,18 +1,12 @@
-import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import type { LoopId, LoopMark } from "@core/marks";
-import type { OperationId } from "@core/operation";
-import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
-import { Binding } from "../tree/binding.js";
+import { is, type mut, type uint32 } from "@platform/core";
 import { Binary, Choice, Unary } from "../tree/expression.js";
-import { intrinsicBool, intrinsicStaticString } from "../tree/intrinsic.js";
+import { intrinsicStaticString } from "../tree/intrinsic.js";
 import { TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { operatorAnd, operatorEqual, operatorNot, operatorNotEqual, operatorOr } from "../tree/operator.js";
-import { Assign, Evaluate, If, type Jump, jumpBreak, type Statement, Variable, While } from "../tree/statement.js";
+import { Evaluate, If, type Jump, jumpBreak, type Statement, While } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
-import type { Crossing, Crossings } from "./crossing.js";
-import { binary, type ExpressionId, invoke1, reference, truth, unary } from "./expression.js";
+import { binary, type ExpressionId, invoke1, unary } from "./expression.js";
 import type { Frame } from "./frame.js";
 
 export function negated(tree: mut<Tree>, value: ExpressionId): ExpressionId {
@@ -69,73 +63,4 @@ export function repeat(frame: mut<Frame>, body: IdList<Statement>): void {
     for (let position: uint32 = test === null ? 0 : 1; position < body.count(); position += 1) rest.append(body.at(position));
     const block = frame.link.tree.block(rest);
     frame.statement(new While(test, block));
-}
-
-// A flag that says that control leaves in this way.
-class Flag implements ImplicitlyCopyable {
-    readonly way: Crossing;
-    readonly binding: Id<Binding>;
-
-    constructor(way: Crossing, binding: Id<Binding>) {
-        this.way = way;
-        this.binding = binding;
-    }
-}
-
-// The loops around the operation that is translated, and the flags that are not declared yet.
-export class Loops {
-    private open: IdList<LoopMark>;
-    private flags: List<Flag>;
-
-    constructor() {
-        this.open = new IdList<LoopMark>();
-        this.flags = createList<Flag>();
-    }
-
-    enter(this: mut<Loops>, loop: LoopId): void { this.open.append(loop); }
-    leave(this: mut<Loops>): void { this.open.pop(); }
-
-    // Whether the way ends in the innermost loop.
-    reaches(way: Crossing): boolean { return this.open.at(this.open.count() - 1).same(way.target); }
-
-    private flag(this: mut<Loops>, tree: mut<Tree>, way: Crossing): Id<Binding> {
-        for (let position: uint32 = 0; position < rowCount(this.flags); position += 1) {
-            const row = rowAt(this.flags, position);
-            if (row.way.same(way)) return row.binding;
-        }
-        const binding = tree.bindings.add(new Binding(way.next ? "next" : "leave"));
-        appendRow(this.flags, new Flag(way, binding));
-        return binding;
-    }
-
-    // Before the way passes the first loop.
-    set(this: mut<Loops>, frame: mut<Frame>, crossings: Crossings, id: OperationId, way: Crossing): void {
-        if (!crossings.sets(id)) return;
-        const binding = this.flag(frame.link.tree, way);
-        const target = reference(frame.link.tree, binding);
-        const value = truth(frame.link.tree, true);
-        frame.statement(new Assign(target, value));
-    }
-
-    test(this: mut<Loops>, tree: mut<Tree>, way: Crossing): ExpressionId {
-        const binding = this.flag(tree, way);
-        return reference(tree, binding);
-    }
-
-    // The flags of ways to the innermost loop. The loop that they pass comes next.
-    declare(this: mut<Loops>, frame: mut<Frame>): void {
-        if (rowCount(this.flags) === 0) return;
-        let others = createList<Flag>();
-        const type = frame.link.plain(intrinsicBool);
-        for (let position: uint32 = 0; position < rowCount(this.flags); position += 1) {
-            const row = rowAt(this.flags, position);
-            if (!this.reaches(row.way)) {
-                appendRow(others, row);
-                continue;
-            }
-            const start = truth(frame.link.tree, false);
-            frame.statement(new Variable(row.binding, type, start));
-        }
-        this.flags = move(others);
-    }
 }

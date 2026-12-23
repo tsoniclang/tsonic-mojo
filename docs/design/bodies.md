@@ -22,7 +22,6 @@ Covers `src/emit` without suspension. The input is a verified body: slots, block
 | shared | the calls for `Shared`, `Weak`, `Atomic`, `Mutex` | how they count |
 | iterate | how a loop over a value goes on | |
 | control | `Choose`, `Loop`, `Leave` | releases |
-| crossing | which ways out of an outer loop need a flag | |
 | failure | the `try` around operations with the same releases on failure | written `try` |
 | grant | checks the rules G1 to G7 for loans in a finished body ([values.md](values.md), section 3) | proving what `Program` states |
 | protect | `Protect` | |
@@ -143,26 +142,12 @@ The plan comes from `Program`. A list of releases is written at each way out of 
 | `Choose` | `if`, `elif`, `else`; `a if c else b` if both sides are short expressions |
 | `Choose` with a value, of which one side leaves | `if` for the side that leaves; the other side goes on after it without a block |
 | `Loop` with a step | `while True:` with the body, then the step. `while c:` if the loop begins with its condition. |
-| `Leave` of the inner loop | `break`, `continue` |
+| `Leave` of a loop | `break`, `continue` |
 | `continue` in a loop with a step | the step, then `continue`. The step of a loop is one short statement in practice, and its slots belong to it. |
-| `Leave` of an outer loop | below |
 | `Return` | `return value^` |
 | `Throw` | `raise error^` |
 
-**Out of several loops.** Mojo has no labels. A way out that passes a loop is `break` in it, and what follows is written after that loop. If the loop also ends in another way, a flag says which one it was. It is declared in the target loop before the loop that is passed, so each round begins with `False`:
-
-    while i < n:
-        var leave: Bool = False
-        while j < i:
-            if found(i, j):
-                leave = True
-                break
-            j += 1
-        if leave:
-            break
-        i += 1
-
-Without another way, no flag is needed. The last one of several ways is never asked for, so Mojo sees where control ends. With a flag Mojo sees ways that nobody can take, on which a variable has no value. So in a body with a flag a number, a truth value or a text that is declared without a value begins with 0, `False` or an empty text.
+Tsonic has no labels, so `break` and `continue` always belong to the innermost loop.
 
 ## 7. Loops over values
 

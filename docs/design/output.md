@@ -80,9 +80,9 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         build.ts              classes, unions, absence (not written yet)
         call.ts               calls: inputs, conventions, results
         closure.ts            environments and function values (not written yet)
+        compute.ts            arithmetic, comparisons and tests as an operation
         constant.ts           constants in place and of a module
-        control.ts            branches, loops, ways out of several loops
-        crossing.ts           which loops a way out of an outer loop passes, and where that needs a flag
+        control.ts            branches and loops
         expression.ts         short names for making rows of the tree
         failure.ts            the `try` around operations that can fail
         frame.ts              the state of one body: names, open expressions, statements
@@ -137,8 +137,8 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       architecture/
         rules.ts              the rules of sections 1 and 2 for the shared architecture test
       structure.test.mjs
-      cases.test.mjs          the shared cases with calls (not written yet)
-      programs.test.mjs       whole programs (not written yet)
+      cases.test.mjs          the shared cases with calls
+      programs.test.mjs       whole programs
       programs/               one folder for each program: sources, expected output, order of releases
       output.test.mjs         the text of small bodies
       output/
@@ -146,12 +146,13 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       runtime/                tests in Mojo, one for each file of the runtime
       libraries.test.mjs      (not written yet)
       libraries/              small Mojo packages, their descriptions; calls at the limits for `standard.json`
-      cost.test.mjs           ours against Mojo written by hand (not written yet)
+      cost.test.mjs           ours against Mojo written by hand
       cost/
       support/
-        blocks.c              counts blocks of the heap (not written yet)
+        blocks.c              counts blocks of the heap
         build.mjs             `mojo build` with limits for memory, time and processes
-        join.mjs              many cases as one program (not written yet)
+        join.mjs              many cases as one program
+        program.mjs           compiles the sources of a folder and writes the output
 
 **Answers of the shared compiler.** What every backend asks of a program is in its folder `program`: `body-list`, `outline`, `order`, `operands`, `reach`, `nesting`. No file here repeats one of them.
 
@@ -196,7 +197,7 @@ One `Tree` for each output module, made as in the backend for JavaScript: rows t
 | type | name with arguments, function type, origin parameter, wildcard |
 | item | import, struct with parameters, traits, fields and functions, function, `comptime` constant |
 
-**Names.** The spelling of the program stays. A reserved word is written in backticks. A name that is taken gets a number: `value_1`. An overloaded function gets a number after the first one, because Mojo would otherwise choose again between them. A closed instance of a generic function is a function of its own, `first`, `first_1`. A name of the program can hide a name of Mojo's prelude, such as `List`. So the printer writes names of the library through an import with a name that is free, only in modules where this happens.
+**Names.** The spelling of the program stays. A reserved word is written in backticks. A name that is taken gets a number: `value_1`. `main` is taken in every module except the start file, because Mojo sees the start of a program in it wherever it stands, and does not let it raise a `Failure`. An overloaded function gets a number after the first one, because Mojo would otherwise choose again between them. A closed instance of a generic function is a function of its own, `first`, `first_1`. A name of the program can hide a name of Mojo's prelude, such as `List`. So the printer writes names of the library through an import with a name that is free, only in modules where this happens.
 
 Mojo has no names for an export that differ from the name of the function. So `selection/names` gives every function and constant of a module its name before any module is written, and the others import it by that. The printer gives a definition exactly this name, and moves everything else out of its way.
 

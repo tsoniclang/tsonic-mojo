@@ -21,7 +21,7 @@ function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: In
     const source = new Source(program, layout, code);
     const binding = link.instance(id);
     let frame = new Frame(link, code.body.rows.slots.count());
-    const routine = writeBody(frame, source);
+    const routine = writeBody(frame, source, program.rows.instances.at(id).signature.result);
     link.item(new FunctionItem(binding, routine));
 }
 

@@ -1,9 +1,11 @@
 // Runs the calls of many cases in one program of Mojo. Every output has its own folder in it.
-import { cpSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { cpSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { called } from "../../../tsonic/test/cases/values.mjs";
 import { buildMojo, limited, scratch } from "./build.mjs";
+import { write } from "./program.mjs";
+
+const { called } = await import(new URL("../test/cases/values.mjs", import.meta.resolve("@tsonic/host/build")));
 
 const runtime = fileURLToPath(new URL("../../src/runtime/", import.meta.url));
 // Texts of bits, because these values have no literal.
@@ -104,11 +106,6 @@ function resultOf(lines) {
     const [kind, rest = ""] = lines[0].split(" ");
     const value = kind === "text" ? Buffer.from(rest.split(",").filter(Boolean).map(Number)).toString() : kind === "truth" ? rest === "1" : number(kind, rest);
     return lines[1] === "thrown" ? { throws: value } : called(() => value, []);
-}
-
-function write(folder, path, content) {
-    mkdirSync(dirname(join(folder, path)), { recursive: true });
-    writeFileSync(join(folder, path), content);
 }
 
 // `outputs` are { files, exports, calls }. The answer has the results of the calls of each one.
