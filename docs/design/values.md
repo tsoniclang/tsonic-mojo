@@ -7,9 +7,9 @@ Covers `src/layout` and the files of `src/runtime`. `layout` decides once for th
 | File | Owns | Excludes |
 | --- | --- | --- |
 | type | the type of Mojo for each closed type | |
-| class | fields in their order, traits, the byte in a class without fields | functions of the struct |
+| class | fields in their order, traits, the byte in a class of the program without fields | functions of the struct |
 | union | when a union is `Optional`, when it has a tag; the tag of each arm; the number of words | tests as code |
-| automatic | whether Mojo may release a type by itself; whether it can be copied bit by bit | the order of releases, which is in `Program` |
+| automatic | whether Mojo may release a type by itself; whether its form can be copied bit by bit, if `Program` allows the copy at all | the order of releases, which is in `Program` |
 | loan | which types contain a loan, also inside other types | whether a loan is allowed |
 | box | classes and frames that contain themselves, and at which field the pointer is | |
 | environment | for each closure whether its environment stays in the frame | the captures, which are in `Program` |
@@ -44,7 +44,7 @@ Covers `src/layout` and the files of `src/runtime`. `layout` decides once for th
 | `Task<T>`, `Sequence<T>`, `AsyncSequence<T>` | [suspension.md](suspension.md) | an iterator struct |
 | `Error` | `Failure` | `Error` |
 | `Unknown` | a struct of the runtime with a tag | |
-| a type of a Mojo library | that type | the same |
+| a type of a Mojo library | that type. It has no visible fields in Tsonic, which says nothing about its contents. | the same |
 
 **A class** has its fields in the written order. An object of a `@reference` class is in place too: it has one owner, a move carries it to the new place, and two loans refer to the same object if their addresses are equal. While a loan exists the object cannot move. A class without fields has one byte, because otherwise two objects could have the same address.
 
@@ -64,9 +64,11 @@ The runtime has functions for a pointer to an arm, for taking the arm out, and f
 
 The tag is the position of the arm in its union. `Widen` between two unions copies the words and maps the tag.
 
+**Deep structures.** A release that calls itself needs a stack as deep as the structure. If a type can contain itself, the runtime keeps a list of pending work instead: an entry is an object and the part that comes next. The last part is a tail and needs no entry that stays. Order of hooks and fields, the first error and "exactly once" are those of `Cleanup`. Tried with a tree of 524,287 nodes with a hook and work after each child, and with chains of a million (P19): the same order and the same error as with calls, 22 ns for each node against 23 ns, a list of 19 entries for the tree, 1 for a chain through the last part, a million for one through the first. Whether the language promises this is S9.
+
 **Fixed arrays** are in place, as the language says. An array of planned owners is kept in a `Slot` and released element by element, the last one first (P9). A very large array in a local variable can exhaust the stack. The representation does not change for that, because the language promises the place. The documentation says that a list is the form for large data.
 
-**Text.** Copying a long text costs 3.2 ns for the count, a constant text nothing (P10). Texts are passed by reference, and the last use moves. Two functions of Mojo do not follow the rules of part 18, so the runtime has its own (P4): `lower` makes `ασ` of `ΑΣ`, where Unicode has `ας`, and `strip` leaves white space outside ASCII.
+**Text.** Copying a long text costs 3.2 ns for the count, a constant text nothing (P10). Texts are passed by reference, and the last use moves. `lower` of Mojo makes `ασ` of `ΑΣ`, where Unicode has `ας`, and `strip` leaves white space outside ASCII (P4). So `trim`, `upper` and `lower` are functions of the runtime with tables of one fixed version of Unicode: White_Space, which includes U+0085 and not U+FEFF, and the full default case conversion with the final sigma.
 
 **Numbers as text** follow JavaScript's notation: `1e+21`, `100000000000000000000`, `1e-7`, `100`. Mojo finds the same shortest digits and writes them as `1e+21`, `1e+20`, `1e-07`, `100.0` (P4). `numbertext` takes the digits and writes the notation itself.
 
@@ -82,32 +84,52 @@ The tag is the position of the arm in its union. `Widen` between two unions copi
 
 `Dict` does not close its gaps when most entries are gone, and part 18 requires that they are closed when there are too many. Its `[k] = v` and `clear` also need values that Mojo can release by itself. Our map is a list of entries and a table of positions, about 200 lines.
 
-**Shared.** One block: strong count, weak count, value. The value is released when the last owner leaves, the block when the last `Weak` leaves. An atomic step up and down costs 3.3 ns (P10). So `layout/counts` uses plain counts for a value that cannot leave its thread, which the shared compiler should say (S5). `ArcPointer` has only atomic counts.
+**Shared.** One block: strong count, weak count, value. The value is released when the last owner leaves, the block when the last `Weak` leaves. An atomic step up and down costs 3.3 ns (P10). The counts are atomic, unless `Program` proves for the whole program that no owner of this block leaves its thread (S5). That a type is not `Sendable` is no such proof. `ArcPointer` has only atomic counts.
 
 **Mutex.** One word with the number of the thread that has the lock. Taking and giving costs 3.6 ns, and a second attempt of the same thread is noticed at once and gives the failure of the language (P15). A thread that has to wait tries for a short time and then sleeps.
 
 ## 3. Loans in types
 
-A reference of Mojo is enough for inputs. It is written and read like a variable. Two inputs that Mojo cannot tell apart, such as `a[0]` and `a[1]`, are refused by Mojo although our checker has proved them different (P2). So a place that contains an element is written with a function of the runtime whose result has the wildcard origin:
+A reference of Mojo is enough for inputs. It is written and read like a variable. Everywhere else, in a slot, a field, a capture or a result, a loan is a `Pointer` with a wildcard origin:
 
-    swap(at(row, i), at(row, j))
+| Loan | Origin | Mojo allows |
+| --- | --- | --- |
+| for reading | `ImmUnsafeAnyOrigin` | reading. A write is refused: "expression must be mutable" (P18). |
+| for change | `MutUnsafeAnyOrigin` | reading and writing |
 
-Everywhere else a loan is a `Pointer[T, MutUnsafeAnyOrigin]`: in a local slot, a field, a capture, a result.
+**Inputs of small types.** Mojo passes numbers, `Bool` and pointers by value if an input is declared `x: T`. The manual says so, and a pointer to such an input leads into a frame that is gone (P18). The address checker did not notice it. So an input for reading whose loan can leave the call, in a result or a capture, is declared `ref[ImmUnsafeAnyOrigin] x: T` and called with `lend(place)[]`. This keeps the address. `lend` has a `ref` input itself. Our own structs are always passed by address.
 
-**Why the wildcard.** It keeps every value of the function alive as long as the pointer is used, and it is accepted for every place. Mojo frees a list or a text after its last use. With an untracked origin that is before the loan is read (P2). The effect of the wildcard is only that automatic values are freed a little later.
+**Why a wildcard.** The exact origins of Mojo refuse programs that our checker has proved, such as `swap(row[i], row[j])`. The wildcard keeps every automatic value of the function alive as long as the pointer is used. Mojo otherwise frees a text after its last use, and with an untracked origin that is before the loan is read (P2).
 
-**Structs.** Mojo refuses the wildcard in a field: "struct fields cannot expose AnyOrigin in their type". So a struct that contains a loan has one parameter for it, and all its uses give the wildcard:
+**What the wildcard does not do.** Mojo's manual says so, and it was tried (P18): Mojo no longer checks that two inputs do not overlap; `f(p[], p[])` with one input for change is accepted. It does not stop a move of the owner, and it proves nothing about a value after its function has returned. So the wildcard is allowed only under a rule that this backend checks itself.
 
-    struct Cursor[o: MutOrigin]:
-        var row: Pointer[Row, Self.o]
+**The rule.** `emit/grant` checks it for each finished body, before printing. A violation is an error of the compiler and not of the program.
 
-    def first(cursor: Cursor[MutUnsafeAnyOrigin]) -> …
+| | Rule |
+| --- | --- |
+| G1 | A loan is made only by a `Borrow` of core, with the access that it states, through the functions `lend`, `lendmut`, `base` and `basemut` of the runtime. An input is a source only if it was passed by address. No other code of the output casts an origin or a mutability. |
+| G2 | A loan is passed on with the same access or a weaker one: into a slot, a field, a capture, an input, a result, a table, a link. From change to reading there is `weaken`. There is no function for the other direction. Mojo refuses it as well, because the types differ. |
+| G3 | Between the making of a loan and its last use, no statement moves, replaces, releases or gives up a source of it. This is asked of the statements in their final order, because `emit/operand` can write an operation later than core has it. A loan with several possible sources, such as the result of `pick(a, b)`, counts for all of them. |
+| G4 | Two loans in one call, of which one is for change, have a proof in `Program`: different slots or fields, different known elements, or two halves of one split and parts of them. |
+| G5 | The base of a container is evaluated once. The elements are computed from it: `var at = basemut(row)`, then `swap(at[i], at[j])`. A second call that takes the whole container while the first element is lent is not written. |
+| G6 | No loan is stored across a suspension ([suspension.md](suspension.md), section 1). |
+| G7 | An untracked origin exists only inside the runtime, and there only for blocks whose end the runtime decides. |
 
-One parameter is enough for all loans of a struct, and it is passed on to the structs inside. Functions and interface values contain a loan in this sense, because their environment or object can be one. `layout/loan` needs this fact for every closed type (S5).
+`Program` gives the facts for G2 to G4 (S3). The backend does not prove them again.
 
-**No aliasing.** Mojo may assume that two `mut` inputs do not overlap. Our checker guarantees it: a loan for change is the only access to its place while it lives.
+**Structs.** Mojo refuses a wildcard in a field: "struct fields cannot expose AnyOrigin in their type". So a struct that contains loans has a parameter for them: `r` if it contains loans for reading, `m` if it contains loans for change, both if it has both. All its uses give the two wildcards:
 
-**Two halves** of a split are two `Span` with the wildcard. Both can be changed in one call (P2).
+    struct Env[r: ImmOrigin, m: MutOrigin]:
+        var view: View[Self.r]
+        var count: Pointer[Int32, Self.m]
+
+    def run(mut env: Env[ImmUnsafeAnyOrigin, MutUnsafeAnyOrigin]) -> …
+
+The lifetimes of all loans of a struct are thereby one, but reading and changing stay apart. `layout/loan` needs for every closed type which of the two it contains (S5).
+
+**Function values and interface values** hide the type of what they point to. Their pointer is an address without a permission. The function behind it knows the type: the body of the closure gets each capture with the `use` of its `ClosureBuild`, and the function in a table gets the object with the access of its receiver.
+
+**Tried** (P18), each with `-O0`, `-O3`, and with the address checker at `-O1` and `-O3`, with equal results: two elements of one list exchanged; four parts of two splits changed in turn; the same place lent twice for reading, then changed; a view with two possible owners, returned and captured, used after the last mention of both owners; an owner whose release reads its view, after an error; a loan of an element of a temporary, made again after the frame was moved; a loan of a number that goes through two functions and comes back.
 
 ## 4. Function values
 
@@ -157,7 +179,7 @@ Every file has its own tests in Mojo and knows no type of a program. Functions t
 | failure | `Failure`: text, kind, place in the source; the functions that raise the failures of the language | |
 | block | `Box`: a block with one owner; allocate, take, free | |
 | slot | storage without a value: write, take, pointer to the value, give up | |
-| place | `at(list, i)`, `at(array, i)`, `part(…)`: places with the wildcard origin | |
+| place | `lend`, `lendmut`, `base`, `basemut`, `weaken`: the only functions that make a loan | |
 | number | division and remainder toward zero, remainder of floats, conversions with a check, checked arithmetic, shifts | failure |
 | numbertext | text of each number type, `parse` | |
 | text | compare, find, split, join, trim, upper and lower, counts, bytes, characters | failure |
@@ -169,7 +191,8 @@ Every file has its own tests in Mojo and knows no type of a program. Functions t
 | shared | `Shared`, `Weak`, with atomic or plain counts | block |
 | atomic | the operations for each type | |
 | mutex | lock, guard, the failure if the owner locks again | atomic, failure |
-| task | `Task`, `Sequence` and `AsyncSequence` in a block; `Wake`; `Pending`, a result that native code gives later | block, slot, failure |
+| loop | `Loop`, `Token`, the inbox, `Sender` for native code | block |
+| task | `Task`, `Sequence` and `AsyncSequence` in a block, `Pending` | loop, slot, failure |
 | unknown | `Unknown` and its questions | numbertext |
 
 Not in the runtime: files, output, time, starting a thread. A program gets them from a library.

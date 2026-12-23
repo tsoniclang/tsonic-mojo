@@ -40,6 +40,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         files.ts              the runtime files that the output uses
         function.mojo
         list.mojo
+        loop.mojo
         map.mojo
         mutex.mojo
         number.mojo
@@ -59,7 +60,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         counts.ts             whether the owners of a `Shared` are counted atomically
         environment.ts        the environment of each closure: in the frame or on the heap
         layout.ts             the answers of all files
-        loan.ts               which types contain a loan
+        loan.ts               which types contain a loan for reading or for change
         suspended.ts          whether the frame of a task or sequence lies in place or in a block
         table.ts              the tables of interface values
         type.ts               the type of Mojo for a closed type
@@ -80,6 +81,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         control.ts            branches, loops, ways out of several loops
         failure.ts            the `try` around operations that can fail
         frame.ts              the state of one body: names, open expressions, statements
+        grant.ts              checks the rules for loans in a finished body
         iterate.ts            the step of a loop over a value
         library.ts            calls of a Mojo library with their conversions
         link.ts               names from other modules, and the imports they need
@@ -156,7 +158,9 @@ The folders have one order: tree, runtime, printer, layout, selection, emit, pro
 | when what is released | `exits`, `replaced`, `continuations`, `flags` | emit/failure, emit/release |
 | what can fail, and what ends | `fails`, `completes` | emit/failure, emit/control |
 | which temporaries can be written at their use | `nesting` | emit/operand |
-| what lives across a suspension | `live` | emit/suspend |
+| what lives across a suspension, what is filled at each exit | `live`, S2 | emit/suspend |
+| who made a task, who can start one | S3 | layout/suspended, emit/call |
+| access, sources and last use of each loan, proofs of no overlap | S3 | emit/grant |
 | functions behind an interface | deliveries | layout/table |
 | external operations | `externals` with ids | selection/links |
 | places in the source | origins, sites | emit/failure |
@@ -181,7 +185,7 @@ One `Tree` for each output module, made as in the backend for JavaScript: rows t
 ## 5. Files
 
     out/mojo/
-      start.mojo                      main, the text of an error that nobody caught, exit code
+      start.mojo                      the loop, main, the text of an error that nobody caught, exit code
       manifest.json                   version of Mojo, options, files, exports, links
       tsonic_program/<package>/<path>.mojo     one file for each module of the program
       tsonic_runtime/<file>.mojo      only the files that are used
@@ -224,7 +228,7 @@ One `Tree` for each output module, made as in the backend for JavaScript: rows t
 | --- | --- |
 | MOJO_VERSION | the installed Mojo is older than the pinned one, or there is none |
 | MOJO_LINK | a link is missing, double, old, or cannot be called so that only this overload fits |
-| MOJO_LIMIT | a type is larger than Mojo allows, or an application has more than one start |
+| MOJO_LIMIT | a type is larger than Mojo allows, an application has more than one start, or a task is given to another thread |
 
 A library as output is a package of Mojo: the exported functions are in `tsonic_program/<package>/__init__.mojo` under their names. The inputs have the types of [values.md](values.md).
 
@@ -241,6 +245,7 @@ A library as output is a package of Mojo: the exported functions are in `tsonic_
 | cost | time and number of blocks against Mojo written by hand. The limit is 1.1 times for numbers, loops, calls and lists, and 1.5 times for the items of a sequence. |
 
 - **Blocks.** `test/support/blocks.c` replaces the two functions of Mojo's own runtime that allocate and free, and counts. `malloc` would show nothing, because Mojo does not use it (P6).
-- **Address checker.** `programs` and `runtime` are also run with `--sanitize address`.
+- **Checkers.** `programs` and `runtime` are also run with `--sanitize address`, and those with threads with `--sanitize thread`. Programs with loans run with `-O0` and `-O3` as well, and the results must be equal.
+- **Nesting.** Each shared program also runs with every operand in a name. The trace must be the same.
 - Every build runs with 8 GB, 8 cores, a limit of processes and a time limit.
 - The tests run after a slice of [work.md](work.md) is written, not after each change.

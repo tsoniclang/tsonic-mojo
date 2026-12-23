@@ -1,6 +1,6 @@
 # Tasks, sequences and async generators
 
-Covers `emit/suspend`, `emit/resume`, `layout/suspended` and `runtime/task.mojo`. The rules of the language are in parts 9 and 15 of the shared compiler. Mojo's own coroutines are not used: their types are private, and `__async` and `__await` are marked unstable.
+Covers `emit/suspend`, `emit/resume`, `layout/suspended` and the files `loop.mojo` and `task.mojo` of the runtime. The rules of the language are in parts 9 and 15 of the shared compiler. Mojo's own coroutines are not used: their types are private, and `__async` and `__await` are marked unstable.
 
 ## 1. The frame
 
@@ -12,11 +12,12 @@ Each body that can wait is a struct, the **frame**, with a function `step`:
         var n: UInt32             # inputs and slots that live across a suspension
         var tx: Slot[Tx]
         var item: Slot[String]    # the result, or the item that waits to be taken
-        def step(mut self, wake: Wake) raises Failure -> …
+        def step(mut self, mut loop: Loop) raises Failure -> …
 
 - A field is a slot that `live` of `Program` names for some suspension. Every other slot is an ordinary variable of `step`.
 - An owner is in a `Slot`, because Mojo cannot follow whether it is filled. For these the plan has to list all ends, also those of automatic values such as a text (S2).
-- A frame is an ordinary value. It can be moved while it waits, because no loan of its own inside lives across a suspension. The one exception of part 9 is a loan of a temporary without a name, as in `use(new P(1), await step())`. This loan is not stored. It is made again after the suspension, from the place that it has (S3).
+- The frame of a `Sequence` is an ordinary value and can be moved between two steps. The frame of an async body is made at the place where it stays (section 3) and does not move.
+- No loan is stored in a frame. The one loan that may live across an `await` is that of a temporary without a name, as in `use(new P(1), await step())` (part 9, section 5). The frame keeps the temporary and every projection that was evaluated, such as an index. After the suspension the loan is made again from these. A call that computed the index does not run again. Tried with a frame that was moved in between (P18).
 
 | | `step` gives |
 | --- | --- |
@@ -53,34 +54,67 @@ The optimizer can still see the loop in the first form. So the shared compiler s
 
 ## 3. Where a frame lies
 
-**In place**, if it is known which function made the task or sequence, and the value is not stored, returned or passed on as a `Task<T>`. That is the usual case: `await load(i)`, `for (const x of numbers(3))`, `for await (const row of rows(3))`, `yield* inner()`, and a local that is awaited later. The frame of the called function is a field in the frame of the caller, or a variable. Nothing is allocated.
+A task makes progress without being awaited. In this example A must go on although `main` waits for B:
 
-**In a block** otherwise, and for a function that awaits itself. A `Task<T>` is then a value with either the finished result in place, or a pointer to the block with a table: step, take, close. A task that finishes in its first part needs no block.
+    const a = signalAfterTimer(event);       // awaits a timer, then signals
+    await waitFor(event);                    // B
+    await move(a);
 
-| Five async functions that await each other, ns for all five (P11) | frames in place | one block for each |
-| --- | ---: | ---: |
-| nobody waits | 1.5 | 7.6 |
-| all wait once | 1.4 | 119 |
-| all wait once, the frame is moved meanwhile | 4.9 | |
+If only the chain that is awaited were stepped, A would never signal. So there are two places, and the choice must not be visible.
 
-By hand one would write such nested structs, as the futures of Rust are. Frames of calls that are never alive together share one field with the size of the largest.
+**A task of its own**, in general. The frame is made in a block and registered with the loop of its owner (section 4). It goes on when what it waits for is there, whoever has the `Task` meanwhile. The `Task<T>` is a small value with the token of the task and the pointer to the block. It can be moved, returned and stored; the block stays where it is.
 
-Whether the function is known follows from `Program`: the slot is filled by exactly one call of a known instance. The shared compiler has the same question for functions already (`verify/suppliers`), and it should answer it here as well (S3).
+**In the frame of the caller**, if nobody can tell the difference. All of this must hold:
+1. The function that made the task is known: exactly one call of a known instance fills the slot.
+2. The `Task` is only awaited or closed by this body. It is not passed on, stored or returned.
+3. It does not live across another suspension than its own `await`. So whenever it waits, its caller waits for it, and there is no moment in which it could go on alone.
+4. The functions do not await each other in a circle. The frames would contain themselves. `layout/box` looks for circles over frames as it does for classes, and one call of each circle gets a block.
 
-## 4. Tasks
+`await load(i)` fulfils this, and so does a task in a local that is awaited before anything else is. `a` in the example does not, because of rule 3.
 
-**A call** of an async function runs the first part at once, up to the first real wait. The call itself cannot fail: an error of the first part is kept in the frame until `await`.
+**Async sequences** run only when they are asked. So a known one lies in the frame of its loop, also across other suspensions of the body. A task that is started inside of it follows the rules above.
 
-**`await`** steps the inner frame. If it waits, the outer step stores its state and gives `False` as well. So the answer goes up to whoever drives the outermost task.
+**Sequences** lie in place if they are known, else in a block with a table: step, take, close.
 
-**Who drives.** `start.mojo`, if `main` is async: it steps the frame of `main`, and while that waits, the thread sleeps. **Going on** always happens on the thread that drives. The language allows a task to go on in another thread; this target does not use that, so frames need no lock and no atomic counts.
+Frames in one frame that are never alive together share a field with the size of the largest.
 
-**Results from outside.** Only native code can give a result later. The runtime offers it `Pending[T]`, a block that the task and the native code own together. `step` gets a `Wake`, which belongs to the driving thread. If the result is not there, `step` leaves the `Wake` in the `Pending`. The native code stores the result or the error on any thread and rings. The thread wakes and steps the outermost frame again, which leads down to the place that waited.
-- If a task is called where nobody drives yet, there is no `Wake`. The first `await` or the driver steps again with one, and only then is it left in the `Pending`. So nothing global is needed, which matters because Mojo has no variables outside of functions.
-- 1,000 results from new threads took 21 µs each, including starting and ending the thread (P15).
-- Going on costs one step for each level between the outermost task and the one that waited.
+## 4. The loop
 
-**Closing.** `closing` is set and `step` runs once more. It goes to the place, takes the way `closed` of the plan, passes the handlers, runs the finalizers and releases what is there. `CLOSE01` guarantees that it does not wait. A `Pending` that is closed loses its task, and a result that comes later is released by the native side.
+Each thread that runs async code has one `Loop`. `start.mojo` makes it, starts `main` and runs the loop until `main` has ended. When nothing can go on, the thread sleeps.
+
+    struct Loop:   places: slot -> { turn, frame, step }     the registered tasks
+                   ready:  tokens in the order in which they became ready
+                   inbox:  what other threads send
+    struct Token:  slot, turn
+
+- **A token** names a registered task. It is not an address. When a task ends or is closed, `turn` of its slot goes up, and every token that is still somewhere is stale. A wake with a stale token does nothing, also if the slot has a new task by then.
+- **One step for each outcome.** `frame` and `step` in the place lead to the innermost frame that waits. If it ends, they are set to the frame around it. So going on does not begin at the outermost frame each time.
+- **Order.** An outcome is delivered through `ready`, also if it is there already, as on JavaScript today. Code after a call of an async function therefore runs before what follows the first `await` inside of it. One function, `Loop.next`, decides this. If the language chooses to go on at once, only this function changes.
+- **Loops do not grow.** One step ends before the next begins. A million ready awaits in one body kept the queue at one entry (P17).
+- **The loop is an input.** Mojo has no variables outside of functions. A function that can start a task gets the loop as a hidden first input. `Program` has to say which functions these are, also for hooks, function types and interfaces (S3).
+
+**Closing** goes from the outer frame to the inner one. `closing` is set, and the frame takes the way `closed` of the plan: it passes the handlers, runs the finalizers and releases what is there. `CLOSE01` guarantees that it does not wait. Then the token becomes stale. A chain of tasks in which each one has the next is closed with the list of pending work of [values.md](values.md), section 2, so its length does not matter for the stack.
+
+**Results from other threads.** Only native code can give a result later. It gets a `Sender[T]` with a token and a share of the inbox, which is a block of its own that lives as long as the loop or a sender.
+
+| | The sender | The owner of the loop |
+| --- | --- | --- |
+| a result that may change thread | puts it into the inbox and rings | takes it out. The token is good: it goes into the frame, and the task is ready. The token is stale: it is released here. |
+| the loop is gone | keeps it and releases it, which is allowed because the value may change thread | |
+| a result that is bound to the thread of the owner | never has it. It sends only the token. | the value stays with the owner from the beginning, in the `Pending` of the task. It is used or released here. |
+
+So a value that is bound to a thread is never released on the thread of a sender. A result that can be taken only once is taken here even after a close, and then released.
+
+**Tried** (P17): the example above; and 20,000 rounds in which a task is closed while another thread sends its item. The four outcomes all occurred: taken, closed with the wake already in the queue, item came late, loop was gone. The slot was used again at once and never got a wrong wake. Every item was released exactly once, also under the address checker and the thread checker.
+
+| Five async functions that await each other, ns for all five (P17) | |
+| --- | ---: |
+| five tasks of their own, through the queue | 176 to 194 |
+| one frame, through the queue, from the outermost frame each time | 206 to 223 |
+| **one frame, through the queue, one step for each outcome** | **50** |
+| one frame, going on at once | 25 to 44 |
+
+Each number contains registering the outermost task and running the loop. The steps alone take 1.4 to 1.5 ns (P11).
 
 ## 5. Sequences
 
@@ -93,7 +127,7 @@ A `Sequence<T>` that is stored or returned as such is a block with a table, as a
 An async generator is one frame with both kinds of suspension. The frame lies in the frame of the loop, and `for await` steps it:
 
     while True:
-        found = rows.step(wake)
+        found = rows.step(loop)
         if found == 0:                 # waits
             self.state = 1
             return False
@@ -116,8 +150,12 @@ An async generator is one frame with both kinds of suspension. The frame lies in
 
 ## 7. Async methods and arrows
 
-A method is a function whose first input is the receiver. An arrow is a function whose first input is the environment. A lent receiver, capture or input is used only in the first part; it is an input of the function that starts the task and not a field of the frame. `Program` guarantees that nothing after the first `await` needs it. Two tasks of one arrow have two frames, and both read the captures only in their first part.
+A method is a function whose first input is the receiver. An arrow is a function whose first input is the environment. A lent receiver, capture or input is used only in the first part, which runs inside the call; it is an input of the function that starts the task and not a field of the frame. `Program` guarantees that nothing after the first `await` needs it. Two tasks of one arrow have two frames, and both read the captures only in their first part.
 
 ## 8. Threads
 
-The language starts no thread. A native file or a library does. What crosses was proved by the shared compiler. `Shared` with atomic counts, `Atomic` and `Mutex` work between threads. A task that is given to another thread is driven there: the next step leaves the `Wake` of that thread.
+The language starts no thread. A native file or a library does. `Shared`, `Atomic` and `Mutex` work between threads.
+
+**A task belongs to the thread on which it was started.** Its steps, its close and the release of its result happen there. `SEND01` stays as it is in the coming PR, and there `Task<T>` can be sent if `T` can. This target cannot do that: a program that gives a `Task` or an `AsyncSequence` to another thread is refused with MOJO_LIMIT at that place. If the proposal is accepted that tasks are bound to their thread, the shared compiler refuses it, and the check here goes away.
+
+**Loans inside of an owned input.** A frame must not contain a loan of the caller. Part 9 refuses `owned<View>` across an `await` only because `View` is not `Sendable`. This design relies on the refusal itself, also on one thread (S12).

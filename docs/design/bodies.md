@@ -20,6 +20,7 @@ Covers `src/emit` without suspension. The input is a verified body: slots, block
 | iterate | how a loop over a value goes on | |
 | control | `Choose`, `Loop`, `Leave` | releases |
 | failure | the `try` around operations with the same releases on failure | written `try` |
+| grant | checks the rules G1 to G7 for loans in a finished body ([values.md](values.md), section 3) | proving what `Program` states |
 | protect | `Protect` | |
 | release | lists of releases, the release function of a type | when a list applies |
 | suspend, resume | [suspension.md](suspension.md) | |
@@ -30,6 +31,8 @@ Covers `src/emit` without suspension. The input is a verified body: slots, block
 
 A slot is one variable, declared where it is first written. If branches write it, it is declared before them without a value, and Mojo checks that every way fills it. A slot whose owner is there only on some ways has a flag (section 5).
 
+A slot with a loan is a `Pointer`, with the origin for reading or the one for change as its `Borrow` says. It never gets a stronger loan than its type has. The slot of the source stays declared, and is not moved or replaced, until the last use of every loan that can refer to it (rule G3).
+
 ## 3. Operations
 
 | Operation | Mojo |
@@ -38,7 +41,8 @@ A slot is one variable, declared where it is first written. If branches write it
 | `Move` out of a field, an element or a block | `x.field^` if Mojo follows it, else `take(place)` of `slot` |
 | `Copy` | `x` if Mojo copies it by itself, else the copy function of the type |
 | `Borrow` for an input | the place itself |
-| `Borrow` into a slot, field or result | a `Pointer` to the place with the wildcard origin, through a short function of the runtime |
+| `Borrow` for reading, into a slot, field or result | `lend(place)` |
+| `Borrow` for change, into a slot, field or result | `lendmut(place)`; for elements the base once, then `at[i]` |
 | `Write`, first | `x = v` |
 | `Write`, replacement of an automatic value | `x = v`. Mojo frees the old value. |
 | `Write`, replacement of a planned value | the new value into a name, release of the old one, `x = v`. If the release fails, the new value is written and then the error goes on. |
@@ -83,12 +87,20 @@ Mojo passes a variable by reference and reads it when the function or the operat
 | `s + append(s)` with texts | the new text comes first | the old one |
 | `(a + 0) + bump(a)` | 2 | 2 |
 
-A value that was computed or converted is safe; a place is not. **Rule:** a `Copy` is written at its use only if no operation between the copy and its use can change its place. Otherwise it is a name:
+A value that was computed is safe; a place is not. A conversion that changes nothing, and a call that returns a loan, are still places in Mojo.
+
+More cases that ran (P3): `o.inner.value + replace(o)` gives 51 instead of 6, `a[0] + set(…)` with a change through another loan gives 71 instead of 11, and a loan as a name is still read late. In `a[Int(i)] + bump(i)` the index was read in time, because its conversion is a call, but the element was not.
+
+**Rule:** the whole calculation of a place is part of the read: its root, each index, each loan and each parent. A read is written at its use only if nothing between can change its root, any index, any loan on its path, or a parent that is replaced. Changes can come from a write, a move, a call with a loan for change, a call through a closure or an interface, a hook that runs in a release, and an operation behind a branch. Without a proof, the value is taken into a name first:
 
     var left = a
     return left + bump(a)
 
-`nesting` of `Program` assumes that operands are read from left to right, which is right for JavaScript and .NET. This target needs the stricter answer (S1).
+- The name is a value of its own. A loan would be read late again.
+- A real loan, such as an input `mut<T>`, is never replaced by a copy. Its base and its indexes get names instead.
+- Checks and errors keep their order: the check of an index runs where core has it.
+
+The answer comes from `nesting` of `Program` (S1). It says only when something is read. Whether an address, a copy or a block can be left out is decided separately, in `layout`. A test compares each program with one in which nothing is nested.
 
 An operation that becomes a statement first gives a name to every open expression. An expression is at most 100 deep.
 
@@ -114,7 +126,7 @@ The plan comes from `Program`. A list of releases is written at each way out of 
 
 **The release function of a type** follows `Cleanup`: the hook with a loan of the whole value, then the parts in their order. It is `def release(deinit self)`, so Mojo checks that every planned part is released exactly once. For a union it is one branch for each arm that has something to release.
 
-**Long chains.** A class that contains itself is released by a function that calls itself, so a chain of a million nodes would need a deep stack. Which form is right is a question for the language (S9).
+**Deep structures.** A type that can contain itself is released with a list of pending work and not by calls inside each other ([values.md](values.md), section 2).
 
 ## 6. Control
 
@@ -132,7 +144,7 @@ The plan comes from `Program`. A list of releases is written at each way out of 
 
 | Source | Goes on by | Item | Cost |
 | --- | --- | --- | --- |
-| `T[N]`, `T[]`, `Slice<T>` | a number, without a check, because the source cannot change | the place `at(source, i)`; a number is copied | the same machine code as `for x in list` (P8) |
+| `T[N]`, `T[]`, `Slice<T>` | a number, without a check, because the source cannot change | the place `at[i]` with the base taken once; a number is copied | the same machine code as `for x in list` (P8) |
 | class with `Indexed<T>` | a number up to `count()`; `at` is an ordinary call that can fail | the pointer that `at` returns | one call for each item |
 | interface value `Indexed<T>` | the same through the table | the same | one call through a pointer |
 | `string` | the next place in the bytes | the number of the character | |
@@ -187,11 +199,16 @@ There is this one form for all finalizers. A result is already in its slot when 
 | Input | Declared | At the call |
 | --- | --- | --- |
 | read | `x: T` | the place, or a value |
-| `mut<T>` | `mut x: T` | the place, `at(…)` for an element, `p[]` for a stored loan |
+| read, and a loan of it can leave the call | `ref[wildcard for reading] x: T` ([values.md](values.md), section 3) | `lend(place)[]` |
+| `mut<T>` | `mut x: T` | the place, `at[i]` for an element with the base taken once, `p[]` for a stored loan for change |
 | `owned<T>` | `var x: T` | `x^`, or a new value |
 | `Slice<T>`, `mut<Slice<T>>` | `x: Span[T, wildcard]` | a part, or the whole |
 
-A result that is a loan is a `Pointer`. Mojo decides about inlining. An external function is called in the same way, after the conversions of its link ([libraries.md](libraries.md)).
+A result that is a loan is a `Pointer` with the access that the signature states. The caller counts every origin of the result as its source.
+
+**Overlap.** Mojo may assume that a `mut` input overlaps with no other input, and with wildcards it does not check this. So `emit/grant` asks for the proof of `Program` for each such pair (rule G4) and reports a missing one as an error of the compiler.
+
+A function that can start a task gets the loop as its first input. Mojo decides about inlining. An external function is called in the same way, after the conversions of its link ([libraries.md](libraries.md)).
 
 ## 10. Constants
 
@@ -210,7 +227,7 @@ A number, a truth value and a text are written in place. An array, a class or a 
 
 becomes
 
-    def total(rows: Span[Int32, MutUnsafeAnyOrigin], limit: Int32) raises Failure -> Int32:
+    def total(rows: Span[Int32, ImmUnsafeAnyOrigin], limit: Int32) raises Failure -> Int32:
         var sum: Int32 = 0
         var i = 0
         while i < len(rows):

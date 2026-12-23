@@ -1,32 +1,46 @@
 # What the shared compiler lacks or should change for Mojo
 
-In the order of importance for the interface that is being built. "Without it" says what this backend would do instead.
+"State" is the result of the review of 2026-12-23 (letters A-413 to A-415 and the answer of the coordinator). An accepted answer belongs to `Program` and is built before the slice that needs it. The backend does not compute it itself in the meantime.
 
-| | Subject | Needed for | Also useful for |
+| | Subject | Needed for | State |
 | --- | --- | --- | --- |
-| S1 | nesting for a target that reads operands late | slice 1 | any target that passes references |
-| S2 | the end of automatic values in storage that the platform does not follow | tasks, sequences, flags | Rust, CIL if a frame holds a block of its own |
-| S3 | suspensions as data; known tasks and sequences; loans that are made again | tasks, sequences | CIL, Rust |
-| S4 | whether an environment outlives its function | closures | CIL, Rust |
-| S5 | three facts for each closed type | slice 2 | CIL, Rust |
-| S6 | code in the backend for JavaScript that belongs to all | slice 1 | all |
-| S7 | category of a library type that can be copied | libraries | Rust |
-| S8 | order and texts at the start and end of a program | slice 1 | all |
-| S9 | release of long chains | classes that contain themselves | all native targets |
-| S10 | native code that gives a result later | async with libraries | CIL, Rust |
-| S11 | an exact statement of three text rules | text | all |
+| S1 | nesting that freezes the whole calculation of a place | slice 1 | accepted in the form below |
+| S2 | what is filled at each exit | tasks, sequences, flags | accepted |
+| S3 | loans and suspensions as data; who made a task; who can start one | loans, tasks, sequences | accepted; "can start a task" is new |
+| S4 | whether an environment outlives its function | closures | accepted |
+| S5 | facts for each closed type | slice 2 | accepted with the limits below |
+| S6 | code in the backend for JavaScript that belongs to all | slice 1 | accepted, before slice 1 |
+| S7 | category of a library type that can be copied | libraries | accepted: the fact `copies`, careful value `no` |
+| S8 | order and texts at the start and end of a program | slice 1 | accepted, written into the shared design by the coordinator |
+| S9 | release of deep structures | classes that contain themselves | for Jeswin to decide; proposal below |
+| S10 | native code that gives a result later | async with libraries | accepted with the rule about threads |
+| S11 | an exact statement of three text rules | text | accepted, written into the shared design by the coordinator |
+| S12 | loans in owned inputs of async functions | tasks | new; found by the review (A-413) |
 
 ## S1. Nesting when operands are read late
 
 **Reason.** `nesting` says which temporaries can be written at their use. It assumes that a target reads operands from left to right. Mojo passes a variable by reference and reads it when the function or operator runs.
 
-**Example.** `return a + bump(a)` with `bump(x: mut<int32>)`. Core is `t1 = Copy a; t2 = Call bump(Borrow a); t3 = t1 + t2`. `nesting` allows `t1` at its use. JavaScript and IL then give 2. Mojo gives 12 (P3). The same holds for texts and for inputs of a call.
+**Example.** `return a + bump(a)` with `bump(x: mut<int32>)`. JavaScript and IL give 2. Mojo gives 12 (P3).
 
-**Form.** `nesting(verified, reads)` with `reads` as "in order" or "at the operation". In the second case a `Copy` or a loan for reading of a place is not nested if an operation between it and its use can write, move or lend for change that place or a part of it. The walk has these facts already.
+**Form.** `nesting(verified, reads)` with `reads` as "in order" or "at the operation". In the second case a read is nested only if its whole calculation stays the same until the use:
 
-**Without it:** every `Copy` of a place gets a name as soon as a later operand is a call. That is correct and makes the output longer. It costs no time at run time.
+| Part of the place | Example that must not be nested |
+| --- | --- |
+| the root | `a + bump(a)` |
+| an index | `a[i] + bump(i)` |
+| a parent | `o.inner.value + replace(o)` |
+| another loan that can reach the place | `a[0] + set(p)`, where `p` is a loan of `a` |
+| the owner | the owner is moved in between |
 
-## S2. The end of automatic values in a frame
+A change can also come from a call through a closure or interface, from a hook that runs in a release, and from an operation behind a branch. A conversion that changes nothing and a call that returns a loan count as reads of the place. Without a proof that nothing touches the place, the answer is "not nested".
+
+- The value that is kept is independent. A real loan keeps its place and its access; then its base and its indexes are what is kept.
+- Checks and errors keep their order.
+- This is a property of evaluation only. Whether an address, a copy or a block can be left out are other questions with other answers.
+- Test: the same program with and without nesting gives the same trace.
+
+## S2. What is filled at each exit
 
 **Reason.** Values that are copied by themselves have no release in the plan: "no release at all". For a `string` in a local variable Mojo frees the text. In the frame of a task, in an environment on the heap and in the storage of a conditional owner, Mojo does not know whether the field is filled. The text would never be freed.
 
@@ -39,20 +53,19 @@ In the order of importance for the interface that is being built. "Without it" s
 
 If the loop over `pages(3)` is left by `break`, `title` lives in the frame. The `closed` edge of the `yield` does not name it.
 
-**Form.** For slots in `live`, the exits also list values whose type owns memory although they have no cleanup, marked `plain`. The mark exists. What is missing is that types such as `string` are listed at all, and an answer `ownsMemory(type)`.
+**Form.** `Program` gives for each exit, also `closed`, all slots that are filled there, with the flag of each slot that is filled only on some ways, the control that is saved while a finalizer runs, and the releases that are still to come. It gives them for every type. Which of them own storage is a question for the layout of a target: a `string` is a plain reference on one target and storage on another. So the backend leaves out what costs nothing on its target.
 
-**Without it:** the backend computes the ends itself from `live` and the exits. That is a second plan of releases, which should not exist.
+## S3. Loans and suspensions as data
 
-## S3. Suspensions as data
+**Suspensions.** For each body that waits: the number of each suspension, the slots that live across it (`live` has them), and the chain of blocks from the root to it. A body that is cut into states is not needed: keeping the written loops was up to 1.6 times faster (P11).
 
-**Reason.** A target without coroutines that can be used needs, for each body that waits: the number of each suspension; the slots that live across it (`live` has them); and the chain of blocks from the root to it. It does not need a body that is cut into states: keeping the written loops was up to 1.6 times faster (P11).
+**Who made a task or sequence.** `for (const x of numbers(3))` can have the frame of `numbers` in place. `verify/suppliers` answers this for functions: a slot that exactly one operation fills. It should answer the same for a call of an async function or generator, for closed instances. For a task the backend also needs whether it lives across another suspension than its own `await`; if so, it must be able to go on alone ([suspension.md](suspension.md), section 3). This follows from `live` and the supplier.
 
-Two answers are missing:
+**Who can start a task.** Mojo has no variables outside of functions, so the loop has to be an input. `Program.starts(instance)`: does this function, or one that it calls, start a task? Hooks and other releases count. For a function type or an interface the answer is that of all functions that can be behind it. The answer "yes" is always correct and costs one input.
 
-1. **Which function made this task or sequence.** `for (const x of numbers(3))` can have the frame of `numbers` in place, without a block and without a call through a pointer. With the frame in place, five calls that wait cost 1.4 ns instead of 119 ns. `verify/suppliers` answers this for functions: a slot that exactly one operation fills. It should answer for a call of a known async function or generator as well, for closed instances, in `Program`.
-2. **Loans that cross.** In `use(new P(1), await step())` the loan of the temporary lives across the `await`. A frame can be moved, so the loan must be made again after it. `Program` should give for each suspension these loan slots with their place. `Suppliers.temporary` knows it.
+**Loan flow.** For each loan: its access, all its possible sources, its last use, and for two loans in one call the proof that they do not overlap. The checker has these facts. This backend uses them to check its output (rules G1 to G7 in [values.md](values.md), section 3).
 
-**Without it:** the backend looks for both itself, in a second analysis of the same facts.
+**Loans that are made again.** In `use(new P(1), await step())` the loan of the temporary lives across the `await`. `Program` gives for each suspension these loans with their temporary and the slots of the evaluated projections.
 
 ## S4. Does an environment outlive its function
 
@@ -64,17 +77,17 @@ Two answers are missing:
 
 **Form.** `Program.outlives(operation)`: true or false. The same question fits an `InterfaceBuild` that owns its object.
 
-**Without it:** a block for each closure that is not passed on directly.
+## S5. Facts for each closed type
 
-## S5. Three facts for each closed type
-
-| Fact | Example | Used for |
+| Fact | From `Program` | From this backend |
 | --- | --- | --- |
-| contains a loan, also through functions and interface values | `class Cursor { row: borrow<Row> }`, and a class with a field of type `Cursor` | a struct in Mojo needs an origin parameter exactly then, or it does not compile |
-| can be copied bit by bit | `Point` with two numbers, but not a class with a `string` | copies of arrays with one instruction, unions |
-| can reach another thread | `Shared<Tree>` where `Tree` holds an interface value | plain counts instead of atomic ones: 3.3 ns for each copy (P10) |
+| contains a loan for reading, a loan for change; also through functions and interface values | yes, as two answers | the origin parameters of the struct |
+| can be copied bit by bit | whether the meaning allows a copy that runs nothing of the program | whether the form in Mojo contains nothing that owns storage |
+| the counts of a `Shared` can be plain | a proof for the whole program that no owner of the block, and no `Weak`, reaches another thread. Everything that goes to external code counts as "reaches". | nothing |
 
-The first is asked inside `program/loans` today, the third in `signatures/threads`. They should be answers of `Program`, like `cleanup(type)`. Also useful: which `@reference` classes contain themselves, and at which field.
+`Sendable` is a permission and does not say what the program does. So it is no reason for plain counts. Until the proof exists, counts are atomic, which costs 3.3 ns for each copy (P10).
+
+Also useful: which types contain themselves, and at which field.
 
 ## S6. Code that is the same in every backend
 
@@ -90,7 +103,7 @@ The rule of the high-level design says that what a second backend would write ag
 | the comparison of ids with the table of links (part 11) | missing, double, old |
 | the runner of the shared cases, the programs and the recorded order of releases | the same tests for each target |
 
-I expect them in `tsonic/src/program` and `tsonic/test` before slice 1. Copying them would make a second source for the same answer.
+They come into `tsonic/src/program` and `tsonic/test` before slice 1. Copying them would make a second source for the same answer.
 
 ## S7. A type of a library that can be copied
 
@@ -98,32 +111,62 @@ I expect them in `tsonic/src/program` and `tsonic/test` before slice 1. Copying 
 
 **Example.** `struct Options(Copyable)` of a library. As an owner it cannot be copied in Tsonic. As a value it would claim that a copy is independent and that all fields are visible, which nobody has proved.
 
-**Form.** An owner can have the fact `copies`: `no` (careful value), or `yes`, which means that `copy(x)` calls the library, that it can fail if so stated, and that nothing is known about whether the two are independent. So after a copy the checker treats a changing method of one as possibly seen through the other, as it does for handles. Whether that is worth the work can be decided later. The form of the answer should allow it now.
+**Form.** An owner has the fact `copies` with the careful value `no`. `yes` says one thing: the copy is **independent**. A change of one can never be seen through the other. It comes with the operation that copies and with what is true of the new owner: whether the copy can fail, which loans it contains, how it is released, and whether it has to be finished.
+
+- Mojo's trait `Copyable` does not say that a copy is independent. So the reader answers `no`, and `yes` can come only from written rules for the package.
+- A copy that is a second name for the same object, as with `ArcPointer`, is not `copies`. It is an ordinary function of the library with a name, and the result has the limits of a handle. If these cannot be expressed, the function is left out with this reason.
+- Nothing else follows from `copies`: no copy without a word in the program, no copy bit by bit, and no right to change the thread.
 
 ## S8. Start and end of a program
 
 One rule for all targets for: what `main` can be (without inputs? async?), the exit code, the text of an error that nobody caught, and where it is written. Each backend decides this today in its own start file. Proposal: exit code 1, one line `Error: <text>` with the place, on the error output.
 
-## S9. Long chains
+## S9. Release of deep structures
 
 **Reason.** Releasing a class that contains itself runs one release inside another. With a list of a million nodes a native stack ends. The program has done nothing wrong, and no error can be caught.
 
-**Example.** `@reference class Node { next: Node | null; }`, a chain of a million, and the first one goes out of scope.
+**Example.** `@reference class Node { left: Node | null; right: Node | null; }` with a hook and a million nodes.
 
-**Question for the language.** Either the depth is a limit that is documented, or a class can be released in a loop where the last part is the next object of the same class. The second needs the fact that the hook of the inner object cannot see the outer one, which the shared compiler can prove and a backend cannot. I propose the second as an answer of `cleanup(type)`.
+**Proposal for the language.** The releases that the compiler generates need a bounded native stack, for every shape: chains, trees with work after each child, and types that contain each other.
+- The order is unchanged: the hook, then the fields in reverse order, each one completely before the next.
+- The first error is kept, and the rest is still released. Every owner is released exactly once.
+- The list of pending work may grow with the depth of the structure. It is on the heap.
+- This is no promise about recursion that the program writes itself, also not in a hook.
+
+**In `Program`.** `Cleanup` names the parts through which a type can contain itself. A backend writes a loop with a list for these types and plain calls for all others.
+
+**Tried** (P19): a tree with 524,287 nodes and two chains of a million. The list costs no time compared with calls: 22 ns against 23 ns for each node.
 
 ## S10. Results that arrive later
 
-`protocol` of part 14 has no values yet. For this target the only source is native code. It needs: one owner on each side, one of them can go first; the result or an error is stored once, on any thread; the driving thread is woken; after a close the native side releases a result that comes late. I propose these four sentences as the first value of `protocol`, `"settled by native code"`, for all targets without a common type for asynchronous results.
+For this target the only source is native code. Four sentences, proposed as the first value of `protocol`, `"settled by native code"`:
+1. The result or an error is given once, on any thread, and one of the two sides can end first.
+2. Another thread can give only a value that may change its thread, or a sign without a value. A result that is bound to the thread of the owner is made, used and released there. It is never released on the thread of the producer.
+3. The program goes on, closes and releases on the thread on which the task was started.
+4. After a close, a result that comes late is released, by the owner's thread if it is still there. Closing stops the waiting and not the producer. So an input that is lent cannot be used by a producer that goes on after the call.
 
-A task may go on in another thread by the rules of `SEND01`. This target always goes on where the outermost task is driven. If the language ever promises more than "may", it should say so.
+**Threads of tasks.** `SEND01` stays in the coming PR. That a task is bound to its thread is a proposal for Jeswin. Until then this target refuses to give a task to another thread.
 
 ## S11. Text
 
-Part 18 says "by the rules of Unicode". Three places need an exact word, because platforms differ:
-1. **`trim`**: the property White_Space of Unicode, or that of JavaScript, which also removes U+FEFF.
-2. **`lower`** of `Σ` at the end of a word: `ς` in the full default mapping. Mojo gives `σ` (P4), and this target will use its own table.
-3. **Which version of Unicode.** With tables of our own in the runtime, the version is ours. If that is wanted for all targets, the tables could be one list in `tsonic/src/platform`.
+Accepted for all targets:
+1. **`trim`** removes the characters with the property White_Space of Unicode. U+0085 is removed, U+FEFF stays.
+2. **`upper` and `lower`** are the full default case conversion of Unicode, with the final sigma: `ΑΣ` gives `ας`.
+3. **One version of Unicode** is fixed for all targets.
+
+Mojo differs in 1 and 2 (P4), so the runtime has its own tables. They should be generated from one list in the shared compiler, so that the version cannot differ between targets.
+
+## S12. Loans in owned inputs of async functions
+
+**Reason.** Part 9 refuses a loan of the caller behind an `await`, because it is not `Sendable`. The frames of this target are correct only if such a loan is refused for its own sake.
+
+**Example.**
+
+    async function show(view: owned<View>): Task<void> { await tick(); print(view.text); }
+
+`View` contains a `borrow<string>`. The caller can release the text while `show` waits.
+
+**Form.** An owned input of an async function or generator must not contain a loan of the caller. This holds after type parameters are replaced, in environments and in interface values, for a value that is used only by a release, and also if the `await` has its result already. The check does not ask for `Sendable`. The narrow exception for temporaries of part 9, section 5 stays.
 
 ## What fits and needs no change
 

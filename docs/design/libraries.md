@@ -60,7 +60,7 @@ A name such as `std.math` or `acme.text` is what Mojo itself writes after `from`
 | trait | interface, if all of its requirements have a form |
 | `DType`, `SIMD` with more than one element, a condition without a form, a type that cannot be moved, `async` | left out |
 
-**Categories.** A struct that contains a loan is a `view`; this is seen by an origin parameter. Every other struct is an `owner`. Mojo has no general sign for a handle: a type that can be copied may be plain data or, as `ArcPointer`, a second name for the same object. What is open here is in S7.
+**Categories.** A struct that contains a loan is a `view`; this is seen by an origin parameter. Every other struct is an `owner`. Mojo has no general sign for a handle: a type that can be copied may be plain data or, as `ArcPointer`, a second name for the same object. So `copies` is `no`, unless written rules of the package say that its copy is independent (S7). A function that gives a second name for the same object is left out until the limits of a handle can be stated for it.
 
 **Functions of the program as inputs.** A library compiles its function for the type of the closure. The backend writes a small closure of Mojo at the call that calls our function value (P16). `calls` is "during the call" if the parameter is not `var` and no origin of it is in another place.
 
@@ -71,15 +71,18 @@ A name such as `std.math` or `acme.text` is what Mojo itself writes after `from`
 | `fails` | `raises` |
 | `writes` | `mut`: `replace`. Otherwise nothing. |
 | `keeps`, `escapes` | the origins in the signature. A loan can go only where its origin stands. In the result it is `result`; in another input the function is left out. |
-| `contains` | nothing without an origin parameter; else the loan |
+| `contains` | nothing without an origin parameter; else the loan, for reading or for change |
+| `copies` | `no`; `yes` only from written rules |
 | `release` | the destructor: the platform, cannot fail. A struct that is not `Deinitable` must be finished with one of its functions that take `deinit self`. |
-| `requires` | `nothing`, if all types are safe; a function whose name begins with `unsafe_`, and one with a `Pointer` of an unsafe origin, needs the condition as a text |
+| `requires` | Mojo does not mark unsafe functions. A name with `unsafe_` or a pointer with an unsafe origin shows that there is a condition. A name without it shows nothing. So `nothing` comes only from written rules of the package or of its native file. Without rules the condition is the text "Mojo does not state whether this call is safe", which the program has to acknowledge. |
 | `thread` | not stated by Mojo. The profile says "program": a library is called on the thread of the caller, and only a native file with its own rules can say `any`. |
 | `sendable`, `shareable` | no |
 | `accepts` | `passes` if the parameter is `raises`, else `no` |
 | `protocol` | none. Asynchronous functions are left out, because their type is private in Mojo. |
 
-**Guarantee.** "A loan goes only where its origin stands" is the guarantee of Mojo for code without unsafe parts. Mojo does not mark unsafe code in a signature unless its name says so. A library that breaks its own signature is outside of what can be proved, as with every description.
+**Guarantee.** "A loan goes only where its origin stands" is the guarantee of Mojo for code without unsafe parts. Mojo does not mark unsafe code in a signature unless its name says so. A library that breaks its own signature is outside of what can be proved, as with every description. The sources of a result include inputs that are passed by value and contain a loan, such as a `Span`. This guarantee is about where a loan goes. It says nothing about `requires`, about threads, or about whether two inputs may overlap; an overlap needs the proof of rule G4 as in every call.
+
+**Access.** A link states for each input whether it is for reading or for change. Only `weaken` may stand between the program and the library, never the other direction (rule G2). An input for reading of which a loan is returned gets the place and not a value, because Mojo passes small types by value ([values.md](values.md), section 3).
 
 ## 6. Links
 
@@ -95,7 +98,7 @@ This chose correctly between four overloads, also where one of them is generic (
 
 `render.mojo` beside `render.ts` implements its external declarations. Step 1 runs `mojo doc` for this file and compares each declaration with the function: name, conventions, types, `raises`. A difference is an error at the declaration. The author's rules are in `render.rules.json` as part 14 says.
 
-A native file uses ordinary types of Mojo, those of section 4. It can import the runtime for one purpose, `Pending`, to give a result later.
+A native file uses ordinary types of Mojo, those of section 4. It can import the runtime for one purpose, to give a result later: `Pending` for the result and `Sender` for the other thread ([suspension.md](suspension.md), section 4).
 
 ## 8. How the functions of the interface are used
 
