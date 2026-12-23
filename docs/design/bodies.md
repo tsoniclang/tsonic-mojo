@@ -176,7 +176,7 @@ This ran with the address checker for the end, `break` and an error, with items 
 
 ## 8. Errors
 
-Every function that can fail has `raises Failure`; `Program` knows which. Others have no `raises`, so their calls need no `try`. `Failure` has a text, a kind and a place in the source. The text of a failure of the language is a constant, so raising it allocates nothing. No stack is recorded. `error.message` is a copy of the text.
+Every function that can fail has `raises Failure`; `Program` knows which. Others have no `raises`, so their calls need no `try`. `Failure` has a text and a place in the source, such as `main.ts:3:9`. The text of a failure of the language is a constant, so raising it allocates nothing. No stack is recorded. `error.message` is a copy of the text.
 
 **An error of a library.** A function of Mojo raises `Error` or a type of its own. The call is in a `try`, and the handler makes a `Failure` with the text that the error writes about itself at that moment. Both kinds ran (P16). If the type of the error cannot be written as a text, the text is the name of the type.
 

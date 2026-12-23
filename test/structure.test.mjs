@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import test from "node:test";
+import { listing, rules } from "./architecture/rules.ts";
+
+// The rules are those of the frontend. The installed `@tsonic/host` is a link to its checkout.
+const shared = name => import(new URL("../test/architecture/" + name, import.meta.resolve("@tsonic/host/build")));
+const [{ checkStructure, inspect }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
+
+async function filesOf(folder) {
+    if (!existsSync(folder)) return [];
+    const rows = await readdir(folder, { recursive: true, withFileTypes: true });
+    return rows.filter(row => row.isFile()).map(row => (row.parentPath + "/" + row.name).replaceAll("\\", "/"));
+}
+
+test("a folder imports only from earlier ones, and nothing is declared without a use", async () => {
+    const files = new Map();
+    for (const path of await filesOf("src")) if (path.endsWith(".ts")) files.set(path.slice(4), await readFile(path, "utf8"));
+    checkStructure(rules, files);
+    assert.deepEqual(unused(files), []);
+});
+
+test("the rules refuse a later folder and a stage of the frontend that a program does not refer to", () => {
+    const from = path => `import type { A } from "${path}";`;
+    inspect(rules, "emit/a.ts", from("../selection/links.js") + from("@core/body"));
+    for (const [file, path] of [["selection/a.ts", "../emit/body.js"], ["printer/a.ts", "../layout/layout.js"],
+        ["tree/a.ts", "@core/body"], ["emit/a.ts", "@typing/check"], ["emit/a.ts", "@names/scopes"]]) {
+        assert.throws(() => inspect(rules, file, from(path)), /imports/);
+    }
+});
+
+test("the files are the ones in the design", async () => {
+    const { written, planned, open } = listing(await readFile("docs/design/output.md", "utf8"));
+    const files = (await Promise.all(["src", "libraries", "compiler", "scripts", "command", "test"].map(filesOf))).flat();
+    const listed = new Set(written);
+    assert.deepEqual(files.filter(file => !listed.has(file) && !open.some(folder => file.startsWith(folder))), [], "not in the design, or still marked as not written");
+    assert.deepEqual(written.filter(file => !files.includes(file)), [], "in the design, but there is no such file");
+    assert.equal(new Set([...written, ...planned]).size, written.length + planned.length);
+});
