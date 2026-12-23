@@ -169,6 +169,17 @@ The folders have one order: tree, runtime, printer, layout, selection, emit, pro
 
 `tree` and `printer` do not know Tsonic. `libraries` is written in Tsonic too and imports nothing from `src`, and `src` nothing from it. No file of `src` contains the name of a library or compares a name of the program with a text.
 
+### File length
+
+The structure test checks authored files in `src`, `libraries`, `compiler`,
+`scripts`, `command` and `test`. Use the same paths as the inventory,
+including open test subdirectories. Count the lines of TypeScript,
+JavaScript, Mojo and C source files, including declarations. Count a last
+line without a newline once. A final newline after line 600 adds no extra
+line. Report all paths over 600 with their counts. Review files over 500
+for natural splits. No count replaces the review of responsibilities.
+Use the shared length check when the pinned compiler provides it.
+
 ## 3. What is read from Program
 
 | Question | Answer in Program | Read by |

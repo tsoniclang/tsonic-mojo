@@ -8,10 +8,18 @@ import { listing, rules } from "./architecture/rules.ts";
 const shared = name => import(new URL("../test/architecture/" + name, import.meta.resolve("@tsonic/host/build")));
 const [{ checkStructure, inspect }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
 
+const folders = ["src", "libraries", "compiler", "scripts", "command", "test"];
+
 async function filesOf(folder) {
     if (!existsSync(folder)) return [];
     const rows = await readdir(folder, { recursive: true, withFileTypes: true });
     return rows.filter(row => row.isFile()).map(row => (row.parentPath + "/" + row.name).replaceAll("\\", "/"));
+}
+
+function countLines(text) {
+    if (text === "") return 0;
+    const breaks = text.split("\n").length - 1;
+    return breaks + (text.endsWith("\n") ? 0 : 1);
 }
 
 test("a folder imports only from earlier ones, and nothing is declared without a use", async () => {
@@ -32,9 +40,19 @@ test("the rules refuse a later folder and a stage of the frontend that a program
 
 test("the files are the ones in the design", async () => {
     const { written, planned, open } = listing(await readFile("docs/design/output.md", "utf8"));
-    const files = (await Promise.all(["src", "libraries", "compiler", "scripts", "command", "test"].map(filesOf))).flat();
+    const files = (await Promise.all(folders.map(filesOf))).flat();
     const listed = new Set(written);
     assert.deepEqual(files.filter(file => !listed.has(file) && !open.some(folder => file.startsWith(folder))), [], "not in the design, or still marked as not written");
     assert.deepEqual(written.filter(file => !files.includes(file)), [], "in the design, but there is no such file");
     assert.equal(new Set([...written, ...planned]).size, written.length + planned.length);
+});
+
+test("no authored file is longer than 600 lines", async () => {
+    const over = [];
+    for (const path of (await Promise.all(folders.map(filesOf))).flat()) {
+        if (!/\.(ts|mjs|js|mojo|c)$/.test(path)) continue;
+        const lines = countLines(await readFile(path, "utf8"));
+        if (lines > 600) over.push(`${path}: ${lines}`);
+    }
+    assert.deepEqual(over, [], "files over 600 lines");
 });
