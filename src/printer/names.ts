@@ -35,6 +35,10 @@ export class Names {
         this.hidden = new Uint32Vector(0xffff_ffff);
         this.aliases = new Uint32Vector(0xffff_ffff);
         this.used = new Uint32Vector(0xffff_ffff);
+    }
+
+    // The names of Mojo that a binding of the module can hide get another one. The definitions of the module have theirs already.
+    reserve(this: mut<Names>, bindings: Rows<Binding>): void {
         for (let position: uint32 = 0; position < bindings.count(); position += 1) this.hide(bindings.row(position).wanted);
     }
 

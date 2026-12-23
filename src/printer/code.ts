@@ -4,7 +4,7 @@ import { Uint32Vector } from "@base/uint32-vector";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
-import { Binary, Choice, Invoke, Reference, Unary, type Expression } from "../tree/expression.js";
+import { Binary, Choice, Invoke, Reference, Specialize, Unary, type Expression } from "../tree/expression.js";
 import type { Intrinsic } from "../tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { accessStrength, choiceStrength, orStrength, primaryStrength } from "../tree/precedence.js";
@@ -12,7 +12,7 @@ import type { Parameter, Routine } from "../tree/routine.js";
 import type { Run } from "../tree/run.js";
 import { Assign, Evaluate, If, Protect, Raise, Requirement, Return, Variable, While, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
-import type { TypeName } from "../tree/type.js";
+import type { Type } from "../tree/type.js";
 import { Names } from "./names.js";
 import { floatText, integerText } from "./numbers.js";
 import { leftStrength, rightStrength, strength } from "./strength.js";
@@ -39,9 +39,22 @@ export class Code {
     declare(this: mut<Code>, binding: Id<Binding>): void { this.names.give(binding, this.tree.bindings); }
     name(this: mut<Code>, binding: Id<Binding>): void { identifier(this.out, this.names.of(binding)); }
 
-    type(this: mut<Code>, type: TypeName): void {
-        if (is<Id<Binding>>(type)) this.name(type);
-        else this.intrinsic(type);
+    type(this: mut<Code>, id: Id<Type>): void {
+        const row = this.tree.types.at(id);
+        const name = row.name;
+        if (is<Id<Binding>>(name)) this.name(name);
+        else this.intrinsic(name);
+        if (row.inputs.count !== 0) this.types(row.inputs);
+    }
+
+    private types(this: mut<Code>, inputs: Run<Type>): void {
+        this.out.text("[");
+        for (let position: uint32 = 0; position < inputs.count; position += 1) {
+            if (position !== 0) this.out.text(", ");
+            const input = this.tree.types.item(inputs, position);
+            this.type(input);
+        }
+        this.out.text("]");
     }
 
     private intrinsic(this: mut<Code>, row: Intrinsic): void { this.out.text(this.names.intrinsic(row.name)); }
@@ -120,7 +133,11 @@ export class Code {
         if (is<TextLiteral>(row)) return quote(this.out, row.value);
         if (is<TruthLiteral>(row)) return this.out.text(row.value ? "True" : "False");
         if (is<FloatLiteral>(row)) return this.out.text(floatText(row));
-        if (is<Unary>(row)) this.unary(row);
+        if (is<Unary>(row)) return this.unary(row);
+        if (is<Specialize>(row)) {
+            this.name(row.callee);
+            this.types(row.inputs);
+        }
     }
 
     private unary(this: mut<Code>, row: Unary): void {

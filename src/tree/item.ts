@@ -3,7 +3,7 @@ import type { ImplicitlyCopyable } from "@platform/core";
 import type { Binding } from "./binding.js";
 import type { Expression } from "./expression.js";
 import type { Routine } from "./routine.js";
-import type { TypeName } from "./type.js";
+import type { Type } from "./type.js";
 
 // `module` is a path of identifiers with points between them.
 export class Import implements ImplicitlyCopyable {
@@ -30,10 +30,10 @@ export class FunctionItem implements ImplicitlyCopyable {
 
 export class ConstantItem implements ImplicitlyCopyable {
     readonly binding: Id<Binding>;
-    readonly type: TypeName;
+    readonly type: Id<Type>;
     readonly value: Id<Expression>;
 
-    constructor(binding: Id<Binding>, type: TypeName, value: Id<Expression>) {
+    constructor(binding: Id<Binding>, type: Id<Type>, value: Id<Expression>) {
         this.binding = binding;
         this.type = type;
         this.value = value;

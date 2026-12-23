@@ -3,7 +3,7 @@ import type { ImplicitlyCopyable } from "@platform/core";
 import type { Binding } from "./binding.js";
 import type { Block } from "./block.js";
 import type { Expression } from "./expression.js";
-import type { TypeName } from "./type.js";
+import type { Type } from "./type.js";
 
 // `used` is false if the expression has a value that nothing needs. Mojo wants to see that in the text.
 export class Evaluate implements ImplicitlyCopyable {
@@ -18,10 +18,10 @@ export class Evaluate implements ImplicitlyCopyable {
 
 export class Variable implements ImplicitlyCopyable {
     readonly binding: Id<Binding>;
-    readonly type: TypeName;
+    readonly type: Id<Type>;
     readonly value: Id<Expression> | null;
 
-    constructor(binding: Id<Binding>, type: TypeName, value: Id<Expression> | null) {
+    constructor(binding: Id<Binding>, type: Id<Type>, value: Id<Expression> | null) {
         this.binding = binding;
         this.type = type;
         this.value = value;

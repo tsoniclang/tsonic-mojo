@@ -3,14 +3,14 @@ import type { ImplicitlyCopyable } from "@platform/core";
 import type { Binding } from "./binding.js";
 import type { Block } from "./block.js";
 import type { Run } from "./run.js";
-import type { Convention, TypeName } from "./type.js";
+import type { Convention, Type } from "./type.js";
 
 export class Parameter implements ImplicitlyCopyable {
     readonly convention: Convention;
     readonly binding: Id<Binding>;
-    readonly type: TypeName;
+    readonly type: Id<Type>;
 
-    constructor(convention: Convention, binding: Id<Binding>, type: TypeName) {
+    constructor(convention: Convention, binding: Id<Binding>, type: Id<Type>) {
         this.convention = convention;
         this.binding = binding;
         this.type = type;
@@ -19,10 +19,10 @@ export class Parameter implements ImplicitlyCopyable {
 
 // What a function gives: a value or nothing, and the type of the error if it can fail.
 export class Outcome implements ImplicitlyCopyable {
-    readonly value: TypeName | null;
-    readonly error: TypeName | null;
+    readonly value: Id<Type> | null;
+    readonly error: Id<Type> | null;
 
-    constructor(value: TypeName | null, error: TypeName | null) {
+    constructor(value: Id<Type> | null, error: Id<Type> | null) {
         this.value = value;
         this.error = error;
     }

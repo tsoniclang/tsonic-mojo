@@ -23,7 +23,7 @@ import { Rows } from "../../src/tree/rows.js";
 import type { Run } from "../../src/tree/run.js";
 import { Assign, Evaluate, If, jumpBreak, jumpContinue, Protect, Raise, Return, Variable, While, type Statement } from "../../src/tree/statement.js";
 import { Tree } from "../../src/tree/tree.js";
-import { type Convention, conventionChange, conventionOwn, conventionRead, type TypeName } from "../../src/tree/type.js";
+import { type Convention, conventionChange, conventionOwn, conventionRead, Type } from "../../src/tree/type.js";
 
 // Builds a tree from plain numbers and texts, so that the tests can generate any tree.
 // A list is gathered first and taken by the next row that needs it.
@@ -89,6 +89,11 @@ function intrinsicOf(name: string): Intrinsic {
     throw new Error("Unknown name of Mojo");
 }
 
+function typeOf(builder: mut<Builder>, name: string): Id<Type> {
+    const inputs = builder.tree.types.run(new IdList<Type>());
+    return builder.tree.types.add(new Type(intrinsicOf(name), inputs));
+}
+
 function conventionOf(name: string): Convention {
     if (name === "") return conventionRead;
     return name === "mut" ? conventionChange : conventionOwn;
@@ -99,7 +104,7 @@ export function print(builder: Builder): string { return printModule(builder.tre
 
 export function gatherValue(builder: mut<Builder>, id: uint32): void { builder.values.append(expression(id)); }
 export function gatherParameter(builder: mut<Builder>, convention: string, id: uint32, type: string): void {
-    const row = new Parameter(conventionOf(convention), binding(id), intrinsicOf(type));
+    const row = new Parameter(conventionOf(convention), binding(id), typeOf(builder, type));
     builder.parameters.append(builder.tree.parameters.add(row));
 }
 export function gatherStatement(builder: mut<Builder>, id: uint32): void { builder.statements.append(new Id<Statement>(id)); }
@@ -143,7 +148,8 @@ export function invoke(builder: mut<Builder>, callee: uint32): uint32 {
 function add(builder: mut<Builder>, row: Statement): uint32 { return builder.tree.addStatement(row).position; }
 export function evaluate(builder: mut<Builder>, id: uint32, used: boolean): uint32 { return add(builder, new Evaluate(expression(id), used)); }
 export function variable(builder: mut<Builder>, name: uint32, type: string, id: uint32 | null): uint32 {
-    return add(builder, new Variable(binding(name), intrinsicOf(type), optional(id)));
+    const row = new Variable(binding(name), typeOf(builder, type), optional(id));
+    return add(builder, row);
 }
 export function assign(builder: mut<Builder>, to: uint32, from: uint32): uint32 { return add(builder, new Assign(expression(to), expression(from))); }
 export function giveBack(builder: mut<Builder>, id: uint32 | null): uint32 { return add(builder, new Return(optional(id))); }
@@ -166,14 +172,19 @@ export function importItem(builder: mut<Builder>, module: string, name: string, 
     builder.tree.items.add(new Import(module, name, binding(id)));
 }
 export function constantItem(builder: mut<Builder>, name: uint32, type: string, id: uint32): void {
-    builder.tree.items.add(new ConstantItem(binding(name), intrinsicOf(type), expression(id)));
+    const row = new ConstantItem(binding(name), typeOf(builder, type), expression(id));
+    builder.tree.items.add(row);
 }
 // The error is a binding, because every error of the output is a type of the runtime.
 export function functionItem(builder: mut<Builder>, name: uint32, result: string | null, error: uint32 | null, body: uint32): void {
     const run = builder.tree.parameters.run(builder.parameters);
     builder.parameters.clear();
-    const given: TypeName | null = result === null ? null : intrinsicOf(result);
-    const failure: TypeName | null = error === null ? null : binding(error);
+    const given: Id<Type> | null = result === null ? null : typeOf(builder, result);
+    let failure: Id<Type> | null = null;
+    if (error !== null) {
+        const none = builder.tree.types.run(new IdList<Type>());
+        failure = builder.tree.types.add(new Type(binding(error), none));
+    }
     const routine = new Routine(run, new Outcome(given, failure), block(builder, body));
     builder.tree.items.add(new FunctionItem(binding(name), routine));
 }

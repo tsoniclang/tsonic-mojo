@@ -1,5 +1,5 @@
 import { is, type uint32 } from "@platform/core";
-import { Binary, Choice, Invoke, Unary, type Expression, type Reference } from "../tree/expression.js";
+import { Binary, Choice, Invoke, Unary, type Expression, type Reference, type Specialize } from "../tree/expression.js";
 import type { Intrinsic } from "../tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral, type TextLiteral, type TruthLiteral } from "../tree/literal.js";
 import { accessStrength, choiceStrength, primaryStrength, relationStrength } from "../tree/precedence.js";
@@ -15,7 +15,7 @@ export function strength(row: Expression): uint32 {
     return whole(row);
 }
 
-function whole(_row: Reference | Intrinsic | TextLiteral | TruthLiteral): uint32 { return primaryStrength; }
+function whole(_row: Reference | Specialize | Intrinsic | TextLiteral | TruthLiteral): uint32 { return primaryStrength; }
 
 // `a < b < c` compares twice in Mojo, so a comparison inside another one always has parentheses.
 export function leftStrength(parent: Binary): uint32 {
