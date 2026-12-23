@@ -22,8 +22,8 @@ and the library reader must stay independent of this ownership decision.
 
 Run the shared architecture rules through `test/structure.test.mjs`. Review
 the largest source, runtime, harness and test files for unrelated subjects.
-Review files reaching 400 lines for a natural split and aim for functions
-shorter than 40 lines. These are review points. The shared checks enforce
+Prefer files of at most 500 lines. The maximum is 600. Split by
+responsibility and aim for functions shorter than 40 lines. The shared checks enforce
 60 lines and five inputs per function, with eight inputs allowed at the
 public index. Check the inventory in [output §1](output.md) before adding
 or moving a file.
