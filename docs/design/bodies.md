@@ -83,6 +83,14 @@ The instruction can be reached only through `__mlir_op`, which Mojo calls unstab
 
 **Integers from floats.** `Int32(3e10)` gives 0 and `Int32(nan)` an arbitrary number (P4), so the check comes first: the value is compared with the two limits of the type, and NaN fails both comparisons.
 
+### Slice 1 and new operations
+
+The shared compute union includes `Find`. It searches a map or set and
+returns the entry. If the key is missing, `Find.fails` determines whether the
+operation fails or yields no entry. Until slice 4, `emit/compute.ts` refuses
+this arm before translating either operand. This keeps a new lookup out of
+the numeric path while preserving all other operations.
+
 ## 4. Order: when an operand is read
 
 Mojo passes a variable by reference and reads it when the function or the operator runs. An operand that comes later can change it before that (P3). `a` starts at 1; `bump` adds 10 to it and returns 1:

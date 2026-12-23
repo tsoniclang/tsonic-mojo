@@ -1,5 +1,5 @@
 import type { Id } from "@base/id";
-import { Arithmetic, Bound, Compare, type Compute, Convert, Not, Test, Unary } from "@core/compute";
+import { Arithmetic, Bound, Compare, type Compute, Convert, Find, Not, Test, Unary } from "@core/compute";
 import type { OperationId } from "@core/operation";
 import type { SlotId } from "@core/slot";
 import { NumericDomain } from "@names/standard";
@@ -39,6 +39,7 @@ function compared(frame: mut<Frame>, source: Source, operation: Compare): Expres
 
 export function compute(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Compute): void {
     if (is<Bound>(operation) || is<Test>(operation)) throw new Error("A test that is not written yet");
+    if (is<Find>(operation)) throw new Error("A map lookup that is not written yet");
     // A conversion that changes nothing is the place itself.
     const same = is<Convert>(operation) && operation.from.same(operation.to);
     const value = valueOf(frame, source, id, operation);

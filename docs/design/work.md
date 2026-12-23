@@ -56,3 +56,49 @@ All were approved in the reviews of 2026-12-23, C3, C7 and C8 in the form below.
 | The optimizer uses "no overlap" of `mut` inputs in a way that our checker does not guarantee | rule G4 asks for a proof for each pair; programs with loans run with `-O0`, `-O3` and the address checker and must give the same output. The address checker alone is not enough (P18). |
 | A release or a move gets between a loan and its use, because an operation is written later than in core | rule G3 is asked of the finished statements and not of core |
 | Mojo's own compiler fails on unusual output, as `mojo doc` did once | output stays plain: no parameters except origins, no nested functions except closures for libraries |
+
+## 5. Slice 1 handover
+
+This checkpoint updates the backend from 66ede15 to work with the shared compiler at fee1b9a18. Rebuild the shared compiler first. The original 251 runnable programs still pass. A constant slice expression brings the total to 252. The other 412 programs include 31 new map cases and 11 new slice cases.
+
+### A. The source of a body
+
+Only `src/emit/source.ts` asks the shared compiler about delayed reads. Keep
+`new Source(program: Program, layout: Layout, code: Verified)`. It keeps
+`program` for row access. The query is
+`lateNesting(contents: TypeContents, code: Verified): Nesting` with
+`layout.contents`. Keep the extra restrictions on temporary roots of named
+loans and on pins in `nested(id: SlotId): boolean`. The decision to nest is
+made once per body. A new shared operation that is still missing here must
+reach an explicit unsupported operation error. Never skip it.
+
+For example, if a call reads a value and a later input mutates its place,
+the output must keep the old value in a local before the mutation. Folding
+the read into the call would observe the new one. Preserve the order of
+effects, any failing operation, and the verified release edges. Keep
+`Call.inputs` in physical order. A method already includes the receiver at
+position zero. Only the interpretation of an origin uses the separate
+`receiver` bit. This change introduces no new representation or release.
+
+### B. Shared case admission
+
+`test/cases.test.mjs` owns selection and comparison. Keep
+`compile(content) -> { files, exports, calls }`, then
+`runJoined(outputs)` and `compareCalls(expected, found)`. Classify each case
+with calls once by its full corpus name. Run every case that compiles, even
+when its name was pending. The sorted UTF-8 lines of `test/pending.txt` give
+exactly the named cases blocked on a later slice. Compare sorted arrays,
+including multiplicities. A newly blocked case, an obsolete exemption, a
+duplicate, or a missing pending program fails the check. The shared
+compiler checks the full corpus inventory. Unknown errors, native
+build failures and wrong output always fail. An increase in the number
+running cannot compensate for a lost case.
+
+Record these names independently from the pre-change compiler and compare
+them to the candidate before accepting the first list. In particular all 251
+running names from ddd9c8f21 must still run. Review any renamed case against
+its original inputs. A new pending name must have a reason in a later slice.
+For example, if A ran and B was pending, exchanging A and B must fail even
+though one program still runs. Exercise this by changing the input list in
+scratch space. Never regenerate the list as part of a test run. Delete the
+list and the exception path when no cases remain pending.

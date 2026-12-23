@@ -138,6 +138,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         rules.ts              the rules of sections 1 and 2 for the shared architecture test
       structure.test.mjs
       cases.test.mjs          the shared cases with calls
+      pending.txt             sorted names of shared programs that require a later slice
       programs.test.mjs       whole programs
       programs/               one folder for each program: sources, expected output, order of releases
       output.test.mjs         the text of small bodies

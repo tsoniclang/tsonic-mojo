@@ -4,8 +4,29 @@
 
 Input: a checked `Program` of the shared compiler. Output: a folder of Mojo modules that `mojo build` turns into a native program. The backend takes no decision about types, ownership, order or errors. It decides how values are represented in Mojo and how each operation is written.
 
-    Program -> layout -> selection -> emit -> tree -> printer -> text
+    Program -> selection -> layout -> emit -> tree -> printer -> text
     project runs these steps and gives the files
+
+This is the execution order in `project/emission.ts`. The dependency order in
+[output §2](output.md#2-imports) is different. For example, selection runs
+before emission, and the emitter imports the tree it creates. The project
+selects entries and checks links before it constructs the layout.
+
+At the end of a slice and whenever a file changes owner, compare the
+boundaries with the JavaScript and .NET backends under section 9 of the
+shared compiler HLD. Follow one representative operation through all three.
+For example, a write that replaces a resource gets its release list from
+the checked operation. Layout chooses how to store the resource. Emission
+orders the release and store. The printer only renders that tree. The runtime
+and the library reader must stay independent of this ownership decision.
+
+Run the shared architecture rules through `test/structure.test.mjs`. Review
+the largest source, runtime, harness and test files for unrelated subjects.
+Review files reaching 400 lines for a natural split and aim for functions
+shorter than 40 lines. These are review points. The shared checks enforce
+60 lines and five inputs per function, with eight inputs allowed at the
+public index. Check the inventory in [output §1](output.md) before adding
+or moving a file.
 
 **Version.** Mojo 1.3.0 of 2026-12-17, the current stable version. The output names it, and `tsonic-mojo` refuses an older one. A newer version is taken over by changing the pin after all tests have passed with it. There is one version at a time and no code for older ones.
 

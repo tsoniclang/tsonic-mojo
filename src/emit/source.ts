@@ -33,7 +33,7 @@ export class Source {
         const count = code.body.rows.slots.count();
         this.program = program;
         this.code = code;
-        this.nesting = lateNesting(program, layout.contents, code);
+        this.nesting = lateNesting(layout.contents, code);
         this.names = zeros(count);
         this.kept = zeros(count);
         this.pins = zeros(count);
