@@ -173,3 +173,69 @@ The tests give a task away directly, in a list, in a map, in a capture, and in a
  If the proposal is accepted that tasks are bound to their thread, the shared compiler refuses it, and the check here goes away.
 
 **No loan of the caller crosses a suspension** (part 9, section 6). The frames rely on this rule. It covers an owned input, a capture, an interface value and a value that only a release uses, also if the `await` has its result already, and it does not depend on `Sendable`. A value that ends before the first suspension is not concerned: `f(view: owned<View>)` that consumes `view` before its first `await` is valid, and `view` is a variable of the first part and no field of the frame. A generator accepts no loan as an input at all (ORIGIN02), because nothing of it runs in the call.
+
+## 9. An entry that waits
+
+Planned for slice 6. The language rule is part 15 §2 of the shared
+compiler. `project/emission.ts` reads the published result of the instance
+named by `program.main`. Use the resolved type, since both an async body
+with a void result slot and a plain function can give a task. A library has
+no start file.
+
+### Generated start file
+
+Extend `project/start.ts` to take
+`startModule(files: mut<RuntimeFiles>, module: string, name: string, fails: boolean, waits: boolean): MojoFile`.
+The new input says whether to consume a task. The hidden loop argument of
+the selected function follows section 4 even for a void entry. Keep the
+options check and generate the body through the ordinary tree and printer.
+A task may fail after a successful call. Protect the whole call and wait
+when `fails || waits`.
+
+The order for a task entry is shown below. The owner first creates the
+loop so even an immediate call can register work.
+
+    create loop
+    try
+        entry = program(loop)
+        loop.run(entry^)
+    on failure
+        retain the failure
+    close the loop and release undelivered values
+    report the last failure, if any
+
+`Loop.run` in `src/runtime/loop.mojo` takes the result-free task by
+move, steps the ordinary queue and consumes its outcome exactly once.
+`src/runtime/task.mojo` owns the frame and the closing protocol of
+section 4. If the call itself raises, there is no entry handle to close.
+Call `report` only after cleanup because it exits the process. A failure
+after suspension must give the same text, source position and status as
+an uncaught synchronous failure at the same place.
+
+### When the loop can sleep
+
+The inbox lock of section 4 also guards a set of live registrations keyed
+by the token of the wait. Register before a timer or native sender can
+escape. A copy of a sender shares the registration. The first delivery
+removes it and enqueues its outcome in the same critical section. Closing
+the wait or losing the last sender withdraws the registration once. Both
+delivery and withdrawal wake the owner. A pending frame or a sender for
+an old turn cannot by itself keep the loop alive.
+
+When the entry is incomplete, run available steps, then inspect the
+inbox and live registrations under the lock. Recheck after every wake.
+If a registration remains, sleep without a time limit using a wait that
+releases the lock atomically. If no work or delivery remains and no
+producer can wake the loop, report a stalled entry through the normal
+failure path. On shutdown, detach registrations while closing the inbox.
+Release values outside the lock according to section 4.
+
+### Proofs
+
+Compile and run a void entry, an async entry and an ordinary function
+returning a task. Count the calls and releases. Cover immediate completion,
+throw before returning, delayed failure, failure during close, a timer that
+wakes an idle loop, withdrawal of the last sender and a cycle without a
+producer. Repeat the P22 races with the entry waiting, including a second
+sender, a late delivery and reuse of the same slot. Verify exactly one
+outcome or close and no stale wake under the address and thread checkers.
