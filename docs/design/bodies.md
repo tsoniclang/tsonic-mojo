@@ -1,0 +1,222 @@
+# Bodies: from operations to statements
+
+Covers `src/emit` without suspension. The input is a verified body: slots, blocks, operations, and the facts of `Program`.
+
+## 1. Files of `emit`
+
+| File | Owns | Excludes |
+| --- | --- | --- |
+| body | one body: its operations in their order | |
+| frame | names of slots, open expressions, statements written so far | |
+| operand | an operand at its use, or as a name before | how a place is written |
+| place | a place as an expression: field, element, arm, referent, payload | |
+| transfer | `Move`, `Copy`, `Borrow`, `Write` | |
+| number | arithmetic, comparison, conversion, their checks | places |
+| build, array, constant | objects, unions, arrays, lists, constants | |
+| union | tests of an arm, `Widen` | |
+| call | conventions of the inputs, the result | which function: `Program` |
+| closure, view | function values and interface values | layouts |
+| shared | the calls for `Shared`, `Weak`, `Atomic`, `Mutex` | how they count |
+| iterate | how a loop over a value goes on | |
+| control | `Choose`, `Loop`, `Leave` | releases |
+| failure | the `try` around operations with the same releases on failure | written `try` |
+| protect | `Protect` | |
+| release | lists of releases, the release function of a type | when a list applies |
+| suspend, resume | [suspension.md](suspension.md) | |
+| library | [libraries.md](libraries.md) | |
+| struct, module, link | what a module contains and imports | names, which the printer chooses |
+
+## 2. Slots
+
+A slot is one variable, declared where it is first written. If branches write it, it is declared before them without a value, and Mojo checks that every way fills it. A slot whose owner is there only on some ways has a flag (section 5).
+
+## 3. Operations
+
+| Operation | Mojo |
+| --- | --- |
+| `Move` | `x^` |
+| `Move` out of a field, an element or a block | `x.field^` if Mojo follows it, else `take(place)` of `slot` |
+| `Copy` | `x` if Mojo copies it by itself, else the copy function of the type |
+| `Borrow` for an input | the place itself |
+| `Borrow` into a slot, field or result | a `Pointer` to the place with the wildcard origin, through a short function of the runtime |
+| `Write`, first | `x = v` |
+| `Write`, replacement of an automatic value | `x = v`. Mojo frees the old value. |
+| `Write`, replacement of a planned value | the new value into a name, release of the old one, `x = v`. If the release fails, the new value is written and then the error goes on. |
+| `Pin`, `Unpin` | nothing |
+| `Arithmetic`: `+ - *`, bits | the operator. All integer types wrap (P4). |
+| `/`, `%` | functions of the runtime |
+| `Compare`, `Not`, `Unary` | the operator |
+| `Compare` of two loans for identity | their addresses |
+| `Convert` | `T(x)`, with a check in place if it can fail |
+| `Bound` | `if i >= n: raise bounds(…)` |
+| `Test` | `x is not None`, or a comparison of the tag |
+| `Begin`, `Complete` | in a constructor, the fields are assigned one by one. Mojo follows which are filled (P9). |
+| `ArrayBuild`, `ArrayFill` | a list in brackets, `Array[T, N](fill=…)` |
+| `ClosureBuild`, `InterfaceBuild` | [values.md](values.md), sections 4 and 5 |
+| `Widen` | nothing if the form is the same, else a new union with the mapped tag |
+| `Call` | `f(a, b)`; the receiver is the first input |
+| `Scope` | nothing; its slots are declared inside |
+| `Leave` | section 6 |
+
+**Division.** `//` of Mojo rounds down. Tsonic rounds toward zero. The function of the runtime divides the magnitudes as unsigned numbers and sets the sign. It uses only documented operations:
+
+| ns (P4) | our function | the instruction itself | correcting `//` |
+| --- | ---: | ---: | ---: |
+| 32 bits, unknown divisor | 1.51 | 1.43 | 11.1 |
+| 64 bits, unknown divisor | 1.39 to 1.43 | 1.40 | |
+| 32 bits, divided by 10 | 0.78 | 0.55 to 0.68 | 1.98 |
+
+The instruction can be reached only through `__mlir_op`, which Mojo calls unstable. For unsigned types `//` is right and is used.
+
+**Checks** are in place, and only the failure is a call. If `Program` says that an operation cannot fail, no check is written.
+
+**Integers from floats.** `Int32(3e10)` gives 0 and `Int32(nan)` an arbitrary number (P4), so the check comes first: the value is compared with the two limits of the type, and NaN fails both comparisons.
+
+## 4. Order: when an operand is read
+
+Mojo passes a variable by reference and reads it when the function or the operator runs. An operand that comes later can change it before that (P3). `a` starts at 1; `bump` adds 10 to it and returns 1:
+
+| Written in Mojo | Result | Tsonic |
+| --- | --- | --- |
+| `a + bump(a)` | 12 | 2 |
+| `two(a, bump(a))` | `two` gets the new `a` | the old one |
+| `s + append(s)` with texts | the new text comes first | the old one |
+| `(a + 0) + bump(a)` | 2 | 2 |
+
+A value that was computed or converted is safe; a place is not. **Rule:** a `Copy` is written at its use only if no operation between the copy and its use can change its place. Otherwise it is a name:
+
+    var left = a
+    return left + bump(a)
+
+`nesting` of `Program` assumes that operands are read from left to right, which is right for JavaScript and .NET. This target needs the stricter answer (S1).
+
+An operation that becomes a statement first gives a name to every open expression. An expression is at most 100 deep.
+
+## 5. Releases
+
+The plan comes from `Program`. A list of releases is written at each way out of its scope: the end of the block, before `return`, `break` and `continue`, and in the handler of a failure. Releases of automatic values are left out.
+
+    def save(items: List[Int32]) raises Failure -> Int32:
+        var tx = Tx(1)
+        var count: Int32
+        try:
+            count = write(tx, items)
+        except failure:
+            tx^.release()
+            raise failure^
+        tx^.release()
+        return count
+
+- Operations one after the other that have the same list on failure share one `try`.
+- A release that can fail has its own `try`: the rest of the list runs, then the new error goes on.
+- The list at the end of several ways is written once for each way. Lists longer than four steps become a function of the module.
+- **Flags.** An owner that is there only on some ways is kept in a `Slot` of the runtime beside a `Bool`. The facts `flags` say when it changes. A release reads the flag. At the end of the scope the storage is given up explicitly, so Mojo still checks that it is not forgotten (P1). For automatic values no flag is needed, because Mojo frees them on each way.
+
+**The release function of a type** follows `Cleanup`: the hook with a loan of the whole value, then the parts in their order. It is `def release(deinit self)`, so Mojo checks that every planned part is released exactly once. For a union it is one branch for each arm that has something to release.
+
+**Long chains.** A class that contains itself is released by a function that calls itself, so a chain of a million nodes would need a deep stack. Which form is right is a question for the language (S9).
+
+## 6. Control
+
+| Operation | Mojo |
+| --- | --- |
+| `Choose` | `if`, `elif`, `else`; `a if c else b` if both sides are short expressions |
+| `Loop` with a step | `while True:` with the body, then the step. `while c:` if the loop begins with its condition. |
+| `Leave` of the inner loop | `break`, `continue` |
+| `continue` in a loop with a step | the step is written before `continue` if it is short, else the body is a loop of one round |
+| `Leave` of an outer loop | a flag is set, `break`, and after the inner loop `if leave: break` |
+| `Return` | `return value^` |
+| `Throw` | `raise error^` |
+
+## 7. Loops over values
+
+| Source | Goes on by | Item | Cost |
+| --- | --- | --- | --- |
+| `T[N]`, `T[]`, `Slice<T>` | a number, without a check, because the source cannot change | the place `at(source, i)`; a number is copied | the same machine code as `for x in list` (P8) |
+| class with `Indexed<T>` | a number up to `count()`; `at` is an ordinary call that can fail | the pointer that `at` returns | one call for each item |
+| interface value `Indexed<T>` | the same through the table | the same | one call through a pointer |
+| `string` | the next place in the bytes | the number of the character | |
+| `Map`, `Set` | the next entry that is not a gap | pointers to key and value in the entry | 0.7 to 1.1 ns with 99 % gaps (P9) |
+| `Sequence<T>` | `step()`: `True` with an item, or `False` for the end; an error is `raises` | `take()` moves it out of the frame | 0.74 to 0.92 ns, by hand 0.66 to 0.71 (P11) |
+| `AsyncSequence<T>` | `step()`: waits, item, end | the same | [suspension.md](suspension.md) |
+
+An absent item is an item: the answer of `step` says that there is one, not its value.
+
+**Leaving a loop over a sequence.** The sequence is a planned value of the loop. After the end or an error of its own it is given up. On every other way the item is released first and then the sequence is closed, once:
+
+    var rows = numbers(3)
+    try:
+        while rows.step():
+            var row = rows.take()
+            if row == stop:
+                row^.release()
+                break                  # then rows.close()
+            …
+            row^.release()
+    except failure:
+        …
+
+This ran with the address checker for the end, `break` and an error, with items that Mojo releases by itself (P11).
+
+**`yield*`** is a loop over the inner sequence in the generator that passes each item on by a move. The inner sequence lies in the frame of the outer one.
+
+## 8. Errors
+
+Every function that can fail has `raises Failure`; `Program` knows which. Others have no `raises`, so their calls need no `try`. `Failure` has a text, a kind and a place in the source. The text of a failure of the language is a constant, so raising it allocates nothing. No stack is recorded. `error.message` is a copy of the text.
+
+**An error of a library.** A function of Mojo raises `Error` or a type of its own. The call is in a `try`, and the handler makes a `Failure` with the text that the error writes about itself at that moment. Both kinds ran (P16). If the type of the error cannot be written as a text, the text is the name of the type.
+
+`start.mojo` catches what nobody caught, because `main` of Mojo can only raise `Error`. It prints the text to the error output and ends with the code 1.
+
+**Written `try`.** `Protect` without a finalizer is `try` and `except`. With one, the way out is a number, because a finalizer can leave by itself, and because a sequence needs the same form:
+
+    var way: UInt8 = 0                 # 0 the end, 1 an error, 2 return, …
+    var pending: Optional[Failure] = None
+    try:
+        …                              # a way out sets `way` and leaves the block
+    except failure:
+        way = 1
+        pending = failure^
+    …                                  # the finalizer, once
+    if way == 1: raise pending.unsafe_take()
+
+There is this one form for all finalizers. A result is already in its slot when the finalizer runs.
+
+## 9. Calls
+
+| Input | Declared | At the call |
+| --- | --- | --- |
+| read | `x: T` | the place, or a value |
+| `mut<T>` | `mut x: T` | the place, `at(…)` for an element, `p[]` for a stored loan |
+| `owned<T>` | `var x: T` | `x^`, or a new value |
+| `Slice<T>`, `mut<Slice<T>>` | `x: Span[T, wildcard]` | a part, or the whole |
+
+A result that is a loan is a `Pointer`. Mojo decides about inlining. An external function is called in the same way, after the conversions of its link ([libraries.md](libraries.md)).
+
+## 10. Constants
+
+A number, a truth value and a text are written in place. An array, a class or a union is a `comptime` value of its module. A constant array is put into static memory once, and a loan of it is a pointer to there. A filled array whose elements are mostly equal is written as `fill` with the changes. A constant of the source has its written name.
+
+## 11. Example
+
+    function total(rows: Slice<int32>, limit: int32): int32 {
+        let sum: int32 = 0;
+        for (const row of rows) {
+            if (row === limit) throw new Error("limit");
+            sum += row / 2;
+        }
+        return sum;
+    }
+
+becomes
+
+    def total(rows: Span[Int32, MutUnsafeAnyOrigin], limit: Int32) raises Failure -> Int32:
+        var sum: Int32 = 0
+        var i = 0
+        while i < len(rows):
+            var row = rows.unsafe_get(i)
+            if row == limit:
+                raise Failure("limit")
+            sum += quotient(row, 2)
+            i += 1
+        return sum
