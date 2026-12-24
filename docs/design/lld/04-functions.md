@@ -15,7 +15,8 @@ How a verified body becomes a function of Mojo: `src/emit` without the bodies th
 | `emit/call` | conventions of the inputs, the result | which function: `Program` |
 | `emit/closure`, `layout/environment` | environments and function values | the captures, which are in `Program` |
 | `emit/view`, `layout/view` | interface values and their tables | the functions in them |
-| `emit/control` | `Choose`, `Loop`, `Leave` | releases |
+| `emit/control` | the text of branches and loops | releases |
+| `emit/leave` | loops with their ways out, `Leave` | |
 | `emit/iterate` | how a loop over a value goes on | |
 | `emit/parts` | `Unpack`, `UnpackList`, `Split` | |
 | `emit/fault` | whether an operation can fail, and the place of a failure | written `try` |
@@ -31,7 +32,7 @@ Every operation of core has a row. An operation without a rule here is an intern
 
 | Operation | Output | File | Section |
 | --- | --- | --- | --- |
-| `Move` | `x^`, `x` for a number, or `take(place)` | transfer | [3.6](03-loans-and-releases.md#6-moves-stores-and-exchange) |
+| `Move` | `x^`, `x` for a number, or `takefrom(place)` | transfer | [3.6](03-loans-and-releases.md#6-moves-stores-and-exchange) |
 | `Copy` | `x` if the bits are enough, else the copy of the type | transfer | [2.10](02-values.md#10-copies) |
 | `Borrow` | the place, `lend(place)`, `lendmut(place)`, the value of a number, or the loan of a union | transfer | [3.3](03-loans-and-releases.md#3-which-form-a-loan-gets) |
 | `Write` | `x = v`, with the release of the old value | transfer | [3.6](03-loans-and-releases.md#6-moves-stores-and-exchange) |
@@ -60,7 +61,7 @@ Every operation of core has a row. An operation without a rule here is an intern
 | `Scope` | nothing; its slots are declared inside | control | 8 |
 | `Choose` | `if`, `elif`, `else`, or a choice | control | 8 |
 | `Loop` | `while` | control | 8 |
-| `Protect` | `try`, `except`, and a number for the way out | protect | 11 |
+| `Protect` | `try`, `except`, `finally` | protect | 11 |
 | `Leave` | `return`, `break`, `continue`, `raise` | control | 8 |
 
 An operation that `spares` names has no output.
@@ -239,10 +240,18 @@ These cannot fail, except for `Split` and a `Bound` beside them. Each is one pas
 - **An error of a library.** A function of Mojo raises `Error` or a type of its own. The call is in a `try`, and the handler makes a `Failure` with the text that the error writes about itself at that moment. Both kinds ran (P16). If the type of the error cannot be written as a text, the text is the name of the type.
 - **What nobody caught** is in [part 5](05-tasks-and-threads.md#11-an-entry-that-waits).
 
-**Written `try`.** `Protect` without a finalizer is `try` and `except`. With one, the way out is a number, because a finalizer can leave by itself, and because a frame needs the same form:
+**Written `try`.** `Protect` is `try` with `except`, `finally`, or both. The `finally` of Mojo runs once on every way: the end, an error, `return`, `break`, `continue`. A way out of the finalizer itself takes the place of the one that was on its way, as the language says. A result is computed before the finalizer runs. What the scopes around it release comes after the finalizer ([part 3](03-loans-and-releases.md#7-releases)).
 
-    var way: UInt8 = 0                 # 0 the end, 1 an error, 2 return, …
-    var pending: Optional[Failure] = None
+    try:
+        return read(file)
+    except failure:
+        …
+    finally:
+        …
+
+A body that waits does not use `finally`, because its finalizer has to run in a step that begins at the top and skips to its place ([part 5](05-tasks-and-threads.md#2-the-frame)). There the way out is a number:
+
+    way = 0                            # 0 the end, 1 an error, 2 return, …
     try:
         …                              # a way out sets `way` and leaves the block
     except failure:
@@ -250,8 +259,6 @@ These cannot fail, except for `Split` and a `Bound` beside them. Each is one pas
         pending = failure^
     …                                  # the finalizer, once
     if way == 1: raise pending.unsafe_take()
-
-There is this one form for all finalizers. A result is already in its slot when the finalizer runs. The `finally` of Mojo is not used: the finalizer of a body that waits has to run in a step that begins at the top and skips to its place ([part 5](05-tasks-and-threads.md#2-the-frame)), and a second form for the other bodies would only add one.
 
 ## 12. Numbers
 

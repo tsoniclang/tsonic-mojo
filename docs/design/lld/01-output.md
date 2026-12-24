@@ -79,9 +79,11 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         names.ts              the name of each function and constant in its module
         native.ts             native files and how the output names them (not written yet)
         options.ts            what the caller selects
+        structs.ts            which classes, records and unions the output has, and in which file (not written yet)
         taken.ts              the names that are taken in several places
       emit/                   from operations to the tree
         array.ts              fixed arrays from their elements (not written yet)
+        attempt.ts            the `try` around statements that release the same when they fail (not written yet)
         body.ts               one body, operation by operation
         build.ts              classes, records, absence (not written yet)
         call.ts               calls: inputs, conventions, results
@@ -96,6 +98,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         frame.ts              the state of one body: names, open expressions, statements
         grant.ts              checks the rules for loans in a finished body (not written yet)
         iterate.ts            the step of a loop over a value (not written yet)
+        leave.ts              loops, the ways out of a body, and what is released on them (not written yet)
         level.ts              the blocks of the output, and the innermost one around two operations
         library.ts            calls of a Mojo library with their conversions (not written yet)
         link.ts               names from other modules, and the imports they need
@@ -107,6 +110,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         parts.ts              taking a record, an array or a list apart (not written yet)
         pattern.ts            operations of patterns (not written yet)
         place.ts              a place as an expression of Mojo
+        plan.ts               the releases of a body that do something, and which slot needs a flag (not written yet)
         protect.ts            written `try`, `catch`, `finally` (not written yet)
         release.ts            lists of releases, the release function of a type (not written yet)
         resume.ts             the way back to a point of suspension (not written yet)
@@ -239,19 +243,19 @@ One `Tree` for each output module: rows that refer to each other by position, li
 
 | Kind | Rows |
 | --- | --- |
-| expression | reference, intrinsic, literal, member, element, call with type arguments, unary, binary, choice (`a if c else b`), move (`x^`), list |
-| statement | evaluate, discard (`_ =`), declare (`var x: T`, `var x: T = …`), assign, return, raise, if, while, break, continue, try with one `except`, the check of a name given with `-D` |
-| type | name with arguments, function type, origin parameter, wildcard |
+| expression | reference, intrinsic, literal, `None`, member, element, load (`p[]`), call with named inputs, a type as a function, unary, binary, choice (`a if c else b`), move (`x^`), list |
+| statement | evaluate, discard (`_ =`), declare (`var x: T`, `var x: T = …`), assign, return, raise, if, while, break, continue, try with one `except`, a `finally`, or both, the check of a name given with `-D` |
+| type | name with arguments, a number as an argument, function type, origin parameter, wildcard |
 | item | import, struct with parameters, traits, fields and functions, function, `comptime` constant |
 
-**A struct** is `StructItem(binding, fields)` with a run of `StructField(name, type)` in `Tree.fields`. The run follows the order of the fields also if other rows come between them in the pool. The name of a field is that of the member and takes no name of the module. The emitter supplies one byte for a class without fields ([part 2](02-values.md#3-classes-and-records)), so an empty run is an internal error. The other parts of a struct are rows of their own: origin parameters, traits, `not Deinitable`, functions.
+**A struct** is `StructItem(binding, fields)` with a run of `StructField(name, type)` in `Tree.fields`. The run follows the order of the fields also if other rows come between them in the pool. The name of a field is that of the member and takes no name of the module. The emitter supplies one byte for a class without fields ([part 2](02-values.md#3-classes-and-records)), so an empty run is an internal error. The other parts of a struct are its form (`StructForm`: origin parameters, whether it can be copied, whether its release is planned) and a run of `Method`: `__init__` and `release`, each with the convention of `self`. Every other function of a class is a function of the module.
 
 ## 5. Printer
 
 - Indentation of four spaces, one statement on a line, parentheses only where they are needed. `mojo format` is not run: it would add a tool to step 1 and changes nothing in the meaning.
 - **A comparison inside another one always has parentheses.** `a < b < c` compares twice in Mojo.
 - **A literal has no type of its own** and is exact without a limit, so `emit` gives one of two literals a type: `Int32(1) + 2`.
-- **A struct without planned releases** is printed with `@fieldwise_init` and the trait `Movable`:
+- **A struct without a constructor of the program** is printed with `@fieldwise_init`. This one has no planned release:
 
       @fieldwise_init
       struct Point(Movable):
@@ -288,7 +292,7 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `fault`, `number_text`, `unicode` |
 | `position` | `Position` and its functions | `text`, `fault` |
 | `block` | `Box`: a block with one owner; make, take, free. `Releases`: what is still to be released of types that contain themselves | `fault` |
-| `place` | `lend`, `lendmut`, `base`, `basemut`, `weaken`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `UnionLoan` and `WideLoan`. `take` and `replace` for a place that Mojo does not follow. | |
+| `place` | `lend`, `lendmut`, `weaken`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `UnionLoan` and `WideLoan`. `takefrom`, `fillplace` and `exchangeplace` for a place that Mojo does not follow. `Space`: storage of a variable that is empty on some ways. `Planned`: the trait of a type with a planned release, and the releases of an optional value, a list and an array of such a type. `Which`: the mark of a constructor. | `fault` |
 | `list` | insert, append of copies and of moved elements, remove, resize, release of a list of planned elements, taking elements out for a pattern | `fault`, `place` |
 | `slice` | checked part, split, exchange | `fault` |
 | `map` | `OrderedMap`, used by `Map` and `Set`, with its cursor | `list`, `fault` |
@@ -307,7 +311,10 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 
 - A file knows no type of a program. Functions that depend on a type get it as a parameter.
 - Not in the runtime: files, output, time, starting a thread. A program gets them from a library.
-- Storage that can be empty is `MaybeUninit` of Mojo. There is no type of our own for it.
+- Storage that can be empty is `MaybeUninit` of Mojo. A variable of this kind has to be given up on every way out, so it is a `Space`, a struct around it whose destructor does this.
+- The names and types of the functions stand in the files. A name is unique in the whole runtime, because a module of the output imports it without its file, and is one word without `_`.
+- What can fail has `place: StaticString` as its last input and raises `Failure` with a text of `fault`. Counts and positions of the language are `UInt32`.
+- A function without a body calls `missing` of `fault`, and `runtime/catalog` marks it. Then the program that needs it is refused with MOJO_UNSUPPORTED.
 
 ## 8. Selection
 

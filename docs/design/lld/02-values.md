@@ -118,7 +118,7 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | `pop` | `None` if it is empty, else `pop()` |
 | `remove(i)` | the check, then `pop(i)`, which moves the later elements down |
 | `exchange(i, j)` | both checks, then `swap_elements` for a list. For an array and a slice `swap` of the two places if `i` and `j` differ: `swap` has two inputs for change, which must not be the same place. |
-| `replace` of a place | `replace` of the runtime: takes the value and writes the new one. No loan is stored for it. |
+| `replace` of a place | `exchangeplace` of the runtime: takes the value and writes the new one. No loan is stored for it. |
 | `clear`, smaller `resize` | elements without a planned release: `clear`, `shrink`. Else the runtime, from the last element to the first. If a release fails, the others still run. |
 | larger `resize` | copies of the third input with the copy function of the type |
 | `part`, `partToChange` | `part` of the runtime: the check of the two limits, then the `Span` with the access |

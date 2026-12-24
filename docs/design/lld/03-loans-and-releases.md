@@ -11,7 +11,10 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 | `emit/transfer` | `Move`, `Copy`, `Borrow`, `Write` | |
 | `emit/place` | a place as an expression: field, element, arm, referent, payload | |
 | `emit/grant` | the rules G1 to G7 in a finished body | what `Program` states |
-| `emit/release` | lists of releases, the release function of a type | when a list applies |
+| `emit/plan` | which releases of a body do something, the list of each edge, and which slots are in a `Space` | |
+| `emit/leave` | what is released at the end of a scope and before `return`, `break` and `continue` | |
+| `emit/attempt` | the `try` around statements that release the same when they fail | |
+| `emit/release` | the statements of a list of releases, the release function of a type | when a list applies |
 | `emit/flags` | an owner that is there only on some ways | when the flag changes: `flags` in `Program` |
 | `runtime/place` | the functions that make a loan, and those that take from a place that Mojo does not follow | |
 
@@ -128,11 +131,11 @@ The shared compiler has proved that the loans of a program are right. Mojo check
 
 | | Rule | Checked against |
 | --- | --- | --- |
-| G1 | A loan is made only by a `Borrow` of core or by an operation that lends, with the access that it states, through `lend`, `lendmut`, `base`, `basemut` and `lendstate` of the runtime. An input is a source only if it was passed by address. No other code of the output casts an origin or a mutability. | the rows of the tree: which intrinsics stand where |
+| G1 | A loan is made only by a `Borrow` of core or by an operation that lends, with the access that it states, through `lend`, `lendmut` and `lendstate` of the runtime. An input is a source only if it was passed by address. No other code of the output casts an origin or a mutability. | the rows of the tree: which intrinsics stand where |
 | G2 | A loan is passed on with the same access or a weaker one: into a slot, a field, a capture, an input, a result, a table, a link. From change to reading there is `weaken`. Mojo refuses the other direction, because the types differ. Two functions of the runtime lead there: `lendstate`, which takes only an `Atomic` or a `Mutex`, and `knownmut`, which stands only at the beginning of the body of a closure that changes its own captures and of a function in a table whose receiver is for change. | `Content` of the slot or field |
 | G3 | The order of core stays. An operation runs later than in core only as an operand of another one, and only if `lateNesting` allows it. A release stands at the edge that `Program` names, and in its order. | core, `lateNesting`, `exits`, in the final order of the statements |
 | G4 | The loans of one call stay loans of this one call. The proof of the shared compiler that they do not overlap holds for the call and not for two operations whose order changes. So an operation that changes something is never written inside the inputs of another one that has a loan of it. | the operations that `emit/operand` has nested |
-| G5 | The base of a container is evaluated once, and the elements are computed from it: `var at = basemut(row)`, then `swap(at[i], at[j])`. A second call that takes the whole container while the first element is lent is not written. | calls with two places in one container |
+| G5 | If two inputs of a call are places in one variable and one of them is for change, each is lent on its own: `swap(lendmut(row.unsafe_get(i))[], lendmut(row.unsafe_get(j))[])`. | calls with two places in one container |
 | G6 | No loan is stored in a frame across a suspension, except as [part 5](05-tasks-and-threads.md#2-the-frame) says for a temporary. | the fields of the frame |
 | G7 | A pointer in a function value or an interface value has the wildcard for reading. An untracked origin exists only inside the runtime, and there only for blocks whose end the runtime decides, and in the small closures for a library ([part 6](06-libraries.md#7-links-and-calls)). | the rows of the tree |
 
@@ -151,11 +154,12 @@ The check looks at the finished statements with everything that `emit/operand` h
 | Operation | Output |
 | --- | --- |
 | `Move` of a variable | `x^`. For a number, a truth value and a loan it is `x`, because Mojo warns that `^` has no effect there. |
-| `Move` out of a field, an element or a block | `x.field^` if Mojo follows it, else `take(place)` of the runtime |
+| `Move` out of a field, an element or a block | `x.field^` if Mojo follows it, else `takefrom(place)` of the runtime |
 | `Write`, first | `x = v` |
 | `Write`, replacement of an automatic value | `x = v`. Mojo frees the old value. |
-| `Write`, replacement of a planned value | the new value into a name, release of the old one, `x = v`. If the release fails, the new value is written and then the error goes on (P21). |
-| `replace(place, value)` | `replace` of the runtime: the old value is the result |
+| `Write`, replacement of a planned value | the new value into a name, release of the old one, `x = v`. If the release can fail, the store is in a `finally`, so the new value is written and then the error goes on (P21). |
+| `Write` into a place that is empty | `x = v` for a variable, and for a field in a constructor. Behind a pointer `fillplace(place, v)`, because `=` would free what is not there. |
+| `replace(place, value)` | `exchangeplace` of the runtime: the old value is the result |
 | `exchange(i, j)` | [part 2](02-values.md#6-lists-and-slices) |
 
 A place that was moved out and is filled again is followed by Mojo for variables and fields. For a place behind a pointer, `Program` proves that it is filled again before anybody reads it.
@@ -190,12 +194,16 @@ For a planned type Mojo refuses a program that forgets a release or makes it twi
         tx^.release()
         return count
 
-- Operations one after the other that have the same list on failure share one `try`.
-- The list at the end of several ways is written once for each way. A list with more than four steps becomes a function of the module.
+- Operations one after the other that have the same list on failure share one `try`. The list of a failure has the releases of all scopes up to the next `try` of the program, the inner scope first. A variable that is declared in such a group is declared before its `try`. A statement with blocks of its own is not part of a group: its blocks have groups of their own, and its test gets a name before if it can fail.
+- Two operations with different lists are never in one statement: the first one gets a name. An owner that a list names always has a variable.
+- The list at the end of several ways is written once for each way.
+- **A way through a written `finally`.** `return`, `break` and `continue` run the finalizer first, and only then the scopes around it release. So a scope with something to release, out of which such a way leads, is one `try` with a `finally` that releases by flags. Every owner of this scope is then in a `Space`.
 - A list belongs to an edge of an operation: `completed`, `failed`, `closed`, `left`, `released`, and `yes`, `no`, `ended` for those that branch. `emit/release` takes it from the edge and never works it out.
 - **A result that nobody gets.** If a release fails on the way of a `return`, the caller gets the error, and the result that is already stored has to be released. The exit `(return, released)` has a list of its own for this. It is written in the `except` around the releases of the scopes that are left: first the rest of these releases, then this list, then the error goes on. Its flag is cleared with the release. The result is a planned value or lies in `MaybeUninit` storage, so Mojo does not end it earlier.
 
-**Flags.** An owner that is there only on some ways is kept in `MaybeUninit` storage beside a `Bool`. The facts `flags` say when the `Bool` changes. A release reads it. At the end of the scope the storage is given up with `unsafe_forget`, so Mojo still checks that it is not forgotten (P1). For automatic values no flag is needed, because Mojo frees them on each way.
+**Flags.** An owner that is there only on some ways is kept in a `Space` beside a `Bool`. The facts `flags` say when the `Bool` changes. A release reads it. For automatic values no flag is needed, because Mojo frees them on each way.
+
+**A part that is moved out.** Mojo follows `x.field^` for an automatic struct in a variable. A struct with a planned release cannot lose a part ("destroyed out of the middle of a value"), so a variable from which the plan releases single parts is a `Space` too: `takefrom(x.at().a)` moves the part out, and the other parts are released one by one, the plain ones included.
 
 **The release function of a type** follows `Cleanup`: the hook with a loan of the whole value, then the parts in their order. It is `def release(deinit self)`, so Mojo checks that every planned part is released exactly once. If the release can start a task, for example in a hook, the function gets the [loop](05-tasks-and-threads.md#5-the-loop-of-a-thread) as well; one behind a function type or an interface always gets it. For a union it is one branch for each arm that has something to release.
 
@@ -203,7 +211,7 @@ For a planned type Mojo refuses a program that forgets a release or makes it twi
 
 ## 8. Releases that fail
 
-A release that can fail has its own `try`. The rest of the list runs, and a new error takes the place of the one that was on its way. If the body fails with E and the releases then throw A and B, each release runs once and B goes on. The same holds for a list, for closing a frame and for a chain. It ran in all three (P19, P21).
+A release that can fail is in a `try`, and the rest of the list is in its `finally`. So the rest runs, and a new error takes the place of the one that was on its way: the `finally` of Mojo does the same. If the body fails with E and the releases then throw A and B, each release runs once and B goes on. The same holds for a list, for closing a frame and for a chain. It ran in all three (P19, P21).
 
 ## 9. Deep structures
 
