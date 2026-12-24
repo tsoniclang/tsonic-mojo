@@ -9,7 +9,7 @@ import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
 import type { TypeId } from "@types/type-rows";
-import { typeName } from "../layout/type.js";
+import { typeName } from "../layout/shape.js";
 import { concat, decimal } from "../platform/format.js";
 import type { RuntimeName } from "../runtime/catalog.js";
 import { type RuntimeFiles, runtimeModule } from "../runtime/files.js";

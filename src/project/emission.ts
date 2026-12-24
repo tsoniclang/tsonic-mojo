@@ -3,7 +3,7 @@ import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import { Reach } from "@program/reach";
 import { is, move, type owned, type uint32 } from "@platform/core";
-import { canFail } from "../emit/failure.js";
+import { canFail } from "../emit/fault.js";
 import { emitModule } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";

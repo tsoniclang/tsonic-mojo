@@ -39,16 +39,16 @@ Slices 7 and 8 can change places; `Loop` is there from slice 5. Slice 10 needs s
 | --- | --- | --- |
 | `emit/operand` (`give`), `emit/transfer` (`lend`) | **Wrong program without a message.** `let p: mut<int32> = a; p = 5;` becomes `var p: Int32 = a` and `p = 5`, so the caller sees no change. The same with a `string`, and when `p` is passed on. | a pointer ([part 3](design/lld/03-loans-and-releases.md#3-which-form-a-loan-gets)). Until slice 3 every slot with a loan that needs a variable is refused with MOJO_UNSUPPORTED. This comes first. |
 | `test/support/join.mjs` | builds the shared cases only with `-I`, so `a * b + c` is rounded once in them | the options of [part 1](design/lld/01-output.md#9-files-of-a-build) |
-| `emit/compute`, `call`, `body`, `text`, `place`, `constant`, `layout/type` | `throw new Error("… not written yet")` without code and place | MOJO_UNSUPPORTED with the place and the name of what is missing |
+| `emit/compute`, `call`, `body`, `text`, `place`, `constant`, `layout/shape` | `throw new Error("… not written yet")` without code and place | MOJO_UNSUPPORTED with the place and the name of what is missing |
 | `emit/constant` | calls a pattern "a constant of a template" | MOJO_UNSUPPORTED: a regular expression |
 | `selection/diagnostic` | MOJO_LINK and MOJO_EXPORT | five codes ([HLD, section 5](design/HLD.md#5-limits-and-refusals)) |
 | `project/options` | the comment gives the results of other targets as the reason for `contract=off` | the reason is VALUES.md: each operation rounds once |
 | `test/cases.test.mjs` | the comment names `docs/design/work.md` | `docs/work.md` |
 | `test/structure.test.mjs` | checks neither the links between the pages of `docs` nor their length | both ([part 8](design/lld/08-tests.md#5-structure)) |
-| `layout/type` | name of the file | `layout/shape`, the common name |
-| `emit/failure`, `runtime/failure.mojo` | names of the files | `emit/fault`, `runtime/fault.mojo`, the common names |
 
 A renamed file changes the list of [part 1](design/lld/01-output.md#1-directory-structure) in the same commit.
+
+**Open: a hang that has no explanation yet.** `test/runtime/loop.mojo` passes with `-O3`, `-O1` and the thread checker (25 runs each for the first two, one for the last). Built with `--sanitize address` most runs do not end: 8 of 12. A stack of such a run shows the four threads of the pool in `pthread_cond_wait`, the queue empty, and the main thread in `pthread_mutex_lock` of the pool in `Loop.work`, although the lock is free and has no owner. The same exchange in C ends in every run, also with the address checker, and turning off the futex table that Linux keeps for each process changes nothing. The cause has to be known before slice 8 begins.
 
 ## 3. Wishes for the shared compiler
 

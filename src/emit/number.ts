@@ -9,7 +9,7 @@ import { floating } from "@types/domains";
 import { modeChecked, type NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess,
     relationLessEqual } from "@types/operators";
 import { Error, is, type mut } from "@platform/core";
-import { numberType } from "../layout/type.js";
+import { numberType } from "../layout/shape.js";
 import { runtimeDivide, runtimeDivideChecked, runtimeLeft, runtimeLeftChecked, runtimeMinus, runtimeModulo, type RuntimeName, runtimeNarrow,
     runtimeNegative, runtimePlus, runtimeQuotient, runtimeRemainder, runtimeRemainder32, runtimeRemainder64, runtimeRight, runtimeTimes,
     runtimeWhole } from "../runtime/catalog.js";

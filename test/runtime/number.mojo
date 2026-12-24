@@ -3,7 +3,7 @@ from std.sys import exit
 from std.math import copysign, isnan
 from std.sys.info import bit_width_of
 from std.utils.numerics import inf, nan
-from tsonic_runtime.failure import Failure
+from tsonic_runtime.fault import Failure
 from tsonic_runtime.number import (divide, dividechecked, left, leftchecked, minus, modulo, narrow, negative, plus, quotient, remainder,
     remainder32, remainder64, right, times, whole, infinity32, infinity64, nan64)
 

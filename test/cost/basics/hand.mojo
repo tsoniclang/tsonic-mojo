@@ -1,6 +1,6 @@
 # The same functions as somebody would write them in Mojo.
 
-from tsonic_runtime.failure import Failure
+from tsonic_runtime.fault import Failure
 
 
 def chains(limit: Int32) -> Int32:

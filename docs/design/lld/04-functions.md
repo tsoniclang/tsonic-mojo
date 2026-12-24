@@ -18,7 +18,7 @@ How a verified body becomes a function of Mojo: `src/emit` without the bodies th
 | `emit/control` | `Choose`, `Loop`, `Leave` | releases |
 | `emit/iterate` | how a loop over a value goes on | |
 | `emit/parts` | `Unpack`, `UnpackList`, `Split` | |
-| `emit/failure` | whether an operation can fail, and the place of a failure | written `try` |
+| `emit/fault` | whether an operation can fail, and the place of a failure | written `try` |
 | `emit/protect` | `Protect` | |
 | `emit/pattern`, `runtime/pattern`, `pattern_steps`, `pattern_search` | patterns | the grammar of a pattern |
 | `emit/module`, `emit/link` | what a module contains and imports | names, which the printer chooses |

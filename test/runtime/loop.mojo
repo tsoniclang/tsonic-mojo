@@ -1,0 +1,279 @@
+# The loop: times, descriptors, threads, handlers, what is kept.
+
+from std.ffi import external_call
+from std.sys import exit
+from tsonic_runtime.fault import Failure
+from tsonic_runtime.loop import Handler, Loop, Timer
+from tsonic_runtime.task import Pending, Signal, Work
+
+
+struct Checks(Movable):
+    var count: Int
+    var wrong: Int
+
+    def __init__(out self):
+        self.count = 0
+        self.wrong = 0
+
+    def that(mut self, right: Bool, name: String):
+        self.count += 1
+        if not right:
+            self.wrong += 1
+            print("wrong:", name)
+
+
+struct Text(Work):
+    comptime Result = String
+    var text: String
+    var wait: UInt32
+
+    def __init__(out self, var text: String, wait: UInt32):
+        self.text = text^
+        self.wait = wait
+
+    def run(deinit self) raises -> String:
+        _ = external_call["usleep", Int32](self.wait)
+        if self.text == "bad":
+            raise Error("the work failed")
+        return self.text + ", a text that is too long to be stored in place"
+
+
+struct Beat(Handler):
+    var left: Int
+    var trace: Pointer[List[Int], MutUntrackedOrigin]
+
+    def __init__(out self, left: Int, trace: Pointer[List[Int], MutUntrackedOrigin]):
+        self.left = left
+        self.trace = trace
+
+    def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
+        self.trace[].append(self.left)
+        self.left -= 1
+        if self.left == 0:
+            return None
+        if self.left < 0:
+            raise Failure("the handler failed", "loop.mojo:1:1")
+        return UInt64(1000)
+
+
+struct Own(Handler):
+    """Cancels itself."""
+
+    var timer: Pointer[Timer, MutUntrackedOrigin]
+    var text: String
+
+    def __init__(out self, timer: Pointer[Timer, MutUntrackedOrigin]):
+        self.timer = timer
+        self.text = String("a text of the handler that needs a block of its own")
+
+    def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
+        loop.cancel(self.timer[])
+        return UInt64(self.text.byte_length())
+
+
+struct Counts(Movable):
+    var of: Dict[String, Int]
+
+    def __init__(out self):
+        self.of = {}
+
+
+def counts() -> Counts:
+    return Counts()
+
+
+def table() -> List[String]:
+    return ["one", "two, which is too long to be stored in place"]
+
+
+def count(mut counts: Counts, label: String) -> Int:
+    var next = counts.of.get(label, 0) + 1
+    counts.of[label] = next
+    return next
+
+
+def must[T: Deinitable & Movable](mut loop: Loop, var pending: Pending[T], default: def() thin -> T) -> T:
+    try:
+        return loop.finish(pending^, "a")
+    except failure:
+        print("wrong:", failure.text)
+        return default()
+
+
+def none() -> NoneType:
+    return NoneType()
+
+
+def empty() -> String:
+    return String()
+
+
+def gone[T: Deinitable & Movable](var pending: Pending[T]):
+    """The list is empty, so nobody calls it."""
+    var loop = Loop()
+    pending^.close(loop)
+
+
+def times(mut checks: Checks, mut loop: Loop) raises Failure:
+    var first = loop.sleep(3_000_000)
+    var second = loop.sleep(1_000_000)
+    var third = loop.sleep(2_000_000)
+    checks.that(not second.ready(loop), "a time waits")
+    must(loop, third^, none)
+    checks.that(second.ready(loop) and not first.ready(loop), "the earlier time came first")
+    second^.close(loop)
+    first^.close(loop)
+    checks.that(loop.waiting == 0 and not loop.turn(), "nothing is waited for")
+    var many = List[Pending[NoneType]]()
+    for i in range(1000):
+        many.append(loop.sleep(UInt64(i * 7919 % 1000) * 1000))
+    for _ in range(500):
+        many.pop().close(loop)
+    while len(many) > 0:
+        must(loop, many.pop(), none)
+    many^.deinit_with(gone[NoneType])
+    checks.that(loop.waiting == 0 and len(loop.times) == 0, "a thousand times")
+
+
+def signals(mut checks: Checks, mut loop: Loop) raises Failure:
+    var signal = Signal(loop)
+    var pending = signal.pending()
+    signal.wake(loop)
+    signal.wake(loop)
+    checks.that(not pending.ready(loop), "nothing goes on inside of the call")
+    _ = loop.finish(pending^, "a")
+    signal.wake(loop)
+    checks.that(loop.waiting == 0 and not loop.turn(), "a signal that is given later")
+    var error = String()
+    try:
+        _ = loop.finish(Signal(loop).pending(), "main.ts:1:4")
+    except failure:
+        error = failure.text
+    checks.that(error == "Nothing can end this wait", "a signal that nobody gives")
+
+
+def waits(mut loop: Loop, writing: Bool, descriptor: Int32) -> Pending[NoneType]:
+    try:
+        return loop.writable(descriptor) if writing else loop.readable(descriptor)
+    except error:
+        print("wrong:", error)
+        return Pending[NoneType](NoneType())
+
+
+def descriptors(mut checks: Checks, mut loop: Loop) raises:
+    var pipe = Array[Int32, 2](fill=0)
+    _ = external_call["pipe", Int32](Pointer(to=pipe))
+    var byte: UInt8 = 7
+    var reading = waits(loop, False, pipe[0])
+    checks.that(refuses(loop, pipe[0]) == "The descriptor has a wait of this kind already", "a second wait")
+    var writing = waits(loop, True, pipe[1])
+    must(loop, writing^, none)
+    checks.that(not reading.ready(loop), "an empty pipe")
+    _ = external_call["write", Int](pipe[1], Pointer(to=byte), UInt64(1))
+    must(loop, reading^, none)
+    byte = 0
+    _ = external_call["read", Int](pipe[0], Pointer(to=byte), UInt64(1))
+    checks.that(byte == 7, "a byte")
+    # A wait that is closed, and a new one for the same descriptor.
+    waits(loop, False, pipe[0]).close(loop)
+    reading = waits(loop, False, pipe[0])
+    _ = external_call["close", Int32](pipe[1])
+    must(loop, reading^, none)
+    checks.that(external_call["read", Int](pipe[0], Pointer(to=byte), UInt64(1)) == 0, "a closed pipe")
+    # The number is used again for something else.
+    _ = external_call["close", Int32](pipe[0])
+    _ = external_call["pipe", Int32](Pointer(to=pipe))
+    _ = external_call["write", Int](pipe[1], Pointer(to=byte), UInt64(1))
+    must(loop, waits(loop, False, pipe[0]), none)
+    _ = external_call["close", Int32](pipe[0])
+    _ = external_call["close", Int32](pipe[1])
+    var path = String("/proc/self/exe\0")
+    var file = external_call["open", Int32](path.unsafe_ptr(), Int32(0))
+    must(loop, waits(loop, False, file), none)
+    _ = external_call["close", Int32](file)
+    checks.that(refuses(loop, file) == "The descriptor is not open" and loop.waiting == 0, "a closed descriptor")
+
+
+def refuses(mut loop: Loop, descriptor: Int32) -> String:
+    try:
+        loop.readable(descriptor).close(loop)
+    except error:
+        return String(error)
+    return "accepted"
+
+
+def threads(mut checks: Checks, mut loop: Loop) raises Failure:
+    var all = List[Pending[String]]()
+    for i in range(200):
+        all.append(loop.work(Text(String(i), 10)))
+    var right = 0
+    while len(all) > 0:
+        var number = len(all) - 1
+        var text = must(loop, all.pop(), empty)
+        right += 1 if text == String(number) + ", a text that is too long to be stored in place" else 0
+    all^.deinit_with(gone[String])
+    checks.that(right == 200, "two hundred results")
+    var error = String()
+    try:
+        _ = loop.finish(loop.work(Text("bad", 0)), "main.ts:1:2")
+    except failure:
+        error = failure.text + " " + failure.place
+    checks.that(error == "the work failed main.ts:1:2", "work that fails: " + error)
+    var pending = Pending[String](loop)
+    _ = pending.sender(loop)
+    try:
+        _ = loop.finish(pending^, "main.ts:1:3")
+    except failure:
+        error = failure.text
+    checks.that(error == "The operation ended without a result", "a sender that goes away")
+    # One that is closed while its work runs.
+    loop.work(Text("late", 2000)).close(loop)
+    _ = loop.finish(loop.sleep(5_000_000), "a")
+    checks.that(loop.waiting == 0, "nothing is left")
+
+
+def handlers(mut checks: Checks, mut loop: Loop) raises Failure:
+    var trace = List[Int]()
+    var at = Pointer(to=trace).unsafe_origin_cast[MutUntrackedOrigin]()
+    _ = loop.call(0, Beat(3, at))
+    while loop.turn():
+        pass
+    checks.that(trace == [3, 2, 1], "three calls")
+    var timer = loop.call(0, Beat(5, at))
+    loop.cancel(timer)
+    loop.cancel(timer)
+    checks.that(not loop.turn(), "a handler that was cancelled")
+    timer = loop.call(0, Own(Pointer(to=timer).unsafe_origin_cast[MutUntrackedOrigin]()))
+    _ = loop.turn()
+    checks.that(loop.waiting == 0 and not loop.valid(timer.token), "a handler that cancels itself")
+    var error = String()
+    _ = loop.call(0, Beat(0, at))
+    try:
+        while loop.turn():
+            pass
+    except failure:
+        error = failure.text
+    checks.that(error == "the handler failed" and loop.waiting == 0, "a handler that fails")
+    _ = trace^
+
+
+def main() raises:
+    var checks = Checks()
+    var loop = Loop()
+    checks.that(loop.keep(4, table)[][0] == "one" and loop.keep(4, table) == loop.keep(4, table), "a table is made once")
+    checks.that(count(loop.keep(1, counts)[], "a") == 1 and count(loop.keep(1, counts)[], "a") == 2, "a state stays")
+    try:
+        times(checks, loop)
+        signals(checks, loop)
+        threads(checks, loop)
+        handlers(checks, loop)
+    except failure:
+        checks.that(False, failure.text)
+    descriptors(checks, loop)
+    # Work that still runs when the loop ends.
+    loop.work(Text("late", 20000)).close(loop)
+    _ = loop^
+    _ = external_call["usleep", Int32](UInt32(40000))
+    print(checks.count, "checks")
+    if checks.wrong != 0:
+        exit(1)

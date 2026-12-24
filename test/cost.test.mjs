@@ -29,7 +29,7 @@ function measurement(functions) {
 `;
     return `from std.ffi import external_call
 from std.time import perf_counter_ns
-from tsonic_runtime.failure import Failure
+from tsonic_runtime.fault import Failure
 from hand import ${names.map(name => name + " as hand_" + name).join(", ")}
 from tsonic_program.app.main import ${names.join(", ")}
 

@@ -35,11 +35,12 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       runtime/                modules that a program gets if it uses them
         block.mojo            a block with one owner (not written yet)
         catalog.ts            the list of all functions and types of the runtime
-        failure.mojo          the error of the language
+        fault.mojo            the error of the language
         files.ts              the runtime files that the output uses
         function.mojo         function values (not written yet)
+        inbox.mojo            what arrives from other threads, and the lock
         list.mojo             what a list needs beside those of Mojo (not written yet)
-        loop.mojo             the loop of a thread (not written yet)
+        loop.mojo             the loop of a thread
         map.mojo              the map in the order of its keys (not written yet)
         mutex.mojo            lock and guard (not written yet)
         number.mojo           division, conversions, checked arithmetic
@@ -48,12 +49,13 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         pattern_search.mojo   the search of a pattern in a text (not written yet)
         pattern_steps.mojo    from the text of a pattern to its steps (not written yet)
         place.mojo            the functions that make a loan (not written yet)
-        pool.mojo             the threads for blocking work (not written yet)
+        poller.mojo           waiting for descriptors
+        pool.mojo             the threads for blocking work
         position.mojo         places in a text (not written yet)
         sequence.mojo         sequences in a block (not written yet)
         shared.mojo           `Shared` and `Weak` (not written yet)
         slice.mojo            parts of a list (not written yet)
-        task.mojo             tasks in a block, results from native code (not written yet)
+        task.mojo             results from native code, tasks in a block (the tasks are not written yet)
         text.mojo             operations on texts
         unicode.mojo          tables of Unicode 17.0 (not written yet)
         unknown.mojo          values of a library without a type (not written yet)
@@ -65,8 +67,8 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         layout.ts             the answers of all files
         loan.ts               the form of each loan, and which types contain one (not written yet)
         release.ts            which types Mojo releases by itself (not written yet)
+        shape.ts              the type of Mojo for a closed type
         suspended.ts          whether the frame of a task or a sequence lies in place or in a block (not written yet)
-        type.ts               the type of Mojo for a closed type
         union.ts              tag, size and arms of a union (not written yet)
         view.ts               the tables of interface values (not written yet)
       selection/              what is emitted, into which file, under which name
@@ -89,7 +91,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         constant.ts           constants in place and of a module
         control.ts            branches and loops
         expression.ts         short names for making rows of the tree
-        failure.ts            whether an operation can fail
+        fault.ts              whether an operation can fail
         flags.ts              owners that are there only on some ways (not written yet)
         frame.ts              the state of one body: names, open expressions, statements
         grant.ts              checks the rules for loans in a finished body (not written yet)
@@ -214,7 +216,7 @@ An answer that is the same for every backend is given by the shared compiler. No
 | whether a value can be copied | `copies` | `layout/release`, `emit/union` |
 | what a release does; whether it does something or can fail; which releases come back to their type | `cleanup`, `Releasing` | `layout/release`, `emit/release` |
 | when what is released | `exits`, `replaced`, `continuations`, `flags` | `emit/release`, `emit/flags` |
-| what can fail, and what ends | `fails`, `completes` | `emit/failure`, `emit/control` |
+| what can fail, and what ends | `fails`, `completes` | `emit/fault`, `emit/control` |
 | which temporaries can be written at their use, and which operations are left out | `lateNesting`, `spares` | `emit/source` |
 | what lives across a suspension | `live` | `emit/suspend` |
 | from where a loan can come and what is done through it | `LoanFlow` | `layout/loan` |
@@ -227,7 +229,7 @@ An answer that is the same for every backend is given by the shared compiler. No
 | what an export needs | `Reach` | `selection/modules` |
 | the function that starts the program, the functions for callers outside | `main`, `entries` | `selection/exports`, `project/start` |
 | constants of a module and their names, every constant value | `moduleConstants`, `constants` | `selection/names`, `emit/constant` |
-| places in the source | `site`, `position` | `selection/diagnostic`, `emit/failure` |
+| places in the source | `site`, `position` | `selection/diagnostic`, `emit/fault` |
 
 `Releasing`, `Stays`, `Frames`, `Callers` and `SharedOwners` are described in part 24 of the specification. Which piece of work waits for which of them is in [work.md](../../work.md#3-wishes-for-the-shared-compiler).
 
@@ -279,27 +281,29 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 
 | File | Owns | Needs |
 | --- | --- | --- |
-| `failure` | `Failure`: text, place in the source; the functions that raise the failures of the language | |
-| `number` | division and remainder toward zero, remainder of floats, powers of integers, conversions with a check, checked arithmetic, shifts | `failure` |
+| `fault` | `Failure`: text, place in the source; the functions that raise the failures of the language | |
+| `number` | division and remainder toward zero, remainder of floats, powers of integers, conversions with a check, checked arithmetic, shifts | `fault` |
 | `number_text` | text of each number type, `parse` | |
 | `unicode` | tables of Unicode 17.0: white space, case, properties | |
-| `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `failure`, `number_text`, `unicode` |
-| `position` | `Position` and its functions | `text`, `failure` |
-| `block` | `Box`: a block with one owner; make, take, free. `Releases`: what is still to be released of types that contain themselves | `failure` |
+| `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `fault`, `number_text`, `unicode` |
+| `position` | `Position` and its functions | `text`, `fault` |
+| `block` | `Box`: a block with one owner; make, take, free. `Releases`: what is still to be released of types that contain themselves | `fault` |
 | `place` | `lend`, `lendmut`, `base`, `basemut`, `weaken`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `UnionLoan` and `WideLoan`. `take` and `replace` for a place that Mojo does not follow. | |
-| `list` | insert, append of copies and of moved elements, remove, resize, release of a list of planned elements, taking elements out for a pattern | `failure`, `place` |
-| `slice` | checked part, split, exchange | `failure` |
-| `map` | `OrderedMap`, used by `Map` and `Set`, with its cursor | `list`, `failure` |
-| `function` | function values, the head of an environment, `known` and `knownmut` for the pointer in a function value or an interface value | `block`, `loop`, `failure` |
+| `list` | insert, append of copies and of moved elements, remove, resize, release of a list of planned elements, taking elements out for a pattern | `fault`, `place` |
+| `slice` | checked part, split, exchange | `fault` |
+| `map` | `OrderedMap`, used by `Map` and `Set`, with its cursor | `list`, `fault` |
+| `function` | function values, the head of an environment, `known` and `knownmut` for the pointer in a function value or an interface value | `block`, `loop`, `fault` |
 | `shared` | `Shared`, `Weak`, with atomic or plain counts | `block` |
-| `mutex` | lock, guard, the failure if the owner locks again | `failure` |
-| `loop` | `Loop`, `Token`, the inbox, descriptors, times, `Handler` and `Timer`, constants and states that are made once | `block`, `failure` |
-| `pool` | the threads for blocking work | `loop` |
-| `task` | `Task` in a block; `Pending`, `Sender`, `Work` | `loop`, `pool`, `failure` |
-| `sequence` | `Sequence` and `AsyncSequence` in a block | `loop`, `failure` |
+| `mutex` | lock, guard, the failure if the owner locks again | `fault` |
+| `inbox` | `Token`, the lock, what arrives from other threads | |
+| `poller` | the waits for descriptors with `epoll` | `inbox` |
+| `loop` | `Loop`, times, `Handler` and `Timer`, constants and states that are made once | `inbox`, `poller`, `pool`, `task`, `fault` |
+| `pool` | the threads for blocking work | `inbox`, `task` |
+| `task` | `Task` in a block; `Pending`, `Sender`, `Signal`, `Work` | `inbox`, `loop`, `fault` |
+| `sequence` | `Sequence` and `AsyncSequence` in a block | `loop`, `fault` |
 | `unknown` | `Unknown` and its questions | `number_text` |
-| `pattern`, `pattern_steps`, `pattern_search` | [part 4](04-functions.md#13-regular-expressions) | `text`, `position`, `unicode`, `list`, `failure`, `sequence` |
-| `pattern_reader` | the reader of patterns of the shared compiler, translated by this backend into `dist`. It is no file of `src`. Only `new RegExp` needs it. | `text`, `list`, `failure` |
+| `pattern`, `pattern_steps`, `pattern_search` | [part 4](04-functions.md#13-regular-expressions) | `text`, `position`, `unicode`, `list`, `fault`, `sequence` |
+| `pattern_reader` | the reader of patterns of the shared compiler, translated by this backend into `dist`. It is no file of `src`. Only `new RegExp` needs it. | `text`, `list`, `fault` |
 
 - A file knows no type of a program. Functions that depend on a type get it as a parameter.
 - Not in the runtime: files, output, time, starting a thread. A program gets them from a library.

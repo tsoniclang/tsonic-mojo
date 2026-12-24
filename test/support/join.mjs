@@ -16,7 +16,7 @@ const floats = {
 
 const support = `
 from std.memory import bitcast
-from tsonic_runtime.failure import Failure
+from tsonic_runtime.fault import Failure
 
 
 def begin(position: Int):

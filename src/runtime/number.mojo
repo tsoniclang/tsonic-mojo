@@ -6,7 +6,7 @@ from std.math import trunc
 from std.sys.info import bit_width_of
 from std.utils.numerics import inf, nan
 
-from .failure import Failure, conversion, divisor, overflow, shiftrange
+from .fault import Failure, conversion, divisor, overflow, shiftrange
 
 comptime nan32: Float32 = nan[DType.float32]()
 comptime nan64: Float64 = nan[DType.float64]()

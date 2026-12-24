@@ -191,7 +191,7 @@ An async generator (`asyncSequenceForm`) is one frame with both kinds of suspens
 Everything that ends later ends outside of the program: a descriptor, a time, another thread. The loop itself waits for all three, so no library has a loop or threads of its own. A native file uses this part of the runtime ([part 6](06-libraries.md#8-native-files)):
 
     from tsonic_runtime.loop import Loop, Handler, Timer
-    from tsonic_runtime.task import Pending, Sender, Work
+    from tsonic_runtime.task import Pending, Sender, Signal, Work
 
 | | What it does |
 | --- | --- |
@@ -200,8 +200,10 @@ Everything that ends later ends outside of the program: a descriptor, a time, an
 | `loop.sleep(nanoseconds: UInt64) -> Pending[NoneType]` | ends after this time |
 | `loop.work(work: W) -> Pending[W.Result]` | runs `work` on a thread of the pool and gives its result or its error |
 | `Pending[T](value)` | a result that is there already |
-| `Pending[T](loop)`, then `pending.sender() -> Sender[T]`, once | a result that a thread of the library gives |
-| `sender.send(value)`, `sender.fail(text)` | gives it, on any thread. Both use the sender up. A sender that goes away without either gives the error `no result`. |
+| `Pending[T](loop)`, then `pending.sender(loop) -> Sender[T]`, once | a result that a thread of the library gives |
+| `sender.send(value)`, `sender.fail(text)` | gives it, on any thread. Both use the sender up. A sender that goes away without either gives the error `The operation ended without a result`. |
+| `Signal(loop)`, then `signal.pending() -> Pending[NoneType]`, once, and `signal.wake(loop)` | a wait that the same thread ends, without a value and without the inbox. Nothing goes on inside of `wake`; the wait ends with the next turn of the loop. A second `wake`, and one after the wait was closed, do nothing. The loop does not count a signal before it is given, because nothing outside ends it. |
+| `loop.finish(pending, place) -> T` | runs the loop until this result is there. Only for programs that are written by hand, such as the tests of a library. |
 | `loop.call(nanoseconds: UInt64, handler: H) -> Timer`, `loop.cancel(timer)` | calls a handler on the thread of the loop after this time, without a task. `cancel` releases it. A timer that has ended is ignored. |
 
     trait Work(Movable, Deinitable):

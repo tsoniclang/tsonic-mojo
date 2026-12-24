@@ -1,0 +1,427 @@
+# The loop of a thread: what it waits for, and what it keeps. A thread has one, and only this thread uses it.
+
+from std.memory.alloc import unsafe_alloc
+from std.time import perf_counter_ns
+
+from .fault import Failure
+from .inbox import Drop, InboxShare, Letter, Raw, Token
+from .poller import Poller
+from .pool import PoolShare
+from .task import Pending, Work
+
+
+trait Handler(Deinitable, Movable):
+    """Something that the loop calls after a time."""
+
+    def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
+        """Gives the nanoseconds until the next call, or nothing if there is none."""
+        ...
+
+
+struct Timer(ImplicitlyCopyable, Movable):
+    """A handler that the loop has. After its last call it names nothing."""
+
+    var token: Token
+
+    def __init__(out self, token: Token):
+        self.token = token
+
+
+struct Waiter(ImplicitlyCopyable, Movable):
+    """What goes on when a wait has ended: a step of the innermost frame that waits."""
+
+    var frame: Raw
+    var step: def(Raw, mut Loop) raises Failure thin -> None
+
+    def __init__(out self, frame: Raw, step: def(Raw, mut Loop) raises Failure thin -> None):
+        self.frame = frame
+        self.step = step
+
+
+struct Block(Movable):
+    """A value in a block with one owner that does not know its type."""
+
+    var at: Raw
+    var drop: Drop
+
+    def __init__[T: Deinitable & Movable](out self, var value: T):
+        var at = unsafe_alloc[T](1)
+        at.unsafe_write(value^)
+        self.at = at.unsafe_bitcast[NoneType]()
+        self.drop = dropped[T]
+
+    def __deinit__(deinit self):
+        self.drop(self.at)
+
+
+def dropped[T: Deinitable & Movable](at: Raw):
+    var value = at.unsafe_bitcast[T]()
+    value.unsafe_deinit_pointee()
+    value.unsafe_free()
+
+
+struct Called(Movable):
+    var handler: Block
+    var call: def(Raw, mut Loop) raises Failure thin -> Optional[UInt64]
+
+    def __init__[H: Handler](out self, var handler: H):
+        self.handler = Block(handler^)
+        self.call = called[H]
+
+
+def called[H: Handler](at: Raw, mut loop: Loop) raises Failure -> Optional[UInt64]:
+    return at.unsafe_bitcast[H]()[].call(loop)
+
+
+struct Kind(ImplicitlyCopyable, Movable):
+    """What a wait waits for."""
+
+    var number: UInt8
+
+    def __init__(out self, number: UInt8):
+        self.number = number
+
+    def __eq__(self, other: Self) -> Bool:
+        return self.number == other.number
+
+
+comptime waitssender = Kind(0)
+comptime waitsreading = Kind(1)
+comptime waitswriting = Kind(2)
+comptime waitstime = Kind(3)
+comptime waitssignal = Kind(4)
+
+
+struct Place(Movable):
+    """One wait. The turn goes up when the wait is given up, so that a later answer finds another number."""
+
+    var turn: UInt32
+    var kind: Kind
+    var arrived: Bool
+    var descriptor: Int32
+    # Where its time is in the heap, or -1.
+    var spot: Int
+    var letter: Optional[Letter]
+    var waiter: Optional[Waiter]
+    var called: Optional[Called]
+
+    def __init__(out self):
+        self.turn = 0
+        self.kind = waitssender
+        self.arrived = False
+        self.descriptor = -1
+        self.spot = -1
+        self.letter = None
+        self.waiter = None
+        self.called = None
+
+
+struct Moment(ImplicitlyCopyable, Movable):
+    """A time and the place that waits for it. Of two equal times the one that was asked for first comes first."""
+
+    var at: UInt64
+    var order: UInt64
+    var slot: UInt32
+
+    def __init__(out self, at: UInt64, order: UInt64, slot: UInt32):
+        self.at = at
+        self.order = order
+        self.slot = slot
+
+    def before(self, other: Self) -> Bool:
+        return self.at < other.at or (self.at == other.at and self.order < other.order)
+
+
+def now() -> UInt64:
+    return UInt64(perf_counter_ns())
+
+
+struct Outside(Movable):
+    """What is needed as soon as something outside of the program is waited for."""
+
+    var inbox: InboxShare
+    var poller: Poller
+
+    def __init__(out self):
+        self.inbox = InboxShare()
+        self.poller = Poller(self.inbox.at[].bell)
+
+
+struct Loop(Movable):
+    var places: List[Place]
+    var free: List[UInt32]
+    # How many waits have no answer yet.
+    var waiting: Int
+    # Answers that nobody has handled, the first one last.
+    var answers: List[Letter]
+    # Waits that ended on this thread, in their order. They are handled with the next answers.
+    var woken: List[Token]
+    # A heap with the earliest time first.
+    var times: List[Moment]
+    var order: UInt64
+    var outside: Optional[Outside]
+    var pool: Optional[PoolShare]
+    # By number: one more than the position in `kept`, or zero.
+    var numbers: List[UInt32]
+    var kept: List[Block]
+
+    def __init__(out self):
+        self.places = {}
+        self.free = {}
+        self.waiting = 0
+        self.answers = {}
+        self.woken = {}
+        self.times = {}
+        self.order = 0
+        self.outside = None
+        self.pool = None
+        self.numbers = {}
+        self.kept = {}
+
+    def __deinit__(deinit self):
+        # First nothing new can arrive. Then the values go, the last one that was made first.
+        if self.pool:
+            self.pool.value().close()
+        if self.outside:
+            self.outside.value().inbox.close()
+        self.answers.clear()
+        self.places.clear()
+        while len(self.kept) > 0:
+            _ = self.kept.pop()
+
+    # What the loop keeps: a constant or the state of a library. The backend gives each a number.
+
+    @always_inline
+    def keep[T: Deinitable & Movable](mut self, number: Int, make: def() thin -> T) -> Pointer[T, MutUnsafeAnyOrigin]:
+        if number >= len(self.numbers) or self.numbers[number] == 0:
+            self.fill(number, make)
+        return self.kept[Int(self.numbers[number]) - 1].at.unsafe_bitcast[T]().unsafe_origin_cast[MutUnsafeAnyOrigin]()
+
+    @no_inline
+    def fill[T: Deinitable & Movable](mut self, number: Int, make: def() thin -> T):
+        while len(self.numbers) <= number:
+            self.numbers.append(0)
+        self.kept.append(Block(make()))
+        self.numbers[number] = UInt32(len(self.kept))
+
+    # The waits of a library.
+
+    def readable(mut self, descriptor: Int32) raises -> Pending[NoneType]:
+        """Ends when reading would not wait, also at the end or after an error, which the next call reports."""
+        return self.watch(descriptor, waitsreading)
+
+    def writable(mut self, descriptor: Int32) raises -> Pending[NoneType]:
+        return self.watch(descriptor, waitswriting)
+
+    def watch(mut self, descriptor: Int32, kind: Kind) raises -> Pending[NoneType]:
+        var token = self.begin(kind)
+        var waits: Bool
+        try:
+            waits = self.outside.value().poller.watch(descriptor, kind == waitswriting, token)
+        except error:
+            self.leave(token)
+            raise error^
+        if waits:
+            self.places[Int(token.slot)].descriptor = descriptor
+        else:
+            self.woken.append(token)
+        return Pending[NoneType](NoneType(), token)
+
+    def sleep(mut self, nanoseconds: UInt64) -> Pending[NoneType]:
+        var token = self.begin(waitstime)
+        self.schedule(token, nanoseconds)
+        return Pending[NoneType](NoneType(), token)
+
+    def work[W: Work](mut self, var work: W) -> Pending[W.Result]:
+        """Runs the work on a thread of the pool."""
+        var pending = Pending[W.Result](self)
+        if not self.pool:
+            self.pool = PoolShare()
+        self.pool.value().add(work^, pending.sender(self))
+        return pending^
+
+    def call[H: Handler](mut self, nanoseconds: UInt64, var handler: H) -> Timer:
+        """Calls the handler after this time."""
+        var token = self.begin(waitstime)
+        self.places[Int(token.slot)].called = Called(handler^)
+        self.schedule(token, nanoseconds)
+        return Timer(token)
+
+    def cancel(mut self, timer: Timer):
+        if self.valid(timer.token):
+            self.leave(timer.token)
+
+    # Waits.
+
+    def begin(mut self, kind: Kind) -> Token:
+        if not self.outside:
+            self.outside = Outside()
+        if len(self.free) == 0:
+            self.places.append(Place())
+            self.free.append(UInt32(len(self.places) - 1))
+        var slot = self.free.pop()
+        ref place = self.places[Int(slot)]
+        place.kind = kind
+        # Nothing outside ends a signal, so it does not count before it is given.
+        if not kind == waitssignal:
+            self.waiting += 1
+        return Token(slot, place.turn)
+
+    def wake(mut self, token: Token):
+        if not self.valid(token) or not self.places[Int(token.slot)].kind == waitssignal:
+            return
+        self.places[Int(token.slot)].kind = waitssender
+        self.waiting += 1
+        self.woken.append(token)
+
+    def valid(self, token: Token) -> Bool:
+        return self.places[Int(token.slot)].turn == token.turn
+
+    def leave(mut self, token: Token):
+        """Gives a wait up. An answer that is there and that nobody took is released."""
+        ref place = self.places[Int(token.slot)]
+        if not place.arrived:
+            if not place.kind == waitssignal:
+                self.waiting -= 1
+            var spot = place.spot
+            if place.descriptor >= 0:
+                self.outside.value().poller.end(place.descriptor, place.kind == waitswriting)
+            if spot >= 0:
+                self.unschedule(spot)
+        self.empty(token.slot)
+        self.free.append(token.slot)
+
+    def empty(mut self, slot: UInt32):
+        ref place = self.places[Int(slot)]
+        place.turn += 1
+        place.arrived = False
+        place.descriptor = -1
+        place.letter = None
+        place.waiter = None
+        place.called = None
+
+    def turn(mut self) raises Failure -> Bool:
+        """Handles one answer, and sleeps until there is one. False if nothing outside is waited for."""
+        while len(self.answers) == 0:
+            if self.waiting == 0:
+                return False
+            self.collect()
+        self.deliver(self.answers.pop())
+        return True
+
+    def collect(mut self):
+        var limit: Optional[UInt64] = None
+        if len(self.woken) > 0:
+            limit = UInt64(0)
+        elif len(self.times) > 0:
+            var time = now()
+            limit = self.times[0].at - time if self.times[0].at > time else 0
+        ref outside = self.outside.value()
+        var ready = List[Token]()
+        if outside.poller.sleep(limit, ready):
+            self.answers = outside.inbox.collect()
+        for token in self.woken:
+            self.answers.append(Letter(token))
+        self.woken.clear()
+        for token in ready:
+            self.places[Int(token.slot)].descriptor = -1
+            self.answers.append(Letter(token))
+        if len(self.times) > 0:
+            var time = now()
+            while len(self.times) > 0 and self.times[0].at <= time:
+                var slot = self.times[0].slot
+                self.unschedule(0)
+                self.answers.append(Letter(Token(slot, self.places[Int(slot)].turn)))
+        self.answers.reverse()
+
+    def deliver(mut self, var letter: Letter) raises Failure:
+        var token = letter.to
+        # A wait that was closed, or one that has its answer: the letter is released here.
+        if not self.valid(token) or self.places[Int(token.slot)].arrived:
+            return
+        ref place = self.places[Int(token.slot)]
+        if place.called:
+            return self.run(token)
+        place.arrived = True
+        place.letter = letter^
+        self.waiting -= 1
+        var waiter = place.waiter
+        if waiter:
+            waiter.value().step(waiter.value().frame, self)
+
+    def run(mut self, token: Token) raises Failure:
+        """A handler is not in its place while it runs, so it can cancel itself."""
+        var called = self.places[Int(token.slot)].called.take()
+        var next: Optional[UInt64]
+        try:
+            next = called.call(called.handler.at, self)
+        except failure:
+            if self.valid(token):
+                self.leave(token)
+            raise failure^
+        if not self.valid(token):
+            return
+        if next:
+            self.places[Int(token.slot)].called = called^
+            self.schedule(token, next.value())
+        else:
+            self.leave(token)
+
+    def finish[T: Deinitable & Movable](mut self, var pending: Pending[T], place: StaticString) raises Failure -> T:
+        """Runs until the result is there."""
+        try:
+            while not pending.ready(self):
+                if not self.turn():
+                    raise Failure("Nothing can end this wait", place)
+        except failure:
+            pending^.close(self)
+            raise failure^
+        return pending^.take(self, place)
+
+    # Times.
+
+    def schedule(mut self, token: Token, nanoseconds: UInt64):
+        self.order += 1
+        self.times.append(Moment(now() + nanoseconds, self.order, token.slot))
+        self.rise(len(self.times) - 1)
+
+    def unschedule(mut self, spot: Int):
+        self.places[Int(self.times[spot].slot)].spot = -1
+        var last = self.times.pop()
+        if spot == len(self.times):
+            return
+        self.times[spot] = last
+        self.sink(spot)
+        self.rise(spot)
+
+    def rise(mut self, start: Int):
+        var spot = start
+        var moment = self.times[spot]
+        while spot > 0:
+            var above = (spot - 1) // 2
+            var other = self.times[above]
+            if not moment.before(other):
+                break
+            self.put(spot, other)
+            spot = above
+        self.put(spot, moment)
+
+    def sink(mut self, start: Int):
+        var spot = start
+        var moment = self.times[spot]
+        while True:
+            var below = 2 * spot + 1
+            if below + 1 < len(self.times) and self.times[below + 1].before(self.times[below]):
+                below += 1
+            if below >= len(self.times):
+                break
+            var other = self.times[below]
+            if not other.before(moment):
+                break
+            self.put(spot, other)
+            spot = below
+        self.put(spot, moment)
+
+    def put(mut self, spot: Int, moment: Moment):
+        self.times[spot] = moment
+        self.places[Int(moment.slot)].spot = spot

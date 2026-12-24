@@ -24,13 +24,13 @@ class RuntimeName implements ImplicitlyCopyable {
 
 export type { RuntimeFile, RuntimeName };
 
-const failureFile = new RuntimeFile("failure", null);
+const faultFile = new RuntimeFile("fault", null);
 const textFile = new RuntimeFile("text", null);
-const numberFile = new RuntimeFile("number", failureFile.name);
+const numberFile = new RuntimeFile("number", faultFile.name);
 
-export const runtimeFailure = new RuntimeName(failureFile, "Failure");
-export const runtimeReport = new RuntimeName(failureFile, "report");
-export const runtimeBounds = new RuntimeName(failureFile, "bounds");
+export const runtimeFailure = new RuntimeName(faultFile, "Failure");
+export const runtimeReport = new RuntimeName(faultFile, "report");
+export const runtimeBounds = new RuntimeName(faultFile, "bounds");
 export const runtimeQuotient = new RuntimeName(numberFile, "quotient");
 export const runtimeRemainder = new RuntimeName(numberFile, "remainder");
 export const runtimeDivide = new RuntimeName(numberFile, "divide");

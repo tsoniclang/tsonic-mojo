@@ -1,0 +1,139 @@
+# What arrives from other threads. The inbox is a block of its own that lives as long as the loop or a sender.
+
+from std.atomic import Atomic
+from std.ffi import external_call
+from std.memory.alloc import unsafe_alloc
+
+
+comptime Raw = Pointer[NoneType, MutUntrackedOrigin]
+comptime Drop = def(Raw) thin -> None
+
+
+struct Token(ImplicitlyCopyable, Movable):
+    """One wait: a place in the loop, and which of its turns. A token of an earlier turn is good for nothing."""
+
+    var slot: UInt32
+    var turn: UInt32
+
+    @always_inline
+    def __init__(out self, slot: UInt32, turn: UInt32):
+        self.slot = slot
+        self.turn = turn
+
+
+struct Lock(Movable):
+    """The mutex of the operating system: 40 bytes on Linux x64, and zero is an open one. It never moves after its first use."""
+
+    var words: Array[UInt64, 5]
+
+    def __init__(out self):
+        self.words = Array[UInt64, 5](fill=0)
+
+    @always_inline
+    def enter(mut self):
+        _ = external_call["pthread_mutex_lock", Int32](Pointer(to=self.words))
+
+    @always_inline
+    def leave(mut self):
+        _ = external_call["pthread_mutex_unlock", Int32](Pointer(to=self.words))
+
+
+struct Letter(Movable):
+    """An outcome on its way to a wait: a block with an `Outcome`, or only a sign that something has happened."""
+
+    var to: Token
+    var body: Optional[Raw]
+    var drop: Drop
+
+    def __init__(out self, to: Token):
+        self.to = to
+        self.body = None
+        self.drop = nothing
+
+    def __init__(out self, to: Token, body: Raw, drop: Drop):
+        self.to = to
+        self.body = body
+        self.drop = drop
+
+    def __deinit__(deinit self):
+        if self.body:
+            self.drop(self.body.value())
+
+    def open(deinit self) -> Optional[Raw]:
+        return self.body
+
+
+def nothing(body: Raw):
+    pass
+
+
+struct Inbox(Movable):
+    var lock: Lock
+    var letters: List[Letter]
+    # The loop is gone, and nobody takes a letter any more.
+    var closed: Bool
+    # A descriptor that wakes the loop.
+    var bell: Int32
+    var owners: Atomic[Int32]
+
+    def __init__(out self):
+        self.lock = Lock()
+        self.letters = {}
+        self.closed = False
+        # EFD_CLOEXEC | EFD_NONBLOCK
+        self.bell = external_call["eventfd", Int32](UInt32(0), Int32(0o2004000))
+        self.owners = Atomic[Int32](1)
+
+
+struct InboxShare(Movable):
+    """One of the owners of an inbox."""
+
+    var at: Pointer[Inbox, MutUntrackedOrigin]
+
+    def __init__(out self):
+        self.at = unsafe_alloc[Inbox](1)
+        self.at.unsafe_write(Inbox())
+
+    def __init__(out self, *, other: Self):
+        self.at = other.at
+        _ = self.at[].owners.fetch_add(1)
+
+    def __deinit__(deinit self):
+        if self.at[].owners.fetch_sub(1) != 1:
+            return
+        _ = external_call["close", Int32](self.at[].bell)
+        self.at.unsafe_deinit_pointee()
+        self.at.unsafe_free()
+
+    def post(self, var letter: Letter):
+        """On any thread. A letter that comes too late is released by the sender."""
+        var one: UInt64 = 1
+        self.at[].lock.enter()
+        var closed = self.at[].closed
+        if not closed:
+            self.at[].letters.append(letter^)
+            # The loop owns the bell until it closes the inbox, which needs the lock.
+            _ = external_call["write", Int](self.at[].bell, Pointer(to=one), UInt64(8))
+            self.at[].lock.leave()
+            return
+        self.at[].lock.leave()
+        _ = letter^
+
+    def collect(self) -> List[Letter]:
+        """Everything that has arrived, in its order."""
+        var count: UInt64 = 0
+        var all = List[Letter]()
+        _ = external_call["read", Int](self.at[].bell, Pointer(to=count), UInt64(8))
+        self.at[].lock.enter()
+        swap(all, self.at[].letters)
+        self.at[].lock.leave()
+        return all^
+
+    def close(self):
+        """After this no sender adds anything. What is there already is released after the lock, by this thread."""
+        var all = List[Letter]()
+        self.at[].lock.enter()
+        self.at[].closed = True
+        swap(all, self.at[].letters)
+        self.at[].lock.leave()
+        _ = all^

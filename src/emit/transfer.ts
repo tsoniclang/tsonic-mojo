@@ -3,7 +3,7 @@ import type { PlaceId } from "@core/place";
 import type { Slot, SlotId } from "@core/slot";
 import { Borrow, Copy, Move, type Transfer, Write } from "@core/transfer";
 import { is, type mut } from "@platform/core";
-import { plainType } from "../layout/type.js";
+import { plainType } from "../layout/shape.js";
 import { Reference, Take } from "../tree/expression.js";
 import type { ExpressionId } from "./expression.js";
 import { type Frame, literal, Result } from "./frame.js";
