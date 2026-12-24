@@ -11,14 +11,6 @@ export function dispatched(kind: Kind): boolean { return kind.same(kindCallable)
 
 export function absence(program: Program, type: TypeId): boolean { return program.types.kind(type).same(kindAbsence); }
 
-// Whether `null` is an arm.
-export function maybeAbsent(program: Program, type: TypeId): boolean {
-    for (let position: uint32 = 0; position < program.types.memberCount(type); position += 1) {
-        if (absence(program, program.types.member(type, position))) return true;
-    }
-    return false;
-}
-
 // The arm beside `null` if there is only one. Such a union is an `Optional` of Mojo, and every other one has a tag.
 export function onlyArm(program: Program, type: TypeId): TypeId | null {
     if (!program.types.kind(type).same(kindUnion) || program.types.memberCount(type) !== 2) return null;

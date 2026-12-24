@@ -37,13 +37,12 @@ The tests run after a piece of work is written, not after each change.
 
 ## 3. Shared cases
 
-- The cases of the shared compiler that have calls are compiled, and their results compared. `compareCalls` of the shared compiler does the comparison.
+- The cases of the shared compiler that have calls are compiled, and their results compared.
 - A case that Mojo refuses is taken out of the program with its first error, and the others are built again. So one run shows every failure.
 - Many cases are joined into one program, because each build takes 3 s before it compiles anything (P13). Each case has its own folder of modules in it. Records and unions of each case are in a module of that folder.
 - The joined program is built with the options of [part 1](01-output.md#9-files-of-a-build), as a user builds it.
 - **No list of exceptions.** A refusal, a failure of `mojo build` and a wrong result always fail.
 - **When a waiting body goes on.** Mojo goes on at once if the task has ended ([part 5](05-tasks-and-threads.md)), and the language leaves this to the platform. In the shared cases nothing else than a task of the program is waited for. So with the runtime of a user no task of a case would be closed while it waits, and the cases that expect the errors of its cleanup would show nothing. `support/turns` changes the copy of `frame.mojo` for these cases: `waits` puts the body into the queue once also if the task has ended. So every point of a case is left and entered again. The programs and the tests of the runtime use the runtime as it is.
-- Each shared program also runs with every operand in a name. The trace must be the same.
 
 ## 4. Native runs
 

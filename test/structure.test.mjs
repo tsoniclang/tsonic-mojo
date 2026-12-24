@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { listing, rules } from "./architecture/rules.ts";
 
@@ -15,6 +16,9 @@ async function filesOf(folder) {
     const rows = await readdir(folder, { recursive: true, withFileTypes: true });
     return rows.filter(row => row.isFile()).map(row => (row.parentPath + "/" + row.name).replaceAll("\\", "/"));
 }
+
+// The name that a section has in a link.
+function anchor(title) { return title.trim().toLowerCase().replace(/[^\w\- ]/g, "").replaceAll(" ", "-"); }
 
 function countLines(text) {
     if (text === "") return 0;
@@ -45,6 +49,20 @@ test("the files are the ones in the design", async () => {
     assert.deepEqual(files.filter(file => !listed.has(file) && !open.some(folder => file.startsWith(folder))), [], "not in the design, or still marked as not written");
     assert.deepEqual(written.filter(file => !files.includes(file)), [], "in the design, but there is no such file");
     assert.equal(new Set([...written, ...planned]).size, written.length + planned.length);
+});
+
+test("every link of the designs leads somewhere", async () => {
+    const pages = (await filesOf("docs")).filter(path => path.endsWith(".md"));
+    const titles = new Map();
+    for (const page of pages) titles.set(page, new Set([...(await readFile(page, "utf8")).matchAll(/^#+ (.*)$/gm)].map(([, title]) => anchor(title))));
+    const wrong = [];
+    for (const page of pages) for (const [, link] of (await readFile(page, "utf8")).matchAll(/\]\(([^)\s]*(?:\.md|#)[^)\s]*)\)/g)) {
+        if (link.startsWith("https:")) continue;
+        const [path, title] = link.split("#"), target = path === "" ? page : join(dirname(page), path);
+        if (!titles.has(target) || (title !== undefined && !titles.get(target).has(title))) wrong.push(`${page}: ${link}`);
+    }
+    assert.deepEqual(wrong, []);
+    for (const page of pages) assert.ok(countLines(await readFile(page, "utf8")) <= 600, page);
 });
 
 test("no authored file is longer than 600 lines", async () => {

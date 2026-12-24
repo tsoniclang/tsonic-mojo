@@ -1,6 +1,5 @@
 # Objects whose type only a number says: the environment of a function value, and the object of an interface value.
 
-from std.os import abort
 
 from .block import freeblock, makeblock
 from .place import Around, Change, Read
@@ -47,8 +46,3 @@ def takeobject[T: Movable](object: Pointer[NoneType, _]) -> T:
     var value = at.unsafe_take_pointee()
     freeblock(at)
     return value^
-
-
-def nofunction() -> Never:
-    """For a type of which the program has no value."""
-    abort("a defect of the compiler: a value without a function")

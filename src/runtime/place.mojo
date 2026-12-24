@@ -27,12 +27,6 @@ def lendstate[T: AnyType](ref place: T) -> Pointer[T, Change]:
 
 
 @always_inline
-def weaken[T: AnyType](loan: Pointer[T, Change]) -> Pointer[T, Read]:
-    """From a loan for change to one for reading."""
-    return loan.unsafe_mut_cast[False]().unsafe_origin_cast[Read]()
-
-
-@always_inline
 def sameobject[T: AnyType](first: T, second: T) -> Bool:
     """Whether two loans are of one object."""
     return Pointer(to=first).unsafe_mut_cast[False]().unsafe_origin_cast[Read]() == Pointer(to=second).unsafe_mut_cast[False]().unsafe_origin_cast[Read]()
@@ -109,12 +103,6 @@ def valueas[S: Movable, //, T: Movable](var value: S) -> T:
     var result = takefrom(Pointer(to=value).unsafe_bitcast[T]()[])
     forget(value^)
     return result^
-
-
-@always_inline
-def onwards[T: Movable](var value: T) -> T:
-    """Gives a new value a place of its own before it goes on."""
-    return value^
 
 
 struct Which[number: Int](TrivialRegisterPassable):

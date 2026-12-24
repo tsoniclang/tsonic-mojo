@@ -37,17 +37,17 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 
 **A place inside something** also gets a wildcard: `unionarm`, `Space.at`, `Box.at` and the places of a map give `ref[Around[…]]`. If a function gives a reference with the exact origin of the owner, Mojo refuses to move the owner afterwards as long as any loan with a wildcard is used later: "value cannot be consumed, because it is used later" (P31).
 
-**What the wildcard does not do.** The manual of Mojo says so, and it was tried (P18). Mojo no longer checks that two inputs do not overlap: `f(p[], p[])` with one input for change is accepted. It does not stop a move of the owner, and it proves nothing about a value after its function has returned. So the wildcard is allowed only under the rules of [section 5](#5-checks-of-loans).
+**What the wildcard does not do.** The manual of Mojo says so, and it was tried (P18). Mojo no longer checks that two inputs do not overlap: `f(p[], p[])` with one input for change is accepted. It does not stop a move of the owner, and it proves nothing about a value after its function has returned. So the wildcard is allowed only under the rules of [section 5](#5-rules-for-loans).
 
-**Structs that contain loans.** Mojo refuses a wildcard in a field: "struct fields cannot expose AnyOrigin in their type". So such a struct has a parameter: `r` if it contains loans for reading, `m` if it contains loans for change, both if it has both. All its uses give the wildcards:
+**Structs that contain loans.** Mojo refuses a wildcard in a field: "struct fields cannot expose AnyOrigin in their type". So such a struct has a parameter: `origin_r` if it contains loans for reading, `origin_m` if it contains loans for change, both if it has both. All its uses give the wildcards:
 
     struct Env[origin_r: ImmOrigin, origin_m: MutOrigin]:
-        var view: View[Self.r]
-        var count: Pointer[Int32, Self.m]
+        var view: View[Self.origin_r]
+        var count: Pointer[Int32, Self.origin_m]
 
     def run(mut env: Env[ImmUnsafeAnyOrigin, MutUnsafeAnyOrigin]) -> …
 
-The lifetimes of all loans of a struct are thereby one, but reading and changing stay apart. `TypeContents` says for every closed type which of the two it contains. A loan that is a value has no origin and needs no parameter. A function value and an interface value have a loan for reading, whatever is behind them. A loan of a constant has the origin `ImmStaticOrigin`, which a field can name.
+The lifetimes of all loans of a struct are thereby one, but reading and changing stay apart. `TypeContents` says for every closed type which of the two it contains. A type with a loan of something that owns a function or an interface value has the first parameter too, because the value behind the loan has one (`Layout.reads`). A loan that is a value has no origin and needs no parameter. A function value and an interface value have a loan for reading, whatever is behind them. A loan of a constant has the origin `ImmStaticOrigin`, which a field can name.
 
 **Interior origins.** Since 1.3.0 what Mojo's own library lends from inside a value, such as `Span(list)` or `Optional.value()`, has an origin that a change of the value ends. A statement such as `s = "0" + s` is refused. So `emit/operand` takes the new text into a name before it is stored, and loans that stay are made by `runtime/place`.
 
@@ -91,7 +91,7 @@ It never gets a stronger loan than its type has.
 
 **A loan of a loan.** A place that holds a pointer is read through it, so a loan of `p` for the place that it refers to is the same pointer. Only a loan for change of the variable itself, such as `mut<borrow<T>>` inside an environment, is a pointer to a pointer.
 
-**Function values and interface values** hide the type of what they point to. Their pointer is one for reading with the wildcard: `Pointer[NoneType, ImmUnsafeAnyOrigin]`. The wildcard keeps the environment, and everything that it refers to, alive as long as the value is used, so each call through it is safe (P27). The code behind it knows the type: the body of a closure gets each capture with the `use` of its `ClosureBuild`, and the function in a table gets the object with the access of its receiver. `known` and `knownmut` of `runtime/function` give the pointer its type back.
+**Function values and interface values** hide the type of what they point to. Their pointer is one for reading with the wildcard: `Pointer[NoneType, ImmUnsafeAnyOrigin]`. The wildcard keeps the environment, and everything that it refers to, alive as long as the value is used, so each call through it is safe (P27). The code behind it knows the type: the body of a closure gets each capture with the `use` of its `ClosureBuild`, and the function in a table gets the object with the access of its receiver. `known` of `runtime/object` gives the pointer its type back.
 
 ## 4. Loans that can be missing
 
@@ -138,7 +138,7 @@ The shared compiler has proved that the loans of a program are right. Mojo check
 | | Rule | Owner | Shown by |
 | --- | --- | --- | --- |
 | G1 | A loan is made only by a `Borrow` of core or by an operation that lends, with the access that it states, through `lend`, `lendmut` and `lendstate` of the runtime. An input is a source only if it was passed by address. No other code of the output casts an origin or a mutability. | `emit/frame`, `emit/operand`, `emit/constant`, `emit/call`, `emit/shared`. No name for a cast stands in `tree/intrinsic`. | structure |
-| G2 | A loan is passed on with the same access or a weaker one. From change to reading there is `weaken`. Two functions of the runtime lead the other way: `lendstate`, which takes only an `Atomic` or a `Mutex`, and `knownmut`, which only the runtime itself calls. | the types: Mojo refuses the other direction | every build |
+| G2 | A loan is passed on with the same access or a weaker one. From change to reading `lend` makes a new loan of the place behind the pointer. Two functions of the runtime lead the other way: `lendstate`, which takes only an `Atomic` or a `Mutex`, and `known`, whose object has the access that the build of the value has checked. | the types: Mojo refuses the other direction | every build |
 | G3 | The order of core stays. An operation runs later than in core only as an operand of another one, and only if `lateNesting` allows it. A release stands at the edge that `Program` names, and in its order. | `emit/source` asks `lateNesting`, `emit/plan` and `emit/frame` write what it says | cases |
 | G4 | The loans of one call stay loans of this one call. The proof that they do not overlap holds for the call and not for two operations whose order changes. So an operation that changes something is never written inside the inputs of another one that has a loan of it. | `lateNesting` | cases |
 | G5 | If two inputs of a call are places in one variable and one of them is for change, each is lent on its own: `swap(lendmut(row.unsafe_get(i))[], lendmut(row.unsafe_get(j))[])`. | `emit/call`; Mojo refuses the call without it | every build |
