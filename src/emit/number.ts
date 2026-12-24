@@ -1,12 +1,12 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { Convert } from "@core/compute";
-import { domainFloat32, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt8,
+import { domainFloat32, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8,
     type NumericDomain } from "@names/standard";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opDivide, opMultiply, opNegate, opPositive, opPower, opRemainder,
-    opShiftLeft, opSubtract, shift } from "@syntax/operators";
+    opShiftLeft, opShiftRight, opShiftRightUnsigned, opSubtract, shift } from "@syntax/operators";
 import { floating } from "@types/domains";
-import { modeChecked, type NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess,
+import { modeChecked, NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess,
     relationLessEqual } from "@types/operators";
 import { Error, is, type mut } from "@platform/core";
 import { numberType } from "../layout/shape.js";
@@ -110,8 +110,27 @@ function divided(link: mut<Link>, operation: NumericOperation, left: ExpressionI
     return runtime(link, operation.policy.same(modeChecked) ? runtimeDivideChecked : runtimeDivide, first, right, place);
 }
 
+function unsigned(domain: NumericDomain): NumericDomain {
+    if (domain.same(domainInt8)) return domainUInt8;
+    if (domain.same(domainInt16)) return domainUInt16;
+    if (domain.same(domainInt32)) return domainUInt32;
+    return domain.same(domainInt64) ? domainUInt64 : domain;
+}
+
+// `>>>` fills with zeros: Mojo does that for an unsigned type.
+function filled(link: mut<Link>, operation: NumericOperation, left: ExpressionId, right: ExpressionId, place: ExpressionId | null): ExpressionId {
+    const domain = operation.domain;
+    const other = unsigned(domain);
+    const typedLeft = typed(link, domain, left);
+    const bits = converted(link, other, typedLeft);
+    const shift = new NumericOperation(opShiftRight, other, operation.policy);
+    const result = shifted(link, shift, bits, right, place);
+    return converted(link, domain, result);
+}
+
 function shifted(link: mut<Link>, operation: NumericOperation, left: ExpressionId, right: ExpressionId, place: ExpressionId | null): ExpressionId {
     const domain = operation.domain;
+    if (signed(domain) && operation.operator.same(opShiftRightUnsigned)) return filled(link, operation, left, right, place);
     const up = operation.operator.same(opShiftLeft);
     if (place !== null) {
         const first = typed(link, domain, left);

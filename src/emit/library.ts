@@ -1,3 +1,11 @@
+// Structure only: a call without conversions is written; `converted` is a stub that nothing reaches before `libraries/links` exists.
+// Owns: calls of external functions, the conversions of their inputs and results, closures for a library.
+// Not here: which function it is (`selection/links`, `libraries/links`), native files (`selection/native`).
+// Design: LLD 06 sections 5 and 7. Follow src/emit/library.ts of tsonic-js. Different in Mojo: every conversion is a call with a type, such
+// as `Int(x)`, and a function can have parameters in brackets.
+// Steps: 1. a list of conversions in `FunctionLink`; 2. `converted` for `Int`, `StringSpan`, `Optional`; 3. the error of a library as our
+// `Failure`; 4. functions as inputs; 5. values with a planned release.
+// Proved by: test/libraries, test/programs/fault for external functions of C.
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { Call } from "@core/call";

@@ -44,6 +44,8 @@ export const operatorShiftLeft = new BinaryOperator("<<", shiftStrength, true);
 export const operatorShiftRight = new BinaryOperator(">>", shiftStrength, true);
 export const operatorEqual = new BinaryOperator("==", relationStrength, false);
 export const operatorNotEqual = new BinaryOperator("!=", relationStrength, false);
+export const operatorIs = new BinaryOperator("is", relationStrength, false);
+export const operatorIsNot = new BinaryOperator("is not", relationStrength, false);
 export const operatorLess = new BinaryOperator("<", relationStrength, false);
 export const operatorLessEqual = new BinaryOperator("<=", relationStrength, false);
 export const operatorGreater = new BinaryOperator(">", relationStrength, false);

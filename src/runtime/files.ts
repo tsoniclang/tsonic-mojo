@@ -2,7 +2,7 @@ import { TextIndex } from "@base/text-index";
 import { Error, type mut, type uint32 } from "@platform/core";
 import { findUnits, sliceUnits, unitLength } from "@platform/strings";
 import { concat } from "../platform/format.js";
-import type { RuntimeFile } from "./catalog.js";
+import { filesFor, type RuntimeFile } from "./catalog.js";
 
 export function runtimeModule(file: RuntimeFile): string { return concat("tsonic_runtime.", file.name); }
 
@@ -15,11 +15,12 @@ export class RuntimeFiles {
     use(this: mut<RuntimeFiles>, file: RuntimeFile): void {
         if (this.names.lookup(file.name) !== null) return;
         this.names.intern(file.name);
+        const needs = filesFor(file);
         let start: uint32 = 0;
-        while (start < unitLength(file.needs)) {
-            const found = findUnits(file.needs, " ", start);
-            const end = found === null ? unitLength(file.needs) : found;
-            const name = sliceUnits(file.needs, start, end);
+        while (start < unitLength(needs)) {
+            const found = findUnits(needs, " ", start);
+            const end = found === null ? unitLength(needs) : found;
+            const name = sliceUnits(needs, start, end);
             if (name === null) throw new Error("Split a character of a name");
             this.names.intern(name);
             start = end + 1;

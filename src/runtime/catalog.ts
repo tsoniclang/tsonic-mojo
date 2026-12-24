@@ -2,13 +2,9 @@ import type { ImplicitlyCopyable } from "@platform/core";
 
 class RuntimeFile implements ImplicitlyCopyable {
     readonly name: string;
-    // All files that it imports, directly or through others, with a blank between them. A test compares this with the files.
-    readonly needs: string;
 
-    constructor(name: string, needs: string) {
-        this.name = name;
-        this.needs = needs;
-    }
+    constructor(name: string) { this.name = name; }
+    same(other: RuntimeFile): boolean { return this.name === other.name; }
 }
 
 // A function, a type or a constant of the runtime.
@@ -27,25 +23,25 @@ class RuntimeName implements ImplicitlyCopyable {
 
 export type { RuntimeFile, RuntimeName };
 
-const faultFile = new RuntimeFile("fault", "");
-const numberFile = new RuntimeFile("number", "fault");
-const numberTextFile = new RuntimeFile("number_text", "fault");
-const textFile = new RuntimeFile("text", "fault");
-const positionFile = new RuntimeFile("position", "fault text");
-const blockFile = new RuntimeFile("block", "fault");
-const placeFile = new RuntimeFile("place", "");
-const listFile = new RuntimeFile("list", "fault place");
-const sliceFile = new RuntimeFile("slice", "fault place");
-const mapFile = new RuntimeFile("map", "fault place");
-const functionFile = new RuntimeFile("function", "fault inbox loop place poller pool task");
-const viewFile = new RuntimeFile("view", "fault function inbox loop place poller pool task");
-const sharedFile = new RuntimeFile("shared", "fault place");
-const mutexFile = new RuntimeFile("mutex", "fault place");
-const loopFile = new RuntimeFile("loop", "fault inbox poller pool task");
-const taskFile = new RuntimeFile("task", "fault inbox loop poller pool");
-const sequenceFile = new RuntimeFile("sequence", "fault inbox loop poller pool task");
-const unknownFile = new RuntimeFile("unknown", "fault");
-const patternFile = new RuntimeFile("pattern", "fault position text");
+const faultFile = new RuntimeFile("fault");
+const numberFile = new RuntimeFile("number");
+const numberTextFile = new RuntimeFile("number_text");
+const textFile = new RuntimeFile("text");
+const positionFile = new RuntimeFile("position");
+const blockFile = new RuntimeFile("block");
+const placeFile = new RuntimeFile("place");
+const listFile = new RuntimeFile("list");
+const sliceFile = new RuntimeFile("slice");
+const mapFile = new RuntimeFile("map");
+const functionFile = new RuntimeFile("function");
+const viewFile = new RuntimeFile("view");
+const sharedFile = new RuntimeFile("shared");
+const mutexFile = new RuntimeFile("mutex");
+const loopFile = new RuntimeFile("loop");
+const taskFile = new RuntimeFile("task");
+const sequenceFile = new RuntimeFile("sequence");
+const unknownFile = new RuntimeFile("unknown");
+const patternFile = new RuntimeFile("pattern");
 
 export const runtimeFailure = new RuntimeName(faultFile, "Failure", true);
 export const runtimeBounds = new RuntimeName(faultFile, "bounds", true);
@@ -246,3 +242,25 @@ export const runtimeGroupend = new RuntimeName(patternFile, "groupend", false);
 export const runtimeNamedtext = new RuntimeName(patternFile, "namedtext", false);
 export const runtimeNamedstart = new RuntimeName(patternFile, "namedstart", false);
 export const runtimeNamedend = new RuntimeName(patternFile, "namedend", false);
+
+// All files that a file imports, directly or through others, with a blank between them. A test compares this with the files.
+export function filesFor(file: RuntimeFile): string {
+    if (file.same(numberFile)) return "fault";
+    if (file.same(numberTextFile)) return "fault";
+    if (file.same(textFile)) return "fault";
+    if (file.same(positionFile)) return "fault text";
+    if (file.same(blockFile)) return "fault";
+    if (file.same(listFile)) return "fault place";
+    if (file.same(sliceFile)) return "fault place";
+    if (file.same(mapFile)) return "fault place";
+    if (file.same(functionFile)) return "fault inbox loop place poller pool task";
+    if (file.same(viewFile)) return "fault function inbox loop place poller pool task";
+    if (file.same(sharedFile)) return "fault place";
+    if (file.same(mutexFile)) return "fault place";
+    if (file.same(loopFile)) return "fault inbox poller pool task";
+    if (file.same(taskFile)) return "fault inbox loop poller pool";
+    if (file.same(sequenceFile)) return "fault inbox loop poller pool task";
+    if (file.same(unknownFile)) return "fault";
+    if (file.same(patternFile)) return "fault position text";
+    return "";
+}

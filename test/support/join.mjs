@@ -102,14 +102,14 @@ function number(kind, digits) {
 }
 
 function resultOf(lines) {
-    if (lines.length === 0) return called(() => undefined, []);
+    if (lines.length === 0) return called(() => undefined, [], value => value);
     const [kind, rest = ""] = lines[0].split(" ");
     const value = kind === "text" ? Buffer.from(rest.split(",").filter(Boolean).map(Number)).toString() : kind === "truth" ? rest === "1" : number(kind, rest);
-    return lines[1] === "thrown" ? { throws: value } : called(() => value, []);
+    return lines[1] === "thrown" ? { throws: value } : called(() => value, [], given => given);
 }
 
 // `outputs` are { files, exports, calls }. The answer has the results of the calls of each one.
-export function runJoined(outputs) {
+export async function runJoined(outputs) {
     const folder = scratch("cases"), rows = [];
     cpSync(runtime, join(folder, "tsonic_runtime"), { recursive: true, filter: path => !path.endsWith(".ts") });
     outputs.forEach((output, i) => {
@@ -124,5 +124,6 @@ export function runJoined(outputs) {
     const { code, out, errors } = limited(buildMojo(join(folder, "main.mojo"), ["-I", folder]), []);
     const found = out.split(/^call \d+\n/m).slice(1).map(part => part.split("\n").filter(Boolean));
     if (code !== 0 || found.length !== rows.length) throw new Error("the program ended with " + code + " after " + found.length + " of " + rows.length + " calls\n" + errors.slice(0, 4000));
-    return outputs.map((_, i) => rows.flatMap((row, position) => row.i === i ? [resultOf(found[position])] : []));
+    const results = await Promise.all(found.map(lines => resultOf(lines)));
+    return outputs.map((_, i) => rows.flatMap((row, position) => row.i === i ? [results[position]] : []));
 }

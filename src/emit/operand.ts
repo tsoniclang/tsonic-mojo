@@ -1,20 +1,21 @@
 import { Id } from "@base/id";
+import { IdList } from "@base/id-list";
 import type { Constant, ConstantId } from "@core/constant";
 import type { Call } from "@core/call";
 import type { OperationId } from "@core/operation";
 import type { Operand, Taken } from "@core/place";
 import type { Slot, SlotId } from "@core/slot";
-import { is, type mut, type uint32 } from "@platform/core";
+import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import type { PassingMode, TypeId } from "@types/type-rows";
 import { loanForm } from "../layout/loan.js";
-import { runtimeJoin, runtimeLend } from "../runtime/catalog.js";
+import { runtimeJoin, runtimeLend, type RuntimeName } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
-import { Load, Take } from "../tree/expression.js";
+import { type Expression, Load, Take } from "../tree/expression.js";
 import { Assign, Evaluate, Variable } from "../tree/statement.js";
 import type { Type } from "../tree/type.js";
 import { constantValue } from "./constant.js";
-import { type ExpressionId, load, method1, reference } from "./expression.js";
+import { type ExpressionId, invoke, load, method1, reference } from "./expression.js";
 import { behind, type Frame, type Held, heldChange, heldRead, heldValue, holding, Open, Result } from "./frame.js";
 import type { Link } from "./link.js";
 import { placeValue, runtimeCall, slotValue } from "./place.js";
@@ -131,4 +132,21 @@ export function finish(frame: mut<Frame>, source: Source, variables: Variables, 
 export function input(frame: mut<Frame>, source: Source, operation: Call, position: uint32): ExpressionId {
     const value = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
     return taken(frame, source, value);
+}
+
+// A call of a function of the runtime that takes the inputs in their order. With `placed` the last one says where a failure was.
+export function plainCall(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, name: RuntimeName, placed: boolean): ExpressionId {
+    let inputs = new IdList<Expression>();
+    for (let position: uint32 = 0; position < operation.inputs.count; position += 1) inputs.append(input(frame, source, operation, position));
+    if (placed) inputs.append(frame.link.place(source.code.body.rows.operations.at(id).origin));
+    const binding = frame.link.runtime(name);
+    const callee = reference(frame.link.tree, binding);
+    return invoke(frame.link.tree, callee, inputs);
+}
+
+// The type of the program of an input.
+export function inputType(source: Source, operation: Call, position: uint32): TypeId {
+    const value = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
+    if (is<Id<Constant>>(value)) throw new Error("Expected a value with a slot");
+    return source.slot(value).type;
 }

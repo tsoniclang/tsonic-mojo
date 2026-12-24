@@ -12,7 +12,7 @@ import { Binding } from "../../src/tree/binding.js";
 import type { Block } from "../../src/tree/block.js";
 import { Binary, Choice, Invoke, Reference, Unary, type Expression } from "../../src/tree/expression.js";
 import { type Intrinsic, intrinsicBool, intrinsicFloat64, intrinsicInt32, intrinsicInt64, intrinsicString, intrinsicUInt32 } from "../../src/tree/intrinsic.js";
-import { ConstantItem, FunctionItem, Import, StructField, StructItem } from "../../src/tree/item.js";
+import { ConstantItem, copyNever, FunctionItem, Import, type Method, StructField, StructForm, StructItem } from "../../src/tree/item.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../../src/tree/literal.js";
 import { type BinaryOperator, type UnaryOperator, operatorAdd, operatorAnd, operatorBitAnd, operatorBitOr, operatorBitXor, operatorComplement,
     operatorDivide, operatorEqual, operatorFloorDivide, operatorGreater, operatorGreaterEqual, operatorLess, operatorLessEqual, operatorModulo,
@@ -21,7 +21,7 @@ import { type BinaryOperator, type UnaryOperator, operatorAdd, operatorAnd, oper
 import { Outcome, Parameter, Routine } from "../../src/tree/routine.js";
 import { Rows } from "../../src/tree/rows.js";
 import type { Run } from "../../src/tree/run.js";
-import { Assign, Evaluate, If, jumpBreak, jumpContinue, Protect, Raise, Return, Variable, While, type Statement } from "../../src/tree/statement.js";
+import { Assign, Evaluate, If, jumpBreak, jumpContinue, Handler, Protect, Raise, Return, Variable, While, type Statement } from "../../src/tree/statement.js";
 import { Tree } from "../../src/tree/tree.js";
 import { type Convention, conventionChange, conventionOwn, conventionRead, Type } from "../../src/tree/type.js";
 
@@ -171,7 +171,7 @@ export function repeat(builder: mut<Builder>, test: uint32 | null, body: uint32)
 }
 export function jump(builder: mut<Builder>, out: boolean): uint32 { return add(builder, out ? jumpBreak : jumpContinue); }
 export function protect(builder: mut<Builder>, body: uint32, error: uint32, handler: uint32): uint32 {
-    const row = new Protect(block(builder, body), binding(error), block(builder, handler));
+    const row = new Protect(block(builder, body), new Handler(binding(error), block(builder, handler)), null);
     return add(builder, row);
 }
 
@@ -193,7 +193,8 @@ export function primitiveField(builder: mut<Builder>, name: string, type: string
 export function structItem(builder: mut<Builder>, name: uint32): void {
     const run = builder.tree.fields.run(builder.fields);
     builder.fields.clear();
-    builder.tree.items.add(new StructItem(binding(name), run));
+    const methods = builder.tree.methods.run(new IdList<Method>());
+    builder.tree.items.add(new StructItem(binding(name), new StructForm(false, false, copyNever, null, null), run, methods));
 }
 // The error is a binding, because every error of the output is a type of the runtime.
 export function functionItem(builder: mut<Builder>, name: uint32, result: string | null, error: uint32 | null, body: uint32): void {

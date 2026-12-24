@@ -79,6 +79,8 @@ class Writer {
     private inputs: Inputs;
     // The open loops, outermost first.
     private loops: List<Loop>;
+    // How many finalizers are around the operation.
+    private finalizers: uint32;
 
     constructor(frame: mut<Frame>, source: Source, plan: Plan) {
         this.frame = frame;
@@ -88,6 +90,7 @@ class Writer {
         this.scopes = new Scopes(source, plan);
         this.inputs = new Inputs();
         this.loops = createList<Loop>();
+        this.finalizers = 0;
     }
 
     parameters(this: mut<Writer>, looped: boolean): IdList<Parameter> {
@@ -188,6 +191,9 @@ class Writer {
         }
         this.scopes.before(this.frame, id);
         this.take(operation);
+        // Mojo 1.3.0 ends with a segmentation fault there.
+        if (this.finalizers !== 0 && is<Call>(operation) && !this.source.completes(id)) this.frame.link.refuse("a call in a finalizer that never returns");
+        if (this.frame.link.refused()) return;
         this.simple(id, operation);
         this.scopes.flags.completed(this.frame, id);
     }
@@ -269,7 +275,9 @@ class Writer {
             caught = new Handler(binding, this.frame.link.tree.block(handled));
         }
         if (finalizer === null) return this.frame.statement(new Guarded(body, caught, null));
+        this.finalizers += 1;
         const last = this.statements(finalizer.body);
+        this.finalizers -= 1;
         // A finalizer that leaves replaces an error too, but Mojo wants to see where the error ends.
         if (handler === null && !this.completes(finalizer.body) && fails(this.source.code, protect.body)) {
             const nothing = this.frame.link.tree.bindings.add(new Binding("failure"));
