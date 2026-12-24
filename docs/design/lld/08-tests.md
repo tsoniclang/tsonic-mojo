@@ -12,6 +12,8 @@ The tests run after a piece of work is written, not after each change.
 | `support/build` | `mojo build` with the limits of section 7 | |
 | `support/program` | compiles the sources of a folder and writes the output | `mojo build` |
 | `support/natives` | the functions of the native files in `programs`, as the reader of descriptions gives them | the reader |
+| `support/command` | the command, built once, and packages that it builds | |
+| `support/environment` | a folder as pixi makes it, with Mojo and packages | pixi |
 | `support/join` | many cases as one program | |
 | `support/turns` | the change of the runtime for the shared cases: a body that waits always goes on in a later turn | |
 | `support/patterns` | patterns, texts and what Node finds, for `runtime/pattern.mojo` | |
@@ -24,7 +26,6 @@ The tests run after a piece of work is written, not after each change.
 | --- | --- | --- |
 | structure | section 5 | reads files |
 | output | the text of small bodies, one for each row of the tables in the design; the rules G1 to G7 refuse bodies that break them; codes of refusals with their places | compares texts |
-| layout | the form of each type, where the pointer of a circle is, which types are planned | asks `layout` |
 | runtime | each file of the runtime at its limits | programs in Mojo, with `-O3`, and with `-O1` and the address checker |
 | programs | whole programs: output, error output, exit code, order of releases, no block left | `mojo build`, section 4 |
 | cases | the results of the shared cases | section 3 |

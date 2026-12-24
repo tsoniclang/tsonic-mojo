@@ -3,7 +3,7 @@ import { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { ConstantId } from "@core/constant";
-import type { ClosureId, ExternalId, InstanceId, ModuleConstantId } from "@core/key";
+import type { ClosureId, InstanceId, ModuleConstantId } from "@core/key";
 import type { Origin } from "@core/origin";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
@@ -62,7 +62,6 @@ export class Link {
     private instances: Uint32Vector;
     private constants: Uint32Vector;
     private values: Uint32Vector;
-    private externals: Uint32Vector;
     private closures: Uint32Vector;
     private environments: Uint32Vector;
     // By body: its frame, and the function with its code.
@@ -94,7 +93,6 @@ export class Link {
         this.instances = zeros(program.rows.instances.count());
         this.constants = zeros(program.rows.moduleConstants.count());
         this.values = zeros(program.rows.constants.count());
-        this.externals = zeros(program.rows.externals.count());
         this.closures = zeros(program.rows.closures.count());
         this.environments = zeros(program.rows.closures.count());
         this.frames = zeros(layout.bodies.count);
@@ -218,18 +216,7 @@ export class Link {
         return binding;
     }
 
-    // The function behind one without a body.
-    external(this: mut<Link>, id: ExternalId): Id<Binding> {
-        const known = this.externals.at(id.position);
-        if (known !== 0) return new Id<Binding>(known - 1);
-        const target = this.names.functions.at(id);
-        const wanted = this.program.rows.externals.at(id).name;
-        const binding = this.use(target.module, target.name, wanted);
-        this.externals.replace(id.position, binding.position + 1);
-        return binding;
-    }
-
-    // Something of Mojo's own library.
+    // Something of Mojo's own library, of another one or of a native file.
     library(this: mut<Link>, module: string, name: string): Id<Binding> {
         const full = concat(concat(module, "."), name);
         const position = this.libraryNames.intern(full);

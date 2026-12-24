@@ -1,26 +1,21 @@
-// The module and the id of each declaration of a package.
-// Not here: names that a package passes on, which `describe` adds with the paths of `mojo doc`.
+// The names and the ids of the declarations of a package.
 // Design: LLD 06 section 4.
 
-// `std.collections.string.string` for the path `/std/collections/string/string/String`.
-export function moduleOf(path: string): string {
-    const parts = path.split("/");
-    return parts.slice(1, parts.count - 1).join(".");
+// The words that Tsonic does not allow as a name.
+const reserved = "arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for "
+    + "function if implements import in instanceof interface let new null package private protected public return static super switch this throw true "
+    + "try typeof var void while with yield";
+
+// The spelling of the library, with `_` behind a word that is reserved here.
+export function freeName(name: string): string { return has(reserved.split(" "), name) ? `${name}_` : name; }
+
+export function has(words: Slice<string>, word: string): boolean {
+    for (const other of words) if (other === word) return true;
+    return false;
 }
 
-// The last name of a path.
-export function nameOf(path: string): string {
-    const parts = path.split("/");
-    return parts[parts.count - 1];
-}
-
-// The id of a type.
-export function typeId(module: string, name: string): string { return `${module}#${name}`; }
-
-// The id of an overload. The signature is part of it, so two overloads have two ids. `owner` is `null` for a function of the module.
-export function functionId(module: string, owner: string | null, signature: string): string {
-    return owner === null ? `${module}#${signature}` : `${module}#${owner}.${signature}`;
-}
+// The id of an overload. The signature is part of it, so two overloads have two ids. `form` tells apart what one of them is described as.
+export function functionId(module: string, signature: string, form: string): string { return `${module}#${signature}#${form}`; }
 
 // A module `__init__` is the package itself.
 export function modulePath(folder: string, name: string): string { return name === "__init__" ? folder : `${folder}.${name}`; }

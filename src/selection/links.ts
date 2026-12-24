@@ -1,17 +1,70 @@
-import type { Id } from "@base/id";
+import { Id } from "@base/id";
 import type { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import type { ExternalId, ExternalKey } from "@core/key";
+import type { ClassLayout } from "@core/layout";
 import type { Origin } from "@core/origin";
-import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { Error, type ImplicitlyCopyable, move, type mut, type owned, type uint32 } from "@platform/core";
+import { appendRow, createList, type List, replaceRow, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
 import { Refusal, siteOf } from "@program/refusal";
+import { Supply } from "@program/supply";
 import { concat } from "../platform/format.js";
+
+// What a value becomes for a library. The types of both sides differ only for these.
+export const convertNothing: uint32 = 0;
+export const convertInt: uint32 = 1;
+export const convertUInt: uint32 = 2;
+export const convertStringSpan: uint32 = 3;
+
+// The name that a caller writes is the type of Mojo, or empty.
+export function conversionOf(name: string): uint32 {
+    if (name === "") return convertNothing;
+    if (name === "Int") return convertInt;
+    if (name === "UInt") return convertUInt;
+    if (name === "StringSpan") return convertStringSpan;
+    throw new Error("Unknown conversion");
+}
+
+// What a call needs beside the inputs of the program.
+export class Needs implements ImplicitlyCopyable {
+    readonly raises: boolean;
+    readonly looped: boolean;
+    // The struct of its module with what stays between two calls.
+    readonly state: string | null;
+
+    constructor(raises: boolean, looped: boolean, state: string | null) {
+        this.raises = raises;
+        this.looped = looped;
+        this.state = state;
+    }
+}
+
+const nothing = new Needs(false, false, null);
 
 // The function of Mojo behind a function without a body. `module` is a path of names with points between them.
 export class FunctionLink implements ImplicitlyCopyable {
+    readonly module: string;
+    // The struct of a method and of a constructor.
+    readonly owner: string | null;
+    // `__init__` is a call of the struct itself.
+    readonly name: string;
+    // The position of the conversion of its first input. That of the result is the last one.
+    readonly conversions: uint32;
+    readonly needs: Needs;
+
+    constructor(module: string, owner: string | null, name: string, conversions: uint32, needs: Needs) {
+        this.module = module;
+        this.owner = owner;
+        this.name = name;
+        this.conversions = conversions;
+        this.needs = needs;
+    }
+}
+
+// The struct behind a class without bodies.
+export class TypeLink implements ImplicitlyCopyable {
     readonly module: string;
     readonly name: string;
 
@@ -21,32 +74,48 @@ export class FunctionLink implements ImplicitlyCopyable {
     }
 }
 
-// The links that the caller gives, by the id of the function.
+// The links that the caller gives, each with the id of its function or class.
 export class SuppliedLinks {
-    private ids: TextIndex;
-    private rows: List<FunctionLink>;
-    // The first id that has two links.
-    private double: string | null;
+    ids: List<string>;
+    rows: List<FunctionLink>;
+    conversions: Uint32Vector;
+    private typeIds: TextIndex;
+    private types: List<TypeLink>;
 
     constructor() {
-        this.ids = new TextIndex(0xffff_fff0);
+        this.ids = createList<string>();
         this.rows = createList<FunctionLink>();
-        this.double = null;
+        this.conversions = new Uint32Vector(0xffff_ffff);
+        this.typeIds = new TextIndex(0xffff_fff0);
+        this.types = createList<TypeLink>();
     }
 
-    add(this: mut<SuppliedLinks>, id: string, link: FunctionLink): void {
-        const position = this.ids.intern(id);
-        if (position === null) throw new Error("Too many links");
-        if (position === rowCount(this.rows)) appendRow(this.rows, link);
-        else if (this.double === null) this.double = id;
+    add(this: mut<SuppliedLinks>, id: string, module: string, owner: string | null, name: string): void {
+        appendRow(this.ids, id);
+        appendRow(this.rows, new FunctionLink(module, owner, name, this.conversions.count(), nothing));
     }
 
-    find(id: string): FunctionLink | null {
-        const position = this.ids.lookup(id);
-        return position === null ? null : rowAt(this.rows, position);
+    // The next conversion of the last function: one for each input, then one for the result.
+    convert(this: mut<SuppliedLinks>, conversion: uint32): void { this.conversions.append(conversion); }
+
+    // What a call of the last function needs beside its inputs.
+    needs(this: mut<SuppliedLinks>, needs: Needs): void {
+        const last = rowCount(this.rows) - 1;
+        const row = rowAt(this.rows, last);
+        const link = new FunctionLink(row.module, row.owner, row.name, row.conversions, needs);
+        replaceRow(this.rows, last, link);
     }
 
-    repeated(): string | null { return this.double; }
+    type(this: mut<SuppliedLinks>, id: string, link: TypeLink): void {
+        const position = this.typeIds.intern(id);
+        if (position === null) throw new Error("Too many classes of a library");
+        if (position === rowCount(this.types)) appendRow(this.types, link);
+    }
+
+    typeOf(id: string): TypeLink | null {
+        const position = this.typeIds.lookup(id);
+        return position === null ? null : rowAt(this.types, position);
+    }
 }
 
 // The link of each external function that the output uses.
@@ -54,10 +123,32 @@ export class FunctionLinks {
     private rows: List<FunctionLink>;
     // By external function: the position of its row plus one.
     private positions: Uint32Vector;
+    private conversions: Uint32Vector;
+    // By class of the program: the position of its struct plus one.
+    private classes: Uint32Vector;
+    private types: List<TypeLink>;
+    private states: TextIndex;
 
-    constructor(rows: owned<List<FunctionLink>>, positions: owned<Uint32Vector>) {
-        this.rows = move(rows);
-        this.positions = move(positions);
+    constructor(program: Program, supplied: SuppliedLinks) {
+        this.rows = createList<FunctionLink>();
+        this.positions = zeros(program.rows.externals.count());
+        this.conversions = new Uint32Vector(0xffff_ffff);
+        for (let position: uint32 = 0; position < supplied.conversions.count(); position += 1) this.conversions.append(supplied.conversions.at(position));
+        this.classes = zeros(program.types.count());
+        this.types = createList<TypeLink>();
+        this.states = new TextIndex(0xffff_fff0);
+    }
+
+    add(this: mut<FunctionLinks>, id: ExternalId, link: FunctionLink): void {
+        appendRow(this.rows, link);
+        this.positions.replace(id.position, rowCount(this.rows));
+        const state = link.needs.state;
+        if (state !== null) this.states.intern(concat(concat(link.module, "."), state));
+    }
+
+    addType(this: mut<FunctionLinks>, type: uint32, link: TypeLink): void {
+        appendRow(this.types, link);
+        this.classes.replace(type, rowCount(this.types));
     }
 
     at(id: ExternalId): FunctionLink {
@@ -65,21 +156,62 @@ export class FunctionLinks {
         if (position === 0) throw new Error("An external function that was not found before");
         return rowAt(this.rows, position - 1);
     }
+
+    // What the input at this position becomes. The one after the last input is the result.
+    conversion(link: FunctionLink, position: uint32): uint32 {
+        const at = link.conversions + position;
+        return at < this.conversions.count() ? this.conversions.at(at) : convertNothing;
+    }
+
+    type(type: uint32): TypeLink {
+        const position = this.classes.at(type);
+        if (position === 0) throw new Error("A class of a library that was not found before");
+        return rowAt(this.types, position - 1);
+    }
+
+    // The number of a state among all states of the output.
+    state(module: string, name: string): uint32 {
+        const position = this.states.lookup(concat(concat(module, "."), name));
+        if (position === null) throw new Error("A state that was not found before");
+        return position;
+    }
+
+    // By external function: 1 if a call gives the loop of the thread.
+    looped(): Uint32Vector {
+        let result = zeros(this.positions.count());
+        for (let position: uint32 = 0; position < result.count(); position += 1) {
+            const row = this.positions.at(position);
+            if (row === 0) continue;
+            const link = rowAt(this.rows, row - 1);
+            if (link.needs.looped || link.needs.state !== null) result.replace(position, 1);
+        }
+        return move(result);
+    }
 }
 
 // Finds the link of each function in `used`. `origins` has the first use of each.
 export function selectLinks(program: Program, used: IdList<ExternalKey>, origins: List<Origin>, supplied: SuppliedLinks): FunctionLinks | Refusal {
-    const repeated = supplied.repeated();
-    if (repeated !== null) return new Refusal("MOJO_LINK", concat("Two links for ", repeated), null);
-    let rows = createList<FunctionLink>();
-    let positions = zeros(program.rows.externals.count());
+    const supply = new Supply(program, used, supplied.ids);
+    let result = new FunctionLinks(program, supplied);
     for (let position: uint32 = 0; position < used.count(); position += 1) {
         const id: Id<ExternalKey> = used.at(position);
         const rules = program.rows.externals.at(id).rules.id;
-        const link = supplied.find(rules);
-        if (link === null) return new Refusal("MOJO_LINK", concat("No link for ", rules), siteOf(program, rowAt(origins, position)));
-        appendRow(rows, link);
-        positions.replace(id.position, position + 1);
+        const found = supply.at(position);
+        const words = found === null ? "No link for " : supply.repeated(position) ? "Two links for " : null;
+        if (words !== null) return new Refusal("MOJO_LINK", concat(words, rules), siteOf(program, rowAt(origins, position)));
+        if (found !== null) result.add(id, rowAt(supplied.rows, found));
     }
-    return new FunctionLinks(move(rows), move(positions));
+    return linkedTypes(program, move(result), supplied);
+}
+
+function linkedTypes(program: Program, links: owned<FunctionLinks>, supplied: SuppliedLinks): FunctionLinks | Refusal {
+    for (let position: uint32 = 0; position < program.rows.classes.count(); position += 1) {
+        const layout = program.rows.classes.at(new Id<ClassLayout>(position));
+        const id = layout.form.external;
+        if (id === null) continue;
+        const link = supplied.typeOf(id);
+        if (link === null) return new Refusal("MOJO_LINK", concat("No link for ", id), siteOf(program, layout.origin));
+        links.addType(layout.type.position, link);
+    }
+    return move(links);
 }

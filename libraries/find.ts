@@ -1,13 +1,13 @@
-// Structure only: `versionOf` and `dependencies` are stubs.
-// Owns: from a name such as `acme.text` to a package on the disk; the dependencies that pixi installed.
-// Not here: what the package contains (`document`).
-// Design: LLD 06 section 2, LLD 07 section 4 (`installed`). Follow libraries/find.mjs of tsonic-js. Different in Mojo: there are no nested
-// folders of packages; pixi has one environment with one version of each package, and its lock file says who depends on whom.
-// Steps: 1. a reader for the rows of `pixi.lock` with `name`, `version` and `depends`, and for `[dependencies]` of `pixi.toml`; 2. `versionOf`;
-// 3. `dependencies`, which `Target.installed` gives to the shared command; 4. two packages that need different versions: MOJO_LINK.
-// Proved by: test/command.test.mjs, an installed package that imports what only the application depends on.
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+// The packages of an environment of pixi: from a name such as `acme.text` to a package on the disk, versions, and dependencies.
+// Not here: what a package contains (`document`).
+// Design: LLD 06 section 2.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { ObjectValue, TextValue, jsonOf } from "./json";
+
+const own = ".pixi/envs/default";
+// Where a package of pixi has its sources in Tsonic, below the folder of the environment.
+const sources = "share/tsonic";
 
 export class MojoPackage {
     readonly name: string;
@@ -34,12 +34,72 @@ export function find(specifier: string, folders: string[]): MojoPackage | null {
     return null;
 }
 
-// The version of a package in the lock file of pixi.
-export function versionOf(folder: string, name: string): string { throw new Error("This target does not have it yet: libraries.versionOf"); }
+// What pixi installed: one file for each package, with its name, its version and what it depends on.
+class Installation {
+    private readonly folder: string;
+    private readonly rows: Map<string, ObjectValue>;
 
-// The direct dependencies of the package in `folder`: for each one its name with its version, and its folder. Without `pixi.toml` none.
+    constructor(folder: string) {
+        this.folder = folder;
+        let rows = new Map<string, ObjectValue>();
+        const records = join(folder, "conda-meta");
+        if (existsSync(records)) {
+            for (const file of readdirSync(records)) {
+                if (!file.endsWith(".json")) continue;
+                const row = jsonOf(readFileSync(join(records, file), "utf8"));
+                const name = row.text("name");
+                rows.set(name, move(row));
+            }
+        }
+        this.rows = move(rows);
+    }
+
+    version(name: string): string { return this.rows.has(name) ? this.rows[name].text("version") : ""; }
+
+    // The names without the conditions on the versions.
+    depends(name: string): string[] {
+        let result: string[] = [];
+        if (!this.rows.has(name)) return move(result);
+        const row: borrow<ObjectValue> = this.rows[name];
+        for (const value of row.list("depends")) if (is<TextValue>(value)) result.add(value.text.split(" ")[0]);
+        return move(result);
+    }
+
+    // Each package that has sources in Tsonic, with its version, then their folder.
+    places(names: string[]): string[] {
+        let result: string[] = [];
+        for (const name of names) {
+            const place = join(this.folder, sources, name);
+            if (!this.rows.has(name) || !existsSync(place)) continue;
+            result.add(`${name}@${this.version(name)}`);
+            result.add(place);
+        }
+        return move(result);
+    }
+}
+
+// The version of a package that the application in `folder` uses. Empty if pixi did not install it.
+export function versionOf(folder: string, name: string): string { return new Installation(join(folder, own)).version(name); }
+
+// The names below `[dependencies]` in `pixi.toml`.
+function wanted(text: string): string[] {
+    let names: string[] = [];
+    let open = false;
+    for (const line of text.split("\n")) {
+        const row = line.trim();
+        if (row.startsWith("[")) open = row === "[dependencies]";
+        else if (open && row.contains("=") && !row.startsWith("#")) names.add(row.split("=")[0].trim().split("\"").join(""));
+    }
+    return move(names);
+}
+
+// The direct dependencies of the package in `folder`: for each one its name with its version, and its folder.
 export function dependencies(folder: string, application: boolean): string[] {
-    if (!existsSync(join(folder, "pixi.toml"))) return [];
-    // The packages of `pixi.toml` that are Tsonic packages follow here.
-    return [];
+    if (!application) {
+        const installed = new Installation(join(folder, "../../.."));
+        return installed.places(installed.depends(basename(folder)));
+    }
+    const path = join(folder, "pixi.toml");
+    if (!existsSync(path)) return [];
+    return new Installation(join(folder, own)).places(wanted(readFileSync(path, "utf8")));
 }

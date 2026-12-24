@@ -25,28 +25,16 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
-**The next step.** All shared cases with calls run and give their results, except one, which needs `new RegExp`. Next come slice 10, slice 11 and the rules G1 to G7.
+**The next step.** All shared cases with calls run and give their results, except one, which needs `new RegExp`. Programs with packages of Mojo and with native files run too. Next come slice 11 and the rules G1 to G7.
 
 ## 2. Open files
 
 | File | Slice | Left to write | Waits for |
 | --- | ---: | --- | --- |
 | `src/emit/grant.ts` | 7 | the rules G1 to G7 | `emit/struct`, `emit/view` |
-| `libraries/document.ts` | 10 | the reader of `mojo doc` |  |
-| `libraries/signatures.ts` | 10 | types and origins as trees |  |
-| `libraries/forms.ts` | 10 | forms of inputs and results | `libraries/signatures` |
-| `libraries/find.ts` | 10 | `pixi.toml` and `pixi.lock` |  |
-| `libraries/describe.ts` | 10 | the description of a package | `libraries/document`, `libraries/forms` |
-| `libraries/links.ts` | 10 | links with parameters and conversions | `libraries/describe` |
-| `libraries/standard.ts` | 10 | rows with their tests | `libraries/describe` |
-| `src/emit/library.ts` | 10 | conversions, functions as inputs | `libraries/links` |
-| `command/describe.ts` | 10 | the version of Mojo, native files | `libraries/document` |
-| `command/links.ts` | 10 | native files | `command/describe` |
-| `test/layout.test.mjs` | 3 | the cases |  |
-| `test/libraries.test.mjs` | 10 | the cases | `libraries/describe` |
 | `libraries/tool.mojo` | 11 | the platform for the finished command | slice 10 |
 
-`src/emit/pattern.ts` refuses `new RegExp` until slice 11 has the platform in Mojo, with which `scripts/pattern-reader.mjs` can translate the reader of the shared compiler. `src/selection/native.ts` gives no native file yet. `node test/support/cases.mjs` shows how many cases wait for each.
+`src/emit/pattern.ts` refuses `new RegExp` until slice 11 has the platform in Mojo, with which `scripts/pattern-reader.mjs` can translate the reader of the shared compiler. `node test/support/cases.mjs` shows how many cases wait for each.
 
 ## 3. Slices
 
@@ -63,7 +51,7 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 | 7 | Function values, interface values, `Shared`, `Weak`, `Atomic`, `Mutex`. **Done.** | a program with threads from a native file runs under both checkers |
 | 8 | Tasks, sequences, async generators, `for await`, `Pending`, the entry that waits. **Done**; the runtime test for two waits on one descriptor and closed pipes covers what the page lists only in part. | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests) |
 | 9 | The engine for patterns. **Done**, except `new RegExp`, which waits for slice 11. | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns |
-| 10 | The reader of packages, native files, `Unknown`. Command, options and manifest are there. | `tsonic-mojo build` builds a program that uses `std` and a small package from pixi |
+| 10 | The reader of packages, native files, `Unknown`, the command. **Done.** | `tsonic-mojo build` builds a program that uses `std` and a small package from pixi |
 | 11 | The compiler compiles itself with this backend; the native command | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) |
 
 ## 4. The shared compiler
@@ -109,6 +97,17 @@ Built and not used here yet: `Supply` of `@program/supply`, which finds the link
 | `lendmut(x) = value` | `lendmut(x)[] = value` | the function gives a pointer |
 | moving a slot a second time in one expression, `f(x^, x^)` | a variable for each value (`emit/plan`) | the second read is of a value that is gone |
 | `names.find(text) + 1` | `names.find(text).value() + 1` | the result is an `Optional` |
+| `MaybeUninit[T]` as a field of a struct that is moved | a move constructor by hand (`runtime/place`) | it is not `Movable` when only `T: Movable` is known |
+| `pointer.unsafe_origin_cast[Read]()` from a pointer for change | `unsafe_mut_cast[False]()` before it | the mutability is a part of the type |
+| `2 if atomic else 1` as an input of type `UInt32` | `UInt32(2) if atomic else UInt32(1)` | the literals get their type before the input is known. The same holds for `a if x else "text"`. |
+| `p[i]` with a pointer | `p[unsafe_offset=i]` | deprecated, and a warning fails the build of a test |
+| `match` as a name | `find` | a word of Mojo |
+| `groups = search.groups^` when `search` is used later | `swap(a, b)` | a part cannot leave a struct that lives on |
+| a value that cannot be copied as `comptime` | a function that makes it, called once (`loop.keep`) | it cannot be used at run time |
+| `fs.mojo` beside a folder `fs` | `fs/__init__.mojo` | Mojo finds only one of them |
+| `mojo doc` for a single file with `from .other import` | `mojo doc` for the folder with `__init__.mojo`, with `-I` for what it imports | the relative import has no package |
+| `-> ref[values] T` for an element of a `List` | `-> ref[values[0]] T` | the elements have an origin of their own |
+| `T.MAX`, `StringSpan(text)` as a result with `origin_of(text)` | `T.max`; take `StringSpan[o]` and give it | the bytes of a text have an origin of their own |
 | a name that begins with `__`, except `__init__` and `__deinit__` | the documented name | it changes without notice |
 
 `mojo doc FILE` prints everything that Mojo knows about a module of its library.
@@ -137,4 +136,5 @@ What came up here and belongs to the shared compiler or to every target. Each po
 | A value that is copied by itself has no release in the plan. In a frame it is a field that is valid from the beginning. | part 24, section 6 |
 | Closing a chain of tasks in which each one has the next uses the native stack, because each close runs a body. At a great depth the program ends. | here part 5, section 6; `tsonic-js` has the same case |
 | `Program.constants()` has to say in which class a constant stands, so that its name in the output can be `Math_PI`. | here part 1, section 6; asked for at the lane that writes the constants of a class |
-| `fs.ts` and `fs/promises.ts` can each have a native file. In the output the module of a native file has a flat name. | here part 6, section 8 |
+| `fs.ts` and `fs/promises.ts` can each have a native file. The one of `fs.ts` is then `fs/__init__.mojo`. | here part 6, section 8 |
+| The native files of `node-mojo` and `globals-mojo` import each other by flat names. They have to become packages of Mojo with `__init__.mojo`, and a state has to be `Defaultable`. | here part 6, section 8 |

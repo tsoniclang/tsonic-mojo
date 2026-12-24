@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL("..", import.meta.url)), environment = ".pixi
 
 export function input(content) { return content; }
 export function program() { return "tsonic-mojo " + JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version; }
-export function runtime() { return join(root, "dist/runtime"); }
+export function runtime() { return join(root, "dist/mojo"); }
 
 function mojo(folder, words) {
     const own = join(folder, environment, "bin/mojo");
@@ -22,8 +22,8 @@ export function version(folder) {
 
 export function searched(folder) { return [join(folder, environment, "lib/mojo")].filter(path => existsSync(path)); }
 
-export function documentation(folder, path) {
-    const { error, status, stdout, stderr } = mojo(folder, ["doc", path]);
+export function documentation(folder, path, beside) {
+    const { error, status, stdout, stderr } = mojo(folder, ["doc", ...beside === "" ? [] : ["-I", beside], path]);
     if (error !== undefined || status !== 0) throw new Error(error?.message ?? stderr.trim());
     return stdout;
 }

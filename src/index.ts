@@ -1,10 +1,9 @@
-import { Id } from "@base/id";
-import type { ExternalKey } from "@core/key";
-import { type ImplicitlyCopyable, invalidRange, isUint32, move, type mut, type uint32 } from "@platform/core";
-import { appendRow, createList, type List } from "@platform/list";
+import { invalidRange, isUint32, type mut, type uint32 } from "@platform/core";
+import type { List } from "@platform/list";
 import type { Program } from "@program/program";
 import { emitProject, type MojoEmission } from "./project/emission.js";
-import { FunctionLink } from "./selection/links.js";
+import { conversionOf, Needs, TypeLink } from "./selection/links.js";
+import { type ExternalSite, externalSites, type ExternalType, externalTypes } from "./selection/native.js";
 import { MojoOptions } from "./selection/options.js";
 
 // For a caller in JavaScript: positions and texts, and objects that another function of this file returned.
@@ -17,34 +16,29 @@ export function selectEntry(options: mut<MojoOptions>, entry: uint32): void {
     options.select(entry);
 }
 
-// A function without a body: its id, its package, its module and its name there.
-export class ExternalSite implements ImplicitlyCopyable {
-    readonly id: string;
-    readonly instance: string;
-    readonly source: string;
-    readonly name: string;
+// The functions and the classes without a body.
+export function externals(program: Program): List<ExternalSite> { return externalSites(program); }
+export function externalClasses(program: Program): List<ExternalType> { return externalTypes(program); }
 
-    constructor(id: string, instance: string, source: string, name: string) {
-        this.id = id;
-        this.instance = instance;
-        this.source = source;
-        this.name = name;
-    }
+// The function of Mojo behind the one with this id. The module is a path of names with points between them, and `owner` is empty or the
+// struct of a method. Its conversions follow with `linkValue`, and what else it needs with `linkNeeds`.
+export function linkFunction(options: mut<MojoOptions>, id: string, module: string, owner: string, name: string): void {
+    options.links.add(id, module, owner === "" ? null : owner, name);
 }
 
-export function externals(program: Program): List<ExternalSite> {
-    let result = createList<ExternalSite>();
-    for (let position: uint32 = 0; position < program.rows.externals.count(); position += 1) {
-        const row = program.rows.externals.at(new Id<ExternalKey>(position));
-        const module = program.rows.modules.at(row.module);
-        appendRow(result, new ExternalSite(row.rules.id, module.packageInstance, module.name, row.name));
-    }
-    return move(result);
+// The next conversion of the last function: one for each input, then one for the result.
+export function linkValue(options: mut<MojoOptions>, conversion: string): void {
+    options.links.convert(conversionOf(conversion));
 }
 
-// The function of Mojo behind the one with this id. The module is a path of names with points between them.
-export function linkFunction(options: mut<MojoOptions>, id: string, module: string, name: string): void {
-    options.links.add(id, new FunctionLink(module, name));
+// Whether the last function raises, whether it has the loop as an input, and the struct with its state, or an empty text.
+export function linkNeeds(options: mut<MojoOptions>, raises: boolean, looped: boolean, state: string): void {
+    options.links.needs(new Needs(raises, looped, state === "" ? null : state));
+}
+
+// The struct of Mojo behind the class with this id.
+export function linkClass(options: mut<MojoOptions>, id: string, module: string, name: string): void {
+    options.links.type(id, new TypeLink(module, name));
 }
 
 export function emitMojo(program: Program, options: MojoOptions): MojoEmission { return emitProject(program, options); }

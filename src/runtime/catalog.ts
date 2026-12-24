@@ -270,6 +270,7 @@ export const runtimeGuard = new RuntimeName(mutexFile, "Guard", true, false);
 export const runtimeLockmutex = new RuntimeName(mutexFile, "lockmutex", true, true);
 
 export const runtimeLoop = new RuntimeName(loopFile, "Loop", true, false);
+export const runtimeState = new RuntimeName(loopFile, "state", true, false);
 
 export const runtimePending = new RuntimeName(taskFile, "Pending", true, false);
 

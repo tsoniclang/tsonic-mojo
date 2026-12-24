@@ -15,7 +15,7 @@ export function write(folder, path, content) {
     writeFileSync(join(folder, path), content);
 }
 
-// `functions` has the functions without a body: { module, id, name, facts, link: [module, name] }. The native files of
+// `functions` has the functions without a body: { module, id, name, facts, link: [module, owner, name], looped }. The native files of
 // the folder are copied to the top of the output, so `link` names them as they are.
 export function compileFolder(source, { library = false, functions = [] } = {}) {
     const files = readdirSync(source), out = scratch("program");
@@ -28,7 +28,11 @@ export function compileFolder(source, { library = false, functions = [] } = {}) 
     if (result.program === null) throw new Error(JSON.stringify(outcomeOf(api, result), null, 1));
     const options = api.createOptions();
     if (library) api.programEntries(result.program).forEach((_, position) => api.selectEntry(options, position));
-    for (const { id } of api.externals(result.program)) api.linkFunction(options, id, ...functions.find(row => row.id === id).link);
+    for (const { id } of api.externals(result.program)) {
+        const { link, looped } = functions.find(row => row.id === id);
+        api.linkFunction(options, id, ...link);
+        api.linkNeeds(options, false, looped, "");
+    }
     const { project, diagnostic } = api.emitMojo(result.program, options);
     if (diagnostic !== null) throw new Error(diagnostic.code + " " + diagnostic.message);
     for (const { path, text } of project.files) write(out, path, text);

@@ -1,66 +1,37 @@
-// Structure only: `documentOf` is a stub.
-// Owns: the rows that `mojo doc` prints, and the reader for this one format. Fields that nobody uses are skipped.
-// Not here: what a type means (`signatures`), a name as a name of Tsonic (`homes`).
-// Design: LLD 06 section 3. Follow libraries/types.mjs of tsonic-js for its place in the order; that one reads declarations of TypeScript.
-// Different in Mojo: a package or a compiled package gives the same rows without its source.
-// Steps: 1. a reader for JSON with one position in the text: an object, an array, a text with its escapes, a number, a truth value, absence;
-// 2. `module`, `struct`, `overload`: one function for each class below, each asks for its fields by name; 3. an unknown field is skipped.
-// The fields as Mojo 1.3.0 writes them: `decl` { kind "package", name, modules } or { kind "module", ... }; module { name, functions, structs,
-// traits, aliases }; function { name, overloads }; overload { signature, args, parameters, returns { type, path }, raises, async, isStatic,
-// constraints, deprecated, summary, description }; argument { name, type, path, convention, passingKind, default, description }.
-// Proved by: test/libraries.test.mjs, the document of the package `acme`.
+// What `mojo doc` says about a package, as rows.
+// Not here: the form of the text (`json`), what a type means (`signatures`), a name as a name of Tsonic (`homes`).
+// Design: LLD 06 section 3.
+import { modulePath } from "./homes";
+import { ObjectValue, Value, jsonOf } from "./json";
 
-// `convention` is `imm`, `mut`, `var`, `deinit`, `ref` or `out`. `passing` is `pos`, `pos_or_kw`, `kw`, `implicit` or a kind of `*args`.
+// `convention` is `imm`, `mut`, `var`, `deinit` or `ref`. `passing` is `pos`, `pos_or_kw`, `kw` or `implicit`.
 export class DocInput {
     readonly name: string;
     readonly type: string;
-    // Where the type is declared, for example `/std/collections/string/string/String`. `null` for `Self` and for a parameter.
-    readonly path: string | null;
     readonly convention: string;
     readonly passing: string;
-    readonly given: string | null;
+    // Whether a call can leave it out.
+    readonly given: boolean;
 
-    constructor(name: string, type: string, path: string | null, convention: string, passing: string, given: string | null) {
-        this.name = name;
-        this.type = type;
-        this.path = path;
-        this.convention = convention;
-        this.passing = passing;
-        this.given = given;
+    constructor(row: ObjectValue) {
+        this.name = row.text("name");
+        this.type = row.text("type");
+        this.convention = row.text("convention");
+        this.passing = row.text("passingKind");
+        this.given = row.text("default") !== "";
     }
 }
 
-// The type of a parameter is its bound: a trait, or the type of a value such as `Int`.
+// A type parameter and its bound: a trait, or the type of a value such as `Int`. One that is not `inferred` has to be written in a call.
 export class DocParameter {
     readonly name: string;
     readonly bound: string;
-    readonly passing: string;
+    readonly inferred: boolean;
 
-    constructor(name: string, bound: string, passing: string) {
-        this.name = name;
-        this.bound = bound;
-        this.passing = passing;
-    }
-}
-
-// What a function says about itself beside its types.
-export class DocTraits {
-    readonly raises: boolean;
-    readonly waits: boolean;
-    readonly fixed: boolean;
-    // The text of a `where`. Empty without one.
-    readonly condition: string;
-    readonly deprecated: string;
-    // The first sentence and the rest of the documentation.
-    readonly text: string;
-
-    constructor(raises: boolean, waits: boolean, fixed: boolean, condition: string, deprecated: string, text: string) {
-        this.raises = raises;
-        this.waits = waits;
-        this.fixed = fixed;
-        this.condition = condition;
-        this.deprecated = deprecated;
-        this.text = text;
+    constructor(row: ObjectValue) {
+        this.name = row.text("name");
+        this.bound = row.text("type");
+        this.inferred = row.text("passingKind") === "inferred";
     }
 }
 
@@ -70,49 +41,92 @@ export class DocFunction {
     readonly signature: string;
     readonly inputs: DocInput[];
     readonly parameters: DocParameter[];
-    // `null` if there is no result.
-    readonly result: string | null;
-    readonly traits: DocTraits;
+    // Empty if there is no result.
+    readonly result: string;
+    readonly raises: boolean;
+    readonly waits: boolean;
+    // A function of a struct without an object.
+    readonly fixed: boolean;
+    // The documentation.
+    readonly text: string;
 
-    constructor(name: string, signature: string, inputs: owned<DocInput[]>, parameters: owned<DocParameter[]>, result: string | null, traits: owned<DocTraits>) {
+    constructor(name: string, row: ObjectValue) {
         this.name = name;
-        this.signature = signature;
+        this.signature = row.text("signature");
+        let inputs: DocInput[] = [];
+        for (const value of row.list("args")) {
+            // The object that a constructor makes stands beside the inputs.
+            if (is<ObjectValue>(value) && value.text("convention") !== "out") inputs.add(new DocInput(value));
+        }
         this.inputs = move(inputs);
+        let parameters: DocParameter[] = [];
+        for (const value of row.list("parameters")) if (is<ObjectValue>(value)) parameters.add(new DocParameter(value));
         this.parameters = move(parameters);
-        this.result = result;
-        this.traits = move(traits);
+        const result: borrow<ObjectValue | null> = row.object("returns");
+        this.result = result === null ? "" : result.text("type");
+        this.raises = row.truth("raises");
+        this.waits = row.truth("async");
+        this.fixed = row.truth("isStatic");
+        this.text = `${row.text("summary")} ${row.text("description")}`;
     }
 }
 
 export class DocStruct {
     readonly name: string;
     readonly parameters: DocParameter[];
-    // The paths of the traits that it has.
+    // The names of its traits.
     readonly traits: string[];
     readonly functions: DocFunction[];
 
-    constructor(name: string, parameters: owned<DocParameter[]>, traits: owned<string[]>, functions: owned<DocFunction[]>) {
-        this.name = name;
+    constructor(row: ObjectValue) {
+        this.name = row.text("name");
+        let parameters: DocParameter[] = [];
+        for (const value of row.list("parameters")) if (is<ObjectValue>(value)) parameters.add(new DocParameter(value));
         this.parameters = move(parameters);
+        let traits: string[] = [];
+        for (const value of row.list("parentTraits")) if (is<ObjectValue>(value)) traits.add(value.text("name"));
         this.traits = move(traits);
-        this.functions = move(functions);
+        this.functions = functionsOf(row);
     }
 }
 
-// `path` has points between its names, for example `std.math`. A trait is a struct without a body.
+// `path` has points between its names, for example `std.math`.
 export class DocModule {
     readonly path: string;
     readonly functions: DocFunction[];
     readonly structs: DocStruct[];
-    readonly traits: DocStruct[];
 
-    constructor(path: string, functions: owned<DocFunction[]>, structs: owned<DocStruct[]>, traits: owned<DocStruct[]>) {
+    constructor(path: string, row: ObjectValue) {
         this.path = path;
-        this.functions = move(functions);
+        this.functions = functionsOf(row);
+        let structs: DocStruct[] = [];
+        for (const value of row.list("structs")) if (is<ObjectValue>(value)) structs.add(new DocStruct(value));
         this.structs = move(structs);
-        this.traits = move(traits);
     }
 }
 
+function functionsOf(row: ObjectValue): DocFunction[] {
+    let result: DocFunction[] = [];
+    for (const value of row.list("functions")) {
+        if (!is<ObjectValue>(value)) continue;
+        for (const overload of value.list("overloads")) if (is<ObjectValue>(overload)) result.add(new DocFunction(value.text("name"), overload));
+    }
+    return move(result);
+}
+
+function collect(row: ObjectValue, folder: string, modules: mut<DocModule[]>): void {
+    const name = row.text("name");
+    const path = folder === "" ? name : modulePath(folder, name);
+    if (row.text("kind") === "module") modules.add(new DocModule(path, row));
+    for (const value of row.list("modules")) if (is<ObjectValue>(value)) collect(value, path, modules);
+    for (const value of row.list("packages")) if (is<ObjectValue>(value)) collect(value, path, modules);
+}
+
 // The modules of a package, in the order of the text.
-export function documentOf(text: string): DocModule[] { throw new Error("This target does not have it yet: libraries.documentOf"); }
+export function documentOf(text: string): DocModule[] {
+    const whole = jsonOf(text);
+    let modules: DocModule[] = [];
+    const row: borrow<ObjectValue | null> = whole.object("decl");
+    if (row !== null) collect(row, "", modules);
+    return move(modules);
+}

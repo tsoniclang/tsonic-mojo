@@ -281,16 +281,17 @@ On Linux a process (`pidfd_open`), a signal (`signalfd`) and a change of a folde
 
 **State of a library.** A native file cannot keep anything between two calls by itself. It gets a place in the loop:
 
-    struct Counts(Movable, Deinitable):
+    struct Counts(Defaultable, Movable):
         var of: Dict[String, UInt32]
         def __init__(out self): self.of = {}
 
     # count.ts:    export declare function count(label: string): uint32;
     def count(mut counts: Counts, label: String) -> UInt32: …
 
-- The state is a struct of a native file of the same package with `__init__(out self)`. A function that needs it has it as an input for change before those of its declaration. There is one value for each thread and struct. It is made at the first call and released once with the loop.
-- **The place has a number** that the backend gives while it writes the output, so a call finds it without a search. It is a place like that of a constant which the loop keeps ([part 2](02-values.md#11-constants)): `count(loop.kept(3, state[Counts])[], label)`.
-- A function with a state has no function as an input, so it cannot be called again while it changes the state. MOJO_LINK names such a function.
+- The state is a struct of the same native file that is `Defaultable`. A function that needs it has it as an input for change before those of its declaration. There is one value for each thread and struct. It is made at the first call and released once with the loop.
+- **The place has a number** that the backend gives while it writes the output, so a call finds it without a search. It is a place like that of a constant which the loop keeps ([part 2](02-values.md#11-constants)): `count(loop.keep(3, state[Counts])[], label)`.
+- No native file has a function as an input ([part 6](06-libraries.md#5-forms)), so none is called again while it changes its state.
+- **A function that begins a wait can raise**, which is an error of the call and not of the task.
 - A function that needs neither the loop nor a state gets nothing. For all others the caller has the loop as an input, which `Callers` of `Program` finds from the external functions that the backend marks.
 
 **The token.** A `Sender[T]` has a token and a share of the inbox, which is a block of its own that lives as long as the loop or a sender.

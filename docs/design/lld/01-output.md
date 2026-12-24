@@ -168,9 +168,12 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       document.ts             what `mojo doc` gives, as rows
       find.ts                 from a name to a package on the disk
       forms.ts                the form of a type of Mojo in Tsonic
-      homes.ts                the module and the id of each declaration
-      links.ts                the exact function behind each description
-      signatures.ts           the text of a type, an origin and a condition as a tree
+      homes.ts                the names and the ids of the declarations
+      json.ts                 the form in which `mojo doc` answers
+      links.ts                the function behind each id, and what a call needs
+      native.ts               a native file against its declarations
+      overloads.ts            what one overload is in Tsonic
+      signatures.ts           the text of a type as a tree
       standard.ts             functions of Mojo's own library that need nothing, each with its source
       tool.ts                 what the reader needs from the computer: run `mojo doc`, read a file
       tool.mjs                the same functions on Node, only for building
@@ -198,7 +201,6 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       structure.test.mjs
       output.test.mjs         the text of small bodies
       output/
-      layout.test.mjs         the form of each type
       runtime.test.mjs        builds and runs the tests of the runtime
       runtime/                tests in Mojo, one for each file of the runtime
       programs.test.mjs       whole programs
@@ -217,6 +219,8 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         blocks.c              counts blocks of the heap
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
+        command.mjs           the command, and packages that it builds
+        environment.mjs       a folder as pixi makes it
         join.mjs              many cases as one program
         natives.mjs           the functions of the native files in `programs`
         patterns.mjs          the list for the engine of patterns
@@ -363,7 +367,7 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `diagnostic` | the codes and texts of what this target refuses, with the place | |
 | `exports` | the functions that a caller of the output can use | |
 | `links` | exactly one link for each external operation that is reached, with the same package, content and form | calling it |
-| `native` | the link and the module of each native file | its contents |
+| `native` | the module of each native file in the output | its contents |
 | `modules` | the path of each output module, and what is defined in it | names inside |
 | `names`, `taken` | the name of each function and constant in its module | names inside a function |
 
@@ -371,7 +375,7 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 - **An application** exports only `main`. Everything about its start is in [part 5](05-tasks-and-threads.md#11-an-entry-that-waits).
 - **A library as output** is a package of Mojo: the exported functions are in `tsonic_program/<package>/__init__.mojo` under their names. Their inputs have the types of [part 2](02-values.md) and the loans of [part 3](03-loans-and-releases.md#3-which-form-a-loan-gets).
 - **Files for a target** (`name.mojo.ts`), private modules (`internal`), ambient modules and installed Tsonic packages are finished in the shared compiler and its command. `Program` has only the module that is in force. The key of a module says which file it came from, and `site` gives that file for a message. The path of the output has the logical name, without `.mojo`.
-- **A link** has the module, the name, the parameters that have to be written, the native type of each input, and a conversion for each input and the result ([part 6](06-libraries.md#7-links-and-calls)).
+- **A link** has the module, the name, a conversion for each input and the result, and what the call needs ([part 6](06-libraries.md#7-links-and-calls)).
 
 The codes are in [section 5 of the HLD](../HLD.md#5-limits-and-refusals).
 
@@ -388,11 +392,11 @@ Every step before `emit` is finished for the whole program first. If one of them
       tsonic_types.mojo               records and unions, only if there are any
       tsonic_program/<package>/<path>.mojo     one file for each module of the program
       tsonic_runtime/<file>.mojo      only the files that are used
-      tsonic_native/<package>/        an empty `__init__.mojo` and a link to each `.mojo` file of that package
+      tsonic_native/<package>         a link to the folder with the native files of that package
 
 - **`start.mojo`** is not part of a package. If it were, Mojo would have the module twice (P7).
 - **`tsonic_types.mojo`.** A closed record or union is one type in the whole program, so it has one struct in a place that every module can import. It imports the classes that it contains from their modules. Mojo allows modules that import each other in a circle, also for types that refer to each other (P7).
-- **Native files** are compiled in place and not copied (rule B2 in [part 13 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md#8-building)). The import is `from tsonic_native.app.views_render import paint`: the path from the source folder with `_` in place of `/` ([part 6](06-libraries.md#8-native-files)). With `-I src` alone, the folders `views` of two packages would be the same module. A name that is no identifier, such as `my-views_render`, is written in backticks (P7).
+- **Native files** are compiled in place and not copied (rule B2 in [part 13 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md#8-building)). The import is `from tsonic_native.app.views.render import paint` ([part 6](06-libraries.md#8-native-files)). With `-I src` alone, the folders `views` of two packages would be the same module. A name that is no identifier, such as `my-views`, is written in backticks (P7).
 - The names begin with `tsonic_` so that they cannot hide a library.
 
 **Options.** `mojo build` needs three options from us, and one of them decides about correct results:

@@ -1,14 +1,10 @@
-// Structure only: `inputForm` and `resultForm` are stubs, `scalar` is the example.
-// Owns: the form of a type of Mojo in Tsonic, for an input and for a result, with the conversion that it needs.
+// The form of a type of Mojo in Tsonic, for an input and for a result, with the conversion that it needs.
 // Not here: whether a function can be described at all (`describe`), the call (`src/emit/library`).
-// Design: LLD 06 section 5, the first table row by row. Follow libraries/forms.mjs of tsonic-js. Different in Mojo: both sides have the same
-// types except `Int`, `UInt` and `StringSpan`, and an input says by its convention whether it is lent or moved.
-// Steps: 1. scalars and `String`; 2. `Optional`, `List`, `Array`, `Tuple`, `Span` with their inputs; 3. a struct of a library by its path;
-// 4. `ref[a] T` as `borrow<T, a>`, a copy for a number; 5. functions; 6. parameters and bounds. Every other text is an `Omission`.
-// Proved by: test/libraries.test.mjs, one function of `acme` for each row of the table.
+// Design: LLD 06 section 5.
+import { has } from "./homes";
 import { TypeText } from "./signatures";
 
-// `text` is the type as Tsonic writes it. `conversion` is a function of Mojo that `emit/library` puts around the value, or empty.
+// `text` is the type as Tsonic writes it. `conversion` is the type of Mojo that a call puts around the value, or empty.
 export class Form {
     readonly text: string;
     readonly conversion: string;
@@ -19,27 +15,75 @@ export class Form {
     }
 }
 
-// Why something is left out of a description, as a sentence for the user.
+// Why something is left out of a description, as the end of a sentence that begins with the name.
 export class Omission {
     readonly reason: string;
+    // Whether an input can be no value of a program. Then no call can mean the function.
+    readonly apart: boolean;
 
-    constructor(reason: string) { this.reason = reason; }
+    constructor(reason: string, apart: boolean) {
+        this.reason = reason;
+        this.apart = apart;
+    }
 }
 
-// `Int` is `int64` with a conversion. `null` for a type that is no scalar.
-export function scalar(name: string): Form | null {
-    if (name === "Int") return new Form("int64", "Int");
-    if (name === "UInt") return new Form("uint64", "UInt");
-    if (name === "Bool") return new Form("boolean", "");
-    if (name === "String") return new Form("string", "");
-    for (const known of ["Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64", "Float32", "Float64"]) {
-        if (name === known) return new Form(known.toLowerCase(), "");
+export const wholeNumbers: string[] = ["Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64"];
+export const floats: string[] = ["Float32", "Float64"];
+
+function noForm(type: TypeText): Omission { return new Omission(`the type ${type.text()} has no form in Tsonic`, true); }
+
+// Whether a value of the type is copied like a number.
+function plain(type: TypeText): boolean {
+    return type.name !== "String" && type.name !== "StringSpan" && type.inputs.count === 0;
+}
+
+// The types that are the same on both sides, and `null` for every other one.
+function same(type: TypeText): string | null {
+    const name = type.name;
+    if (type.inputs.count === 0) {
+        if (name === "Bool") return "boolean";
+        if (name === "String") return "string";
+        if (has(wholeNumbers, name) || has(floats, name)) return name.lower();
+        return null;
     }
-    return null;
+    const inside = same(type.inputs[0]);
+    if (inside === null) return null;
+    const around = inside.endsWith("| null") ? `(${inside})` : inside;
+    if (name === "List" && type.inputs.count === 1) return `${around}[]`;
+    if (name === "Array" && type.inputs.count === 2) return `${around}[${type.inputs[1].name}]`;
+    return name === "Optional" && type.inputs.count === 1 && !inside.endsWith("| null") ? `${inside} | null` : null;
+}
+
+// A whole number of Mojo is another type than the one with 64 bits.
+function counted(type: TypeText): Form | null {
+    if (type.name === "Int") return new Form("int64", "Int");
+    return type.name === "UInt" ? new Form("uint64", "UInt") : null;
 }
 
 // `convention` is that of `DocInput`.
-export function inputForm(type: TypeText, convention: string): Form | Omission { throw new Error("This target does not have it yet: libraries.inputForm"); }
+export function inputForm(type: TypeText, convention: string): Form | Omission {
+    if (convention !== "imm" && convention !== "mut" && convention !== "var") return new Omission(`the input is ${convention}`, false);
+    const number = counted(type);
+    if (number !== null) return convention === "mut" ? noForm(type) : move(number);
+    if (convention === "imm" && type.name === "StringSpan") return new Form("string", "StringSpan");
+    if (convention === "imm" && (type.name === "Span" || type.name === "ImmSpan")) {
+        const item = same(type.inputs[0]);
+        return item === null ? noForm(type) : new Form(`Slice<${item}>`, "");
+    }
+    const text = same(type);
+    if (text === null) return noForm(type);
+    if (convention === "mut") return new Form(`mut<${text}>`, "");
+    const lent = convention === "imm" && (type.name !== "Optional" || plain(type.inputs[0]));
+    return new Form(lent || plain(type) ? text : `owned<${text}>`, "");
+}
 
-// The names of the inputs whose places the result can keep are in the origins of the type.
-export function resultForm(type: TypeText): Form | Omission { throw new Error("This target does not have it yet: libraries.resultForm"); }
+// An empty name is no result.
+export function resultForm(type: TypeText | null): Form | Omission {
+    if (type === null) return new Form("void", "");
+    const number = counted(type);
+    if (number !== null) return move(number);
+    if (type.name === "NoneType") return new Form("void", "");
+    if (type.name === "StringSpan") return new Form("string", "StringSpan");
+    const text = same(type);
+    return text === null ? new Omission(`its result ${type.text()} has no form in Tsonic`, false) : new Form(text, "");
+}

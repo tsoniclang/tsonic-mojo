@@ -1,0 +1,58 @@
+import { Meter, count, last, later, parse, sleep, twice } from "./clock";
+import { kind } from "./files";
+import { depth } from "./files/deep";
+import { greeting } from "greeter";
+
+function same(name: string, found: string, wanted: string): void {
+    if (found !== wanted) throw new Error(`${name}: ${found} and not ${wanted}`);
+}
+
+function failure(work: () => string): string {
+    try {
+        return work();
+    } catch (error) {
+        return error.message;
+    }
+}
+
+function meters(): void {
+    let meter = new Meter(3);
+    meter.add(4);
+    same("total", `${meter.total()}`, "7");
+    let meters: Meter[] = [move(meter), new Meter(1)];
+    meters[1].add(1);
+    same("total", `${meters[0].total() + meters[1].total()} ${Meter.largest()}`, "9 4294967295");
+    let failed = "";
+    try {
+        meters[0].add(0);
+    } catch (error) {
+        failed = error.message;
+    }
+    same("add", failed, "a step of nothing");
+}
+
+export async function main(): Task<void> {
+    await sleep(1);
+    same("later", await later("a", false), "<a>");
+    let failed = "";
+    try {
+        await later("b", true);
+    } catch (error) {
+        failed = error.message;
+    }
+    same("later", failed, "no b");
+    try {
+        await twice("");
+    } catch (error) {
+        failed = error.message;
+    }
+    same("twice", failed, "no label");
+    same("count", `${count("x")} ${count("y")} ${await twice("x")} ${count("x")}`, "1 1 3 4");
+    same("parse", `${parse("12") + parse("30")} ${failure(() => `${parse("x")}`) === "" ? "" : "fails"}`, "42 fails");
+    const texts: string[] = ["a", `${1}b`];
+    const numbers: int32[] = [1, 2, 3];
+    same("last", `${last(texts)} ${last(numbers)}`, "1b 3");
+    meters();
+    same("kind", `${kind()} ${depth()}`, "files 2");
+    same("greeting", greeting("ada"), "Hello <ada> 1");
+}

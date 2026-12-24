@@ -113,8 +113,9 @@ function made(link: mut<Link>, type: TypeId): Id<Type> {
     }
     if (ownStruct(link.program, type)) return structType(link, type);
     if (foreign(link.program, type)) {
-        link.refuse("a type of a library");
-        return link.plain(intrinsicNoneType);
+        const struct = link.names.functions.type(type.position);
+        const binding = link.library(struct.module, struct.name);
+        return link.plain(binding);
     }
     const kind = link.program.types.kind(type);
     return container(link, type, kind);

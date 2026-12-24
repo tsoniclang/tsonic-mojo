@@ -243,7 +243,7 @@ A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes i
 | Proof | Group |
 | --- | --- |
 | each file of the runtime at its limits, with and without the address checker | runtime |
-| the form of each row of section 2, and which field gets the pointer in classes that contain each other | layout |
+| the form of each row of section 2, and which field gets the pointer in classes that contain each other | output, cases |
 | Copy a union after a class with a list was excluded, then after a class with a loan for change and a counter. There is no path for the excluded arm. Copy a class with a loan of a list and a counter at 0, and raise the counter of the copy: both see the list, and `100 * original.count + copied.count` is 1. Then through a wider union, and with a `Shared` whose owners are counted. | programs |
 | each row of section 11 lent, returned from a function and used after it; two uses of a table are one value | programs |
 | `exchange` with equal and different positions for an array, a list and a slice | runtime |

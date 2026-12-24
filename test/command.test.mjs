@@ -1,19 +1,12 @@
 // The command as `tsonic-js` builds it: small packages are checked and built, and the line that it prints builds the program.
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { commandPackage } from "../scripts/command-package.mjs";
-import { limited, scratch } from "./support/build.mjs";
+import { builtBy, folder, placed, run } from "./support/command.mjs";
 
-const compiler = fileURLToPath(new URL("dist/command/start.mjs", new URL("..", import.meta.resolve("@tsonic/javascript"))));
-const folder = scratch("command"), own = join(folder, "package"), start = join(own, "out/js/start.mjs");
-await commandPackage(own);
-const made = limited(process.execPath, [compiler, "build"], { cwd: own });
-if (made.code !== 0) throw new Error(made.errors.slice(0, 4000));
-
-const run = (at, ...words) => limited(process.execPath, [start, ...words], { cwd: at });
+const greeter = { name: "greeter", version: "0.3.0", depends: ["acme >=1"], tsonic: "test/command/greeter" };
+const other = { name: "other", version: "1.0.0", tsonic: "test/command/other" };
 
 test("the version", () => {
     const { version } = JSON.parse(readFileSync("package.json", "utf8"));
@@ -21,45 +14,68 @@ test("the version", () => {
 });
 
 test("a package is checked, built, and the printed line builds its program", () => {
-    const at = join(folder, "hello");
-    cpSync("test/command/hello", at, { recursive: true });
+    const at = placed("hello", "test/command/hello", []);
     assert.equal(run(at, "check").code, 0);
     assert.equal(existsSync(join(at, "out")), false);
-    const { code, out, errors } = run(at, "build");
+    const { code, errors } = builtBy(at);
     assert.equal(code, 0, errors);
-    const line = out.split("\n").find(text => text.startsWith("mojo build "));
-    const words = line.split(" ").slice(1);
-    const built = limited(process.env.TSONIC_MOJO ?? "mojo", words, { cwd: at });
-    assert.equal(built.code, 0, built.errors);
-    assert.equal(limited(join(at, "app"), []).code, 0);
     const manifest = JSON.parse(readFileSync(join(at, "out/mojo/manifest.json"), "utf8"));
     assert.equal(manifest.start, "start.mojo");
     assert.ok(manifest.files.includes("start.mojo"));
 });
 
-test("a new package has the files of Mojo", () => {
-    const at = join(folder, "new");
+test("a new package has the files of Mojo, and a `pixi.toml` that is there stays", () => {
+    const at = join(folder, "new"), own = "[workspace]\n";
     mkdirSync(at);
+    writeFileSync(join(at, "pixi.toml"), own);
     const { code, errors } = run(at, "new");
     assert.equal(code, 0, errors);
-    for (const name of ["pixi.toml", "tsconfig.json", "tsonic.json", "src/main.ts"]) assert.ok(existsSync(join(at, name)), name);
+    for (const name of ["tsconfig.json", "tsonic.json", "src/main.ts"]) assert.ok(existsSync(join(at, name)), name);
+    assert.equal(readFileSync(join(at, "pixi.toml"), "utf8"), own);
 });
 
-test("a name of a package of Mojo and a native file get a finding", () => {
-    const at = join(folder, "later");
-    mkdirSync(join(at, "src"), { recursive: true });
-    writeFileSync(join(at, "tsonic.json"), '{ "main": "src/main.ts", "targets": ["mojo"] }\n');
-    writeFileSync(join(at, "src/main.ts"), 'import { pad } from "acme.text";\nexport function main(): void { pad("a"); }\n');
+test("native files: later results, states, failures, a class, a folder beside a file, an installed library with its own", () => {
+    for (const options of [[], ["-O1", "-g1", "--sanitize", "address"]]) {
+        const { code, errors } = builtBy(placed("natives" + options.length, "test/command/natives", [greeter]), options);
+        assert.equal(code, 0, errors);
+    }
+});
+
+// One change of a native file, and what `build` says.
+for (const [title, path, change, wanted] of [
+    ["another type", "src/clock.mojo", text => text.replace("ms: UInt32", "ms: UInt64"), /src\/clock\.ts:1:1 MOJO_LINK .*another sleep\. The declaration needs sleep\(UInt32\) -> Pending\[NoneType\]/],
+    ["another convention", "src/clock.mojo", text => text.replace("def parse(text", "def parse(mut text"), /src\/clock\.ts:5:1 MOJO_LINK .*another parse/],
+    ["a missing function", "src/clock.mojo", text => text.replace("def parse(", "def read(").replace("raises -> Int32", "raises -> Int32"), /has no parse/],
+    ["an error that the rules exclude", "src/clock.mojo", text => text.replace("label: String) -> UInt32", "label: String) raises -> UInt32"), /has count, which raises/],
+    ["a mistake in the file", "src/clock.mojo", text => text + "\nnonsense nonsense\n", /Mojo cannot read the native files of this package/],
+    ["a missing struct", "src/clock.mojo", text => text.replace("struct Meter", "struct Metre"), /has no struct Meter/],
+]) test("a native file with " + title, () => {
+    const { code, errors } = run(placed("wrong " + title, "test/command/natives", [greeter], path, change), "build");
+    assert.equal(code, 1, errors);
+    assert.match(errors, wanted);
+});
+
+test("a package that only the application depends on cannot be imported by an installed one", () => {
+    const wrong = text => text.replace('"./frame"', '"other"');
+    const at = placed("foreign", "test/command/natives", [greeter, other], ".pixi/envs/default/share/tsonic/greeter/src/index.ts", wrong);
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1);
+    assert.match(errors, /greeter\/src\/index\.ts:1:.*other/);
+});
+
+test("a name of a package of Mojo that is not there", () => {
+    const at = placed("later", "test/command/hello", [], "src/main.ts", text => 'import { pad } from "acme.text";\n' + text.replace("check(twice(21));", 'check(twice(21)); pad("a");'));
     const { code, errors } = run(at, "check");
     assert.equal(code, 1);
     assert.match(errors, /acme\.text/);
 });
 
-for (const title of [
-    "a native file implements a declaration, and a difference between both is found by `check`",
-    "a package that only the application depends on cannot be imported by an installed one",
-    "another version of Mojo is refused with both versions",
-    "`new` leaves a `pixi.toml` alone that is there",
-    "the finished command works where neither `node` nor `npm` can be found",
-    "the compiler that Mojo built gives the same output as the one on Node",
-]) test.todo(title);
+test("another version of Mojo is refused with both versions", () => {
+    const at = placed("old", "test/libraries/forms", []);
+    writeFileSync(join(at, ".pixi/envs/default/bin/mojo"), "#!/bin/sh\necho 'Mojo 1.2.0 (abc)'\n");
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1);
+    assert.match(errors, /1\.3\.0.*1\.2\.0/);
+});
+
+for (const title of ["the finished command works where neither `node` nor `npm` can be found", "the compiler that Mojo built gives the same output as the one on Node"]) test.todo(title);

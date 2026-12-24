@@ -469,3 +469,8 @@ struct Loop(Movable):
     def put(mut self, spot: Int, moment: Moment):
         self.times[spot] = moment
         self.places[Int(moment.slot)].spot = spot
+
+
+def state[T: Defaultable & Deinitable & Movable]() -> T:
+    """The first value of what a native file keeps between two calls."""
+    return T()

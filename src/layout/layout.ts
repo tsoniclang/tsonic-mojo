@@ -1,5 +1,5 @@
 import { Id } from "@base/id";
-import { zeros } from "@base/uint32-vector";
+import type { Uint32Vector } from "@base/uint32-vector";
 import type { ClosureKey, InstanceKey } from "@core/key";
 import { move, type uint32 } from "@platform/core";
 import { BodyList } from "@program/body-list";
@@ -33,7 +33,8 @@ export class Layout {
     private readonly tasks: Reached;
     private readonly kept: Reached;
 
-    constructor(program: Program) {
+    // `externals` has 1 for each external function whose call gives the loop.
+    constructor(program: Program, externals: Uint32Vector) {
         const bodies = new BodyList(program);
         let environments = new Environments(program, bodies);
         const places = placesOf(program);
@@ -50,7 +51,6 @@ export class Layout {
         const tasks = callers.startsTask();
         const constants = bits.kept(program);
         this.bits = move(bits);
-        const externals = zeros(program.rows.externals.count());
         const kept = callers.uses(constants, externals);
         this.steps = new Steps(program, releasing, tasks, kept);
         this.raising = new Raising(program, bodies, releasing);

@@ -1,16 +1,47 @@
-// Structure only: every case is a line without code. The package `acme` is there.
-// Owns: the descriptions of Mojo packages, their calls, and the calls at the limits for `libraries/standard`.
-// Design: LLD 06 section 12. Follow test/libraries.test.mjs of tsonic-js.
-// Steps: 1. a program in Tsonic that calls `libraries` and prints the rows, built as test/command.test.mjs builds the command; 2. the text of the
-// description of `acme` beside it; 3. a program that calls each function; 4. each row of `standard` with -O0, -O3 and -O3 -D ASSERT=none.
+// Descriptions of Mojo packages: every form, what is left out, and the functions of `libraries/standard` at their limits.
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
+import { builtBy, placed, run } from "./support/command.mjs";
 
-for (const title of [
-    "the rows of `mojo doc` for `acme`: functions, overloads, a struct, a trait, a constant",
-    "every type in the documentation of `std` is read or left out with a reason",
-    "the description of `acme` has one item for each form of the table",
-    "a call with `Int`, `String`, `Optional` and a list gives the right result",
-    "an error of a library arrives with its text and our place",
-    "what cannot be described is left out with its reason",
-    "each function of `standard` gives the documented result at its limits in three builds",
-]) test.todo(title);
+const acme = { name: "acme", version: "1.4.2", mojo: "test/libraries/acme" };
+
+// The third build belongs to a user who removes the checks of Mojo. The list has to hold there too.
+for (const options of [["-O0"], ["-O3"], ["-O3", "-D", "ASSERT=none"]]) test("each form, errors with their text, and the standard list with " + options.join(" "), () => {
+    const { code, errors } = builtBy(placed("forms" + options.join(""), "test/libraries/forms", [acme]), options);
+    assert.equal(code, 0, errors);
+});
+
+function findings(name, text) {
+    const at = placed(name, "test/libraries/forms", [acme]);
+    writeFileSync(join(at, "src/main.ts"), text);
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1, errors);
+    return errors;
+}
+
+test("a call that nobody states to be safe needs `unsafe`", () => {
+    const text = findings("condition", 'import { flip } from "acme.numbers";\nexport function main(): void { flip(true); }\n');
+    assert.match(text, /UNSAFE01/);
+});
+
+test("what is left out has its reason", () => {
+    for (const [name, call, reason] of [["many", "many(1)", /any number of inputs/], ["called", "called(1)", /type parameters|no form/], ["Box", "Box()", /it is a struct/]]) {
+        assert.match(findings("without " + name, `import { ${name} } from "acme.numbers";\nexport function main(): void { ${call}; }\n`), reason);
+    }
+});
+
+// The reader takes every function of Mojo's own library: each one has a declaration that the frontend accepts, or is left out.
+test("the frontend accepts every declaration of `std`", () => {
+    const at = placed("std", "test/libraries/forms", []);
+    const modules = { "std.math": ["exp", "sqrt", "gcd", "floor", "fma", "copysign", "align_up", "iota", "mulhi", "mulwide", "factorial"], "std.time": ["sleep", "monotonic", "perf_counter_ns"],
+        "std.os": ["getenv", "setenv", "getuid", "listdir", "remove"], "std.collections.string": ["chr", "ord", "ascii", "atol", "atof"], "std.random": ["seed", "random_ui64", "random_float64"],
+        "std.bit": ["pop_count", "bit_reverse", "count_leading_zeros"], "std.base64": ["b64encode", "b64decode"], "std.tempfile": ["gettempdir", "mkdtemp"] };
+    const lines = Object.entries(modules).map(([module, names]) => `import { ${names.join(", ")} } from "${module}";\n`);
+    writeFileSync(join(at, "src/main.ts"), lines.join("") + 'export function main(): void { unsafe(() => sleep(0.0)); unsafe(() => gcd(4, 6)); }\n');
+    const { errors } = run(at, "check");
+    // A name that is left out is a finding at its import. Nothing else may be wrong.
+    const wrong = errors.split("\n").filter(line => line !== "" && !line.includes("LINK") && !line.startsWith("  "));
+    assert.deepEqual(wrong, []);
+});

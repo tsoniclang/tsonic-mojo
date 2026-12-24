@@ -37,9 +37,9 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 | --- | --- |
 | `name`, `program`, `ending` | `mojo`, `tsonic-mojo` with its version, `.mojo` |
 | `configure` | the fields of section 2 |
-| `installed` | the direct dependencies of the package that asks, with their versions and folders. For the package of the command these are the names in `pixi.toml`, for an installed one those that its row in the lock file of pixi depends on. |
-| `describe` | runs `mojo --version` once, and `mojo doc` once for each package that something is imported from and for each native file. No other function starts a tool. |
-| `emit` | links, the comparison of the native files with their declarations, the backend, the files of the output |
+| `installed` | the direct dependencies of the package that asks, with their versions and folders. For the package of the command these are the names below `[dependencies]` in `pixi.toml`, for an installed one those in its record in `conda-meta`. A package has its sources in Tsonic in `share/tsonic/<name>` of the environment, and one without this folder is no library of Tsonic. |
+| `describe` | runs `mojo --version` once, and `mojo doc` once for each package that something is imported from |
+| `emit` | runs `mojo doc` once for the native files of each package, compares them with their declarations, and gives the links, the backend, the files of the output |
 | `created` | the files of section 3 |
 
 - **`check`** does the same as `build`, also `emit`, and looks at the place of the output. It writes nothing. So both find the same.

@@ -71,7 +71,7 @@ function write(project: MojoProject, output: mut<Output>, folder: string): void 
     }
     for (let position: uint32 = 0; position < rowCount(project.runtime); position += 1) {
         const name = rowAt(project.runtime, position);
-        output.copy(`tsonic_runtime/${name}.mojo`, join(runtime(), `${name}.mojo`));
+        output.copy(`tsonic_runtime/${name}.mojo`, join(runtime(), `tsonic_runtime/${name}.mojo`));
     }
     output.text("manifest.json", manifestText(project.manifest, program(), pinned));
     if (!project.manifest.start) return;

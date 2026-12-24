@@ -1,25 +1,29 @@
 """Texts."""
-comptime WIDTH: Int = 3
-def pad(text: String, width: Int = 4) raises -> String:
-    """Pads.
 
-    Args:
-        text: The text.
-        width: Must not be negative.
 
-    Returns:
-        The text.
+def repeat(text: StringSpan, times: Int = 2, mark: String = "") raises -> String:
+    """Writes a text several times.
+
+    The number of times must not be negative.
     """
+    if times < 0:
+        raise Error("negative: ", times)
+    var result = String()
+    for _ in range(times):
+        result += text
+    return result + mark
+
+
+def whole[o: ImmOrigin, //](text: StringSpan[o]) -> StringSpan[o]:
+    """All of it."""
     return text
-def first[T: Copyable, //, o: ImmOrigin](view: Span[T, o]) -> ref[o] T:
-    return view[0]
-trait Shape:
-    def area(self) -> Float64: ...
-struct Box(Copyable, Movable, Shape):
-    """A box."""
-    var width: Float64
-    def __init__(out self, width: Float64): self.width = width
-    @staticmethod
-    def zero() -> Self: return Self(0)
-    def area(self) -> Float64: return self.width
-    def grow(mut self, by: Float64): self.width += by
+
+
+def shout(mut text: String):
+    """Changes the text."""
+    text += "!"
+
+
+def joined(var parts: List[String]) -> String:
+    """Uses up the parts."""
+    return String("-").join(parts)

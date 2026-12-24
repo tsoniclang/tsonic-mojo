@@ -8,8 +8,8 @@ await build({
     types: new URL("../compiler/target.d.ts", import.meta.url),
     // The output of a program gets copies of the runtime files that it uses.
     async assemble(directory) {
-        const source = new URL("../src/runtime/", import.meta.url), runtime = join(directory, "runtime");
-        await mkdir(runtime);
+        const source = new URL("../src/runtime/", import.meta.url), runtime = join(directory, "mojo/tsonic_runtime");
+        await mkdir(runtime, { recursive: true });
         for (const name of await readdir(source)) if (name.endsWith(".mojo")) await copyFile(new URL(name, source), join(runtime, name));
     },
 });

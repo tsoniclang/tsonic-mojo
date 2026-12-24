@@ -1,14 +1,10 @@
-// Structure only: `typeText` and `originText` are stubs.
-// Owns: the text of a type, an origin or a condition as a tree.
+// The text of a type as a tree.
 // Not here: which type of Tsonic it is (`forms`).
-// Design: LLD 06 section 3, last table. Follow libraries/signatures.mjs of tsonic-js. Different in Mojo: `mojo doc` gives types as texts, so
-// this file has a small parser; tsonic-js asks the compiler of TypeScript.
-// Steps: 1. the words: names with points, numbers, texts, `[`, `]`, `(`, `)`, `,`, `=`, `->`, `*`; 2. `typeText`; 3. `originText`:
-// `origin_of(self.data)`, a name, `_`; 4. `def(Int) raises thin -> Int`. A text with anything else gives `null`.
-// Proved by: test/libraries.test.mjs: every type in the documentation of `std` is read or has a listed reason.
+// Design: LLD 06 section 3.
 
-// `Span[UInt8, origin_of(self.data)]`. `inputs` are types, origins and values in brackets, in their order.
-export class NamedText {
+// `Span[UInt8, _]` has two inputs. The inputs are types, origins and values in brackets, in their order. A value such as `3` and an origin
+// such as `origin_of(self.data)` have their text as the name.
+export class TypeText {
     readonly name: string;
     readonly inputs: TypeText[];
 
@@ -16,48 +12,72 @@ export class NamedText {
         this.name = name;
         this.inputs = move(inputs);
     }
-}
 
-// `ref[a] T`. The places are what the origin names, for example `self.data`.
-export class ReferenceText {
-    readonly origins: string[];
-    readonly type: TypeText;
-
-    constructor(origins: owned<string[]>, type: owned<TypeText>) {
-        this.origins = move(origins);
-        this.type = move(type);
+    // The text again, without what Mojo adds to it.
+    text(): string {
+        if (this.inputs.count === 0) return this.name;
+        let words: string[] = [];
+        for (const input of this.inputs) words.add(input.text());
+        return `${this.name}[${words.join(", ")}]`;
     }
 }
 
-export class FunctionText {
-    readonly inputs: TypeText[];
-    readonly result: TypeText | null;
-    readonly raises: boolean;
+class Reader {
+    private readonly text: string;
+    private at: Position;
 
-    constructor(inputs: owned<TypeText[]>, result: owned<TypeText | null>, raises: boolean) {
-        this.inputs = move(inputs);
-        this.result = move(result);
-        this.raises = raises;
+    constructor(text: string) {
+        this.text = text;
+        this.at = text.start;
+    }
+
+    private stands(wanted: uint32): boolean { return (this.at.code ?? 0) === wanted; }
+    ended(): boolean { return this.at.code === null; }
+
+    private next(this: mut<Reader>): void { this.at = this.at.next() ?? this.at; }
+
+    private skipSpace(this: mut<Reader>): void { while (this.stands(32)) this.next(); }
+
+    // Up to a comma or a bracket that does not belong to it. What stands in round brackets belongs to it.
+    private word(this: mut<Reader>): string {
+        const from = this.at;
+        let depth: uint32 = 0;
+        while (!this.ended()) {
+            if (this.stands("(".code)) depth += 1;
+            if (this.stands(")".code) && depth > 0) depth -= 1;
+            if (depth === 0 && (this.stands("[".code) || this.stands("]".code) || this.stands(",".code))) break;
+            this.next();
+        }
+        return this.text.slice(from, this.at).trim();
+    }
+
+    type(this: mut<Reader>): TypeText | null {
+        this.skipSpace();
+        const name = plain(this.word());
+        let inputs: TypeText[] = [];
+        if (!this.stands("[".code)) return name === "" ? null : new TypeText(name, move(inputs));
+        do {
+            this.next();
+            const input = this.type();
+            if (input === null) return null;
+            inputs.add(move(input));
+        } while (this.stands(",".code));
+        if (!this.stands("]".code)) return null;
+        this.next();
+        this.skipSpace();
+        return new TypeText(name, move(inputs));
     }
 }
 
-// `origin_of(self.data)`, or a value between brackets such as `3`.
-export class OriginText {
-    readonly places: string[];
-
-    constructor(places: owned<string[]>) { this.places = move(places); }
+// Mojo writes the value of a parameter as `Int(3)`.
+function plain(word: string): string {
+    return word.startsWith("Int(") && word.endsWith(")") ? word.slice(word.start.after("Int(") ?? word.start).split(")")[0] : word;
 }
 
-export class ValueText {
-    readonly text: string;
-
-    constructor(text: string) { this.text = text; }
+// `null` if the text has a form that is not known, such as the type of a function.
+export function typeText(text: string): TypeText | null {
+    if (text.contains("->")) return null;
+    let reader = new Reader(text);
+    const result = reader.type();
+    return reader.ended() ? move(result) : null;
 }
-
-export type TypeText = NamedText | ReferenceText | FunctionText | OriginText | ValueText;
-
-// `null` if the text has a form that is not known.
-export function typeText(text: string): TypeText | null { throw new Error("This target does not have it yet: libraries.typeText"); }
-
-// The places in an origin. `null` if it is not known where the loan comes from.
-export function originText(text: string): string[] | null { throw new Error("This target does not have it yet: libraries.originText"); }

@@ -92,7 +92,7 @@ export function guard(frame: mut<Frame>, body: IdList<Statement>, releases: mut<
 }
 
 // A variable that is declared in the `try` is declared before it, because the code after the `try` uses it.
-function hoisted(frame: mut<Frame>, inside: IdList<Statement>): IdList<Statement> {
+export function hoisted(frame: mut<Frame>, inside: IdList<Statement>): IdList<Statement> {
     let result = new IdList<Statement>();
     for (let position: uint32 = 0; position < inside.count(); position += 1) {
         const id: Id<Statement> = inside.at(position);

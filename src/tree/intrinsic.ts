@@ -45,6 +45,8 @@ export const intrinsicSelf = new Intrinsic("Self");
 export const intrinsicAny = new Intrinsic("_");
 export const intrinsicLen = new Intrinsic("len");
 export const intrinsicInt = new Intrinsic("Int");
+export const intrinsicUInt = new Intrinsic("UInt");
+export const intrinsicStringSpan = new Intrinsic("StringSpan");
 // The wildcards for loans, and the origin of static memory.
 export const intrinsicRead = new Intrinsic("ImmUnsafeAnyOrigin");
 export const intrinsicChange = new Intrinsic("MutUnsafeAnyOrigin");

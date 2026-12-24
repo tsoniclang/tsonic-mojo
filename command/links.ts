@@ -1,34 +1,158 @@
-// The functions behind the declarations without a body, as links of the backend.
-// Structure only: a function in a native file is refused.
-// Not here: which functions are used and whether each has one link (`src/selection/links`).
-// Design: LLD 07 section 4, LLD 06 sections 7 and 8. Follow command/links.ts of tsonic-js. Different in Mojo: a native file is a module of the
-// package `tsonic_native.<package>`, with `_` in place of `/` in its name.
-// Steps: 1. `nativeModule`: the name, and two files that get one name; 2. `linkFunction` with this module and `site.name`; 3. the file in the output
-// with a link to it (`output.link` gives the folder of the package); 4. `src/selection/native`; 5. methods of declared classes.
-// Proved by: test/command.test.mjs, a package with `clock.ts` and `clock.mojo`.
+// The functions and structs of Mojo behind the declarations without a body, as links of the backend.
+// Not here: the comparison of one declaration (`libraries/native`), whether each function has one link (`src/selection/links`).
+// Design: LLD 07 section 4, LLD 06 sections 7 and 8.
 import { List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
 import { Output } from "@command/output/output";
 import { shown } from "@command/package/sources";
 import { Plan } from "@command/project/plan";
 import { existsSync } from "node:fs";
-import { ExternalSite, externals, linkFunction } from "../src/index";
+import { join, relative } from "node:path";
+import { externalClasses, externals, linkClass, linkFunction, linkNeeds, linkValue } from "../src/index";
+import { ExternalSite, ExternalType } from "../src/selection/native";
 import { MojoOptions } from "../src/selection/options";
 import { Reader } from "../libraries/describe";
+import { DocModule, documentOf } from "../libraries/document";
+import { modulePath } from "../libraries/homes";
+import { NativeLink } from "../libraries/links";
+import { Declaration, Expected, implement } from "../libraries/native";
+import { documentation, runtime } from "../libraries/tool";
 
 const code = "MOJO_LINK";
 
+function supply(options: mut<MojoOptions>, row: NativeLink): void {
+    linkFunction(options, row.id, row.module, row.owner, row.name);
+    for (const conversion of row.conversions) linkValue(options, conversion);
+    linkNeeds(options, row.raises, row.looped, row.state);
+}
+
 export function link(program: Program, plan: Plan, options: mut<MojoOptions>, reader: Reader, output: mut<Output>): void {
-    for (const row of reader.links) linkFunction(options, row.id, row.module, row.name);
+    for (const row of reader.links) supply(options, row);
+    let files = new Natives();
+    const classes = externalClasses(program);
+    for (let position: uint32 = 0; position < rowCount(classes); position += 1) files.type(rowAt(classes, position), plan, options, output);
     const sites = externals(program);
-    for (let position: uint32 = 0; position < rowCount(sites); position += 1) {
-        const site = rowAt(sites, position);
-        const path = plan.native(site.instance, site.source);
-        if (path !== null) refuse(site, path, output);
+    for (let position: uint32 = 0; position < rowCount(sites); position += 1) files.site(rowAt(sites, position), plan, options, output);
+}
+
+// `Box` and `fill` in the id of a member, `…#Box.fill`. The first one is empty for a function of the module.
+class Member {
+    readonly owner: string;
+    readonly name: string;
+
+    constructor(site: ExternalSite) {
+        const parts = site.id.split("#");
+        const names = parts[parts.count - 1].split("(")[0].split(".");
+        this.owner = names.count === 2 ? names[0] : "";
+        this.name = names.count === 2 && names[1] === "constructor" ? "__init__" : site.name;
     }
 }
 
-function refuse(site: ExternalSite, path: string, output: mut<Output>): void {
-    if (existsSync(path)) output.refuse("MOJO_UNSUPPORTED", `This target cannot call ${site.name} in ${shown(path)} yet.`);
-    else output.refuse(code, `There is no native file ${shown(path)} for ${site.name}.`);
+// The native files of one package, as `mojo doc` describes them.
+class NativePackage {
+    readonly folder: string;
+    // The package in the output, such as `tsonic_native.app`.
+    readonly name: string;
+    modules: DocModule[];
+    // Why Mojo cannot read it, or null.
+    failure: string | null;
+
+    constructor(folder: string, name: string, project: string) {
+        this.folder = folder;
+        this.name = name;
+        this.modules = [];
+        this.failure = null;
+        if (!existsSync(join(folder, "__init__.mojo"))) return;
+        try {
+            this.modules = documentOf(documentation(project, folder, runtime()));
+        } catch (error) {
+            this.failure = error.message;
+        }
+    }
+
+    // The module of the native file at a path.
+    module(path: string): borrow<DocModule | null, this> {
+        const wanted = this.inside(path);
+        for (const module of this.modules) if (module.path.split(".").slice(1).join(".") === wanted) return module;
+        return null;
+    }
+
+    // `views.render` for the file `views/render.mojo` in the folder.
+    inside(path: string): string {
+        const name = relative(this.folder, path).split(".mojo")[0];
+        return (name.endsWith("/__init__") ? name.split("/__init__")[0] : name).split("/").join(".");
+    }
+    path(path: string): string { return modulePath(this.name, this.inside(path)); }
+}
+
+// The file for a module: `fs.mojo`, or `fs/__init__.mojo` beside the native files of a folder `fs`.
+function fileOf(path: string): string {
+    if (existsSync(path)) return path;
+    const folder = join(path.split(".mojo")[0], "__init__.mojo");
+    return existsSync(folder) ? folder : path;
+}
+
+class Natives {
+    private packages: Map<string, NativePackage>;
+    // The ids that have a link, and the sentences that were written.
+    private known: Set<string>;
+
+    constructor() {
+        this.packages = new Map<string, NativePackage>();
+        this.known = new Set<string>();
+    }
+
+    // Finds the module of a native file, or writes what is wrong with it.
+    private find(this: mut<Natives>, instance: string, source: string, start: uint32, name: string, plan: Plan, output: mut<Output>): string | null {
+        const native = plan.native(instance, source);
+        if (native === null) return null;
+        const path = fileOf(native);
+        if (!existsSync(path)) return this.refuse(instance, source, start, `There is no native file ${shown(native)} for ${name}.`, output);
+        if (!this.packages.has(instance)) {
+            const own = instance.split(".").join("_").split("/").join("_");
+            output.link(`tsonic_native/${own}`, instance);
+            this.packages.set(instance, new NativePackage(plan.nativeFolder(instance), `tsonic_native.${own}`, plan.folder));
+        }
+        const files: borrow<NativePackage> = this.packages[instance];
+        const failure = files.failure;
+        if (failure !== null) return this.refuse(instance, source, start, `Mojo cannot read the native files of this package. ${failure}`, output);
+        if (files.module(path) !== null) return path;
+        return this.refuse(instance, source, start, `The folder of ${shown(path)} is no package of Mojo. It needs a file __init__.mojo, which can be empty.`, output);
+    }
+
+    private refuse(this: mut<Natives>, instance: string, source: string, start: uint32, sentence: string, output: mut<Output>): null {
+        if (this.known.add(sentence)) output.refuseAt(instance, source, start, code, sentence);
+        return null;
+    }
+
+    type(this: mut<Natives>, row: ExternalType, plan: Plan, options: mut<MojoOptions>, output: mut<Output>): void {
+        const path = this.find(row.instance, row.source, row.start, row.name, plan, output);
+        if (path === null) return;
+        if (row.parameters > 0) {
+            this.refuse(row.instance, row.source, row.start, `A native file of Mojo cannot implement ${row.name}, because it has type parameters.`, output);
+            return;
+        }
+        linkClass(options, row.id, this.packages[row.instance].path(path), row.name);
+    }
+
+    site(this: mut<Natives>, row: ExternalSite, plan: Plan, options: mut<MojoOptions>, output: mut<Output>): void {
+        const member = new Member(row);
+        const path = this.find(row.instance, row.source, row.start, member.owner === "" ? row.name : member.owner, plan, output);
+        if (path === null || !this.known.add(row.id)) return;
+        const files: borrow<NativePackage> = this.packages[row.instance];
+        const module: borrow<DocModule | null> = files.module(path);
+        if (module === null) return;
+        const found = implement(declarationOf(row, member), module, files.path(path));
+        if (is<NativeLink>(found)) return supply(options, found);
+        this.refuse(row.instance, row.source, row.start, `The native file ${shown(path)} ${found}.`, output);
+    }
+}
+
+function declarationOf(row: ExternalSite, member: Member): Declaration {
+    let inputs: Expected[] = [];
+    for (let position: uint32 = 0; position < rowCount(row.inputs); position += 1) {
+        const input = rowAt(row.inputs, position);
+        inputs.add(new Expected(input.convention, input.type));
+    }
+    return new Declaration(row.id, member.owner, member.name, row.method, row.fails, move(inputs), new Expected(row.result.convention, row.result.type));
 }
