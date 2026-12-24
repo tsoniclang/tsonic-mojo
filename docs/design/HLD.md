@@ -127,7 +127,7 @@ What the backend cannot translate ends with a code, a message and the place in t
 | no `goto` and no labels | a body that waits goes back to its place by skipping ([part 5](lld/05-tasks-and-threads.md#2-the-frame)), and a jump over several loops sets a truth value that is tested behind each loop between ([part 4](lld/04-functions.md#8-control-flow)) |
 | a field cannot have a wildcard origin | a struct with loans has a parameter for each access ([part 3](lld/03-loans-and-releases.md#2-the-forms-of-a-loan)) |
 | expressions can be nested 1000 deep | a part gets a name at depth 100 |
-| the native stack ends at some depth | The program ends. Recursion 100,000 deep ran (P14). Releases do not use it ([part 3](lld/03-loans-and-releases.md#9-deep-structures)). |
+| the native stack ends at some depth | The program ends. Recursion 100,000 deep ran (P14). Releases do not use it ([part 3](lld/03-loans-and-releases.md#9-deep-structures)), except for the close of a chain of tasks ([part 5](lld/05-tasks-and-threads.md#6-closing)). |
 | asynchronous functions of Mojo cannot be called | they are left out of descriptions, and native code uses `Pending` |
 | a library function does not say whether it is safe | the program acknowledges the call, except for written rules and our list ([part 6](lld/06-libraries.md#6-facts)) |
 | four shared libraries of Mojo, together 6.2 MB, are needed to run a program | they come with the package `mojo` |

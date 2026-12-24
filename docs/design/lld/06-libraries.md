@@ -185,10 +185,13 @@ This chose correctly between four overloads, also where one of them is generic (
 
 `render.mojo` beside `render.ts` implements its external declarations.
 
-- The command runs `mojo doc` for this file in `describe`, together with that of the packages. The backend compares each declaration with the function: name, conventions, types, `raises`. A difference, a missing file or a missing function is MOJO_LINK at the declaration.
+- The command runs `mojo doc` once for the native files of a package in `describe`, together with that of the packages. The backend compares each declaration with the function: name, conventions, types, `raises`. A difference, a missing file or a missing function is MOJO_LINK at the declaration.
 - The rules of the author are in `render.rules.json`, as part 14 of the specification says.
-- The file uses ordinary types of Mojo, those of [section 5](#5-forms). It can import the runtime for one purpose, to give a result later: `Pending` for the result and `Sender` for the other thread ([part 5](05-tasks-and-threads.md#9-results-from-other-threads)).
-- `mojo build` compiles it in place, through the link to its folder ([part 1](01-output.md#9-files-of-a-build)).
+- The file uses ordinary types of Mojo, those of [section 5](#5-forms). For a result that comes later, a wait and a state between two calls it imports `tsonic_runtime.loop` and `tsonic_runtime.task` ([part 5](05-tasks-and-threads.md#9-results-from-outside)). It imports nothing else of the runtime, except `Failure` for a `Handler`.
+- **Inputs beside the declaration.** The function has the inputs of its declaration in their order. Before them it can have `mut loop: Loop`, then one state. A caller in Tsonic does not see them.
+- **One folder for each package.** The build has a package of Mojo for the native files of each Tsonic package, `tsonic_native/<package>`. In it every `.mojo` file of the source folder is a link, also a helper without a `.ts` beside it. Its name is the path from the source folder with `_` in place of `/`: `fs/promises.mojo` is `fs_promises.mojo`. `mojo build` compiles the files in place through these links. **Reason:** Mojo cannot import `fs.mojo` and `fs/promises.mojo` side by side, because one name would be a module and a package.
+- **A native file imports its neighbours** by these names with a point, `from .fs_promises import …`, `from .syserror import fail`.
+- If two files of a package get one name, as `fs/promises.mojo` and `fs_promises.mojo` do, MOJO_LINK names both paths.
 
 **Files for a target.** `name.mojo.ts` is the form of the module `name` for this target, and it can import every Mojo package, also `std`. The shared command chooses it, and nothing of the choice reaches the reader or the backend.
 

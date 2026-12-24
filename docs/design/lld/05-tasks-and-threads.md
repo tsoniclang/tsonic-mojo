@@ -13,8 +13,9 @@ The coroutines of Mojo are not used. Their types are private since 1.1.0, and th
 | `emit/resume` | the way back to a point of suspension | |
 | `emit/closing` | closing a frame at each of its states | when somebody closes |
 | `emit/iterate` | the step of a loop over a sequence | |
-| `runtime/loop` | the loop of a thread, tokens, the inbox, `Sender` | |
-| `runtime/task` | a task in a block, `Pending` for native code | |
+| `runtime/loop` | the loop of a thread: tokens, the inbox, descriptors, times, what it keeps | |
+| `runtime/pool` | the threads for `loop.work` | |
+| `runtime/task` | a task in a block; `Pending`, `Sender` and `Work` for native code | |
 | `runtime/sequence` | a sequence in a block with its table | |
 | `project/start` | the start of the program | |
 
@@ -123,7 +124,8 @@ Each thread that runs async code has one `Loop`. When nothing can go on, the thr
 
     struct Loop:   places: slot -> { turn, frame, step }     the tasks that wait for something outside
                    inbox:  outcomes in the order in which they arrive, with one lock
-                   constants: the values that are made at their first use
+                   times:  a heap of the times that are waited for
+                   kept:   constants and states of libraries, made at their first use
     struct Token:  slot, turn
 
 - **An entry** in the inbox is a token with a result, an error, or only a sign. The loop takes all entries out in one step of the lock, and handles them in the order in which they arrived.
@@ -132,11 +134,11 @@ Each thread that runs async code has one `Loop`. When nothing can go on, the thr
 - **A sender on the same thread**, such as a library that calls back during a call, puts its entry into the inbox like every other. No task goes on inside a call of the program.
 - **The loop is an input.** Mojo has no variables outside of functions. A function gets the loop as a hidden first input if it can start a task, also in a release, or if it reaches a constant that the loop keeps ([part 2](02-values.md#11-constants)), both also through what it calls. `Program` says which functions these are. Every function value, every slot of an interface and the release behind both take the loop, because a caller does not know what is behind them.
 - **An exported function** that needs the loop has it as a visible first input: `def load(mut loop: Loop, name: String)`. Code of Mojo makes a `Loop` for its thread and passes it. So such a function cannot be called without one.
-- **Sleeping.** The test for an empty inbox and the start of the sleep are one step under the lock, with a mutex and a condition of the operating system, `pthread_cond_wait` on Linux and macOS. Mojo's library has no lock with a condition. 1,000 results from new threads that wake a thread took 21.2 µs each, with the start of the thread (P15).
+- **Sleeping** is in [section 9](#9-results-from-outside). A sender writes to the `eventfd` after its entry is in the inbox, so a wake before the sleep is not lost. The lock of the inbox is `pthread_mutex_t`. Mojo's library has none.
 
-**When the loop may sleep.** The inbox has a set of the registrations that are alive, by their tokens. A registration is made before a timer or a sender can leave the call. Copies of a sender share it. The first delivery removes it and adds its entry in the same step of the lock. Closing the wait or losing the last sender takes it back once. Both wake the owner. If work is left but no entry, no registration and no disposal that is still owed, nothing can bring the outcome, and the loop reports it as an error of the program ([section 11](#11-an-entry-that-waits)).
+**When the loop may sleep.** The loop counts what it waits for: descriptors, times and senders. Each is counted before the call that began it returns, and it ends once: by its outcome or by the close of its wait. A sender cannot be lost, because one that goes away gives an error. If a task is left and nothing is counted, nothing can bring the outcome, and the loop reports it as an error of the program ([section 11](#11-an-entry-that-waits)).
 
-**The end.** The loop closes the inbox and takes everything out, in one step. The values are released after the lock is given back, because a release can run code of the program. The constants are released last.
+**The end.** The loop closes the inbox and takes everything out, in one step. The values are released after the lock is given back, because a release can run code of the program. Then the states of the libraries are released, the last one first, and the constants after them.
 
 ## 6. Closing
 
@@ -148,7 +150,7 @@ Closing has two passes.
 - The cleanup is the way `closed` of the plan: it passes the handlers around the suspension, runs the finalizers and releases what is there, also owners without a hook, because Mojo does not follow the frame. CLOSE01 of the shared compiler guarantees that it does not wait.
 - A request that is open while a sequence closes gets the end, and no item.
 - An error of the inner frame is on its way while the outer one cleans up. The last one goes to whoever closed.
-- A chain of tasks in which each one has the next closes by nested calls, because each close runs a body. The rule for [deep structures](03-loans-and-releases.md#9-deep-structures) does not cover it.
+- A chain of tasks in which each one has the next closes by nested calls, because each close runs a body. This is the exception to the rule for [deep structures](03-loans-and-releases.md#9-deep-structures): at a great depth the native stack ends, and with it the program, as in every recursion that is too deep. Such a chain arises only if a program puts each task into the next one, as in `t = link(move(t))`. One that comes from calls was made with the same depth of stack.
 
 | State | In the frame | Close |
 | --- | --- | --- |
@@ -184,20 +186,94 @@ An async generator (`asyncSequenceForm`) is one frame with both kinds of suspens
 - An item is asked for only by `step`, so the next one is never prepared early, and a second request while one is open cannot be written. `SequenceBusy` can arise only for callers outside of Tsonic. An exported async sequence checks its state and raises it.
 - An error while closing goes to the one who closes. The state is "ended" before the cleanup begins.
 
-## 9. Results from other threads
+## 9. Results from outside
 
-Only native code can give a result later. It gets a `Sender[T]` with a token and a share of the inbox, which is a block of its own that lives as long as the loop or a sender. The program has the `Pending[T]` for it.
+Everything that ends later ends outside of the program: a descriptor, a time, another thread. The loop itself waits for all three, so no library has a loop or threads of its own. A native file uses this part of the runtime ([part 6](06-libraries.md#8-native-files)):
+
+    from tsonic_runtime.loop import Loop, Handler, Timer
+    from tsonic_runtime.task import Pending, Sender, Work
+
+| | What it does |
+| --- | --- |
+| `loop.readable(descriptor: Int32) raises -> Pending[NoneType]` | ends when `read` or `accept` would not wait, and also when the other side has closed or there is an error, which the next call then reports. A regular file is always ready. |
+| `loop.writable(descriptor: Int32) raises -> Pending[NoneType]` | the same for `write` and for the end of `connect` |
+| `loop.sleep(nanoseconds: UInt64) -> Pending[NoneType]` | ends after this time |
+| `loop.work(work: W) -> Pending[W.Result]` | runs `work` on a thread of the pool and gives its result or its error |
+| `Pending[T](value)` | a result that is there already |
+| `Pending[T](loop)`, then `pending.sender() -> Sender[T]`, once | a result that a thread of the library gives |
+| `sender.send(value)`, `sender.fail(text)` | gives it, on any thread. Both use the sender up. A sender that goes away without either gives the error `no result`. |
+| `loop.call(nanoseconds: UInt64, handler: H) -> Timer`, `loop.cancel(timer)` | calls a handler on the thread of the loop after this time, without a task. `cancel` releases it. A timer that has ended is ignored. |
+
+    trait Work(Movable, Deinitable):
+        comptime Result: Movable & Deinitable
+        def run(deinit self) raises -> Self.Result: ...                          # on another thread
+
+    trait Handler(Movable, Deinitable):
+        def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]: ...   # the time until the next call, or None
+
+A function that gives a `Task<T>` in its declaration returns a `Pending[T]`. The call makes the task of it.
+
+    # sleep.ts:    export declare function sleep(ms: uint32): Task<void>;
+    def sleep(mut loop: Loop, ms: UInt32) -> Pending[NoneType]:
+        return loop.sleep(UInt64(ms) * 1_000_000)
+
+    # names.ts:    export declare function lookup(name: string): Task<string[]>;
+    struct Lookup(Work):
+        comptime Result = List[String]
+        var name: String
+        def __init__(out self, name: String): self.name = name
+        def run(deinit self) raises -> List[String]: return addresses(self.name)
+    def lookup(mut loop: Loop, name: String) -> Pending[List[String]]:
+        return loop.work(Lookup(name))
+
+**The rest is written in Tsonic.** A socket needs a few native functions that do not wait, and `readable`:
+
+    export async function receive(socket: Socket, count: uint32): Task<uint8[]> {
+        while (true) {
+            const part = tryreceive(socket, count);        // null: nothing there yet
+            if (part !== null) return part;
+            await readable(socket.descriptor);
+        }
+    }
+
+On Linux a process (`pidfd_open`), a signal (`signalfd`) and a change of a folder (`inotify`) are descriptors as well.
+
+**Rules for a native file.**
+
+- A descriptor has at most one wait for reading and one for writing. A second one raises. The descriptor stays open until its wait has ended or was closed.
+- A function that begins something keeps no loan of an input. It takes copies.
+- `Work`, its result and what a `Sender` sends change their thread. The author states that they can.
+- `run` and a sender have no `Loop` and call nothing of the program.
+- A failure of a `Handler` ends the program like an error of `main` that nobody caught.
+
+**Waiting.** The loop sleeps in `epoll_pwait2` until the earliest time. A descriptor is registered at its first wait. The inbox has an `eventfd` with which another thread wakes the loop. Both are made at the first wait for something outside, so a program without one opens nothing. After waking the loop handles the inbox, then the descriptors, then the times. A program must not rely on this order. macOS needs `kqueue` in the same place.
+
+**The pool** belongs to the loop, because Mojo has no variables outside of functions; a program with one loop has one pool. It is made at the first `work` and has at most 4 threads, each started when there is work and all others are busy. When the loop ends, work that has not begun is released, and nobody waits for work that runs: its thread releases the result.
+
+**State of a library.** A native file cannot keep anything between two calls by itself. It gets a place in the loop:
+
+    struct Counts(Movable, Deinitable):
+        var of: Dict[String, UInt32]
+        def __init__(out self): self.of = {}
+
+    # count.ts:    export declare function count(label: string): uint32;
+    def count(mut counts: Counts, label: String) -> UInt32: …
+
+- The state is a struct of a native file of the same package with `__init__(out self)`. A function that needs it has it as an input for change before those of its declaration. There is one value for each thread and struct. It is made at the first call and released once with the loop.
+- **The place has a number** that the backend gives while it writes the output, so a call finds it without a search. It is a place like that of a constant which the loop keeps ([part 2](02-values.md#11-constants)): `count(loop.kept(3, state[Counts])[], label)`.
+- A function with a state has no function as an input, so it cannot be called again while it changes the state. MOJO_LINK names such a function.
+- A function that needs neither the loop nor a state gets nothing. For all others the caller has the loop as an input, which `Callers` of `Program` finds from the external functions that the backend marks.
+
+**The token.** A `Sender[T]` has a token and a share of the inbox, which is a block of its own that lives as long as the loop or a sender.
 
 | | The sender | The owner of the loop |
 | --- | --- | --- |
-| a result that may change its thread | puts it into the inbox and wakes the loop | takes it out. If the token is good, the result goes into the frame. If it is stale, the result is released here. |
-| the loop is gone | releases it, if the `protocol` of the operation says that it may. Otherwise the loop has to remain until the delivery, or until the operation has confirmed that it was stopped. | |
-| a result that is bound to the thread of the owner | never has it. It sends only the token. | the value is made here, from what the operation left, and used or released here |
+| a result that may change its thread | puts it into the inbox and wakes the loop | takes it out. If the token is good, the result goes into the `Pending`. If it is stale, the result is released here. |
+| the loop is gone | releases it | |
+| a result that is bound to the thread of the owner | never has it. It sends only a sign, `Sender[NoneType]`. | the value is made here, from what the operation left, and used or released here |
 
 - **Who is first decides.** A sender asks under the lock whether the inbox is open, and puts its result in, in the same step. From then on the loop owns the result. The end of the loop closes the inbox under the same lock. So each result has exactly one owner at every moment.
-- A result that can be taken only once is taken here even after a close, and then released.
-- Closing does not wait for an operation outside. An operation that still runs after the close may keep no loan of an input.
-- A sender never gets a pointer to a frame.
+- Closing does not wait for an operation outside. A sender never gets a pointer to a frame.
 
 **Tried** (P17): the example of [section 3](#3-where-a-frame-lies), and 20,000 rounds in which a task is closed while another thread sends its item. The four outcomes all occurred: taken, closed with the wake already in the queue, item came late, loop was gone. The slot was used again at once and never got a wrong wake. Every item was released exactly once, also under the address checker and the thread checker. These programs had a queue for ready tasks beside the inbox, which this design does not have any more. The tokens are the same.
 
@@ -244,9 +320,10 @@ The signature of the entry says whether it gives a task, not the form of its bod
 | the text of a frame, a wait, the way back into two loops and a branch | output |
 | the example of section 3; 1,000,000 awaits of ended tasks without a growing stack and without an entry; a chain of tasks that end after each other | programs |
 | every state of the table in section 6, each with and without an error in the cleanup | programs |
-| the rounds of P17 and P22 with the final loop: a second sender, a late delivery, a slot that is used again, the end of the loop against a delivery; also with the thread checker | runtime, programs |
+| the rounds of P17 and P22 with the final loop: a sender that goes away, a late delivery, a slot that is used again, the end of the loop against a delivery; also with the thread checker | runtime, programs |
 | the thread of entry, of each step, of the close and of the release, for a task, a generator and an async generator; two loops on two threads; a value across a wait that may not change its thread | programs |
 | an entry of each kind: ends at once, fails before it returns, fails later, fails while it closes, is woken by a timer from sleep, loses its last sender, waits for something that nothing can end | programs |
 | an exported function with the loop as an input, called from Mojo | programs |
+| two waits for one descriptor, a closed pipe, a regular file, 1,000 times in random order, work that fails, work that runs when the loop ends, a handler that cancels itself, a state used from two modules | runtime |
 | an async generator whose item arrives while the function around it waits: one item for each request | programs |
 | items of a sequence, five nested awaits | cost |

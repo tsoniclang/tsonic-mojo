@@ -48,6 +48,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         pattern_search.mojo   the search of a pattern in a text (not written yet)
         pattern_steps.mojo    from the text of a pattern to its steps (not written yet)
         place.mojo            the functions that make a loan (not written yet)
+        pool.mojo             the threads for blocking work (not written yet)
         position.mojo         places in a text (not written yet)
         sequence.mojo         sequences in a block (not written yet)
         shared.mojo           `Shared` and `Weak` (not written yet)
@@ -267,6 +268,7 @@ One `Tree` for each output module: rows that refer to each other by position, li
 - `main` is taken in every module except the start file. Mojo sees the start of a program in it wherever it stands, and does not let it raise a `Failure`.
 - A name of the program can hide a name of Mojo's prelude, such as `List`. Then the printer imports the hidden name under a free one, only in this module.
 - **Between modules.** Mojo has no name for an export that differs from the name of the function. So `selection/names` gives every function and constant of a module its name before any module is written. The printer gives the definition exactly this name and moves everything else out of its way.
+- **A constant of a class** is a constant of the module with the name of both: `Math.PI` is `Math_PI`. So two classes can have a constant with the same name, and a caller in Mojo recognises it. `Program` gives the class beside the name. If a name is taken, it gets a number like every other.
 - **A function without a name in the source**, such as one made by `code`, gets the name of the function that contains it, with a number.
 - **Records and unions** have no name in the source. They are structs of `tsonic_types.mojo` ([section 9](#9-files-of-a-build)): `Record_1`, `Union_1`, numbered in the order of `types()`. A comment above each struct has its type as the source writes it.
 - **The module of the language**, which has `Indexed` and has an empty path in `Program`, becomes `tsonic_program/tsonic_language.mojo`.
@@ -291,8 +293,9 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `function` | function values, the head of an environment, `known` and `knownmut` for the pointer in a function value or an interface value | `block`, `loop`, `failure` |
 | `shared` | `Shared`, `Weak`, with atomic or plain counts | `block` |
 | `mutex` | lock, guard, the failure if the owner locks again | `failure` |
-| `loop` | `Loop`, `Token`, the inbox, the constants that are made once, `Sender` for native code | `block` |
-| `task` | `Task` in a block, `Pending` | `loop`, `failure` |
+| `loop` | `Loop`, `Token`, the inbox, descriptors, times, `Handler` and `Timer`, constants and states that are made once | `block`, `failure` |
+| `pool` | the threads for blocking work | `loop` |
+| `task` | `Task` in a block; `Pending`, `Sender`, `Work` | `loop`, `pool`, `failure` |
 | `sequence` | `Sequence` and `AsyncSequence` in a block | `loop`, `failure` |
 | `unknown` | `Unknown` and its questions | `number_text` |
 | `pattern`, `pattern_steps`, `pattern_search` | [part 4](04-functions.md#13-regular-expressions) | `text`, `position`, `unicode`, `list`, `failure`, `sequence` |
@@ -310,7 +313,7 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `diagnostic` | the codes and texts of what this target refuses, with the place | |
 | `exports` | the functions that a caller of the output can use | |
 | `links` | exactly one link for each external operation that is reached, with the same package, content and form | calling it |
-| `native` | the folder and the module of each native file | its contents |
+| `native` | the link and the module of each native file | its contents |
 | `modules` | the path of each output module, and what is defined in it | names inside |
 | `names`, `taken` | the name of each function and constant in its module | names inside a function |
 
@@ -335,11 +338,11 @@ Every step before `emit` is finished for the whole program first. If one of them
       tsonic_types.mojo               records and unions, only if there are any
       tsonic_program/<package>/<path>.mojo     one file for each module of the program
       tsonic_runtime/<file>.mojo      only the files that are used
-      tsonic_native/<package>         a link to the folder with the native files of that package
+      tsonic_native/<package>/        an empty `__init__.mojo` and a link to each `.mojo` file of that package
 
 - **`start.mojo`** is not part of a package. If it were, Mojo would have the module twice (P7).
 - **`tsonic_types.mojo`.** A closed record or union is one type in the whole program, so it has one struct in a place that every module can import. It imports the classes that it contains from their modules. Mojo allows modules that import each other in a circle, also for types that refer to each other (P7).
-- **Native files** are compiled in place and not copied (rule B2 in [part 13 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md#8-building)). The import is `from tsonic_native.app.views.render import paint`. The link to the folder gives every package a name of its own. With `-I src` alone, the folders `views` of two packages would be the same module. A folder that is no identifier, such as `my-views`, is written in backticks (P7).
+- **Native files** are compiled in place and not copied (rule B2 in [part 13 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md#8-building)). The import is `from tsonic_native.app.views_render import paint`: the path from the source folder with `_` in place of `/` ([part 6](06-libraries.md#8-native-files)). With `-I src` alone, the folders `views` of two packages would be the same module. A name that is no identifier, such as `my-views_render`, is written in backticks (P7).
 - The names begin with `tsonic_` so that they cannot hide a library.
 
 **Options.** `mojo build` needs three options from us, and one of them decides about correct results:
@@ -360,7 +363,7 @@ The command prints this whole line after a build ([part 7](07-command.md#4-check
 | --- | --- |
 | the list of section 1, the imports of section 2, the length of files | structure |
 | the text of each row of the tree; a struct with a reserved word as a field, beside functions called `Movable` and `fieldwise_init`; two runs of fields in one module; a type before its definition; an empty run is refused | output |
-| two packages with folders of one name, a folder that is no identifier, modules in a circle | programs |
+| two packages with folders of one name, `fs.ts` and `fs/promises.ts` with a native file each and a helper, a folder that is no identifier, modules in a circle | programs |
 | a build without our options is refused, and one with them gives the results of VALUES.md | programs |
 | a record and a union that three modules use | programs |
 
