@@ -131,6 +131,10 @@ export function declare(frame: mut<Frame>, source: Source, slot: SlotId, value: 
 export function give(frame: mut<Frame>, source: Source, variables: Variables, slot: SlotId, result: Result): void {
     const value = result.value;
     if (source.named(slot) !== null || frame.link.refused()) return;
+    if (source.empty(slot)) {
+        if (!result.late) frame.statement(new Evaluate(value, true));
+        return;
+    }
     const row = source.slot(slot);
     const type = contentType(frame.link, row.type, row.content);
     const held = heldAs(frame.link, row.type, row.content);

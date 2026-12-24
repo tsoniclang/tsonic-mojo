@@ -11,7 +11,7 @@ assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks])
 
 // The folder, the code of the end, and the checkers. `loops` is a library that a program in Mojo uses.
 const programs = [
-    ["primes", 0, []], ["fault", 1, []], ["tasks", 0, ["address", "thread"]], ["latefault", 1, ["address"]], ["stuck", 1, ["address"]],
+    ["primes", 0, []], ["nulls", 0, []], ["fault", 1, []], ["tasks", 0, ["address", "thread"]], ["latefault", 1, ["address"]], ["stuck", 1, ["address"]],
     ["loops", 0, ["address", "thread"]],
 ];
 

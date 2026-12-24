@@ -100,7 +100,8 @@ function noLoan(link: mut<Link>, to: TypeId, wanted: LoanForm): ExpressionId {
 
 export function widen(frame: mut<Frame>, source: Source, variables: Variables, operation: Widen): void {
     const content = source.slot(operation.result).content;
-    const given = stored(frame, source, operation.value, operation.from, content);
+    // What gave a `null` ran before, and the union only says that there is nothing.
+    const given = absence(source.program, operation.from) ? frame.link.tree.expressions.add(absent) : stored(frame, source, operation.value, operation.from, content);
     const value = content.owned() ? widenValue(frame.link, operation.from, operation.to, given) : widenLoan(frame.link, operation.from, operation.to, given);
     give(frame, source, variables, operation.result, new Result(value, false));
 }

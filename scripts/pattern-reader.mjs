@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { posix } from "node:path";
 import { commandSources, onMojo } from "./command-package.mjs";
 
-const instance = "tsonic", folder = "frontend/", native = "tsonic_native.";
+const instance = "tsonic", folder = "frontend/", natives = "tsonic_native.";
 const start = "frontend/patterns/start.ts", text = `import { is } from "../platform/core";
 import { readFlags } from "./flags";
 import { PatternMistake } from "./pattern";
@@ -45,11 +45,28 @@ function checked(api, sources) {
     return program;
 }
 
+// A class of the program can be called like a type of Mojo. In its own file the type of Mojo has another name then. In one file for all
+// it is the class.
+function distinct(texts) {
+    const renamed = /^from std\.\S+ import (\w+) as (\w+)\n/gm, taken = new Set(texts.flatMap(([, text]) => [...text.matchAll(renamed)].map(([, name]) => name)));
+    const word = name => new RegExp(`\\b${name}\\b`, "g");
+    return texts.map(([path, text]) => {
+        const natives = [...text.matchAll(renamed)];
+        let result = text.replace(renamed, "");
+        for (const name of taken) {
+            const own = natives.some(row => row[1] === name) || new RegExp(`^from tsonic_(?:types|program\\S*) import ${name}$`, "m").test(text);
+            if (own) result = result.replace(word(name), name + "Class");
+        }
+        for (const [, name, other] of natives) result = result.replace(word(other), name);
+        return [path, result];
+    });
+}
+
 // One file from the files of the output and the native files behind them. Mojo needs no order of the declarations, and functions with
 // the same name and other inputs can stand beside each other.
 function joined(texts) {
     const names = new Map(), imports = new Set(), bodies = [];
-    for (const [path, text] of texts) {
+    for (const [path, text] of distinct(texts)) {
         const own = [];
         for (const line of text.split("\n")) {
             const [, name] = /^(def .*|(?:struct|comptime|trait) \w+)/.exec(line) ?? [];
@@ -72,7 +89,7 @@ export async function patternReader(api) {
     for (const { id, source, name } of api.externals(program)) {
         const path = source.replace(/ts$/, "mojo");
         used.add(path);
-        api.linkFunction(options, id, native + path.slice(folder.length, -5).replaceAll("/", "."), "", name);
+        api.linkFunction(options, id, natives + path.slice(folder.length, -5).replaceAll("/", "."), "", name);
         api.linkNeeds(options, false, false, "");
     }
     const { project, diagnostic } = api.emitMojo(program, options);

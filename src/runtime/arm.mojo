@@ -1,5 +1,6 @@
 # Unions with a tag: the words of a stored one, and the loans of one.
 
+from std.memory import unsafe_memcpy
 from std.sys import size_of
 
 from .fault import wrongarm
@@ -63,8 +64,7 @@ def partsof[count: Int](words: Array[UInt64, count], tag: UInt32) -> UnionParts[
 def wordsin[count: Int](parts: UnionParts[_]) -> Array[UInt64, count]:
     """The words of the arm in a union of another size. The program has tested that this union has the arm."""
     var words = Array[UInt64, count](fill=0)
-    for i in range(min(count, parts.count)):
-        words.unsafe_get(i) = parts.words.unsafe_get(i)
+    unsafe_memcpy(dest=words.unsafe_ptr(), src=parts.words.unsafe_ptr(), count=min(count, parts.count))
     return words^
 
 

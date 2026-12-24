@@ -18,6 +18,7 @@ import type { Program } from "@program/program";
 import { kindArray, kindList } from "@types/domains";
 import type { Layout } from "../layout/layout.js";
 import { plainType } from "../layout/shape.js";
+import { absence } from "../layout/union.js";
 import { constructed } from "../selection/constructors.js";
 
 function temporary(rows: BodyRows, slot: SlotId): boolean {
@@ -47,6 +48,8 @@ export class Source {
     private arms: Uint32Vector;
     // Results of a `Pin`. They hold nothing.
     private pins: Uint32Vector;
+    // Results that are `null` and become a union. What gives them is a statement, and the union needs no value.
+    private nulls: Uint32Vector;
 
     constructor(program: Program, layout: Layout, code: Verified, body: uint32) {
         const count = code.body.rows.slots.count();
@@ -63,6 +66,7 @@ export class Source {
         this.arms = zeros(count);
         this.crossings = zeros(code.body.rows.operations.count());
         this.pins = zeros(count);
+        this.nulls = zeros(count);
         for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) this.end(new Id<ReleaseStep>(position));
         const writes = resultCounts(code.body);
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
@@ -71,13 +75,18 @@ export class Source {
             if (is<Move>(operation)) this.keep(operation.place);
             if (is<Borrow>(operation)) this.stand(operation.place, false);
             else if (is<Copy>(operation)) this.stand(operation.place, true);
-            if (is<Widen>(operation) && is<Id<Slot>>(operation.value)) this.arms.replace(operation.value.position, 1);
+            if (is<Widen>(operation) && is<Id<Slot>>(operation.value)) this.widen(operation, operation.value);
             // A sequence comes back into its slot.
             const back = returnedTo(operation);
             if (back !== null) this.kept.replace(back.position, 1);
             if (is<Pin>(operation)) this.pins.replace(operation.result.position, 1);
             else if (is<Borrow>(operation) && writes.at(operation.result.position) === 1) this.name(code.body.rows, operation);
         }
+    }
+
+    private widen(this: mut<Source>, operation: Widen, value: SlotId): void {
+        this.arms.replace(value.position, 1);
+        if (absence(this.program, operation.from) && temporary(this.code.body.rows, value)) this.nulls.replace(value.position, 1);
     }
 
     // While the loan is there, nothing replaces the place or something around it. So a way with only fields and inputs
@@ -161,7 +170,7 @@ export class Source {
 
     // Whether the value of a temporary is written where it is used.
     nested(id: SlotId): boolean {
-        return this.nesting.nests(id) && this.kept.at(id.position) === 0 && this.pins.at(id.position) === 0;
+        return this.nesting.nests(id) && this.kept.at(id.position) === 0 && this.pins.at(id.position) === 0 && this.nulls.at(id.position) === 0;
     }
 
     // The place that stands for the loan in this slot, or null.
@@ -170,6 +179,7 @@ export class Source {
         return place === 0 ? null : new Id<Place>(place - 1);
     }
 
+    empty(id: SlotId): boolean { return this.nulls.at(id.position) !== 0; }
     pin(id: SlotId): boolean { return this.pins.at(id.position) !== 0; }
     // Whether nobody can see the copy in this temporary, because one call only reads it.
     spare(id: OperationId, result: SlotId): boolean {

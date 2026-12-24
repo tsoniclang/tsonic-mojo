@@ -300,7 +300,8 @@ export class Code {
     // An else that holds only another if continues the chain.
     private branch(this: mut<Code>, first: If): void {
         let row = first;
-        this.text.out.text("if ");
+        // Only a test that always holds is written as a literal.
+        this.text.out.text(is<TruthLiteral>(this.tree.expressions.at(first.test)) ? "comptime if " : "if ");
         while (true) {
             this.expression(row.test, choiceStrength);
             this.text.out.text(":");

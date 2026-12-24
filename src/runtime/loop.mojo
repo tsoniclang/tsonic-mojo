@@ -210,15 +210,20 @@ struct Loop(Movable):
 
     @always_inline
     def keep[T: Deinitable & Movable](mut self, number: Int, make: def() thin -> T) -> Pointer[T, MutUnsafeAnyOrigin]:
-        if number >= len(self.numbers) or self.numbers[number] == 0:
+        # Programs call it thousands of times. A subscript of a list would be written out with its check in each of them.
+        if number >= len(self.numbers) or self.numbers.unsafe_ptr()[unsafe_offset=number] == 0:
             self.fill(number, make)
-        return self.kept[Int(self.numbers[number]) - 1].at.unsafe_bitcast[T]().unsafe_origin_cast[MutUnsafeAnyOrigin]()
+        var position = Int(self.numbers.unsafe_ptr()[unsafe_offset=number]) - 1
+        return self.kept.unsafe_ptr()[unsafe_offset=position].at.unsafe_bitcast[T]().unsafe_origin_cast[MutUnsafeAnyOrigin]()
 
     @no_inline
     def fill[T: Deinitable & Movable](mut self, number: Int, make: def() thin -> T):
+        self.enter(number, Block(make()))
+
+    def enter(mut self, number: Int, var block: Block):
         while len(self.numbers) <= number:
             self.numbers.append(0)
-        self.kept.append(Block(make()))
+        self.kept.append(block^)
         self.numbers[number] = UInt32(len(self.kept))
 
     # The waits of a library.

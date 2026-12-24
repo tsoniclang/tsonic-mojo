@@ -1,16 +1,18 @@
 import { IdList } from "@base/id-list";
 import { is, type mut, type uint32 } from "@platform/core";
+import type { Block } from "../tree/block.js";
 import { Binary, Choice, Unary } from "../tree/expression.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
 import { TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { operatorAnd, operatorEqual, operatorNot, operatorNotEqual, operatorOr } from "../tree/operator.js";
 import { Evaluate, If, type Jump, jumpBreak, type Statement, While } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
-import { binary, type ExpressionId, invoke1, unary } from "./expression.js";
+import { binary, type ExpressionId, invoke1, truth, unary } from "./expression.js";
 import type { Frame } from "./frame.js";
 
 export function negated(tree: mut<Tree>, value: ExpressionId): ExpressionId {
     const row = tree.expressions.at(value);
+    if (is<TruthLiteral>(row)) return truth(tree, !row.value);
     if (is<Unary>(row) && row.operator.same(operatorNot)) return row.operand;
     if (is<Binary>(row)) {
         if (row.operator.same(operatorEqual)) return binary(tree, operatorNotEqual, row.left, row.right);
@@ -36,7 +38,29 @@ export function choice(tree: mut<Tree>, test: ExpressionId, yes: ExpressionId, n
     return tree.expressions.add(new Choice(test, value, no));
 }
 
+// if True: …, for a test whose answer the type gives. Its block keeps the names inside apart, and Mojo sees that it always runs.
+function certain(tree: mut<Tree>, statements: IdList<Statement>): Statement | null {
+    if (statements.count() === 0) return null;
+    const test = truth(tree, true);
+    const block = tree.block(statements);
+    return new If(test, block, null);
+}
+
+// The block of an `else`. A test that always holds needs no `if` there.
+function otherwise(tree: mut<Tree>, no: IdList<Statement>): Block {
+    const only = no.count() === 1 ? tree.statementAt(no.at(0)) : null;
+    if (only === null || !is<If>(only)) return tree.block(no);
+    const test = tree.expressions.at(only.test);
+    return is<TruthLiteral>(test) && test.value ? only.yes : tree.block(no);
+}
+
 export function branch(frame: mut<Frame>, test: ExpressionId, yes: IdList<Statement>, no: IdList<Statement>): void {
+    const known = frame.link.tree.expressions.at(test);
+    if (is<TruthLiteral>(known)) {
+        const one = certain(frame.link.tree, known.value ? yes : no);
+        if (one !== null) frame.statement(one);
+        return;
+    }
     if (yes.count() === 0 && no.count() === 0) return frame.statement(new Evaluate(test, false));
     if (yes.count() === 0) {
         const other = negated(frame.link.tree, test);
@@ -44,7 +68,7 @@ export function branch(frame: mut<Frame>, test: ExpressionId, yes: IdList<Statem
         return frame.statement(new If(other, block, null));
     }
     const first = frame.link.tree.block(yes);
-    const second = no.count() === 0 ? null : frame.link.tree.block(no);
+    const second = no.count() === 0 ? null : otherwise(frame.link.tree, no);
     frame.statement(new If(test, first, second));
 }
 

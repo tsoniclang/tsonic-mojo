@@ -202,6 +202,7 @@ A number and a pointer: which class it is, and the object. Each interface that i
 | --- | --- |
 | `Choose` | `if`, `else`; `a if c else b` if both sides are short expressions |
 | a chain of `Choose`, each in the block `no` of the one before | `elif`. It is followed in a loop, so a `switch` with many cases needs no deep stack here and no deep nesting in the output. |
+| a test whose answer the type gives, such as the last arm of a union | no test. In a chain it is the `else`. In front of a chain the block stays as `comptime if True:`, so that its names stay apart, and the other side is left out. |
 | `Choose` with a value, of which one side leaves | `if` for the side that leaves; the other side goes on after it without a block |
 | `Loop` with a step | `while True:` with the body, then the step. `while c:` if the loop begins with its condition. |
 | `Leave` of a loop | `break`, `continue` |
