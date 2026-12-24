@@ -25,7 +25,7 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
-**The next step.** 2,476 of the 2,539 shared cases with calls are emitted, and 2,454 of them give their results with Mojo. The others are corrected by cause. Then come tasks and sequences.
+**The next step.** 2,476 of the 2,539 shared cases with calls are emitted, and 2,452 of them gave their results in the last whole run. 20 of the other 24 are right since then, and 4 wait for finalizers that leave (`emit/finalizer`). Then come tasks and sequences.
 
 ## 2. Open files
 
@@ -76,13 +76,11 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 
 ## 4. The shared compiler
 
-**What is still asked for.** Everything else that this target asked for is built, and the files that need it use it: `Callers`, `Releasing` and `TypeContents` in `layout/layout`, `Stays` in `layout/environment`, `Frames` in `layout/suspended`, `SharedOwners` in `layout/thread`, `lateNesting` in `emit/source`.
+**What is still asked for.** Everything else that this target asked for is built, and the files that need it use it: `Refusal`, `siteOf` and `unsupported` of `@program/refusal` in `emit`, `project` and `selection`, `Callers`, `Releasing` and `TypeContents` in `layout/layout`, `Stays` in `layout/environment`, `Frames` in `layout/suspended`, `SharedOwners` in `layout/thread`, `lateNesting` in `emit/source`.
 
 | Id | Question | Needed for | State |
 | --- | --- | --- | --- |
 | S3 | what lives across a suspension beside `live`: flags, the sequence of a loop, the places of a loan that is made again | the fields of a frame (`emit/suspend`, slice 8) | to be compared with `Verified` before slice 8 begins |
-| S10 | values of `protocol` | results that native code gives later (`emit/library`, slice 10) | proposal below |
-| S15 | a common form for "not supported yet": code, place, name of the feature | refusals of every target that is not finished | not described |
 
 Built and not used here yet: `Supply` of `@program/supply`, which finds the link of each external function. `selection/links` still compares ids itself and changes in slice 10, together with the links that the reader of packages gives.
 
@@ -101,13 +99,6 @@ Built and not used here yet: `Supply` of `@program/supply`, which finds the link
 | `switch` over numbers and texts | nothing: comparisons and branches | `unions/value-cases` |
 | `{ ...person, age: 56 }` | nothing: `Unpack` and a literal | `records/literals` |
 | `insert`, `...` in a list, `replaceAll` | `emit/list`, `emit/text` | `lists/insert`, `lists/spread` |
-
-**S10, proposed as the first value of `protocol`, "settled by native code":**
-
-1. The result or an error is given once, on any thread. Either side can end first.
-2. Another thread can give only a value that may change its thread, or a sign without a value. A result that is bound to the thread of the owner is made, used and released there.
-3. The program goes on, closes and releases on the thread where the task was started.
-4. Closing ends the wait. An operation that still runs after it keeps no loan of an input. If its outcome can be released only on the thread of the owner, the loop stays until the delivery or until the operation has confirmed that it was stopped. Otherwise the protocol says that the sender may release it.
 
 ## 5. Mistakes in Mojo 1.3.0 and the right form
 

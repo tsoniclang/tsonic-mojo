@@ -88,7 +88,7 @@ What it does not have, and what follows:
 | `value` | none ([section 3](#3-reading)) |
 | `handle` | none by itself. Mojo has no general sign for a handle: a type that can be copied may be plain data or, as `ArcPointer`, a second name for the same object. Only written rules can state it. |
 
-A struct that would need a category or a `protocol` that the shared compiler does not take yet is left out with this reason. It is never described as something else to get around this.
+A struct that would need a category that the shared compiler does not take is left out with this reason. It is never described as something else to get around this.
 
 **Functions of the program as inputs.** A library compiles its function for the type of the closure. The call has a small closure of Mojo around our function value ([section 7](#7-links-and-calls)). An origin does not prove that the library made no copy of the function. So `calls` is "during the call" only with a proof: written rules, or a function of Mojo's own library in our list whose documentation says it. Otherwise it has its careful value, and a function with loans in its captures is refused (LINK10).
 
@@ -110,7 +110,8 @@ A struct that would need a category or a `protocol` that the shared compiler doe
 | `accepts` | `no` if the parameter is not `raises`. Else `native`: that a function of the program may fail does not say that the library passes the failure on. `passes` comes only from written rules. |
 | `ends`, `reenters` | not stated, so they have their careful values |
 | `values` | none: Mojo has no types for single values |
-| `protocol` | none from a package. A native file states it in its rules. |
+
+**A task has no fact of its own** ([part 14 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-libraries-and-target-files.md)). The function of a native file for a `Task<string>` gives a `Pending[String]`, and the types say everything about it.
 
 **Guarantee.** "A loan goes only where its origin stands" is the guarantee of Mojo for code without unsafe parts. Mojo does not mark unsafe code in a signature unless its name says so. A library that breaks its own signature is outside of what can be proved, as with every description. The sources of a result include inputs that are passed by value and contain a loan, such as a `Span`. The guarantee is about where a loan goes. It says nothing about `requires`, about threads, or about whether two inputs may overlap.
 
