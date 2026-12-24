@@ -18,6 +18,7 @@ What is open, in which order it is written, and how it is checked. The design do
 | `node --test test/cases.test.mjs` | runs every shared case that is emitted with Mojo and compares the results |
 | `node --test test/runtime.test.mjs` | each file of the runtime, optimized and with the address checker. `--test-name-pattern=text` takes one of them. |
 | `node --test test/command.test.mjs` | type-checks and builds `command` and `libraries` with `tsonic-js`, and builds a package with the result |
+| `TSONIC_SELF=<folder of node-mojo> node --test test/self.test.mjs` | builds the finished command, lets it compile itself and compares the output |
 | `node scripts/unicode.mjs` | writes `src/runtime/unicode.mojo` |
 | `npm test` | everything |
 
@@ -25,7 +26,7 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
-**The next step.** All shared cases with calls run and give their results. Programs with packages of Mojo and with native files run too. Next comes slice 11.
+**The next step.** The compiler compiles itself with this backend, and its output is that of the compiler on Node. What is left is in [section 2](#2-open-files) and in slice 11.
 
 ## 2. Open files
 
@@ -45,9 +46,9 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 | 6 | Lists, slices, positions, floats as text, maps and sets, loops over all of these. **Done.** | the shared cases about them, and the cost against programs by hand |
 | 7 | Function values, interface values, `Shared`, `Weak`, `Atomic`, `Mutex`. **Done.** | a program with threads from a native file runs under both checkers |
 | 8 | Tasks, sequences, async generators, `for await`, `Pending`, the entry that waits. **Done**; the runtime test for two waits on one descriptor and closed pipes covers what the page lists only in part. | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests) |
-| 9 | The engine for patterns. **Done**, except `new RegExp`, which waits for slice 11. | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns |
+| 9 | The engine for patterns. **Done.** | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns |
 | 10 | The reader of packages, native files, `Unknown`, the command. **Done.** | `tsonic-mojo build` builds a program that uses `std` and a small package from pixi |
-| 11 | The compiler compiles itself with this backend; the native command | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) |
+| 11 | The compiler compiles itself with this backend; the native command. The output is equal. Open: the test of the finished command, the places that still refuse something, and the complete run. | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) |
 
 ## 4. The shared compiler
 
@@ -103,6 +104,13 @@ Built and not used here yet: `Supply` of `@program/supply`, which finds the link
 | `mojo doc` for a single file with `from .other import` | `mojo doc` for the folder with `__init__.mojo`, with `-I` for what it imports | the relative import has no package |
 | `-> ref[values] T` for an element of a `List` | `-> ref[values[0]] T` | the elements have an origin of their own |
 | `T.MAX`, `StringSpan(text)` as a result with `origin_of(text)` | `T.max`; take `StringSpan[o]` and give it | the bytes of a text have an origin of their own |
+| a `with` block that returns inside | a `return` after it as well | Mojo does not see that the block always leaves |
+| `Optional` from a `StaticString` constant | `Optional[String](x)` | the type is not found otherwise |
+| one C function with two signatures of `external_call` | one signature for the whole program ([part 6](design/lld/06-libraries.md)) | the second one is refused |
+| the address of a buffer given to C as an `Int` | `_ = buffer^` behind the last read | a value ends after its last use, and an `Int` is none |
+| `list[i]` in a function that is written out in many places | `unsafe_ptr()[unsafe_offset=i]` after a check | the subscript is about 1,350 lines of LLVM at `-O0`, and this one about 10 |
+| `x.at().a = b` after `takefrom(x.at().a)` | `fillplace(x.at().a, b)` | the assignment releases what was moved out |
+| a loan of a variable of an inner block that is used behind the block | declare the variable outside, as a `Keep` | Mojo ends a variable with its block, also under a wildcard |
 | a name that begins with `__`, except `__init__` and `__deinit__` | the documented name | it changes without notice |
 
 `mojo doc FILE` prints everything that Mojo knows about a module of its library.
