@@ -92,6 +92,11 @@ def flatoption[T: Movable](var value: Optional[Optional[T]]) -> Optional[T]:
 
 
 @always_inline
+def endvalue[T: Deinitable & Movable](var value: T):
+    """Ends the value here. In the function that owns it, a loan with a wildcard that is used later would keep it."""
+    pass
+
+
 def forget[T: Movable](var value: T):
     """The end of a value whose parts are gone already."""
     MaybeUninit(value^).unsafe_forget()

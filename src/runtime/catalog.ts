@@ -166,6 +166,7 @@ export const runtimeFillplace = new RuntimeName(placeFile, "fillplace", false);
 export const runtimeExchangeplace = new RuntimeName(placeFile, "exchangeplace", false);
 export const runtimeTakeOption = new RuntimeName(placeFile, "takeoption", false);
 export const runtimeFlatoption = new RuntimeName(placeFile, "flatoption", false);
+export const runtimeEndvalue = new RuntimeName(placeFile, "endvalue", false);
 export const runtimeForget = new RuntimeName(placeFile, "forget", false);
 export const runtimeValueas = new RuntimeName(placeFile, "valueas", false);
 export const runtimeWhich = new RuntimeName(placeFile, "Which", false);

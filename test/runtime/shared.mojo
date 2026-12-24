@@ -1,10 +1,9 @@
 # Values with several owners, locks, and both on several threads. The thread checker runs it too.
-from std.atomic import Atomic
 from std.sys import exit
 from tsonic_runtime.fault import Failure
 from tsonic_runtime.loop import Loop
-from tsonic_runtime.mutex import Mutex, lockmutex
-from tsonic_runtime.place import Planned, Read
+from tsonic_runtime.mutex import Mutex, cell, lockmutex
+from tsonic_runtime.place import Planned, endvalue
 from tsonic_runtime.shared import Shared, Weak, releaseshared, sharedvalue, upgradeweak, weakof
 from tsonic_runtime.task import Pending, Work
 
@@ -53,10 +52,10 @@ def owners(mut checks: Checks):
     checks.that(sharedvalue(second)[].byte_length() == 45, "the value of a second owner")
     var third = upgradeweak(weak)
     checks.that(third is not None, "a weak owner while others live")
-    _ = first^
-    _ = second^
+    endvalue(first^)
+    endvalue(second^)
     checks.that(upgradeweak(weak) is not None, "one owner is left")
-    _ = third^
+    endvalue(third^)
     checks.that(upgradeweak(weak) is None, "no owner is left")
     var ends = 0
     var loud = Shared[Loud, True](Loud(ends))
@@ -67,15 +66,15 @@ def owners(mut checks: Checks):
 
 def locks(mut checks: Checks) raises Failure:
     var mutex = Mutex[Int32](4)
-    var guard = lockmutex(mutex, "a")
-    guard.at() += 1
+    var held = lockmutex(mutex, "a")
+    held.at() += 1
     var text = String()
     try:
         var again = lockmutex(mutex, "b")
         again^.release()
     except failure:
         text = failure.text + " " + String(failure.place)
-    guard^.release()
+    held^.release()
     checks.that(text == "The lock is already held b", "a lock that its thread holds: " + text)
     var last = lockmutex(mutex, "c")
     checks.that(last.at() == 5, "the value behind the lock")
@@ -84,14 +83,14 @@ def locks(mut checks: Checks) raises Failure:
 
 struct State(Movable):
     var total: Mutex[List[Int]]
-    var ends: Shared[Atomic[DType.int64], True]
+    var ends: Shared[Int64, True]
 
-    def __init__(out self, ends: Shared[Atomic[DType.int64], True]):
+    def __init__(out self, ends: Shared[Int64, True]):
         self.total = Mutex[List[Int]](List[Int]())
         self.ends = ends.copy()
 
     def __deinit__(deinit self):
-        _ = sharedvalue(self.ends)[].fetch_add(1)
+        _ = cell(sharedvalue(self.ends)[]).fetch_add(1)
 
 
 struct Adds(Work):
@@ -112,16 +111,24 @@ struct Adds(Work):
             var up = upgradeweak(weak)
             found += 1 if up is not None else 0
             try:
-                var guard = lockmutex(sharedvalue(owner)[].total, "work")
-                guard.at().append(self.number * 2000 + i)
-                guard^.release()
+                var held = lockmutex(sharedvalue(owner)[].total, "work")
+                held.at().append(self.number * 2000 + i)
+                held^.release()
             except failure:
                 raise Error(failure.text)
         return found
 
 
+def ended(mut loop: Loop, var pending: Pending[Int]) -> Int:
+    try:
+        return loop.finish(pending^, "threads")
+    except failure:
+        print("wrong:", failure.text)
+        return 0
+
+
 def threads(mut checks: Checks, mut loop: Loop) raises Failure:
-    var ends = Shared[Atomic[DType.int64], True](Atomic[DType.int64](0))
+    var ends = Shared[Int64, True](Int64(0))
     var state = Shared[State, True](State(ends))
     var weak = weakof(state)
     var all = List[Pending[Int]]()
@@ -129,21 +136,21 @@ def threads(mut checks: Checks, mut loop: Loop) raises Failure:
         all.append(loop.work(Adds(state, number)))
     var found = 0
     while len(all) > 0:
-        found += loop.finish(all.pop(), "threads")
+        found += ended(loop, all.pop())
     all^.deinit_with(gone)
     checks.that(found == 16000, "a weak owner on another thread")
-    var guard = lockmutex(sharedvalue(state)[].total, "main")
+    var held = lockmutex(sharedvalue(state)[].total, "main")
     var seen = List[Bool](length=16000, fill=False)
-    for value in guard.at():
+    for value in held.at():
         seen[value] = True
     var right = 0
     for there in seen:
         right += 1 if there else 0
-    checks.that(right == 16000 and len(guard.at()) == 16000, "every value once")
-    guard^.release()
-    checks.that(sharedvalue(ends)[].load() == 0, "the owner here is left")
-    _ = state^
-    checks.that(upgradeweak(weak) is None and sharedvalue(ends)[].load() == 1, "it ends once")
+    checks.that(right == 16000 and len(held.at()) == 16000, "every value once")
+    held^.release()
+    checks.that(cell(sharedvalue(ends)[]).load() == 0, "the owner here is left")
+    endvalue(state^)
+    checks.that(upgradeweak(weak) is None and cell(sharedvalue(ends)[]).load() == 1, "it ends once")
 
 
 def gone(var pending: Pending[Int]):

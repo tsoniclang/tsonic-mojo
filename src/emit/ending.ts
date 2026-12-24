@@ -6,11 +6,10 @@ import { Error, move, type mut, type uint32 } from "@platform/core";
 import { kindArray, kindGuard, kindList, kindMap, kindMutex, kindSequence, kindShared, produces } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
 import { ownStruct } from "../layout/class.js";
-import { foreign } from "../layout/release.js";
 import { insideOf } from "../layout/step.js";
 import { dispatched, onlyArm } from "../layout/union.js";
 import { concat, decimal } from "../platform/format.js";
-import { runtimeFailure, type RuntimeName, runtimePlanned, runtimeReleasearray, runtimeReleaselist, runtimeReleasemap, runtimeReleasemaybe,
+import { runtimeEndvalue, runtimeFailure, type RuntimeName, runtimePlanned, runtimeReleasearray, runtimeReleaselist, runtimeReleasemap, runtimeReleasemaybe,
     runtimeReleaseshared, runtimeValueas } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, receiver } from "../tree/expression.js";
@@ -47,6 +46,7 @@ function container(link: Link, type: TypeId): RuntimeName | null {
 
 // The call that ends a value with a planned release. `value` is moved into it.
 export function released(link: mut<Link>, type: TypeId, value: ExpressionId, loop: ExpressionId | null): ExpressionId {
+    if (link.layout.releasing.whole(type)) return runtimeCall(link, runtimeEndvalue, value);
     const looped = link.layout.releaseLooped(type);
     const step = link.layout.steps.at(type);
     if (step !== null) {
@@ -82,7 +82,7 @@ export function containerRelease(link: mut<Link>, type: TypeId, inside: TypeId, 
 
 // The statement that ends an owner. What Mojo releases by itself is only taken out of its place.
 export function ending(link: mut<Link>, type: TypeId, value: ExpressionId, loop: ExpressionId | null): Statement {
-    if (!link.layout.releasing.has(type) || foreign(link.program, type)) return new Evaluate(value, false);
+    if (!link.layout.releasing.has(type)) return new Evaluate(value, false);
     return new Evaluate(released(link, type, value, loop), true);
 }
 

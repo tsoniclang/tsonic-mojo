@@ -46,6 +46,10 @@ def twice(mut loop: Loop, mut counts: Counts, label: String) raises -> Pending[U
     return Pending[UInt32](count(counts, label))
 
 
+def mark(text: String):
+    print(text)
+
+
 def parse(text: String) raises -> Int32:
     return Int32(atol(text))
 
@@ -59,6 +63,9 @@ struct Meter(Movable):
 
     def __init__(out self, start: UInt32):
         self.sum = start
+
+    def __deinit__(deinit self):
+        print("end of", self.sum)
 
     def add(mut self, step: UInt32) raises:
         if step == 0:

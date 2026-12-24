@@ -36,8 +36,9 @@ test("a new package has the files of Mojo, and a `pixi.toml` that is there stays
 
 test("native files: later results, states, failures, a class, a folder beside a file, an installed library with its own", () => {
     for (const options of [[], ["-O1", "-g1", "--sanitize", "address"]]) {
-        const { code, errors } = builtBy(placed("natives" + options.length, "test/command/natives", [greeter]), options);
+        const { code, out, errors } = builtBy(placed("natives" + options.length, "test/command/natives", [greeter]), options);
         assert.equal(code, 0, errors);
+        assert.equal(out.slice(0, out.indexOf("outside")).trim().split("\n").join(", "), "304 name, end of 103, end of 102, end of 101, end of 100");
     }
 });
 

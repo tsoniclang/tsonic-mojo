@@ -1,4 +1,4 @@
-import { Meter, count, last, later, parse, sleep, twice } from "./clock";
+import { Meter, count, last, later, mark, parse, sleep, twice } from "./clock";
 import { kind } from "./files";
 import { depth } from "./files/deep";
 import { greeting } from "greeter";
@@ -13,6 +13,20 @@ function failure(work: () => string): string {
     } catch (error) {
         return error.message;
     }
+}
+
+class Box { meter: Meter; constructor(meter: owned<Meter>) { this.meter = move(meter); } }
+
+// Each one ends where its scope ends, also if a loan of something else is used later.
+function ends(names: string[]): void {
+    const name: borrow<string> = names[0];
+    {
+        const alone = new Meter(100);
+        const rows: Meter[] = [new Meter(101), new Meter(102)];
+        const box = new Box(new Meter(103));
+        mark(`${alone.total() + rows[0].total() + box.meter.total()} ${name}`);
+    }
+    mark(`outside ${name}`);
 }
 
 function meters(): void {
@@ -33,6 +47,7 @@ function meters(): void {
 
 export async function main(): Task<void> {
     await sleep(1);
+    ends(["name"]);
     same("later", await later("a", false), "<a>");
     let failed = "";
     try {

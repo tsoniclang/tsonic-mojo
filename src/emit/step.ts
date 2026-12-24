@@ -9,7 +9,7 @@ import { plainType } from "../layout/shape.js";
 import { insideOf } from "../layout/step.js";
 import { dispatched, onlyArm, tagged } from "../layout/union.js";
 import { concat, decimal } from "../platform/format.js";
-import { runtimeAddressof, runtimeDroparm, runtimeFailure, runtimeForget, runtimeReleases, runtimeSteparray, runtimeStepbox, runtimeSteplist,
+import { runtimeAddressof, runtimeDroparm, runtimeEndvalue, runtimeFailure, runtimeForget, runtimeReleases, runtimeSteparray, runtimeStepbox, runtimeSteplist,
     runtimeStepmap, runtimeStepmaybe, runtimeStepmaybebox, runtimeStepshared, runtimeTakefrom, runtimeUnionarm } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
@@ -163,8 +163,19 @@ function produced(step: mut<Step>): IdList<Statement> {
     return move(result);
 }
 
+// endvalue(takefrom(place)): what ends by its own destructor.
+function whole(step: mut<Step>): IdList<Statement> {
+    let result = new IdList<Statement>();
+    const place = step.place();
+    const value = runtimeCall(step.link, runtimeTakefrom, place);
+    const end = runtimeCall(step.link, runtimeEndvalue, value);
+    step.call(result, end);
+    return move(result);
+}
+
 // What the step of this type does.
 function content(step: mut<Step>): IdList<Statement> {
+    if (step.link.layout.releasing.whole(step.type)) return whole(step);
     if (step.link.program.types.kind(step.type).same(kindMutex)) return locked(step);
     if (dispatched(step.link.program.types.kind(step.type))) return hidden(step);
     if (produces(step.link.program.types.kind(step.type))) return produced(step);

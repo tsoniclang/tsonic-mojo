@@ -171,11 +171,12 @@ A place that was moved out and is filled again is followed by Mojo for variables
 | Group | Types | In Mojo |
 | --- | --- | --- |
 | nothing to do | numbers, `boolean`, loans, arrays and classes of these | a plain struct |
-| automatic | text, lists, maps and `Shared` of values without a hook; classes, records, unions and arrays of these | `Movable`, with the destructor of Mojo |
-| of a library | structs of a Mojo package that have no form of the language, such as a file | the struct as it is. Its destructor is right, but the plan says when: `_ = file^` stands where the release is due (P28). |
-| planned | everything whose release runs a function of the program, can fail, or releases a part that is planned or of a library; every type that can contain itself ([section 9](#9-deep-structures)); tasks, sequences, guards; interfaces, because an owned value has its object in a block; function types of which some value in the program owns something | `not Deinitable`, with a function `release` |
+| automatic | text, lists, maps and other `Shared` of values without a hook; classes, records, unions and arrays of these | `Movable`, with the destructor of Mojo |
+| of a library | structs of a Mojo package that have no form of the language, such as a file | the struct as it is. Its destructor is right, but the plan says when: `endvalue(file^)` stands where the release is due (P28). |
+| watched | `Shared<T>` without a planned part, if the program has a `Weak<T>`, which sees when the last owner ends | the struct of the runtime, ended by `endvalue` where the plan says |
+| planned | everything whose release runs a function of the program, can fail, or releases a part that is planned, watched or of a library; every type that can contain itself ([section 9](#9-deep-structures)); tasks, sequences, guards; interfaces, because an owned value has its object in a block; function types of which some value in the program owns something | `not Deinitable`, with a function `release` |
 
-Mojo destroys a value after its last use and not at the end of the scope (P1). For the planned group the moment and the order are part of the language, so a destructor of Mojo would run too early. Nobody can see when the memory of a text is freed, so the automatic group is left to Mojo, which does it at the earliest moment.
+Mojo destroys a value after its last use and not at the end of the scope (P1). For the planned group the moment and the order are part of the language, so a destructor of Mojo would run too early. It would also run too late: a loan with a wildcard that is used later keeps every value of the function alive, also one that was assigned to `_`. `endvalue(x^)` of the runtime is a function that takes the value, so it ends there. Nobody can see when the memory of a text is freed, so the automatic group is left to Mojo, which does it at the earliest moment.
 
 **A type is planned as a whole.** A struct of Mojo either is `not Deinitable` or is not, for all its values. If one closure of a function type owns something, every value of this type has a release. The value says whether there is anything to do: an environment begins with the function that releases it, or with none ([part 4](04-functions.md#6-function-values)). An owned interface value always has its object. A loan of either has a struct of its own, which has no release.
 
@@ -267,7 +268,7 @@ A chain of any length can be released: the release of a type that can contain it
 
 ## 10. What the platform releases by itself
 
-- Texts, lists of automatic values and other types with a form of the language: by their destructors, after the last use. Types of a library are released by their destructors too, but at the moment of the plan.
+- Texts, lists of automatic values and other types with a form of the language: by their destructors, after the last use. Types of a library and a watched `Shared` are released by their destructors too, but at the moment of the plan.
 - Structs of the automatic group: by the destructor that Mojo makes for their fields.
 - Everything else is released by the plan. Mojo has no collector and no finalizer that could do more.
 
@@ -278,5 +279,6 @@ A chain of any length can be released: the release of a type that can contain it
 | only the owners of G1 lend, and `tree/intrinsic` has no name for a cast or an untracked origin | structure |
 | loans in locals, results, fields and unions (sections 2 to 6), closures made in a round of a loop, the order of releases on every way out, errors of releases; each with the address checker, and without a block that is left | cases: `loans`, `closures`, `failure`, `unions` |
 | a loan of a temporary that leaves its block, and a field that gets a value after its value was moved out | programs: `lent`, `holes` |
-| an owner of a library whose last use is before the end of its scope | command |
+| owners of a library in a local, a list and a class, whose last use is before the end of their scope | command |
+| a weak owner that sees the end of the last owner, while loans of other values are in use | programs: `weak` |
 | 300,000 values inside each other: through the last part and the first, a list, a map, a union, an interface value, an environment and a `Shared` | programs: `deep` |

@@ -10,3 +10,4 @@ export declare class Meter {
     total(): uint32;
     static largest(): uint32;
 }
+export declare function mark(text: string): void;

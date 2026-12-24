@@ -6,19 +6,35 @@ import type { BodyList } from "@program/body-list";
 import type { Program } from "@program/program";
 import { Releasing as Owners } from "@program/releasing";
 import type { TypeContents } from "@program/type-contents";
-import { kindGuard, kindInterface, produces } from "@types/domains";
+import { kindGuard, kindInterface, kindShared, kindWeak, produces } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import type { Environments } from "./environment.js";
 
-// A type of a Mojo library. Its destructor is right, and the plan says when it runs.
+// A type of a Mojo library.
 export function foreign(program: Program, type: TypeId): boolean {
     const layout = program.rows.classLayout(type);
     return layout !== null && layout.form.external !== null;
 }
 
+// By type: one for a `Shared<T>` of a program that has a `Weak<T>`, which sees when the last owner ends.
+function watched(program: Program): Uint32Vector {
+    let values = zeros(program.types.count());
+    for (let position: uint32 = 0; position < values.count(); position += 1) {
+        const type = new Id<TypeRow>(position);
+        if (program.types.kind(type).same(kindWeak)) values.replace(program.types.argument(type, 0).position, 1);
+    }
+    let result = zeros(program.types.count());
+    for (let position: uint32 = 0; position < result.count(); position += 1) {
+        const type = new Id<TypeRow>(position);
+        if (program.types.open(type) || !program.types.kind(type).same(kindShared)) continue;
+        if (values.at(program.types.argument(type, 0).position) !== 0) result.replace(position, 1);
+    }
+    return move(result);
+}
+
 // The types whose release is work of this platform, without a hook.
 function countedTypes(program: Program, environments: Environments): Uint32Vector {
-    let own = zeros(program.types.count());
+    let own = watched(program);
     for (let position: uint32 = 0; position < program.types.count(); position += 1) {
         const type = new Id<TypeRow>(position);
         if (program.types.open(type)) continue;
@@ -36,6 +52,8 @@ function countedTypes(program: Program, environments: Environments): Uint32Vecto
 export class Releasing {
     // What the choice of the releases in the shared compiler asks.
     readonly owners: Owners;
+    // By type: one if its destructor is right, and the plan says when it runs.
+    private readonly own: Uint32Vector;
 
     constructor(program: Program, bodies: BodyList, contents: TypeContents, environments: Environments) {
         let own = countedTypes(program, environments);
@@ -47,10 +65,21 @@ export class Releasing {
         }
         contents.owned().spread(deep);
         for (let position: uint32 = 0; position < deep.count(); position += 1) if (deep.at(position) !== 0) own.replace(position, 1);
-        this.owners = new Owners(program, bodies, own);
+        const owners = new Owners(program, bodies, own);
+        let ended = zeros(program.types.count());
+        const seen = watched(program);
+        for (let position: uint32 = 0; position < ended.count(); position += 1) {
+            const type = new Id<TypeRow>(position);
+            const whole = seen.at(position) !== 0 && !owners.has(program.types.argument(type, 0));
+            if (whole || foreign(program, type)) ended.replace(position, 1);
+        }
+        this.own = move(ended);
+        this.owners = move(owners);
     }
 
     has(type: TypeId): boolean { return this.owners.has(type); }
+    // Whether the destructor of Mojo does the release, at the moment that the plan says.
+    whole(type: TypeId): boolean { return this.own.at(type.position) !== 0; }
     // Whether it can end with an error. Then what follows it has to be protected.
     throws(type: TypeId): boolean { return this.owners.throws(type); }
     // Whether the hook of the type can, without what the parts do.
