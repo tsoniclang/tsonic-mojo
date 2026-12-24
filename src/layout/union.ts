@@ -1,10 +1,10 @@
 import type { uint32 } from "@platform/core";
 import type { Program } from "@program/program";
-import { type Kind, kindAbsence, kindBoolean, kindIndex, kindUnion } from "@types/domains";
+import { type Kind, kindAbsence, kindBoolean, kindEntry, kindIndex, kindUnion } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
 
 // Mojo gets the value itself of such a type, and nobody sees an address of it.
-export function scalar(kind: Kind): boolean { return kind.numeric() || kind.same(kindBoolean) || kind.same(kindIndex); }
+export function scalar(kind: Kind): boolean { return kind.numeric() || kind.same(kindBoolean) || kind.same(kindIndex) || kind.same(kindEntry); }
 
 export function absence(program: Program, type: TypeId): boolean { return program.types.kind(type).same(kindAbsence); }
 

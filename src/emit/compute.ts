@@ -5,7 +5,7 @@ import type { SlotId } from "@core/slot";
 import { NumericDomain } from "@names/standard";
 import { Error, is, type mut } from "@platform/core";
 import { compareIdentity, compareText, compareTruth, NumericOperation, PlainSubject } from "@types/operators";
-import { runtimeSameplace } from "../runtime/catalog.js";
+import { runtimeSameobject } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
 import { type BinaryOperator, operatorEqual } from "../tree/operator.js";
@@ -27,9 +27,9 @@ function placeOf(frame: mut<Frame>, source: Source, id: OperationId, fails: bool
     return fails ? frame.link.place(source.code.body.rows.operations.at(id).origin) : null;
 }
 
-// `sameplace(a, b)`, whether two loans are of one object.
+// `sameobject(a, b)`, whether two loans are of one object.
 function identical(link: mut<Link>, operator: BinaryOperator, left: ExpressionId, right: ExpressionId): ExpressionId {
-    const same = runtimeCall2(link, runtimeSameplace, left, right);
+    const same = runtimeCall2(link, runtimeSameobject, left, right);
     return operator.text === operatorEqual.text ? same : negated(link.tree, same);
 }
 

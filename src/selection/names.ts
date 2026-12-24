@@ -50,6 +50,8 @@ export class OutputNames {
         this.constructors = move(constructors);
     }
 
+    // Whether the program can call it. The hook of a type whose values are never made is none of these.
+    reached(id: InstanceId): boolean { return rowAt(this.instances, id.position) !== null; }
     instance(id: InstanceId): string { return known(rowAt(this.instances, id.position)); }
     constant(id: ModuleConstantId): string { return known(rowAt(this.constants, id.position)); }
 }

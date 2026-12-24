@@ -105,6 +105,8 @@ export class Source {
     }
 
     pin(id: SlotId): boolean { return this.pins.at(id.position) !== 0; }
+    // Whether nobody uses what the operation computes.
+    spared(id: OperationId): boolean { return this.nesting.spares(id); }
     completes(id: OperationId): boolean { return this.code.facts.operations.at(id).completes; }
 }
 

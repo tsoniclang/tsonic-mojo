@@ -1,92 +1,125 @@
-// Structure only: everything that is not one call of the runtime is a stub.
-// Owns: the calls for operations of maps and sets, and the search `Find`.
-// Not here: how the map works (`runtime/map`), the places `keyat` and `valueat` (`emit/place`), `count` (`emit/list`).
-// Design: LLD 02 section 8, LLD 03 section 4. Follow src/emit/map.ts of tsonic-js. Different in Mojo: an entry is an `Int32`, less than
-// zero if there is none; the map of Mojo's library is not used, because it copies values.
-// Steps: 1. `make`, `has`, `put`; 2. `find`; 3. `look`, `found`; 4. `replace` with a planned release of the value.
-// Proved by: maps/*, loops/maps*, generics/containers.
 import { BuiltInTarget, type Call } from "@core/call";
 import type { Find } from "@core/compute";
 import type { OperationId } from "@core/operation";
 import { Error, is, type mut } from "@platform/core";
-import { builtExclude, builtFirst, builtFollowing, builtFound, builtGet, builtHas, type BuiltIn, builtInclude, builtLook, builtMap,
-    builtPut, builtReplace, builtSet, builtTake } from "@types/operations";
-import { runtimeExcludekey, runtimeGetcopy, runtimeIncludekey, type RuntimeName } from "../runtime/catalog.js";
-import { type ExpressionId, method0, method1 } from "./expression.js";
-import type { Frame } from "./frame.js";
-import { finish, input, plainCall } from "./operand.js";
+import { builtExclude, builtFirst, builtFollowing, builtFound, builtGet, builtHas, builtInclude, builtLook, builtMap, builtPut, builtReplace,
+    builtSet, builtTake } from "@types/operations";
+import type { TypeId } from "@types/type-rows";
+import { loanForm } from "../layout/loan.js";
+import { onlyArm } from "../layout/union.js";
+import { runtimeExcludekey, runtimeFlatoption, runtimeGetcopy, runtimeIncludekey, runtimeLookvalue, runtimeNeedentry, runtimePutentry,
+    runtimePutplanned } from "../runtime/catalog.js";
+import { intrinsicOptional } from "../tree/intrinsic.js";
+import { absent } from "../tree/literal.js";
+import { operatorGreaterEqual, operatorIsNot } from "../tree/operator.js";
+import { runtimeCall, runtimeCall2 } from "./apply.js";
+import { maybeValue } from "./arm.js";
+import { planned } from "./ending.js";
+import { binary, type ExpressionId, integer, invoke0, method0, method1, method2, typeValue } from "./expression.js";
+import { type Frame, Result } from "./frame.js";
+import type { Link } from "./link.js";
+import { finish, give, input, operand, plainCall } from "./operand.js";
+import { placeValue } from "./place.js";
 import type { Source } from "./source.js";
+import { typeOf1, valueType } from "./typing.js";
 import type { Variables } from "./variable.js";
 
-// m.take(k), m.first(), m.following(entry)
+// m.count(), m.has(k): a method of the map with the inputs in their order.
 function onMap(frame: mut<Frame>, source: Source, operation: Call, name: string): ExpressionId {
     const map = input(frame, source, operation, 0);
     if (operation.inputs.count === 1) return method0(frame.link.tree, map, name);
     const other = input(frame, source, operation, 1);
-    return method1(frame.link.tree, map, name, other);
+    if (operation.inputs.count === 2) return method1(frame.link.tree, map, name, other);
+    const last = input(frame, source, operation, 2);
+    return method2(frame.link.tree, map, name, other, last);
 }
 
-// `OrderedMap[K, V]()`, for a set with `Present` as V.
-function make(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("map.make");
+// entry >= 0
+function present(link: mut<Link>, entry: ExpressionId): ExpressionId {
+    const zero = integer(link.tree, 0);
+    return binary(link.tree, operatorGreaterEqual, entry, zero);
 }
 
-// `m.find(k) >= 0`.
-function has(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("map.has");
+// The value of a map in the union that the operation gives, from an `Optional` of the value.
+function given(frame: mut<Frame>, source: Source, operation: Call, map: TypeId, found: ExpressionId): ExpressionId {
+    const element = source.program.types.argument(map, 1);
+    const result = operation.result;
+    if (result === null) return found;
+    const to = source.slot(result).type;
+    const only = onlyArm(source.program, to);
+    if (only !== null && only.same(element) && !frame.link.layout.boxes.has(element)) return found;
+    if (only !== null && to.same(element)) return runtimeCall(frame.link, runtimeFlatoption, found);
+    if (frame.link.layout.releasing.has(element)) return frame.link.refuse("a value with a planned release out of a map with unions");
+    const inside = valueType(frame.link, element);
+    const type = typeOf1(frame.link, intrinsicOptional, inside);
+    const kept = frame.keep(found, type);
+    const none = frame.link.tree.expressions.add(absent);
+    const there = binary(frame.link.tree, operatorIsNot, kept, none);
+    const value = method0(frame.link.tree, kept, "unsafe_take");
+    return maybeValue(frame.link, element, to, there, value);
 }
 
-// `putentry(m, k, v)`, or `putplanned` if `planned(link, value)`.
-function put(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("map.put");
+// `putentry(m, k, v)`, or `putplanned` for values with a planned release.
+function put(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, map: TypeId): ExpressionId {
+    const value = source.program.types.argument(map, 1);
+    if (!frame.link.layout.releasing.has(value)) return plainCall(frame, source, id, operation, runtimePutentry);
+    if (planned(frame.link, value)) return plainCall(frame, source, id, operation, runtimePutplanned);
+    return frame.link.refuse("a map of values that are released by steps or need the loop");
 }
 
-// `m.replace(k, v)`: the old value as an `Optional`.
-function replace(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("map.replace");
+// A loan of the value that can be missing.
+function look(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, map: TypeId): ExpressionId {
+    const value = source.program.types.argument(map, 1);
+    const result = operation.result;
+    const only = result === null ? null : onlyArm(source.program, source.slot(result).type);
+    if (only === null || !only.same(value) || loanForm(source.program, value, false).whole) return frame.link.refuse("a loan of this value of a map");
+    return plainCall(frame, source, id, operation, runtimeLookvalue);
 }
 
-// A loan that can be missing: `lendmaybe`, LLD 03 section 4. `Find` with `misses` gives the entry.
-function look(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("map.look");
-}
-
-// Whether `Find` or the step of a loop has an entry: `entry >= 0`.
-function found(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("map.found");
-}
-
-// The operations that are one call of the runtime with the same inputs.
-function runtimeOf(operation: BuiltIn): RuntimeName | null {
-    if (operation.same(builtGet)) return runtimeGetcopy;
-    if (operation.same(builtInclude)) return runtimeIncludekey;
-    return operation.same(builtExclude) ? runtimeExcludekey : null;
-}
-
-function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
-    const name = runtimeOf(built);
-    if (name !== null) return plainCall(frame, source, id, operation, name);
-    if (built.same(builtTake)) return onMap(frame, source, operation, "take");
+function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, target: BuiltInTarget): ExpressionId {
+    const built = target.operation;
+    if (built.same(builtMap) || built.same(builtSet)) {
+        const type = valueType(frame.link, target.type);
+        const callee = typeValue(frame.link.tree, type);
+        return invoke0(frame.link.tree, callee);
+    }
+    if (built.same(builtFound)) {
+        const entry = input(frame, source, operation, 0);
+        return present(frame.link, entry);
+    }
+    if (built.same(builtHas)) {
+        const entry = onMap(frame, source, operation, "find");
+        return present(frame.link, entry);
+    }
     if (built.same(builtFirst)) return onMap(frame, source, operation, "first");
     if (built.same(builtFollowing)) return onMap(frame, source, operation, "following");
-    if (built.same(builtMap) || built.same(builtSet)) return make(frame, source, id, operation);
-    if (built.same(builtHas)) return has(frame, source, id, operation);
-    if (built.same(builtPut)) return put(frame, source, id, operation);
-    if (built.same(builtReplace)) return replace(frame, source, id, operation);
-    if (built.same(builtLook)) return look(frame, source, id, operation);
-    if (built.same(builtFound)) return found(frame, source, id, operation);
-    throw new Error("An operation that does not belong here");
+    if (built.same(builtInclude)) return plainCall(frame, source, id, operation, runtimeIncludekey);
+    if (built.same(builtExclude)) return plainCall(frame, source, id, operation, runtimeExcludekey);
+    if (built.same(builtPut)) return put(frame, source, id, operation, target.type);
+    if (built.same(builtLook)) return look(frame, source, id, operation, target.type);
+    let found: ExpressionId | null = null;
+    if (built.same(builtGet)) found = plainCall(frame, source, id, operation, runtimeGetcopy);
+    if (built.same(builtTake)) found = onMap(frame, source, operation, "take");
+    if (built.same(builtReplace)) found = onMap(frame, source, operation, "replace");
+    if (found === null) throw new Error("An operation that does not belong here");
+    return given(frame, source, operation, target.type, found);
 }
 
 // An operation of a map or a set.
 export function mapCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
     const target = operation.target;
     if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
-    const value = valueOf(frame, source, id, operation, target.operation);
+    const value = valueOf(frame, source, id, operation, target);
     finish(frame, source, variables, id, value);
 }
 
 // m.find(k), and needentry(m.find(k), place) if a missing key is a failure.
 export function find(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Find): void {
-    frame.link.refuse("map.find");
+    const map = placeValue(frame, source, operation.map);
+    const key = operand(frame, source, operation.key);
+    const entry = method1(frame.link.tree, map, "find", key);
+    if (!operation.fails) return give(frame, source, variables, operation.result, new Result(entry, false));
+    const place = frame.link.place(source.code.body.rows.operations.at(id).origin);
+    const needed = runtimeCall2(frame.link, runtimeNeedentry, entry, place);
+    give(frame, source, variables, operation.result, new Result(needed, false));
 }

@@ -28,7 +28,7 @@ export function signed(domain: NumericDomain): boolean {
     return domain.same(domainInt8) || domain.same(domainInt16) || domain.same(domainInt32) || domain.same(domainInt64);
 }
 
-function kind(domain: NumericDomain): NumberName {
+export function numberKind(domain: NumericDomain): NumberName {
     if (domain.same(domainInt8)) return numberInt8;
     if (domain.same(domainInt16)) return numberInt16;
     if (domain.same(domainInt32)) return numberInt32;
@@ -167,7 +167,7 @@ export function single(link: mut<Link>, operation: NumericOperation, operand: Ex
 function checked(link: mut<Link>, name: RuntimeName, to: NumericDomain, value: ExpressionId, place: ExpressionId): ExpressionId {
     const binding = link.runtime(name);
     let types = new IdList<Type>();
-    const type: Id<Type> = link.plain(kind(to));
+    const type: Id<Type> = link.plain(numberKind(to));
     types.append(type);
     const run = link.tree.types.run(types);
     const callee = link.tree.expressions.add(new Specialize(binding, run));

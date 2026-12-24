@@ -8,9 +8,9 @@ import { builtAdd, builtAppend, builtAppendOwned, builtClear, builtCount, builtE
     builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
 import { onlyArm } from "../layout/union.js";
-import { runtimeAppendarray, runtimeAppendcopied, runtimeAppendlist, runtimeCheckindex, runtimeClearplanned, runtimeExchangeat,
-    runtimeExchangeplace, type RuntimeName, runtimePartfrom, runtimePartof, runtimePoplast, runtimeRemoveat, runtimeResizelist,
-    runtimeResizeplanned, runtimeViewarray, runtimeViewlist } from "../runtime/catalog.js";
+import { runtimeAppendarray, runtimeAppendcopied, runtimeAppendlist, runtimeCheckindex, runtimeClearentries, runtimeClearmap,
+    runtimeClearplanned, runtimeExchangeat, runtimeExchangeplace, type RuntimeName, runtimePartfrom, runtimePartof, runtimePoplast,
+    runtimeRemoveat, runtimeResizelist, runtimeResizeplanned, runtimeViewarray, runtimeViewlist } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { type Intrinsic, intrinsicInt, intrinsicLen, intrinsicUInt32 } from "../tree/intrinsic.js";
 import { operatorNotEqual } from "../tree/operator.js";
@@ -51,11 +51,14 @@ function size(frame: mut<Frame>, source: Source, operation: Call, position: uint
     return plainInvoke(frame.link, intrinsicInt, value);
 }
 
+// Whether it is a map or a set.
+function table(source: Source, type: TypeId): boolean { return source.program.types.kind(type).same(kindMap) || source.program.types.kind(type).same(kindSet); }
+
 // UInt32(len(xs)), or m.count() for a map.
 function count(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
-    const kind = source.program.types.kind(inputType(source, operation, 0));
+    const keyed = table(source, inputType(source, operation, 0));
     const value = input(frame, source, operation, 0);
-    if (kind.same(kindMap) || kind.same(kindSet)) return method0(frame.link.tree, value, "count");
+    if (keyed) return method0(frame.link.tree, value, "count");
     return counted(frame.link, value);
 }
 
@@ -78,10 +81,11 @@ function pop(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
 // `xs.clear()`. Elements with a planned release end one by one, and those that come back to their type by steps.
 function clear(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
     const type = inputType(source, operation, 0);
-    const element = source.program.types.argument(type, 0);
+    const keyed = table(source, type);
+    const element = source.program.types.argument(type, source.program.types.kind(type).same(kindMap) ? 1 : 0);
     const place = input(frame, source, operation, 0);
-    if (!frame.link.layout.releasing.has(element)) return method0(frame.link.tree, place, "clear");
-    if (planned(frame.link, element)) return runtimeCall(frame.link, runtimeClearplanned, place);
+    if (!frame.link.layout.releasing.has(element)) return keyed ? runtimeCall(frame.link, runtimeClearentries, place) : method0(frame.link.tree, place, "clear");
+    if (planned(frame.link, element)) return runtimeCall(frame.link, keyed ? runtimeClearmap : runtimeClearplanned, place);
     const form = valueType(frame.link, type);
     const callee = typeValue(frame.link.tree, form);
     const empty = invoke0(frame.link.tree, callee);
@@ -144,7 +148,7 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     if (built.same(builtAppend) || built.same(builtAppendOwned)) return append(frame, source, operation, built.same(builtAppendOwned));
     const list = input(frame, source, operation, 0);
     if (built.same(builtReserve)) {
-        const room = size(frame, source, operation, 1);
+        const room = table(source, inputType(source, operation, 0)) ? input(frame, source, operation, 1) : size(frame, source, operation, 1);
         return method1(frame.link.tree, list, "reserve", room);
     }
     if (built.same(builtInsert)) {

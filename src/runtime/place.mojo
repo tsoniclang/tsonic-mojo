@@ -33,7 +33,7 @@ def weaken[T: AnyType](loan: Pointer[T, Change]) -> Pointer[T, Read]:
 
 
 @always_inline
-def sameplace[T: AnyType](first: T, second: T) -> Bool:
+def sameobject[T: AnyType](first: T, second: T) -> Bool:
     """Whether two loans are of one object."""
     return Pointer(to=first).unsafe_mut_cast[False]().unsafe_origin_cast[Read]() == Pointer(to=second).unsafe_mut_cast[False]().unsafe_origin_cast[Read]()
 
@@ -78,6 +78,15 @@ def takeoption[T: Movable](var value: Optional[T]) -> T:
     var inside = value.unsafe_take()
     value^.deinit_assert_empty()
     return inside^
+
+
+@always_inline
+def flatoption[T: Movable](var value: Optional[Optional[T]]) -> Optional[T]:
+    """Absence if either of the two is absent."""
+    if value is None:
+        value^.deinit_assert_empty()
+        return None
+    return takeoption(value^)
 
 
 @always_inline

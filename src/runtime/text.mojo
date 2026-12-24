@@ -1,15 +1,9 @@
 # Texts that are made from parts.
-# Structure only: `trimtext`, `uppertext`, `lowertext`, `replacefirst`, `replaceevery` and `textfrombytes` are stubs.
-# Owns: joining texts and the operations of a text that give a text, a number or a truth value.
-# Not here: positions (`position`), floats (`number_text`), the tables (`unicode`).
-# Design: LLD 02 section 7. Follow src/runtime/text.mjs of tsonic-js for the results. Different in Mojo: a text is UTF-8 and always valid.
-# Steps: 1. `replacefirst`, `replaceevery`: count, one buffer, copy; 2. `textfrombytes`: `None` for bytes that are no UTF-8; 3. `trimtext` with `whitespace`;
-# 4. `uppertext`, `lowertext` with the rule for the final sigma.
-# Proved by: text/*, test/runtime/text.mojo.
 
 from std.memory import unsafe_memcpy
 
-from .fault import Failure, emptyseparator, missing
+from .fault import Failure, emptyseparator
+from .unicode import casedcode, ignorablecode, lowercode, uppercode, whitespace
 
 
 comptime Bytes = Pointer[UInt8, MutUnsafeAnyOrigin]
@@ -180,19 +174,113 @@ def characterwidth(code: UInt32) -> UInt32:
     return 3 if code < 0x10000 else 4
 
 
+def madetext(bytes: List[UInt8]) -> String:
+    """A text of bytes that are UTF-8."""
+    return String(StringSpan(unsafe_from_utf8=Span(bytes)))
+
+
+def appendcode(mut into: List[UInt8], code: UInt32):
+    """The bytes of a character."""
+    if code < 0x80:
+        into.append(UInt8(code))
+        return
+    if code < 0x800:
+        into.append(UInt8(0xC0 | code >> 6))
+    elif code < 0x10000:
+        into.append(UInt8(0xE0 | code >> 12))
+        into.append(UInt8(0x80 | code >> 6 & 0x3F))
+    else:
+        into.append(UInt8(0xF0 | code >> 18))
+        into.append(UInt8(0x80 | code >> 12 & 0x3F))
+        into.append(UInt8(0x80 | code >> 6 & 0x3F))
+    into.append(UInt8(0x80 | code & 0x3F))
+
+
+def characterbefore(text: String, end: UInt32) -> UInt32:
+    """The first byte of the character that ends there."""
+    var at = end - 1
+    while (text.as_bytes().unsafe_get(at) & 0xC0) == 0x80:
+        at -= 1
+    return at
+
+
 def trimtext(text: String) -> String:
-    """Without the white space of Unicode at both ends. It needs `whitespace` of `unicode`."""
-    missing("trimtext")
+    """Without the white space of Unicode at both ends."""
+    var start: UInt32 = 0
+    var end = countbytes(text)
+    while start < end:
+        var code = characterat(text, start)
+        if not whitespace(code):
+            break
+        start += characterwidth(code)
+    while end > start:
+        var last = characterbefore(text, end)
+        if not whitespace(characterat(text, last)):
+            break
+        end = last
+    return String(StringSpan(unsafe_from_utf8=text.as_bytes().unsafe_subspan(offset=Int(start), length=Int(end - start))))
 
 
 def uppertext(text: String) -> String:
-    """The full case conversion. It needs `uppercode` of `unicode`."""
-    missing("uppertext")
+    """The full case conversion of Unicode."""
+    var written = List[UInt8](capacity=text.byte_length())
+    var codes = List[UInt32]()
+    var at: UInt32 = 0
+    while at < countbytes(text):
+        var code = characterat(text, at)
+        at += characterwidth(code)
+        if code < 0x80:
+            written.append(UInt8(code - 0x20 if code >= 0x61 and code <= 0x7A else code))
+            continue
+        codes.clear()
+        uppercode(code, codes)
+        for other in codes:
+            appendcode(written, other)
+    return madetext(written)
 
 
 def lowertext(text: String) -> String:
-    """The same with `lowercode`, and the rule for the final sigma with `casedcode` and `ignorablecode`."""
-    missing("lowertext")
+    """The same for lower case, with the rule for the final sigma."""
+    var written = List[UInt8](capacity=text.byte_length())
+    var codes = List[UInt32]()
+    var at: UInt32 = 0
+    while at < countbytes(text):
+        var code = characterat(text, at)
+        var start = at
+        at += characterwidth(code)
+        if code < 0x80:
+            written.append(UInt8(code + 0x20 if code >= 0x41 and code <= 0x5A else code))
+            continue
+        if code == 0x3A3:
+            appendcode(written, UInt32(0x3C2) if finalsigma(text, start, at) else 0x3C3)
+            continue
+        codes.clear()
+        lowercode(code, codes)
+        for other in codes:
+            appendcode(written, other)
+    return madetext(written)
+
+
+def finalsigma(text: String, start: UInt32, end: UInt32) -> Bool:
+    """Whether a letter is before the sigma, and none behind it. Characters that do not count for the case are passed over."""
+    var before = False
+    var at = start
+    while at > 0 and not before:
+        at = characterbefore(text, at)
+        var code = characterat(text, at)
+        if not ignorablecode(code):
+            if not casedcode(code):
+                return False
+            before = True
+    if not before:
+        return False
+    at = end
+    while at < countbytes(text):
+        var code = characterat(text, at)
+        if not ignorablecode(code):
+            return not casedcode(code)
+        at += characterwidth(code)
+    return True
 
 
 def splittext(text: String, by: String, place: StaticString) raises Failure -> List[String]:
@@ -204,12 +292,15 @@ def splittext(text: String, by: String, place: StaticString) raises Failure -> L
     return parts^
 
 
-def replacefirst(text: String, part: String, other: String) -> String:
-    missing("replacefirst")
+def replaceevery(text: String, part: String, other: String, place: StaticString) raises Failure -> String:
+    if part.byte_length() == 0:
+        raise emptyseparator(place)
+    return text.replace(part, other)
 
 
-def replaceevery(text: String, part: String, other: String) -> String:
-    missing("replaceevery")
+def textunits(text: String) -> Span[UInt8, ImmUnsafeAnyOrigin]:
+    """The bytes of the text, without a copy."""
+    return text.as_bytes().unsafe_origin_cast[ImmUnsafeAnyOrigin]()
 
 
 def textbytes(text: String) -> List[UInt8]:
@@ -220,7 +311,10 @@ def textbytes(text: String) -> List[UInt8]:
 
 def textfrombytes(data: Span[UInt8, ImmUnsafeAnyOrigin]) -> Optional[String]:
     """`None` for bytes that are no UTF-8."""
-    missing("textfrombytes")
+    try:
+        return String(StringSpan(from_utf8=data))
+    except:
+        return None
 
 
 def textfromcode(code: UInt32) -> Optional[String]:

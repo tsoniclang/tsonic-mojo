@@ -1,10 +1,3 @@
-// Structure only: `joinList`, `parse` and `units` are stubs, and some functions of `runtime/text`, `number_text` and `unicode` have no body.
-// Owns: texts from parts, the operations on texts and positions, the comparison of positions.
-// Not here: how they work (`runtime/text`, `position`, `number_text`), `==` and `<` of two texts (`emit/compute`).
-// Design: LLD 02 section 7. Follow src/emit/text.ts of tsonic-js. Different in Mojo: a text is UTF-8, and a position is a byte offset with
-// its text, so most operations are one call of the runtime.
-// Steps: 1. the missing bodies in the runtime; 2. the three stubs; 3. `replaceAll` of a text, which the shared compiler gives as `swap`.
-// Proved by: text/*, numbers/text*, classes/class-constants:text.
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { Join } from "@core/build";
@@ -17,22 +10,23 @@ import { Error, is, type mut, type uint32 } from "@platform/core";
 import { floating, kindBoolean, kindString, numeric } from "@types/domains";
 import { builtAfter, builtAt16, builtByteCount, builtCharacterCount, builtCode, builtCodeAt, builtCompare, builtContains, builtEnd,
     builtEndsWith, builtFind, builtFindLast, builtFromBytes, builtFromCode, type BuiltIn, builtIsEmpty, builtJoin, builtLower, builtNext,
-    builtOffset16, builtParse, builtPrevious, builtSlice, builtSplit, builtStart, builtStartsWith, builtToBytes, builtTrim, builtUnits,
-    builtUpper, builtWidth } from "@types/operations";
+    builtOffset16, builtParse, builtPrevious, builtReplaceAll, builtSlice, builtSplit, builtStart, builtStartsWith, builtToBytes, builtTrim,
+    builtUnits, builtUpper, builtWidth } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
 import { runtimeAfterpart, runtimeCharacterat, runtimeCharacterwidth, runtimeCodeatplace, runtimeComparetexts, runtimeContainstext,
     runtimeCountbytes, runtimeCountcharacters, runtimeDigits, runtimeEndstext, runtimeFindlastplace, runtimeFindplace, runtimeFindplacefrom,
-    runtimeJoin, runtimeLowertext, type RuntimeName, runtimeNextplace, runtimeOffset16, runtimePiece, runtimePlace16, runtimePreviousplace,
-    runtimeSlicefrom, runtimeSliceto, runtimeSplittext, runtimeStartstext, runtimeTextbytes, runtimeTextend, runtimeTextfrombytes,
-    runtimeTextfromcode, runtimeTextof32, runtimeTextof64, runtimeTextstart, runtimeTrimtext, runtimeTruth,
-    runtimeUppertext } from "../runtime/catalog.js";
+    runtimeJoin, runtimeJointexts, runtimeLowertext, type RuntimeName, runtimeNextplace, runtimeOffset16, runtimeParsenumber, runtimePiece,
+    runtimePlace16, runtimePreviousplace, runtimeReplaceevery, runtimeSlicefrom, runtimeSliceto, runtimeSplittext, runtimeStartstext,
+    runtimeTextbytes, runtimeTextend, runtimeTextfrombytes, runtimeTextfromcode, runtimeTextof32, runtimeTextof64, runtimeTextstart,
+    runtimeTextunits, runtimeTrimtext, runtimeTruth, runtimeUppertext } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { operatorEqual } from "../tree/operator.js";
-import { runtimeCall } from "./apply.js";
+import { applied, runtimeCall, runtimeCall2 } from "./apply.js";
 import { binary, type ExpressionId, integer, invoke, invoke1, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
-import { typed } from "./number.js";
-import { finish, input, plainCall, taken } from "./operand.js";
+import { viewed } from "./list.js";
+import { numberKind, typed } from "./number.js";
+import { finish, input, inputType, plainCall, taken } from "./operand.js";
 import type { Source } from "./source.js";
 import type { Variables } from "./variable.js";
 
@@ -79,18 +73,21 @@ function isEmpty(frame: mut<Frame>, source: Source, operation: Call): Expression
 }
 
 // `jointexts(view, between)`, where the list is a `Span` of its texts.
-function joinList(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("text.joinList");
+function joinList(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
+    const type = inputType(source, operation, 0);
+    const list = input(frame, source, operation, 0);
+    const view = viewed(frame.link, type, list);
+    const between = input(frame, source, operation, 1);
+    return runtimeCall2(frame.link, runtimeJointexts, view, between);
 }
 
-// `parsenumber[T](text)`, with the number type of the result.
-function parse(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("text.parse");
-}
-
-// The bytes of the text as a slice: `text.as_bytes()` without a copy.
-function units(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("text.units");
+// `parsenumber[DType.int32](text)`, with the number type of the result.
+function parse(frame: mut<Frame>, source: Source, target: BuiltInTarget, operation: Call): ExpressionId {
+    const domain = numeric(source.program.types.kind(target.type));
+    if (domain === null) throw new Error("Expected a number type");
+    const type = frame.link.plain(numberKind(domain));
+    const text = input(frame, source, operation, 0);
+    return applied(frame.link, runtimeParsenumber, type, text);
 }
 
 // The operations that are one call of the runtime with the same inputs.
@@ -102,6 +99,8 @@ function runtimeOf(operation: BuiltIn): RuntimeName | null {
     if (operation.same(builtStartsWith)) return runtimeStartstext;
     if (operation.same(builtEndsWith)) return runtimeEndstext;
     if (operation.same(builtSplit)) return runtimeSplittext;
+    if (operation.same(builtReplaceAll)) return runtimeReplaceevery;
+    if (operation.same(builtUnits)) return runtimeTextunits;
     if (operation.same(builtTrim)) return runtimeTrimtext;
     if (operation.same(builtUpper)) return runtimeUppertext;
     if (operation.same(builtLower)) return runtimeLowertext;
@@ -116,21 +115,26 @@ function runtimeOf(operation: BuiltIn): RuntimeName | null {
     if (operation.same(builtPrevious)) return runtimePreviousplace;
     if (operation.same(builtCode)) return runtimeCodeatplace;
     if (operation.same(builtFromCode)) return runtimeTextfromcode;
-    if (operation.same(builtFromBytes)) return runtimeTextfrombytes;
     if (operation.same(builtCodeAt)) return runtimeCharacterat;
     return operation.same(builtWidth) ? runtimeCharacterwidth : null;
 }
 
-function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
+function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, target: BuiltInTarget): ExpressionId {
+    const built = target.operation;
+    if (built.same(builtParse)) return parse(frame, source, target, operation);
     const name = runtimeOf(built);
     if (name !== null) return plainCall(frame, source, id, operation, name);
+    if (built.same(builtFromBytes)) {
+        const type = inputType(source, operation, 0);
+        const bytes = input(frame, source, operation, 0);
+        const view = viewed(frame.link, type, bytes);
+        return runtimeCall(frame.link, runtimeTextfrombytes, view);
+    }
     if (built.same(builtIsEmpty)) return isEmpty(frame, source, operation);
     // With a position where the search begins, and with one or two ends of the part.
     if (built.same(builtFind)) return plainCall(frame, source, id, operation, operation.inputs.count === 2 ? runtimeFindplace : runtimeFindplacefrom);
     if (built.same(builtSlice)) return plainCall(frame, source, id, operation, operation.inputs.count === 2 ? runtimeSlicefrom : runtimeSliceto);
-    if (built.same(builtJoin)) return joinList(frame, source, id, operation);
-    if (built.same(builtParse)) return parse(frame, source, id, operation);
-    if (built.same(builtUnits)) return units(frame, source, id, operation);
+    if (built.same(builtJoin)) return joinList(frame, source, operation);
     throw new Error("An operation that does not belong here");
 }
 
@@ -138,6 +142,6 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: 
 export function textCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
     const target = operation.target;
     if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
-    const value = valueOf(frame, source, id, operation, target.operation);
+    const value = valueOf(frame, source, id, operation, target);
     finish(frame, source, variables, id, value);
 }

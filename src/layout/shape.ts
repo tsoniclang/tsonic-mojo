@@ -1,13 +1,14 @@
+import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8,
+    type NumericDomain } from "@names/standard";
 import { Error } from "@platform/core";
 import type { Program } from "@program/program";
-import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64,
-    domainUInt8, type NumericDomain } from "@names/standard";
-import { kindAbsence, kindBoolean, kindError, kindIndex, kindMatch, kindNever, kindPosition, kindRegExp, kindString, kindUnknown, kindVoid,
-    numeric } from "@types/domains";
+import { kindAbsence, kindBoolean, kindEntry, kindError, kindIndex, kindMatch, kindNever, kindPosition, kindRegExp, kindString, kindUnknown,
+    kindVoid, numeric } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
 import { runtimeFailure, runtimeMatch, type RuntimeName, runtimePosition, runtimeRegExp, runtimeUnknown } from "../runtime/catalog.js";
 import { type Intrinsic, intrinsicBool, intrinsicFloat32, intrinsicFloat64, intrinsicInt16, intrinsicInt32, intrinsicInt64, intrinsicInt8,
-    intrinsicNever, intrinsicNoneType, intrinsicString, intrinsicUInt16, intrinsicUInt32, intrinsicUInt64, intrinsicUInt8 } from "../tree/intrinsic.js";
+    intrinsicNever, intrinsicNoneType, intrinsicString, intrinsicUInt16, intrinsicUInt32, intrinsicUInt64,
+    intrinsicUInt8 } from "../tree/intrinsic.js";
 import { scalar, scalarUnion } from "./union.js";
 
 export function numberType(domain: NumericDomain): Intrinsic {
@@ -32,6 +33,7 @@ export function typeName(program: Program, type: TypeId): Intrinsic | RuntimeNam
     if (kind.same(kindBoolean)) return intrinsicBool;
     if (kind.same(kindString)) return intrinsicString;
     if (kind.same(kindIndex)) return intrinsicUInt32;
+    if (kind.same(kindEntry)) return intrinsicInt32;
     if (kind.same(kindError)) return runtimeFailure;
     if (kind.same(kindNever)) return intrinsicNever;
     if (kind.same(kindPosition)) return runtimePosition;

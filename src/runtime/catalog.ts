@@ -98,9 +98,18 @@ export const runtimeLeftChecked = new RuntimeName(numberFile, "leftchecked", tru
 export const runtimeNarrow = new RuntimeName(numberFile, "narrow", true, true);
 export const runtimeWhole = new RuntimeName(numberFile, "whole", true, true);
 
-export const runtimeTextof32 = new RuntimeName(numberTextFile, "textof32", false, false);
-export const runtimeTextof64 = new RuntimeName(numberTextFile, "textof64", false, false);
-export const runtimeParsenumber = new RuntimeName(numberTextFile, "parsenumber", false, false);
+export const runtimeTextof32 = new RuntimeName(numberTextFile, "textof32", true, false);
+export const runtimeTextof64 = new RuntimeName(numberTextFile, "textof64", true, false);
+export const runtimeNotation = new RuntimeName(numberTextFile, "notation", true, false);
+export const runtimeExponentof = new RuntimeName(numberTextFile, "exponentof", true, false);
+export const runtimeWithoutexponent = new RuntimeName(numberTextFile, "withoutexponent", true, false);
+export const runtimeWithexponent = new RuntimeName(numberTextFile, "withexponent", true, false);
+export const runtimeIsdigit = new RuntimeName(numberTextFile, "isdigit", true, false);
+export const runtimeDigitsfrom = new RuntimeName(numberTextFile, "digitsfrom", true, false);
+export const runtimeSignedfrom = new RuntimeName(numberTextFile, "signedfrom", true, false);
+export const runtimeParsenumber = new RuntimeName(numberTextFile, "parsenumber", true, false);
+export const runtimeParsewhole = new RuntimeName(numberTextFile, "parsewhole", true, false);
+export const runtimeParsefloat = new RuntimeName(numberTextFile, "parsefloat", true, false);
 
 export const runtimePiece = new RuntimeName(textFile, "piece", true, false);
 export const runtimeDigits = new RuntimeName(textFile, "digits", true, false);
@@ -115,14 +124,18 @@ export const runtimeCountbytes = new RuntimeName(textFile, "countbytes", true, f
 export const runtimeCountcharacters = new RuntimeName(textFile, "countcharacters", true, false);
 export const runtimeCharacterat = new RuntimeName(textFile, "characterat", true, false);
 export const runtimeCharacterwidth = new RuntimeName(textFile, "characterwidth", true, false);
-export const runtimeTrimtext = new RuntimeName(textFile, "trimtext", false, false);
-export const runtimeUppertext = new RuntimeName(textFile, "uppertext", false, false);
-export const runtimeLowertext = new RuntimeName(textFile, "lowertext", false, false);
+export const runtimeMadetext = new RuntimeName(textFile, "madetext", true, false);
+export const runtimeAppendcode = new RuntimeName(textFile, "appendcode", true, false);
+export const runtimeCharacterbefore = new RuntimeName(textFile, "characterbefore", true, false);
+export const runtimeTrimtext = new RuntimeName(textFile, "trimtext", true, false);
+export const runtimeUppertext = new RuntimeName(textFile, "uppertext", true, false);
+export const runtimeLowertext = new RuntimeName(textFile, "lowertext", true, false);
+export const runtimeFinalsigma = new RuntimeName(textFile, "finalsigma", true, false);
 export const runtimeSplittext = new RuntimeName(textFile, "splittext", true, true);
-export const runtimeReplacefirst = new RuntimeName(textFile, "replacefirst", false, false);
-export const runtimeReplaceevery = new RuntimeName(textFile, "replaceevery", false, false);
+export const runtimeReplaceevery = new RuntimeName(textFile, "replaceevery", true, true);
+export const runtimeTextunits = new RuntimeName(textFile, "textunits", true, false);
 export const runtimeTextbytes = new RuntimeName(textFile, "textbytes", true, false);
-export const runtimeTextfrombytes = new RuntimeName(textFile, "textfrombytes", false, false);
+export const runtimeTextfrombytes = new RuntimeName(textFile, "textfrombytes", true, false);
 export const runtimeTextfromcode = new RuntimeName(textFile, "textfromcode", true, false);
 
 export const runtimePosition = new RuntimeName(positionFile, "Position", true, false);
@@ -157,13 +170,14 @@ export const runtimeLend = new RuntimeName(placeFile, "lend", true, false);
 export const runtimeLendmut = new RuntimeName(placeFile, "lendmut", true, false);
 export const runtimeLendstate = new RuntimeName(placeFile, "lendstate", true, false);
 export const runtimeWeaken = new RuntimeName(placeFile, "weaken", true, false);
-export const runtimePlaceSameplace = new RuntimeName(placeFile, "sameplace", true, false);
+export const runtimeSameobject = new RuntimeName(placeFile, "sameobject", true, false);
 export const runtimeLendmaybe = new RuntimeName(placeFile, "lendmaybe", true, false);
 export const runtimePlaceas = new RuntimeName(placeFile, "placeas", true, false);
 export const runtimeTakefrom = new RuntimeName(placeFile, "takefrom", true, false);
 export const runtimeFillplace = new RuntimeName(placeFile, "fillplace", true, false);
 export const runtimeExchangeplace = new RuntimeName(placeFile, "exchangeplace", true, false);
 export const runtimeTakeOption = new RuntimeName(placeFile, "takeoption", true, false);
+export const runtimeFlatoption = new RuntimeName(placeFile, "flatoption", true, false);
 export const runtimeForget = new RuntimeName(placeFile, "forget", true, false);
 export const runtimeOnwards = new RuntimeName(placeFile, "onwards", true, false);
 export const runtimeWhich = new RuntimeName(placeFile, "Which", true, false);
@@ -204,6 +218,7 @@ export const runtimeExchangeat = new RuntimeName(sliceFile, "exchangeat", true, 
 export const runtimeOrderedMap = new RuntimeName(mapFile, "OrderedMap", true, false);
 export const runtimeNeedentry = new RuntimeName(mapFile, "needentry", true, true);
 export const runtimeGetcopy = new RuntimeName(mapFile, "getcopy", true, false);
+export const runtimeLookvalue = new RuntimeName(mapFile, "lookvalue", true, false);
 export const runtimePutentry = new RuntimeName(mapFile, "putentry", true, false);
 export const runtimePutplanned = new RuntimeName(mapFile, "putplanned", true, false);
 export const runtimeClearentries = new RuntimeName(mapFile, "clearentries", true, false);
@@ -281,9 +296,9 @@ export const runtimeNamedend = new RuntimeName(patternFile, "namedend", false, t
 export function filesFor(file: RuntimeFile): string {
     if (file.same(armFile)) return "fault place";
     if (file.same(numberFile)) return "fault";
-    if (file.same(numberTextFile)) return "fault";
-    if (file.same(textFile)) return "fault";
-    if (file.same(positionFile)) return "fault text";
+    if (file.same(numberTextFile)) return "fault text unicode";
+    if (file.same(textFile)) return "fault unicode";
+    if (file.same(positionFile)) return "fault text unicode";
     if (file.same(blockFile)) return "fault place";
     if (file.same(listFile)) return "fault place slice";
     if (file.same(sliceFile)) return "fault place";
@@ -296,6 +311,6 @@ export function filesFor(file: RuntimeFile): string {
     if (file.same(taskFile)) return "fault inbox loop poller pool";
     if (file.same(sequenceFile)) return "fault inbox loop poller pool task";
     if (file.same(unknownFile)) return "fault";
-    if (file.same(patternFile)) return "fault position text";
+    if (file.same(patternFile)) return "fault position text unicode";
     return "";
 }

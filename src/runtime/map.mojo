@@ -1,7 +1,7 @@
 # The map of the language: its entries keep the order in which they were added.
 
 from .fault import Failure, missingkey
-from .place import Planned, fillplace, takefrom
+from .place import Around, Planned, Read, fillplace, lend, takefrom
 
 comptime MapKey = Hashable & Equatable & Copyable & Deinitable
 
@@ -78,12 +78,12 @@ struct OrderedMap[K: MapKey, V: Movable](
         return -1
 
     @always_inline
-    def keyat(ref self, entry: Int32) -> ref[self] Self.K:
-        return Pointer(to=self.keys.unsafe_get(Int(entry)).unsafe_value()).unsafe_origin_cast[origin_of(self)]()[]
+    def keyat(ref self, entry: Int32) -> ref[Around[origin_of(self).mut]] Self.K:
+        return Pointer(to=self.keys.unsafe_get(Int(entry)).unsafe_value()).unsafe_origin_cast[Around[origin_of(self).mut]]()[]
 
     @always_inline
-    def valueat(ref self, entry: Int32) -> ref[self] Self.V:
-        return Pointer(to=self.values.unsafe_get(Int(entry)).unsafe_value()).unsafe_origin_cast[origin_of(self)]()[]
+    def valueat(ref self, entry: Int32) -> ref[Around[origin_of(self).mut]] Self.V:
+        return Pointer(to=self.values.unsafe_get(Int(entry)).unsafe_value()).unsafe_origin_cast[Around[origin_of(self).mut]]()[]
 
     def reserve(mut self, count: UInt32):
         self.keys.reserve(Int(count))
@@ -199,6 +199,14 @@ def getcopy[K: MapKey, V: Copyable](map: OrderedMap[K, V], key: K) -> Optional[V
     if entry < 0:
         return None
     return map.valueat(entry).copy()
+
+
+def lookvalue[K: MapKey, V: Movable](map: OrderedMap[K, V], key: K) -> Optional[Pointer[V, Read]]:
+    """A loan of the value."""
+    var entry = map.find(key)
+    if entry < 0:
+        return None
+    return lend(map.valueat(entry))
 
 
 def putentry[K: MapKey, V: Movable & Deinitable](mut map: OrderedMap[K, V], var key: K, var value: V):

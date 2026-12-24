@@ -86,7 +86,7 @@ function releasing(link: mut<Link>, type: TypeId): Method {
     }
     const cleanup = link.program.rows.cleanup(type);
     const hook = cleanup === null ? null : cleanup.hook;
-    if (hook !== null) {
+    if (hook !== null && link.names.reached(hook)) {
         const value = object(link, type);
         const call = hooked(link, hook, value, loop);
         const throws = link.layout.releasing.hookThrows(type);

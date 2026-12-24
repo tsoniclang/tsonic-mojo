@@ -138,6 +138,7 @@ class Writer {
                 return;
             }
             const id = this.source.code.body.rows.operation(block, position);
+            if (this.source.spared(id)) continue;
             this.declare(id);
             this.operation(id);
         }

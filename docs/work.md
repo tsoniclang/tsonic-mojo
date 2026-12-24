@@ -31,10 +31,6 @@ The files of `src` are written in the language that the released compiler knows:
 
 | File | Slice | Left to write | Waits for |
 | --- | ---: | --- | --- |
-| `src/emit/map.ts` | 6 | everything that is not one call of the runtime |  |
-| `src/emit/text.ts` | 6 | `joinList`, `parse`, `units` |  |
-| `src/runtime/text.mojo` | 6 | replacing, trimming, cases, a text from bytes |  |
-| `src/runtime/number_text.mojo` | 6 | floats as text, texts as numbers |  |
 | `src/emit/closure.ts` | 7 | environments, function values, calls | `emit/struct` |
 | `src/emit/view.ts` | 7 | interface values and calls through them | `emit/struct` |
 | `src/emit/shared.ts` | 7 | everything except the text of an error and `lock` | `runtime/shared`, `runtime/mutex` |

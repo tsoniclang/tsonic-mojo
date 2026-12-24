@@ -304,9 +304,9 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | --- | --- | --- |
 | `fault` | `Failure`: text, place in the source; the functions that raise the failures of the language | |
 | `number` | division and remainder toward zero, remainder of floats, powers of integers, conversions with a check, checked arithmetic, shifts | `fault` |
-| `number_text` | text of each number type, `parse` | |
+| `number_text` | floats as text, `parse` | `text` |
 | `unicode` | tables of Unicode 17.0: white space, case, properties | |
-| `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `fault`, `number_text`, `unicode` |
+| `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `fault`, `unicode` |
 | `position` | `Position` and its functions | `text`, `fault` |
 | `block` | `Box`: a block with one owner; make, take, free. `Releases`: what is still to be released of types that contain themselves | `fault` |
 | `place` | `lend`, `lendmut`, `weaken`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `UnionLoan` and `WideLoan`. `takefrom`, `fillplace` and `exchangeplace` for a place that Mojo does not follow. `Space`: storage of a variable that is empty on some ways. `Planned`: the trait of a type with a planned release, and the releases of an optional value, a list and an array of such a type. `Which`: the mark of a constructor. | `fault` |

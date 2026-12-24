@@ -112,7 +112,7 @@ function parts(step: mut<Step>): List<Block> {
     let blocks = createList<Block>();
     const cleanup = step.link.program.rows.cleanup(step.type);
     const hook = cleanup === null ? null : cleanup.hook;
-    if (hook !== null) {
+    if (hook !== null && step.link.names.reached(hook)) {
         let statements = new IdList<Statement>();
         const place = step.place();
         const value = hooked(step.link, hook, place, null);
