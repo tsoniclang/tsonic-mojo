@@ -4,7 +4,7 @@ from std.atomic import Atomic
 from std.ffi import external_call
 from std.memory.alloc import unsafe_alloc
 
-from .inbox import Drop, Lock, Raw
+from .inbox import Condition, Drop, Lock, Raw
 from .task import Sender, Work
 
 
@@ -60,30 +60,25 @@ def dropjob[W: Work](at: Raw):
     job.unsafe_free()
 
 
-struct Pool(Movable):
-    var lock: Lock
-    # The condition of the operating system: 48 bytes on Linux x64.
-    var condition: Array[UInt64, 6]
+struct Queue(Movable):
+    """What the lock of the pool protects."""
+
     # In the order in which they came. Those before `first` are taken.
     var orders: List[Optional[Order]]
     var first: Int
     var threads: Int
     var idle: Int
     var closed: Bool
-    var owners: Atomic[Int32]
 
     def __init__(out self):
-        self.lock = Lock()
-        self.condition = Array[UInt64, 6](fill=0)
         self.orders = {}
         self.first = 0
         self.threads = 0
         self.idle = 0
         self.closed = False
-        self.owners = Atomic[Int32](1)
 
     def next(mut self) -> Optional[Order]:
-        """Under the lock: the next order, or nothing."""
+        """The next order, or nothing."""
         if self.first == len(self.orders):
             return None
         var order = self.orders[self.first].take()
@@ -92,6 +87,30 @@ struct Pool(Movable):
             self.orders.clear()
             self.first = 0
         return order^
+
+    def add(mut self, var order: Order) -> Bool:
+        """Whether one more thread is needed. It is counted already."""
+        self.orders.append(order^)
+        var more = len(self.orders) - self.first > self.idle and self.threads < most
+        if more:
+            self.threads += 1
+        return more
+
+
+struct Pool(Movable):
+    """The parts change at different times, so nothing gets the whole of it as `mut self`. Mojo can pass such an input by its
+    value and write all of it back afterwards, also a count that another thread has changed in between."""
+
+    var lock: Lock
+    var condition: Condition
+    var owners: Atomic[Int32]
+    var queue: Queue
+
+    def __init__(out self):
+        self.lock = Lock()
+        self.condition = Condition()
+        self.owners = Atomic[Int32](1)
+        self.queue = Queue()
 
 
 struct PoolShare(Movable):
@@ -114,11 +133,8 @@ struct PoolShare(Movable):
     def add[W: Work](self, var work: W, var sender: Sender[W.Result]):
         var order = Order(Job[W](work^, sender^))
         self.at[].lock.enter()
-        self.at[].orders.append(order^)
-        var more = len(self.at[].orders) - self.at[].first > self.at[].idle and self.at[].threads < most
-        if more:
-            self.at[].threads += 1
-        _ = external_call["pthread_cond_signal", Int32](Pointer(to=self.at[].condition))
+        var more = self.at[].queue.add(order^)
+        self.at[].condition.one()
         self.at[].lock.leave()
         if more:
             self.start()
@@ -133,10 +149,10 @@ struct PoolShare(Movable):
         # The system has no thread left. If the pool has none at all, the work runs here.
         _ = self.at[].owners.fetch_sub(1)
         self.at[].lock.enter()
-        self.at[].threads -= 1
+        self.at[].queue.threads -= 1
         var order: Optional[Order] = None
-        if self.at[].threads == 0:
-            order = self.at[].next()
+        if self.at[].queue.threads == 0:
+            order = self.at[].queue.next()
         self.at[].lock.leave()
         if order:
             order.take().execute()
@@ -145,31 +161,30 @@ struct PoolShare(Movable):
         """Work that has not begun is released, and nobody waits for the rest."""
         var left = List[Optional[Order]]()
         self.at[].lock.enter()
-        self.at[].closed = True
-        swap(left, self.at[].orders)
-        self.at[].first = 0
-        _ = external_call["pthread_cond_broadcast", Int32](Pointer(to=self.at[].condition))
+        self.at[].queue.closed = True
+        swap(left, self.at[].queue.orders)
+        self.at[].queue.first = 0
+        self.at[].condition.all()
         self.at[].lock.leave()
         _ = left^
 
 
 def serve(at: Raw) abi(.c) -> Raw:
-    """A thread of the pool, until the loop ends."""
+    """A thread of the pool, until the loop ends. Each use goes through the address: no reference lives across the lock."""
     var share = PoolShare(at=at)
-    ref pool = share.at[]
-    pool.lock.enter()
+    share.at[].lock.enter()
     while True:
-        var order = pool.next()
+        var order = share.at[].queue.next()
         if order:
-            pool.lock.leave()
+            share.at[].lock.leave()
             order.take().execute()
-            pool.lock.enter()
-        elif pool.closed:
+            share.at[].lock.enter()
+        elif share.at[].queue.closed:
             break
         else:
-            pool.idle += 1
-            _ = external_call["pthread_cond_wait", Int32](Pointer(to=pool.condition), Pointer(to=pool.lock))
-            pool.idle -= 1
-    pool.lock.leave()
+            share.at[].queue.idle += 1
+            share.at[].condition.wait(share.at[].lock)
+            share.at[].queue.idle -= 1
+    share.at[].lock.leave()
     _ = share^
     return at

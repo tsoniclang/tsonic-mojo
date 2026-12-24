@@ -22,20 +22,51 @@ struct Token(ImplicitlyCopyable, Movable):
 
 
 struct Lock(Movable):
-    """The mutex of the operating system: 40 bytes on Linux x64, and zero is an open one. It never moves after its first use."""
+    """The mutex of the operating system: 40 bytes on Linux x64, and zero is an open one. Other threads write these bytes
+    while this one waits. So they have a block of their own, and only its address is here: a loan of them for change would
+    tell the compiler that nobody else touches them."""
 
-    var words: Array[UInt64, 5]
+    var at: Pointer[Array[UInt64, 5], MutUntrackedOrigin]
 
     def __init__(out self):
-        self.words = Array[UInt64, 5](fill=0)
+        self.at = unsafe_alloc[Array[UInt64, 5]](1)
+        self.at.unsafe_write(Array[UInt64, 5](fill=0))
+
+    def __deinit__(deinit self):
+        _ = external_call["pthread_mutex_destroy", Int32](self.at)
+        self.at.unsafe_free()
 
     @always_inline
-    def enter(mut self):
-        _ = external_call["pthread_mutex_lock", Int32](Pointer(to=self.words))
+    def enter(self):
+        _ = external_call["pthread_mutex_lock", Int32](self.at)
 
     @always_inline
-    def leave(mut self):
-        _ = external_call["pthread_mutex_unlock", Int32](Pointer(to=self.words))
+    def leave(self):
+        _ = external_call["pthread_mutex_unlock", Int32](self.at)
+
+
+struct Condition(Movable):
+    """The condition of the operating system: 48 bytes on Linux x64. The bytes are in a block like those of a lock."""
+
+    var at: Pointer[Array[UInt64, 6], MutUntrackedOrigin]
+
+    def __init__(out self):
+        self.at = unsafe_alloc[Array[UInt64, 6]](1)
+        self.at.unsafe_write(Array[UInt64, 6](fill=0))
+
+    def __deinit__(deinit self):
+        _ = external_call["pthread_cond_destroy", Int32](self.at)
+        self.at.unsafe_free()
+
+    def wait(self, lock: Lock):
+        """Opens the lock while it sleeps. What the lock protects has to be read again afterwards."""
+        _ = external_call["pthread_cond_wait", Int32](self.at, lock.at)
+
+    def one(self):
+        _ = external_call["pthread_cond_signal", Int32](self.at)
+
+    def all(self):
+        _ = external_call["pthread_cond_broadcast", Int32](self.at)
 
 
 struct Letter(Movable):
@@ -68,6 +99,8 @@ def nothing(body: Raw):
 
 
 struct Inbox(Movable):
+    """Nothing gets the whole of it as `mut self`, because its parts change at different times (see `Pool`)."""
+
     var lock: Lock
     var letters: List[Letter]
     # The loop is gone, and nobody takes a letter any more.

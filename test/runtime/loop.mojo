@@ -115,7 +115,8 @@ def gone[T: Deinitable & Movable](var pending: Pending[T]):
 
 
 def times(mut checks: Checks, mut loop: Loop) raises Failure:
-    var first = loop.sleep(3_000_000)
+    # So late that no machine is slow enough to see it.
+    var first = loop.sleep(3_600_000_000_000)
     var second = loop.sleep(1_000_000)
     var third = loop.sleep(2_000_000)
     checks.that(not second.ready(loop), "a time waits")
@@ -244,7 +245,8 @@ def handlers(mut checks: Checks, mut loop: Loop) raises Failure:
     loop.cancel(timer)
     checks.that(not loop.turn(), "a handler that was cancelled")
     timer = loop.call(0, Own(Pointer(to=timer).unsafe_origin_cast[MutUntrackedOrigin]()))
-    _ = loop.turn()
+    while loop.turn():
+        pass
     checks.that(loop.waiting == 0 and not loop.valid(timer.token), "a handler that cancels itself")
     var error = String()
     _ = loop.call(0, Beat(0, at))

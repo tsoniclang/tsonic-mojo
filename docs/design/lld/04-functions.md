@@ -44,7 +44,7 @@ Every operation of core has a row. An operation without a rule here is an intern
 | `Bound` | `if i >= n: raise bounds(…)` | compute | 11 |
 | `Find` | one search in the map; with `fails` the failure, with `misses` a loan that can be missing | map | [2.8](02-values.md#8-maps-and-sets), [3.4](03-loans-and-releases.md#4-loans-of-unions) |
 | `Test` | `x is not None`, or a comparison of the tag | union | [2.4](02-values.md#4-absence-and-unions) |
-| `Begin`, `Complete` | the fields are assigned one by one | build | [2.3](02-values.md#3-classes-and-records) |
+| `Begin`, `Complete` | in a constructor nothing: its writes assign `self.x`. Else one call that takes every field by name. | build | [2.3](02-values.md#3-classes-and-records) |
 | `ArrayBuild`, `ArrayFill` | a list in brackets, `Array[T, N]` with `fill` or `fill_with`, or a `List` | array | [2.5](02-values.md#5-fixed-arrays) |
 | `Unpack`, `UnpackList`, `Split` | the parts into their slots | parts | 10 |
 | `ClosureBuild` | an environment and a function value | closure | 6 |

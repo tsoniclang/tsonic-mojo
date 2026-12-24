@@ -59,7 +59,8 @@ There is one struct or function for each closed instance, and no parameters of M
 - **A record** is a struct like a class. One closed record type has one struct, whatever modules use it, and it stands in `tsonic_types.mojo`. Two records of the same type are therefore the same type in Mojo.
 - **An object of a `@reference` class** is in place too: it has one owner, a move carries it to the new place, and two loans refer to the same object if their addresses are equal. While a loan exists the object cannot move.
 - **A class without fields** has one byte, because otherwise two objects could have the same address.
-- **Construction.** In a constructor the fields are assigned one by one. Mojo follows which are filled, also if the constructor fails between two of them (P9).
+- **Construction.** A constructor of the program is an `__init__` of the struct, and its body assigns `self.x` one by one. Mojo follows which are filled, also if the constructor fails between two of them (P9). Outside of `__init__` Mojo refuses a struct whose fields are filled one by one. In core this happens only for a written record and for an object without a constructor, and there nothing stands between the writes. So `Begin`, its writes and `Complete` become one call of the constructor that takes every field by name: `Point(x=1, y=2)`.
+- **Several constructors.** Each is an instance with its own number. Mojo chooses an `__init__` by the types and the names of its inputs, and two of ours can have equal inputs in Mojo: two enums, or a loan and a copy of a number. So the first one is `__init__(out self, …)`, and every further one gets a first input that only names it: `__init__(out self, _: Which[1], …)`, called as `Point(Which[1](), …)`. `Which` has no fields and costs nothing. Two methods or static functions with one name are functions of the module with a number in their name, like every other pair of functions.
 
 **A class that contains itself** is possible only through a `@reference` class, as in `class Node { next: Node | null }`. The field that closes the circle is a pointer to a block with one owner, called `Box`. `layout/box` goes through the types in their order and puts the pointer at the first field that leads back (`TypeContents.group`, which is about storage). No other field has one. By hand it would be `OwnedPointer`, with the same block. `Optional` does not know that the pointer of a `Box` is never empty and would take 16 bytes (P9). So `Node | null` is a box whose pointer can be empty, with 8 bytes.
 
@@ -217,13 +218,28 @@ A struct for which `copies` says yes has the trait `Copyable`, and its construct
 - A function as a constant, also one made by `code`, is a function value with the empty environment ([part 4](04-functions.md#6-function-values)).
 - A pattern is in [part 4](04-functions.md#13-regular-expressions).
 
-## 12. Sizes
+## 12. Generic code
+
+`Program` has closed instances only. What each part of the language for generic code is here:
+
+| Part | In Mojo |
+| --- | --- |
+| instance of a function, a class, a record | a function or a struct of its own ([section 2](#2-the-form-of-each-type)), named with a number ([part 1](01-output.md#6-names)) |
+| input that is copied before the call (`T` with `ImplicitlyCopyable`) | a `Copy` of core. For numbers it is nothing. If `Verified.spare` names it, the call gets the place itself. |
+| default of a type parameter, types that follow from a claim | nothing. The instance has the types that were found. |
+| `...xs` as a list of types | nothing. The instance has one input for each. |
+| union as a bound, `typefn` with an entry for each arm or each type of numbers | nothing. The instance has the arm or the type that was chosen, and the operation of this type. |
+| higher kinds, `F<_>` | nothing. `F<int32>` is closed in each instance, and is the struct of that type. |
+| several constructors, methods or static functions with one name | [section 3](#3-classes-and-records) |
+| `ast`, `code` | functions like others ([part 4](04-functions.md#3-instances)) |
+
+## 13. Sizes
 
 - `Int` of Mojo has the width of the platform. Counts of the language are `uint32`. The specification names no error for a list or a text with more elements, and no check is made for it.
 - `layout/union` computes the number of words with `size_of` of Mojo as a `comptime` value, so no size is computed twice.
 - A value has no limit in Mojo that we know of. If `mojo build` has one, the target refuses the type with MOJO_LIMIT at its first use. None is known today.
 
-## 13. Tests
+## 14. Tests
 
 | Proof | Group |
 | --- | --- |
@@ -233,4 +249,5 @@ A struct for which `copies` says yes has the trait `Copyable`, and its construct
 | each row of section 11 lent, returned from a function and used after it; two uses of a table are one value | programs |
 | `exchange` with equal and different positions for an array, a list and a slice | runtime |
 | texts, positions and maps against the tables of part 18 | cases |
+| two instances of one class and of one function that differ only in a type; two constructors and two methods whose inputs are equal in Mojo; a `typefn` over the types of numbers; `F<_>` with a class and with a list; an input that is copied beside one that is spared | programs |
 | access to lists, maps, `Shared` against programs by hand | cost |
