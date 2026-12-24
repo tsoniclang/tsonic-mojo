@@ -399,15 +399,12 @@ After an empty match `findAll`, `replaceAll` and `split` go on by one character.
 
 | Proof | Group |
 | --- | --- |
-| the text of small bodies, at least one for each row of section 2 | output |
-| every shared case with calls gives the results that it states | cases |
-| the table of section 4, and each shared program with every operand in a name | programs, cases |
-| all checks of numbers at the limits of each type, with `-O0` and `-O3` | runtime |
-| calls, function values, loops, divisions against Mojo written by hand | cost |
-| the engine against a list of patterns, texts, matches and groups, also random ones. `test/support/patterns` writes the list with a version of Node that has Unicode 17.0. Node also finds matches between the two halves of a character, which the edition does not allow, so the list asks for each place by itself. The shared cases of `patterns` run with the others. | runtime |
-| a declared function that cannot fail as a value; closures made in a loop and called after it; one in the frame that owns a value with a hook; one function type with an environment in the frame, one in a block and a declared function, each released; an interface value from an array, a list and a slice, also returned | programs |
-| `UnpackList` with and without a tail and with gaps, of owners with a hook | programs |
-| a pattern in its own callback, a callback that fails and the next use, two loops over `findAll` in turns | programs |
+| the text of small bodies | output |
+| every shared case with calls gives the results that it states: calls, loops, unions, errors, finalizers, function and interface values, `UnpackList`, patterns | cases |
+| a function of a library as a value, an environment with captures that end in steps beside others, an owner behind an interface that slices have too | programs: `foreign` |
+| all checks of numbers at the limits of each type | runtime |
+| calls, loops, divisions against Mojo written by hand | cost |
+| the engine against a list of patterns, texts, matches and groups, also random ones. `test/support/patterns` writes the list with a version of Node that has Unicode 17.0. Node also finds matches between the two halves of a character, which the edition does not allow, so the list asks for each place by itself | runtime |
 
 **Example.**
 

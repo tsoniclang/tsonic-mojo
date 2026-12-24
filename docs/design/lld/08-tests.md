@@ -37,7 +37,7 @@ The tests run after a piece of work is written, not after each change.
 
 ## 3. Shared cases
 
-- The cases of the shared compiler that have calls are compiled, and their results compared.
+- The cases of the shared compiler that have calls are compiled, and their results compared. All of them run twice: as a user builds them, and with `-O1` and the address checker. No call may leave a block of the heap behind.
 - A case that Mojo refuses is taken out of the program with its first error, and the others are built again. So one run shows every failure.
 - Many cases are joined into one program, because each build takes 3 s before it compiles anything (P13). Each case has its own folder of modules in it. Records and unions of each case are in a module of that folder.
 - The joined program is built with the options of [part 1](01-output.md#9-files-of-a-build), as a user builds it.
@@ -65,7 +65,7 @@ The tests run after a piece of work is written, not after each change.
 ## 6. Cost
 
 - The limit is 1.1 times for numbers, loops, calls and lists, 1.2 times for a sort by exchanges, whose positions are checked twice, 1.5 times for the items of a sequence and for maps, and 1.5 times for five nested awaits. The sequence is compared with a struct whose `next` is a call, because a sequence can leave its function; a struct that stays in its loop is 2.5 times faster still. The awaits are compared with frames that are written by hand, one block for each.
-- The number of blocks must not be larger than by hand.
+- The number of blocks must not be larger than by hand, except for the frame of one sequence or task, which the optimizer removes from the program by hand.
 - Each function runs 15 times and the best time counts. The inputs come from outside, so that Mojo cannot compute the result while it builds.
 
 ## 7. Limits of a run

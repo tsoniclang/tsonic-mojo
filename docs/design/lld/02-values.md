@@ -244,10 +244,10 @@ A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes i
 | Proof | Group |
 | --- | --- |
 | each file of the runtime at its limits, with and without the address checker | runtime |
-| the form of each row of section 2, and which field gets the pointer in classes that contain each other | output, cases |
-| Copy a union after a class with a list was excluded, then after a class with a loan for change and a counter. There is no path for the excluded arm. Copy a class with a loan of a list and a counter at 0, and raise the counter of the copy: both see the list, and `100 * original.count + copied.count` is 1. Then through a wider union, and with a `Shared` whose owners are counted. | programs |
-| each row of section 11 lent, returned from a function and used after it; two uses of a table are one value | programs |
+| each row of section 2; classes that contain each other; copies of a union after an arm was excluded, and copies of a class with a loan | cases |
+| each row of section 11 lent, returned from a function and used after it; a constant without a name that is lent twice | cases, programs: `foreign` |
 | `exchange` with equal and different positions for an array, a list and a slice | runtime |
 | texts, positions and maps against the tables of part 18 | cases |
-| two instances of one class and of one function that differ only in a type; two constructors and two methods whose inputs are equal in Mojo; a `typefn` over the types of numbers; `F<_>` with a class and with a list; an input that is copied beside one that is spared | programs |
-| access to lists, maps, `Shared` against programs by hand | cost |
+| instances of one class and of one function that differ only in a type; constructors and methods whose inputs are equal in Mojo; a `typefn` over the types of numbers; `F<_>` with a class and with a list | cases: `generics`, `classes` |
+| lists and maps against programs by hand | cost |
+| owners, weak owners and locks, also on eight threads and with the thread checker | runtime: `shared` |

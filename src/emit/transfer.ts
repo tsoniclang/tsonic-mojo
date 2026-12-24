@@ -17,7 +17,7 @@ import { inUnion } from "./arm.js";
 import { type ExpressionId, method0, method1 } from "./expression.js";
 import { type Frame, heldAs, holding, literal, Result } from "./frame.js";
 import type { Link } from "./link.js";
-import { followed, movedOut, onward } from "./moved.js";
+import { followed, movedOut, onward, still } from "./moved.js";
 import { assign, give, stored, taken, whole } from "./operand.js";
 import { lentSpot, placeSpot, placeUntil, Spot } from "./place.js";
 import type { Source } from "./source.js";
@@ -121,7 +121,8 @@ export function put(frame: mut<Frame>, target: Spot, value: ExpressionId): void 
     const type = contentType(frame.link, target.type, target.content);
     const place = holding(frame.link, target.value, held);
     const given = holding(frame.link, value, held);
-    assign(frame, place, given, type);
+    const moves = !still(frame.link.program, target.type);
+    assign(frame, place, given, type, moves);
 }
 
 export function transfer(frame: mut<Frame>, source: Source, variables: Variables, operation: Transfer): void {

@@ -276,13 +276,7 @@ A chain of any length can be released: the release of a type that can contain it
 | Proof | Group |
 | --- | --- |
 | only the owners of G1 lend, and `tree/intrinsic` has no name for a cast or an untracked origin | structure |
-| a loan for change in a local, passed on, and stored in a class; the caller sees the change | programs |
-| a loan of a number, returned through two functions and kept in a class | programs |
-| the programs of section 4: a loan of `A` returned as `A \| B`, a local of this type, `===` of both, an `Atomic` changed behind `A \| B`, an arm that is a number, absence, a field and an element of a slice with a union; a class, an interface value and a function that are returned as a loan of a union with an interface or a function type; a union that gets narrower | programs |
-| `borrow<V \| null>` from every source of section 4, also passed on as an input | programs |
-| a closure made in each round of a loop and called after it; one that changes its own capture | programs |
-| an owner of a library whose last use is before the end of its scope | libraries |
-| the order of releases on every way out, against the trace that the specification gives, and no block that is left | programs |
-| a chain of 1,000,000 nodes through the last part and through the first; a tree; a node that comes back through a list, a map, a union, an environment, an interface value and a `Shared`; each with and without a hook, and with hooks that fail | programs |
-| E in the body, A and B in two releases: in a function, in a chain, in a frame that is closed, and in a replacement whose new value has to be in its place | programs |
-| each shared program with every operand in a name: the trace is the same | cases |
+| loans in locals, results, fields and unions (sections 2 to 6), closures made in a round of a loop, the order of releases on every way out, errors of releases; each with the address checker, and without a block that is left | cases: `loans`, `closures`, `failure`, `unions` |
+| a loan of a temporary that leaves its block, and a field that gets a value after its value was moved out | programs: `lent`, `holes` |
+| an owner of a library whose last use is before the end of its scope | command |
+| 300,000 values inside each other: through the last part and the first, a list, a map, a union, an interface value, an environment and a `Shared` | programs: `deep` |

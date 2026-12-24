@@ -99,5 +99,5 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 | an installed package imports a package that only the application depends on: refused | command |
 | every finding of `build` comes from `check` too, such as a function that is missing in a native file | command |
 | another version of Mojo is refused | command |
-| The finished command is installed in a new folder in which `node` and `npm` cannot be found. It builds a program that uses `std` and a small package from pixi, and the program gives the expected output. That the compiler can compile itself does not show this. | command |
-| the compiler that Mojo built gives the same output as the one on Node | command |
+| The finished command checks and builds a package in a folder in which `node` and `npm` cannot be found. That the compiler can compile itself does not show this. | self |
+| the compiler that Mojo built gives the same output as the one on Node | self |

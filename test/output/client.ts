@@ -167,7 +167,7 @@ export function branch(builder: mut<Builder>, test: uint32, yes: uint32, no: uin
     return add(builder, row);
 }
 export function repeat(builder: mut<Builder>, test: uint32 | null, body: uint32): uint32 {
-    const row = new While(optional(test), block(builder, body), false);
+    const row = new While(optional(test), block(builder, body));
     return add(builder, row);
 }
 export function jump(builder: mut<Builder>, out: boolean): uint32 { return add(builder, out ? jumpBreak : jumpContinue); }
@@ -207,7 +207,7 @@ export function functionItem(builder: mut<Builder>, name: uint32, result: string
         const none = builder.tree.types.run(new IdList<Type>());
         failure = builder.tree.types.add(new Type(binding(error), none));
     }
-    const routine = new Routine(run, new Outcome(given, failure), block(builder, body));
+    const routine = new Routine(run, new Outcome(given, failure), block(builder, body), false);
     builder.tree.items.add(new FunctionItem(binding(name), routine));
 }
 

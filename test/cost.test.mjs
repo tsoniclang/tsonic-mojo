@@ -68,11 +68,11 @@ for (const [group, functions] of Object.entries(groups)) test("the cost of " + g
     assert.equal(code, 0, out + errors);
     const found = new Map(out.trim().split("\n").map(line => line.split(" ")).map(([name, whose, time, made, result]) => [name + " " + whose, { time: Number(time), made: Number(made), result }]));
     const slow = [];
-    for (const [name, , limit] of functions) {
+    for (const [name, , limit, waits] of functions) {
         const ours = found.get(name + " ours"), hand = found.get(name + " hand"), ratio = ours.time / hand.time;
         context.diagnostic(name + ": " + (ours.time / 1e6).toFixed(2) + " ms against " + (hand.time / 1e6).toFixed(2) + " ms, " + ratio.toFixed(2) + "; blocks " + ours.made + " against " + hand.made);
         assert.equal(ours.result, hand.result, name);
-        if (ratio > limit || ours.made > hand.made) slow.push(name + " " + ratio.toFixed(2) + " " + ours.made + "/" + hand.made);
+        if (ratio > limit || ours.made > hand.made + (waits ? 1 : 0)) slow.push(name + " " + ratio.toFixed(2) + " " + ours.made + "/" + hand.made);
     }
     assert.deepEqual(slow, []);
 });

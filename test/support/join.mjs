@@ -1,4 +1,5 @@
 // Runs the calls of many cases in one program of Mojo. Every output has its own folder in it.
+import assert from "node:assert/strict";
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,8 +17,19 @@ const floats = {
 };
 
 const support = `
+from std.ffi import external_call
 from std.memory import bitcast
 from tsonic_runtime.fault import Failure
+
+
+def blocks() -> Int:
+    return external_call["tsonic_blocks_open", Int]()
+
+
+def left(before: Int):
+    """Says how many blocks of the heap a call has left behind."""
+    if blocks() != before:
+        print("left", blocks() - before, flush=True)
 
 
 def begin(position: Int):
@@ -195,18 +207,18 @@ function valueOf(line) {
     return kind === "none" ? null : kind === "text" ? Buffer.from(rest.split(",").filter(Boolean).map(Number)).toString() : kind === "truth" ? rest === "1" : number(kind, rest);
 }
 
-const start = "from std.memory import bitcast\nfrom std.sys import argv\nfrom support import begin, show, thrown\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.frame import finish\nfrom tsonic_runtime.loop import Loop\nfrom tsonic_runtime.place import lend\n";
+const start = "from std.memory import bitcast\nfrom std.sys import argv\nfrom support import begin, blocks, left, show, thrown\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.frame import finish\nfrom tsonic_runtime.loop import Loop\nfrom tsonic_runtime.place import lend\n";
 
 // Builds the program with the calls of these cases. A case that Mojo refuses is taken out, with its first error, and the others are
 // built again.
-function builtWithout(folder, rows, refused) {
+function builtWithout(folder, rows, refused, options) {
     for (;;) {
         const used = rows.filter(row => !refused.has(row.i));
-        const lines = used.map(row => "    if first <= " + row.position + ":\n    " + row.line).join("");
+        const lines = used.map(row => "    if first <= " + row.position + ":\n        open = blocks()\n    " + row.line + "        left(open)\n").join("");
         write(folder, "main.mojo", start + used.map(row => row.head).join("") + used.map(row => row.body).join("") +
-            "\n\ndef main() raises:\n    var first = Int(argv()[1])\n" + lines);
+            "\n\ndef main() raises:\n    var first = Int(argv()[1])\n    var open = blocks()\n" + lines);
         try {
-            return buildMojo(join(folder, "main.mojo"), ["-I", folder]);
+            return buildMojo(join(folder, "main.mojo"), ["-I", folder, "-Xlinker", join(folder, "blocks.o"), ...options]);
         } catch (failure) {
             const before = refused.size;
             for (const [, i, text] of (failure.output ?? "").split("\n").filter(line => !said.test(line)).join("\n").matchAll(/\/case_(\d+)(?:_(?:types|frames)\.mojo|\/).*? (?:error|warning): (.*)/g)) if (!refused.has(Number(i))) refused.set(Number(i), "Mojo refuses it: " + text);
@@ -222,7 +234,11 @@ function runEach(program, rows, refused) {
     for (let first = 0; first < used.length;) {
         const { code, out, errors } = limited(program, [String(used[first].position)]);
         const parts = out.split(/^call \d+\n/m).slice(1).map(part => part.split("\n").filter(Boolean));
-        parts.forEach((lines, i) => found.set(used[first + i].position, lines));
+        parts.forEach((lines, i) => {
+            const row = used[first + i], last = lines.at(-1);
+            if (last?.startsWith("left ") && !refused.has(row.i)) refused.set(row.i, "blocks of the heap: " + last);
+            found.set(row.position, lines);
+        });
         first += parts.length;
         if (code === 0 && first === used.length) return found;
         if (parts.length === 0) throw new Error("the program ended with " + code + " before a call\n" + errors.slice(0, 4000));
@@ -250,8 +266,14 @@ export async function runJoined(outputs) {
         }
     });
     write(folder, "support.mojo", support);
-    const program = builtWithout(folder, rows, refused);
-    const found = runEach(program, rows, refused);
+    assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", join(folder, "blocks.o")]).code, 0);
+    const found = runEach(builtWithout(folder, rows, refused, []), rows, refused);
+    // The same with the address checker and another level of the optimizer.
+    const checked = runEach(builtWithout(folder, rows, refused, ["-O1", "--sanitize", "address"]), rows, refused);
+    for (const row of rows) {
+        const first = found.get(row.position), second = checked.get(row.position);
+        if (!refused.has(row.i) && first.join("\n") !== second.join("\n")) refused.set(row.i, "another result with -O1: " + second.join(" "));
+    }
     const results = new Map(await Promise.all([...found].map(async ([position, lines]) => [position, await resultOf(lines)])));
     return outputs.map((output, i) => refused.has(i) ? output.calls.map(() => ({ throws: refused.get(i) })) : rows.filter(row => row.i === i).map(row => results.get(row.position)));
 }

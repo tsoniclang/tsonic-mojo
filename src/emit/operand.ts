@@ -17,7 +17,7 @@ import type { Type } from "../tree/type.js";
 import { runtimeCall } from "./apply.js";
 import { constantLoan, constantValue } from "./constant.js";
 import { type ExpressionId, invoke, load, method0, method1, reference } from "./expression.js";
-import { behind, type Frame, type Held, heldAs, heldValue, holding, Open, Result } from "./frame.js";
+import { behind, type Frame, heldAs, heldValue, holding, Open, Result } from "./frame.js";
 import { movedOut, onward, still } from "./moved.js";
 import { placeValue, slotValue } from "./place.js";
 import type { Source } from "./source.js";
@@ -97,8 +97,8 @@ function reads(tree: Tree, value: ExpressionId, variable: Id<Binding>): boolean 
 }
 
 // Mojo makes the result of a call in its place, and refuses that if the call reads something there. The parts of a text are loans
-// in objects of their own, which it does not follow.
-function apart(frame: mut<Frame>, target: ExpressionId, value: ExpressionId, type: Id<Type>): ExpressionId {
+// in objects of their own, which it does not follow. `moves` says whether the value is moved out of the variable.
+function apart(frame: mut<Frame>, target: ExpressionId, value: ExpressionId, type: Id<Type>, moves: boolean): ExpressionId {
     const name = frame.link.tree.types.at(type).name;
     if (is<Intrinsic>(name) && frame.link.tree.types.at(type).inputs.count === 0 && name.name !== intrinsicString.name) return value;
     const variable = variableOf(frame.link.tree, target);
@@ -107,12 +107,12 @@ function apart(frame: mut<Frame>, target: ExpressionId, value: ExpressionId, typ
     const list = !is<Reference>(frame.link.tree.expressions.at(target)) && is<ListLiteral>(frame.link.tree.expressions.at(value));
     if (!inside && !list && !frame.link.calls(value, runtimeJoin)) return value;
     const kept = frame.keep(value, type);
-    return frame.link.tree.expressions.add(new Take(kept));
+    return moves ? frame.link.tree.expressions.add(new Take(kept)) : kept;
 }
 
 // Stores a value in a place that has one.
-export function assign(frame: mut<Frame>, target: ExpressionId, value: ExpressionId, type: Id<Type>): void {
-    const given = apart(frame, target, value, type);
+export function assign(frame: mut<Frame>, target: ExpressionId, value: ExpressionId, type: Id<Type>, moves: boolean): void {
+    const given = apart(frame, target, value, type, moves);
     frame.statement(new Assign(target, given));
 }
 
@@ -156,14 +156,11 @@ export function give(frame: mut<Frame>, source: Source, variables: Variables, sl
         return frame.statement(new Evaluate(filled, true));
     }
     if (variables.beginsAt(slot, frame.current)) return declare(frame, source, slot, value);
-    store(frame, slot, value, held, type);
-}
-
-function store(frame: mut<Frame>, slot: SlotId, value: ExpressionId, held: Held, type: Id<Type>): void {
     const place = frame.variable(slot);
     const target = holding(frame.link, place, held);
     const given = holding(frame.link, value, held);
-    assign(frame, target, given, type);
+    const moves = !still(frame.link.program, row.type);
+    assign(frame, target, given, type, moves);
 }
 
 // Puts the result of a call where it belongs. Nothing goes on after a function that never returns.

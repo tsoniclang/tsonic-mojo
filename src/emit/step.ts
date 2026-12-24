@@ -23,6 +23,7 @@ import { containerRelease, hooked, stepRelease } from "./ending.js";
 import { binary, integer, invoke1, invoke2, member, method0, method1, reference, take, typeValue } from "./expression.js";
 import { hidden } from "./hidden.js";
 import type { Link } from "./link.js";
+import { still } from "./moved.js";
 import { add, call, Step } from "./stepped.js";
 import { armType, loopParameter, valueType } from "./typing.js";
 import { isArm } from "./variant.js";
@@ -241,7 +242,7 @@ function writeRelease(link: mut<Link>, type: TypeId, number: uint32): void {
     call(link, running, started);
     const body = link.tree.block(running);
     let end = new IdList<Statement>();
-    const last = take(link.tree, held);
+    const last = still(link.program, type) ? held : take(link.tree, held);
     const forget = runtimeCall(link, runtimeForget, last);
     call(link, end, forget);
     if (link.layout.releasing.throws(type)) {

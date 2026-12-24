@@ -445,9 +445,9 @@ The command prints this whole line after a build ([part 7](07-command.md#4-check
 | Proof | Group |
 | --- | --- |
 | the list of section 1, the imports of section 2, the length of files | structure |
-| the text of each row of the tree; a struct with a reserved word as a field, beside functions called `Movable` and `fieldwise_init`; two runs of fields in one module; a type before its definition; an empty run is refused | output |
-| two packages with folders of one name, `fs.ts` and `fs/promises.ts` with a native file each and a helper, a folder that is no identifier, modules in a circle | programs |
-| a build without our options is refused, and one with them gives the results of VALUES.md | programs |
-| a record and a union that three modules use | programs |
+| the text of each row of the tree; a struct with a reserved word as a field, beside functions called `Movable` and `fieldwise_init`; two runs of fields in one module; a type before its definition; an empty run is refused; what Mojo computes from every pair of operators | output |
+| a folder beside a file of its name with a native file each, and a helper | command |
+| modules in a circle; a record and a union that several modules use | cases |
+| a build without our options is refused | programs |
 
 [Part 8](08-tests.md) describes the groups.
