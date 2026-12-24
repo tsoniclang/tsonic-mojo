@@ -122,6 +122,12 @@ export class OutputStructs {
         this.positions.replace(row.type.position, rowCount(this.rows));
     }
 
+    // Whether there is a record or a union.
+    common(): boolean {
+        for (let position: uint32 = 0; position < rowCount(this.rows); position += 1) if (this.row(position).module === null) return true;
+        return false;
+    }
+
     count(): uint32 { return rowCount(this.rows); }
     row(position: uint32): StructName { return rowAt(this.rows, position); }
 

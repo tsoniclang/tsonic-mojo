@@ -4,7 +4,7 @@ import type { Program } from "@program/program";
 import { Reach } from "@program/reach";
 import { is, move, type owned, type uint32 } from "@platform/core";
 import { canFail } from "../emit/fault.js";
-import { emitModule } from "../emit/module.js";
+import { emitModule, emitTypes } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";
 import { RuntimeFiles } from "../runtime/files.js";
@@ -14,6 +14,7 @@ import { selectLinks } from "../selection/links.js";
 import { filePath, OutputModules } from "../selection/modules.js";
 import { OutputNames } from "../selection/names.js";
 import type { MojoOptions } from "../selection/options.js";
+import { typesModule } from "../selection/structs.js";
 import { MojoFile } from "./files.js";
 import { startModule } from "./start.js";
 
@@ -82,7 +83,13 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
     let files = createList<MojoFile>();
     for (let file: uint32 = 0; file < names.modules.count(); file += 1) {
         const tree = emitModule(program, layout, names, file, runtime);
+        if (is<MojoDiagnostic>(tree)) return refused(tree);
         appendRow(files, new MojoFile(filePath(names.modules.at(file).path), printModule(tree)));
+    }
+    if (names.structs.common()) {
+        const types = emitTypes(program, layout, names, runtime);
+        if (is<MojoDiagnostic>(types)) return refused(types);
+        appendRow(files, new MojoFile(filePath(typesModule), printModule(types)));
     }
     const exports = describe(program, names, entries);
     if (program.main !== null) {

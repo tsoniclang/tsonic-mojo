@@ -3,7 +3,7 @@ import { IdList } from "@base/id-list";
 import type { Convert } from "@core/compute";
 import { domainFloat32, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt8,
     type NumericDomain } from "@names/standard";
-import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opDivide, opMultiply, opNegate, opPositive, opRemainder,
+import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opDivide, opMultiply, opNegate, opPositive, opPower, opRemainder,
     opShiftLeft, opSubtract, shift } from "@syntax/operators";
 import { floating } from "@types/domains";
 import { modeChecked, type NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess,
@@ -126,6 +126,7 @@ function shifted(link: mut<Link>, operation: NumericOperation, left: ExpressionI
 // The result of an operation with two operands. `place` is null if it cannot fail.
 export function arithmetic(link: mut<Link>, operation: NumericOperation, left: ExpressionId, right: ExpressionId, place: ExpressionId | null): ExpressionId {
     const operator = operation.operator;
+    if (operator.same(opPower)) return link.refuse("the operator **");
     if (floating(operation.domain)) return decimalNumber(link, operation, left, right);
     if (shift(operator)) return shifted(link, operation, left, right, place);
     if (operator.same(opDivide) || operator.same(opRemainder)) return divided(link, operation, left, right, place);
