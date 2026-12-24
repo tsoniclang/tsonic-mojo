@@ -1,6 +1,5 @@
 // Units and characters of a text. A unit is a byte here.
 export declare function validLabel(text: string): boolean;
-export declare function compareText(left: string, right: string): int32;
 export declare function unitLength(text: string): uint32;
 export declare function scalarAt(text: string, offset: uint32): uint32 | null;
 export declare function sliceUnits(text: string, start: uint32, end: uint32): string | null;

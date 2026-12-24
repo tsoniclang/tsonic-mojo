@@ -1,6 +1,5 @@
 {
     "validLabel": {"fails": false, "requires": "nothing", "inputs": [{}], "thread": "any"},
-    "compareText": {"fails": false, "requires": "nothing", "inputs": [{}, {}], "thread": "any"},
     "unitLength": {"fails": false, "requires": "nothing", "inputs": [{}], "thread": "any"},
     "scalarAt": {"fails": false, "requires": "nothing", "inputs": [{}, {}], "thread": "any"},
     "sliceUnits": {"fails": false, "requires": "nothing", "inputs": [{}, {}, {}], "thread": "any"},

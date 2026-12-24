@@ -1,13 +1,9 @@
 # Units and characters of a text. A unit is a byte, and an offset inside of a character is none.
-from tsonic_runtime.text import characterat, comparetexts
+from tsonic_runtime.text import characterat
 
 
 def validLabel(text: String) -> Bool:
     return text.byte_length() > 0
-
-
-def compareText(left: String, right: String) -> Int32:
-    return comparetexts(left, right)
 
 
 def unitLength(text: String) -> UInt32:
