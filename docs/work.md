@@ -1,0 +1,95 @@
+# Work
+
+The order in which the backend is built, and what has to be corrected or answered before. The design does not depend on this page, which goes away when the work ends.
+
+## 1. Slices
+
+A slice ends with a commit that builds, passes its tests and removes `(not written yet)` from the files that it adds. The tests run after a slice, not during it.
+
+| | Contents | Done when | Needs |
+| --- | --- | --- | --- |
+| 1 | Numbers with all checks, truth values, texts with `+` and templates, functions, branches, loops, failures of the language, several modules, constants of these, external functions. **Done.** | | |
+| 2 | The corrections of [section 2](#2-corrections-of-the-code). The code works with the shared compiler of the specification that the design describes. | every shared case is emitted or refused with MOJO_UNSUPPORTED at a place; the cases run with the options of a user; the 252 cases of today still run | |
+| 3 | Loans in local variables, results and fields: `layout/loan`, `emit/grant`, `runtime/place`, loans that can be missing | the programs of [part 3](design/lld/03-loans-and-releases.md#11-tests) for loans | |
+| 4 | Classes, records, releases with flags, constructors, copies, `throw`, `try`, `catch`, `finally` | the order of releases is the one that the shared programs state, and no block is left | HLD section 7, question 1, for types that contain themselves |
+| 5 | Unions, absence, fixed arrays, destructuring, constants of them | the shared cases about them | |
+| 6 | Lists, slices, `split`, text with positions, floats as text, maps and sets, `for…of` over all of these and `Indexed` | the shared cases about them, and the cost against programs by hand | S11 |
+| 7 | Function values, interface values, `Shared`, `Weak`, `Atomic`, `Mutex` | a program with threads from a native file runs under both checkers | S4, S5, S3 (who can start a task) |
+| 8 | The loop, tasks, sequences, async generators, `for await`, `Pending`, the entry that waits | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests); tasks of their own that go on at once are measured | S2, S3, S10 |
+| 9 | The engine for patterns | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns | S11, slices 6 and 8 |
+| 10 | Manifest, options, command, reader of packages, native files, `Unknown` | `tsonic-mojo build` builds a program that uses `std` and a small package from pixi | S7, S10, HLD section 7, question 2 |
+| 11 | The compiler compiles itself with this backend; the native command | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) | |
+
+Slices 7 and 8 can change places. Slice 10 needs only slices 2 to 7.
+
+**Slice 2 in detail.** What the newer compiler asks for:
+
+| Change | Where |
+| --- | --- |
+| `OpenCompute` and `Quoted` are internal errors | `emit/compute`, `emit/body` |
+| a slot can be without a name, and a field without an origin | `emit/source`, `selection/diagnostic` |
+| the role `constantSlot`; `InstanceKey.quotes`; the third part of `ModuleKey`, a file for a target | `emit/source`, `selection/modules` |
+| the owner of a closure is an instance | `selection/names` |
+| `spares`: operations without an output | `emit/source` |
+| `Find.misses`, `Advance.waits`, `SharedStep`, `Unpack`, `UnpackList`, `Split`, records and patterns are refused with their place | the file that will write them |
+
+## 2. Corrections of the code
+
+| File | Today | Design |
+| --- | --- | --- |
+| `emit/operand` (`give`), `emit/transfer` (`lend`) | **Wrong program without a message.** `let p: mut<int32> = a; p = 5;` becomes `var p: Int32 = a` and `p = 5`, so the caller sees no change. The same with a `string`, and when `p` is passed on. | a pointer ([part 3](design/lld/03-loans-and-releases.md#3-which-form-a-loan-gets)). Until slice 3 every slot with a loan that needs a variable is refused with MOJO_UNSUPPORTED. This comes first. |
+| `test/support/join.mjs` | builds the shared cases only with `-I`, so `a * b + c` is rounded once in them | the options of [part 1](design/lld/01-output.md#9-files-of-a-build) |
+| `emit/compute`, `call`, `body`, `text`, `place`, `constant`, `layout/type` | `throw new Error("… not written yet")` without code and place | MOJO_UNSUPPORTED with the place and the name of what is missing |
+| `emit/constant` | calls a pattern "a constant of a template" | MOJO_UNSUPPORTED: a regular expression |
+| `selection/diagnostic` | MOJO_LINK and MOJO_EXPORT | five codes ([HLD, section 5](design/HLD.md#5-limits-and-refusals)) |
+| `project/options` | the comment gives the results of other targets as the reason for `contract=off` | the reason is VALUES.md: each operation rounds once |
+| `test/cases.test.mjs` | the comment names `docs/design/work.md` | `docs/work.md` |
+| `layout/type` | name of the file | `layout/shape`, the common name |
+| `emit/failure`, `runtime/failure.mojo` | names of the files | `emit/fault`, `runtime/fault.mojo`, the common names |
+
+A renamed file changes the list of [part 1](design/lld/01-output.md#1-directory-structure) in the same commit.
+
+## 3. Wishes for the shared compiler
+
+An answer that is the same for every backend is given once, by the shared compiler. The questions stand in [part 0 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md#answers-that-the-next-backends-need), and those of part 14 in its [section 11](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md#11-what-is-built-and-what-a-target-needs).
+
+| Id | Question | Needed for | Answer |
+| --- | --- | --- | --- |
+| S1 | nesting for a target that reads when the operation runs | order of reading | built: `lateNesting` |
+| S2 | what is filled at each way out, also at a close | frames: Mojo does not know whether a field is filled, also not for a `string` that has no duty | in part 0, not built |
+| S3 | from where a loan comes, its uses | `layout/loan`, `emit/grant` | built: `LoanFlow`, `LoanSources` |
+| | who made a task or a sequence | a frame in place | in part 0, not built |
+| | who can start a task | the loop as a hidden input | in part 0, not built |
+| | functions that wait and contain themselves | one block in each circle | in part 0, not built |
+| | what lives across a suspension beside `live`: flags, the sequence of a loop, the places of a loan that is made again | the fields of a frame | in part 0, not built |
+| S4 | whether an environment outlives its function | a block or a struct in the frame | in part 0, not built. "Yes" is correct meanwhile and costs a block. |
+| S5 | which loans a type contains | origin parameters of structs | built: `TypeContents` |
+| | whether an owner of a `Shared` reaches another thread | plain counts | in part 0, not built. Atomic counts are correct meanwhile. |
+| S6 | the choice of releases, the comparison of links and the runner of the shared cases, which `tsonic-js` has | no second copy here | in part 0, to be moved |
+| S7 | owners and views of a library, `uses` of a type parameter, static arguments of external functions, the fact `copies` | descriptions of Mojo packages: without them nearly every struct is left out | in part 14, not built |
+| S9 | releases that come back to the same type, also through a function value, an interface value and a `Shared` | deep structures | groups by ownership are built; the rest waits for the decision |
+| S10 | values of `protocol` | results that native code gives later | in part 14, without values. Proposal below. |
+| S11 | the tables of Unicode 17.0 as one list: white space, case, simple case folding, the properties of part 19 | `scripts/unicode.mjs` makes `unicode.mojo` from it. Every target gets the same version. | not described yet |
+| S13 | whether a closed type has a copy | copies of a union after a test | built: `Program.copies` |
+| S14 | which requirement of a library interface a slot of a delivery fulfils | a class of the program behind a trait of a library | in part 0, not built |
+| S15 | a common form for "not supported yet": code, place, name of the feature | refusals of every target that is not finished | not described yet |
+
+**S10, proposed as the first value of `protocol`, "settled by native code":**
+
+1. The result or an error is given once, on any thread. Either side can end first.
+2. Another thread can give only a value that may change its thread, or a sign without a value. A result that is bound to the thread of the owner is made, used and released there.
+3. The program goes on, closes and releases on the thread where the task was started.
+4. Closing ends the wait. An operation that still runs after it keeps no loan of an input. If its outcome can be released only on the thread of the owner, the loop stays until the delivery or until the operation has confirmed that it was stopped. Otherwise the protocol says that the sender may release it.
+
+## 4. Risks
+
+| Risk | What limits it |
+| --- | --- |
+| Names of Mojo's library change. Between 1.0.0 and 1.3.0 `alloc`, `InlineArray` and several pointer functions did. | every such name stands in one place: `tree/intrinsic` or the runtime |
+| Mojo tightens the rules for wildcard origins. 1.3.0 already warns about closures that capture one. | loans are made only in `runtime/place`, and closures for a library only in `emit/library` |
+| The optimizer uses "no overlap" of `mut` inputs in a way that the proof does not cover | rule G4; programs with loans run with `-O0`, `-O3` and the address checker and must give the same output. The address checker alone is not enough (P18, P25). |
+| A release or a move gets between a loan and its use, because an operation is written later than in core | rule G3 is asked of the finished statements and not of core |
+| Mojo's own compiler fails on unusual output, as `mojo doc` did once | output stays plain: no parameters except origins, no nested functions except closures for libraries |
+| Compile time: 41,000 lines need 28 to 33 s, and 12 s after a change of one function (P13). The compiler itself will have more. | tests join many cases into one program; the steps of patterns are measured before slice 9 is finished |
+| A finished program needs four shared libraries of Mojo | Whether they can be linked into the program, and what their license allows, has to be read before a release. It does not change the design. |
+| ARM and macOS: the data of `pthread` has another size there | a table for each platform in `runtime/loop` and `runtime/mutex`; until it is tested only Linux x64 is named as supported |

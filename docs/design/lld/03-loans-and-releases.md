@@ -41,7 +41,7 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 
 The lifetimes of all loans of a struct are thereby one, but reading and changing stay apart. `TypeContents` says for every closed type which of the two it contains. A loan of a constant has the origin `ImmStaticOrigin`, which a field can name.
 
-**Interior origins.** Since 1.3.0 what Mojo's own library lends from inside a value, such as `Span(list)` or `Optional.value()`, has an origin that a change of the value ends. A statement such as `s = "0" + s` is refused. Generated code does not meet this: a value that a statement changes is first taken into a name ([part 4](04-functions.md#4-order-of-reading)), and loans that stay are made by `runtime/place`.
+**Interior origins.** Since 1.3.0 what Mojo's own library lends from inside a value, such as `Span(list)` or `Optional.value()`, has an origin that a change of the value ends. A statement such as `s = "0" + s` is refused. So `emit/operand` takes the new text into a name before it is stored, and loans that stay are made by `runtime/place`.
 
 ## 3. Which form a loan gets
 

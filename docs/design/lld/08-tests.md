@@ -1,0 +1,69 @@
+# 8. Tests
+
+The tests run after a piece of work is written, not after each change.
+
+## 1. Files
+
+| File | Owns | Excludes |
+| --- | --- | --- |
+| `<group>.test.mjs` | one group of section 2 | |
+| a folder with the name of the group | its programs, expected results, packages | |
+| `architecture/rules.ts` | the order of the folders and the reading of the list in [part 1](01-output.md#1-directory-structure) | the disk |
+| `support/build` | `mojo build` with the limits of section 7 | |
+| `support/program` | compiles the sources of a folder and writes the output | `mojo build` |
+| `support/join` | many cases as one program | |
+| `support/blocks.c` | counts blocks of the heap | |
+| `pending.txt` | the shared cases that need something that is not built | |
+
+## 2. Groups
+
+| Group | Proves | How |
+| --- | --- | --- |
+| structure | section 5 | reads files |
+| output | the text of small bodies, one for each row of the tables in the design; the rules G1 to G7 refuse bodies that break them; codes of refusals with their places | compares texts |
+| layout | the form of each type, where the pointer of a circle is, which types are planned | asks `layout` |
+| runtime | each file of the runtime at its limits | programs in Mojo, with `-O3`, and with `-O1` and the address checker |
+| programs | whole programs: output, error output, exit code, order of releases, no block left | `mojo build`, section 4 |
+| cases | the results of the shared cases | section 3 |
+| libraries | descriptions, calls, the list for Mojo's own library | small packages in the folder |
+| command | what the command writes and says | runs the command in packages |
+| cost | time and number of blocks against Mojo written by hand | section 6 |
+
+**What each kind of proof shows.** A test shows that a form works. That the design holds, and that a rule is checked in the right place, is shown by reading the source.
+
+## 3. Shared cases
+
+- The cases of the shared compiler that have calls are compiled, and their results compared. `compareCalls` of the shared compiler does the comparison.
+- Many cases are joined into one program, because each build takes 3 s before it compiles anything (P13). Each case has its own folder of modules in it. Records and unions of each case are in a module of that folder.
+- The joined program is built with the options of [part 1](01-output.md#9-files-of-a-build), as a user builds it.
+- **`pending.txt`** has the sorted names of the cases that are refused with MOJO_UNSUPPORTED. The test compares the lists as wholes: a case that is refused and not in the list, one that is in the list and runs, a name twice, and a name that does not exist fail. So a larger number of running cases cannot hide a lost one. The list is never made by a test run. It goes away when it is empty.
+- Every other refusal, a failure of `mojo build` and a wrong result always fail.
+- Each shared program also runs with every operand in a name. The trace must be the same.
+
+## 4. Native runs
+
+| Programs | Built with |
+| --- | --- |
+| all of `programs` | `-O0` and `-O3`, with the options of part 1. Results and traces must be equal. |
+| those with loans or releases | also `-O1` with `--sanitize address` |
+| those with threads | also `--sanitize thread` |
+
+- The address checker reported no lost block by itself (P6). So `blocks.c` replaces the two functions of Mojo's own runtime that allocate and free, and counts. `malloc` would show nothing, because Mojo does not use it.
+- A program is refused if `mojo build` warns, except for the three warnings of [part 1](01-output.md#5-printer).
+
+## 5. Structure
+
+- The list of part 1 and the disk agree in both directions.
+- A folder imports only from earlier ones, no file imports in a circle, and nothing is declared without a use. These rules, and the limits for functions (60 lines, five inputs, eight for `src/index.ts`), are those of the shared compiler. Functions should have less than 40 lines.
+- No authored file has more than 600 lines: TypeScript, JavaScript, Mojo and C, also in `test`. A last line without a line break counts once. The number replaces no review of what a file owns.
+- Every link between the pages of `docs` leads to a page and a section that exist, and no page has more than 600 lines.
+
+## 6. Cost
+
+- The limit is 1.1 times for numbers, loops, calls and lists, and 1.5 times for the items of a sequence.
+- The number of blocks must not be larger than by hand.
+- Each function runs 15 times and the best time counts. The inputs come from outside, so that Mojo cannot compute the result while it builds.
+
+## 7. Limits of a run
+
+Every build and every program runs with a limit for memory (8 GB), without swap, with a limit for processes and processors, and with a limit of time. A program that is stopped by one of them has failed.
