@@ -61,7 +61,7 @@ There is one struct or function for each closed instance, and no parameters of M
 - **A class without fields** has one byte, because otherwise two objects could have the same address.
 - **Construction.** In a constructor the fields are assigned one by one. Mojo follows which are filled, also if the constructor fails between two of them (P9).
 
-**A class that contains itself** is possible only through a `@reference` class, as in `class Node { next: Node | null }`. The field that closes the circle is a pointer to a block with one owner, called `Box`. `layout/box` goes through the types in their order and puts the pointer at the first field that leads back (`TypeContents.group`). No other field has one. By hand it would be `OwnedPointer`, with the same block. `Optional` does not know that the pointer of a `Box` is never empty and would take 16 bytes (P9). So `Node | null` is a box whose pointer can be empty, with 8 bytes.
+**A class that contains itself** is possible only through a `@reference` class, as in `class Node { next: Node | null }`. The field that closes the circle is a pointer to a block with one owner, called `Box`. `layout/box` goes through the types in their order and puts the pointer at the first field that leads back (`TypeContents.group`, which is about storage). No other field has one. By hand it would be `OwnedPointer`, with the same block. `Optional` does not know that the pointer of a `Box` is never empty and would take 16 bytes (P9). So `Node | null` is a box whose pointer can be empty, with 8 bytes.
 
 ## 4. Absence and unions
 
@@ -110,6 +110,10 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | --- | --- |
 | `count` | `len(list)` |
 | `add`, `reserve` | `append`, `reserve` |
+| `insert(i, x)` | the check `i <= count`, then `insert`. If the check fails, `x` is released and nothing has moved. |
+| append of a `Slice<T>` | `reserve` once with the third input, the places that are still needed, then a copy of each element |
+| append of an owned list or array | the same `reserve`, then each element is moved. For a list without planned elements this is `extend` of Mojo. |
+| a literal with `...`, such as `[a, ...b, c]` | an empty list or one of the first elements, then the operations above in the written order |
 | `pop` | `None` if it is empty, else `pop()` |
 | `remove(i)` | the check, then `pop(i)`, which moves the later elements down |
 | `exchange(i, j)` | both checks, then `swap_elements` for a list. For an array and a slice `swap` of the two places if `i` and `j` differ: `swap` has two inputs for change, which must not be the same place. |
@@ -132,7 +136,7 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | `===`, `compare`, `contains`, `startsWith`, `endsWith`, `find` | comparison of bytes. The order of UTF-8 bytes is that of the characters. |
 | `join`, `+` and templates (`Join`) | `join` of the runtime: it measures all parts, takes one block and writes them. Numbers are written into the block without a text of their own. |
 | `trim`, `upper`, `lower` | the runtime with the tables of `unicode`: the 25 characters of White_Space, which include U+0085 and not U+FEFF, and the full default case conversion of Unicode 17.0 with the final sigma |
-| `split`, `toBytes`, `fromBytes`, `fromCode`, `parse` | the runtime. `fromBytes` gives `null` for bytes that are no UTF-8. |
+| `split`, `replaceAll` with a text, `toBytes`, `fromBytes`, `fromCode`, `parse` | the runtime. `fromBytes` gives `null` for bytes that are no UTF-8. An empty text to look for fails in `split` and in `replaceAll` with the same fault. |
 | `isEmpty`, `byteCount` | the count of bytes that `String` has |
 | `characterCount` | one pass that counts the bytes that begin a character |
 | `slice(p)`, `slice(p, q)` | the checks of the positions, then a new `String` of these bytes |
@@ -150,7 +154,7 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | `code` | the character at the offset, or `None` at the end |
 | `offset16`, `at16` | a count from the beginning of the text |
 
-The specification allows a backend to leave out the check, or to store the offset alone, where the compiler knows the text. `Program` has no such answer yet ([work.md](../../work.md#3-wishes-for-the-shared-compiler), S12), and the check always stands.
+The specification allows a backend to leave out the check, or to store the offset alone, where the compiler knows the text. `Program` gives no such answer (part 24, section 10), and the check always stands.
 
 **Numbers as text.** Integers are those of Mojo. A float has the shortest digits that give the same number again, in the notation of [part 18 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/18-text-and-maps.md): `1e+21`, `100000000000000000000`, `1e-7`, `100`. Mojo finds the same digits and writes them as `1e+21`, `1e+20`, `1e-07`, `100.0` (P4). `number_text` takes the digits and writes the notation itself.
 

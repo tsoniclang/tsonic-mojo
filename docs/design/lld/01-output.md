@@ -209,22 +209,26 @@ An answer that is the same for every backend is given by the shared compiler. No
 | operations and blocks, in their order | core, `written`, `Outline` | `emit` |
 | one number for each body and slot | `BodyList`, `SlotSpace` | `layout/loan`, `emit/grant` |
 | fields of a class or a record, arms of a union, elements | `classLayout`, `recordLayout`, types | `layout` |
-| which loans, functions and interface values a type contains; types that contain themselves | `TypeContents`, `group` | `layout/loan`, `layout/box` |
+| which loans, functions and interface values a type contains; types that contain themselves in storage | `TypeContents` | `layout/loan`, `layout/box` |
 | whether a value can be copied | `copies` | `layout/release`, `emit/union` |
-| what a release does | `cleanup` | `layout/release`, `emit/release` |
+| what a release does; whether it does something or can fail; which releases come back to their type | `cleanup`, `Releasing` | `layout/release`, `emit/release` |
 | when what is released | `exits`, `replaced`, `continuations`, `flags` | `emit/release`, `emit/flags` |
 | what can fail, and what ends | `fails`, `completes` | `emit/failure`, `emit/control` |
 | which temporaries can be written at their use, and which operations are left out | `lateNesting`, `spares` | `emit/source` |
 | what lives across a suspension | `live` | `emit/suspend` |
 | from where a loan can come and what is done through it | `LoanFlow` | `layout/loan` |
 | functions behind an interface | `delivery`, `interfaceLayout` | `layout/view` |
+| whether an environment or an object stays in the function that makes it | `Stays` | `layout/environment` |
+| who made a task or a sequence, and whether its frame lies in that of the caller | `Frames` | `layout/suspended` |
+| who reaches the start of a task, or a constant that the loop keeps | `Callers` | `emit/call` |
+| whether an owner of a `Shared` can reach another thread | `SharedOwners` | `layout/counts` |
 | external operations | `externals` with ids | `selection/links` |
 | what an export needs | `Reach` | `selection/modules` |
 | the function that starts the program, the functions for callers outside | `main`, `entries` | `selection/exports`, `project/start` |
 | constants of a module and their names, every constant value | `moduleConstants`, `constants` | `selection/names`, `emit/constant` |
 | places in the source | `site`, `position` | `selection/diagnostic`, `emit/failure` |
 
-The answers of the table "Answers that the next backends need" in [part 0 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md#answers-that-the-next-backends-need) come from there as well. Which piece of work waits for which of them is in [work.md](../../work.md#3-wishes-for-the-shared-compiler).
+`Releasing`, `Stays`, `Frames`, `Callers` and `SharedOwners` are described in part 24 of the specification. Which piece of work waits for which of them is in [work.md](../../work.md#3-wishes-for-the-shared-compiler).
 
 ## 4. Tree
 
@@ -274,14 +278,14 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | File | Owns | Needs |
 | --- | --- | --- |
 | `failure` | `Failure`: text, place in the source; the functions that raise the failures of the language | |
-| `number` | division and remainder toward zero, remainder of floats, conversions with a check, checked arithmetic, shifts | `failure` |
+| `number` | division and remainder toward zero, remainder of floats, powers of integers, conversions with a check, checked arithmetic, shifts | `failure` |
 | `number_text` | text of each number type, `parse` | |
 | `unicode` | tables of Unicode 17.0: white space, case, properties | |
 | `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `failure`, `number_text`, `unicode` |
 | `position` | `Position` and its functions | `text`, `failure` |
-| `block` | `Box`: a block with one owner; make, take, free | |
+| `block` | `Box`: a block with one owner; make, take, free. `Releases`: what is still to be released of types that contain themselves | `failure` |
 | `place` | `lend`, `lendmut`, `base`, `basemut`, `weaken`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `UnionLoan` and `WideLoan`. `take` and `replace` for a place that Mojo does not follow. | |
-| `list` | remove, resize, release of a list of planned elements, taking elements out for a pattern | `failure`, `place` |
+| `list` | insert, append of copies and of moved elements, remove, resize, release of a list of planned elements, taking elements out for a pattern | `failure`, `place` |
 | `slice` | checked part, split, exchange | `failure` |
 | `map` | `OrderedMap`, used by `Map` and `Set`, with its cursor | `list`, `failure` |
 | `function` | function values, the head of an environment, `known` and `knownmut` for the pointer in a function value or an interface value | `block`, `loop`, `failure` |

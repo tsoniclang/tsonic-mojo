@@ -61,6 +61,7 @@ What it does not have, and what follows:
 | input without a word, `mut`, `var`, `deinit self` | read, `mut<T>`, `owned<T>`, `owned<T>` |
 | `ref` with open mutability | two overloads |
 | `out` | the result |
+| `Tuple[A, B]` as a result | the record `{ first: A, second: B }` |
 | `ref[a] T` as a result | `borrow<T, a>` or `mut<T, a>`; a copy for a number |
 | parameter `T: A & B`, `where conforms_to(T, A)` | `T extends …` if every bound has a form. `Copyable` is `Copyable` of the language ([part 2](02-values.md#10-copies)). `Movable` and `Deinitable` are not written in the declaration. |
 | parameter `N: Int` | `N extends comptime<int64>` |

@@ -60,6 +60,7 @@ The [tests](lld/08-tests.md) are part 8.
 | classes, records, arrays, unions, function and interface values | in place. A block is used only for lists, texts, maps, `Shared`, classes that contain themselves, tasks that can go on while their caller does something else, and environments that outlive their function. | the same as by hand | [2](lld/02-values.md) |
 | releases that a program can see | a struct with `not Deinitable` and the printed plan of `Program` | Mojo releases after the last use and not at the end of the scope, which would be too early (P1) | [3](lld/03-loans-and-releases.md#7-releases) |
 | all other values | released by Mojo | nobody can see when | [3](lld/03-loans-and-releases.md#7-releases) |
+| the release of a type that can contain itself | a loop with a list of pending work, never nested calls | A chain of any length can be released: calls would end the native stack at some depth, and those of Mojo's own destructors too. 23 to 26 ns for each node, against 24 ns with calls (P19). | [3](lld/03-loans-and-releases.md#9-deep-structures) |
 | a loan as an input | a reference: `x: T`, `mut x: T` | native | [3](lld/03-loans-and-releases.md#3-which-form-a-loan-gets) |
 | a loan for reading of a number | the value | nobody can change the place meanwhile, and a number has no address that a program can see | [3](lld/03-loans-and-releases.md#3-which-form-a-loan-gets) |
 | a loan for reading of a function or an interface value | its two pointers, as a value | A class can be lent as an interface where no interface value is stored (P26). | [4](lld/04-functions.md#7-interface-values) |
@@ -123,10 +124,10 @@ What the backend cannot translate ends with a code, a message and the place in t
 
 | Limit | Behaviour |
 | --- | --- |
-| no `goto` and no labels | a body that waits goes back to its place by skipping ([part 5](lld/05-tasks-and-threads.md#2-the-frame)) |
+| no `goto` and no labels | a body that waits goes back to its place by skipping ([part 5](lld/05-tasks-and-threads.md#2-the-frame)), and a jump over several loops sets a truth value that is tested behind each loop between ([part 4](lld/04-functions.md#8-control-flow)) |
 | a field cannot have a wildcard origin | a struct with loans has a parameter for each access ([part 3](lld/03-loans-and-releases.md#2-the-forms-of-a-loan)) |
 | expressions can be nested 1000 deep | a part gets a name at depth 100 |
-| the native stack ends at some depth | The program ends. Recursion 100,000 deep ran (P14). For releases see section 7. |
+| the native stack ends at some depth | The program ends. Recursion 100,000 deep ran (P14). Releases do not use it ([part 3](lld/03-loans-and-releases.md#9-deep-structures)). |
 | asynchronous functions of Mojo cannot be called | they are left out of descriptions, and native code uses `Pending` |
 | a library function does not say whether it is safe | the program acknowledges the call, except for written rules and our list ([part 6](lld/06-libraries.md#6-facts)) |
 | four shared libraries of Mojo, together 6.2 MB, are needed to run a program | they come with the package `mojo` |
@@ -135,7 +136,7 @@ Only Linux x64 is tested. ARM and macOS were never tried.
 
 ## 6. State
 
-The other parts describe the finished backend. This table says what exists. The code works with the shared compiler at `fee1b9a18`: 252 of its cases with calls run, and 412 wait. The specification of this design is newer (tsonic, branch `code-as-data`), and the code has to be moved to it.
+The other parts describe the finished backend. This table says what is built and tested. At the last test, with the shared compiler at `fee1b9a18`, 252 of its cases with calls ran, and 412 waited. Code that is written and not tested yet is listed in [work.md](../work.md#1-slices). The design describes the language of the specification with what the tsonic branches `forms`, `generics` and `native-needs` add to it.
 
 | Part of the specification | Built | Not built |
 | --- | --- | --- |
@@ -158,23 +159,3 @@ The other parts describe the finished backend. This table says what exists. The 
 | `ast`, `code` ([22](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/22-ast.md), [23](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/23-code.md)) | | functions without a name and a place in a source |
 
 Codes: only MOJO_LINK and MOJO_EXPORT exist. The other refusals are errors without a code and a place.
-
-## 7. Open decisions
-
-**1. Releases of long chains.** A program can build a chain of any length:
-
-    class File { @drop end(this: mut<File>): void { count(); } }
-    @reference class Node {
-        file: File;
-        next: Node | null;
-        constructor(next: owned<Node | null>) { this.file = new File(); this.next = move(next); }
-    }
-
-The release of a node releases the next one. If each release calls the next, a chain of 1,000,000 nodes ends the native stack, and the program cannot catch that. The specification does not say what holds.
-
-| | The language promises every length | The language does not promise it |
-| --- | --- | --- |
-| release of a type that contains itself | a loop with a list of pending work: 23 to 26 ns for each node, against 24 ns with calls (P19) | calls; a long chain ends the program |
-| what a programmer has to do | nothing | release long chains in a loop of their own |
-
-Recommendation: promise it. The decision holds for every target. Until then nothing is built that excludes one of the two.

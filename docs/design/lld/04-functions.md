@@ -114,6 +114,7 @@ Only `emit/source` asks this, once for each body. Whether an address, a copy or 
 | `owned<T>` | `var x: T` | `x^`, `x` for a number, or a new value |
 | `Slice<T>`, `mut<Slice<T>>` | `x: Span[T, wildcard]` | a part, or the whole |
 
+- **A copy that nobody can see.** A `Copy` into a temporary that one call only reads is left out if `Verified.spare` says so, and the call gets the place itself. The input is a loan for reading for each function, whoever made the copy.
 - The physical order of the inputs is that of `Call.inputs`. The receiver is at position 0. Only an origin counts it separately.
 - A result that is a loan has the form of [part 3](03-loans-and-releases.md#3-which-form-a-loan-gets): a `Pointer` with the access that the signature states, the loan of a union, a view, or the value of a number.
 - **Overlap.** Mojo may assume that a `mut` input overlaps with no other input. The shared compiler has proved this for every call, and G4 keeps the proof.
@@ -136,7 +137,7 @@ Two pointers: the environment, and a function that gets the environment as its f
       for (const k of keys) list.add(move((): int32 => k));      // as many environments as rounds
 
 - **Environment in a block** otherwise. Its `Head` has the function that releases captures and block. It has one owner, and the plan says when it is released.
-- `Program` says which of the two it is. "In a block" is always correct.
+- `Stays.inside` of `Program` says which of the two it is. "In a block" is always correct.
 - **A function of the program as a value** has the empty environment, a constant `Head` in static memory. Its code is an adapter, because the declared function has neither an environment nor the loop as an input, and perhaps no `raises`:
 
       def plus_value(object: Pointer[Head, wildcard], mut loop: Loop, n: Int32) raises Failure -> Int32:
@@ -179,10 +180,13 @@ Two pointers: the object, and a table of functions that exists once for each cla
 | `Loop` with a step | `while True:` with the body, then the step. `while c:` if the loop begins with its condition. |
 | `Leave` of a loop | `break`, `continue` |
 | `continue` in a loop with a step | the step, then `continue`. The step of a loop is one short statement in practice, and its slots belong to it. |
+| `do … while (c)` | a `Loop` whose step tests `c` and leaves: `while True:` with the body, then `if not c: break`. So `continue` goes to the test. |
+| `Leave` of a loop that is not the innermost | `leave_1 = True`, then `break`. Behind each loop between stands `if leave_1: break`, and behind the last of them the `break` of the loop that is named, or its step and `continue`. |
+| `switch` | a chain of `Choose` in core, so `if`, `elif`, `else` |
 | `ReturnExit` | `return value^` |
 | `ThrowExit` | `raise error^` |
 
-Tsonic has no labels, so `break` and `continue` always belong to the innermost loop. Mojo has no `goto`, and a body that waits goes back to its place by skipping ([part 5](05-tasks-and-threads.md#2-the-frame)).
+`Leave` names its loop. Mojo has neither labels nor `goto`. The truth value of a jump is a variable of the round of the named loop and begins with `False`, so a `continue` does not leave it set. A loop without such a jump has none. A body that waits goes back to its place by skipping ([part 5](05-tasks-and-threads.md#2-the-frame)).
 
 ## 9. Loops over values
 
@@ -258,6 +262,9 @@ There is this one form for all finalizers. A result is already in its slot when 
 | `/`, `%` of unsigned integers | the check for zero, then `//`, `%` |
 | `%` of floats | a function of the runtime, because the one of Mojo follows the divisor: `5.5 % -2.0` is -0.5 (P4) |
 | shifts | the check of the count, then the operator |
+| `>>>` of a signed integer | the same check, then through the unsigned type: `Int32(UInt32(x) >> n)` |
+| `**` of integers | `power` of the runtime: at most two products for each bit of the exponent. It wraps, and with `checked` it fails. The exponent 0 gives 1. |
+| `**` of floats | `**` of Mojo. It is never computed at compile time, and a program must not rely on its last digits. |
 | `checked(…)` | functions of the runtime that find an overflow |
 | comparison | the operator. Two loans of objects compare their addresses. |
 

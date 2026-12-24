@@ -167,9 +167,9 @@ A place that was moved out and is filled again is followed by Mojo for variables
 | Group | Types | In Mojo |
 | --- | --- | --- |
 | nothing to do | numbers, `boolean`, loans, arrays and classes of these | a plain struct |
-| automatic | text, lists, maps, `Shared` and boxes of values without a hook; classes, records, unions and arrays of these | `Movable`, with the destructor of Mojo |
+| automatic | text, lists, maps and `Shared` of values without a hook; classes, records, unions and arrays of these | `Movable`, with the destructor of Mojo |
 | of a library | structs of a Mojo package that have no form of the language, such as a file | the struct as it is. Its destructor is right, but the plan says when: `_ = file^` stands where the release is due (P28). |
-| planned | everything whose release runs a function of the program, can fail, or releases a part that is planned or of a library; tasks, sequences, guards; interfaces, because an owned value has its object in a block; function types of which some value in the program owns something | `not Deinitable`, with a function `release` |
+| planned | everything whose release runs a function of the program, can fail, or releases a part that is planned or of a library; every type that can contain itself ([section 9](#9-deep-structures)); tasks, sequences, guards; interfaces, because an owned value has its object in a block; function types of which some value in the program owns something | `not Deinitable`, with a function `release` |
 
 Mojo destroys a value after its last use and not at the end of the scope (P1). For the planned group the moment and the order are part of the language, so a destructor of Mojo would run too early. Nobody can see when the memory of a text is freed, so the automatic group is left to Mojo, which does it at the earliest moment.
 
@@ -199,7 +199,7 @@ For a planned type Mojo refuses a program that forgets a release or makes it twi
 
 **The release function of a type** follows `Cleanup`: the hook with a loan of the whole value, then the parts in their order. It is `def release(deinit self)`, so Mojo checks that every planned part is released exactly once. If the release can start a task, for example in a hook, the function gets the [loop](05-tasks-and-threads.md#5-the-loop-of-a-thread) as well; one behind a function type or an interface always gets it. For a union it is one branch for each arm that has something to release.
 
-**In storage that Mojo does not follow**, such as the frame of a task or a block, automatic values need a release from us as well ([part 5](05-tasks-and-threads.md#6-closing)).
+**In storage that Mojo does not follow**, such as the frame of a task or a block, a value that owns something needs a release from us also without a hook. `Program` lists these and marks them `plain`. A value that is copied by itself, such as a text, has no entry there: in a frame it is a field that is valid from the beginning and empty at first, and Mojo releases it with the frame ([part 5](05-tasks-and-threads.md#2-the-frame)).
 
 ## 8. Releases that fail
 
@@ -207,16 +207,32 @@ A release that can fail has its own `try`. The rest of the list runs, and a new 
 
 ## 9. Deep structures
 
-A type can contain itself through a `@reference` class, and `TypeContents.group` names these types. Whether the language promises that a chain of any length can be released is open: [HLD, section 7](../HLD.md#7-open-decisions). Nothing here is decided before that. The two forms are:
+A chain of any length can be released: the release of a type that can contain itself uses no native stack that grows with the depth. Order, "exactly once" and errors are those of nested releases. The rule holds for every target.
 
-| | List of pending work | Calls |
-| --- | --- | --- |
-| how | The release function of a type of the group pushes an entry for each part of the same group: the object, and the part that comes next. A loop takes the last entry. The last part is a tail and needs no entry that stays. | the release function of a part is called |
-| stack | bounded | as deep as the structure |
-| memory | an entry for each part that waits: 19 for a tree of 524,287 nodes, 1 for a chain through the last part, a million for one through the first (P19) | none |
-| time for each node | 23 to 26 ns (P19) | 24 ns (P19) |
+**Which types.** `Releasing.group` of `Program`: a release of `A` releases a `B`, through a field, an arm, an element, an owned capture, the class behind an interface value, or the value of a `Shared`. Types that lead back to each other are one group. **Every type of a group is planned**, also without a hook, because the destructors of Mojo would call each other. The plan of `Program` lists these releases too and marks them `plain`. For all other types a plain release is left to Mojo.
 
-Order of hooks and parts, "exactly once" and the rule for errors are those of `Cleanup` in both. The place for the list would be `emit/release` and `runtime/block`, and no other part of the design depends on the answer.
+**The form.** Each type of a group has a step function. It gets the address of the object and the number of the part that comes next. It does the work up to the next part of the same group, and for this part it puts an entry into the list `Releases` of the runtime instead of calling:
+
+    def step_Node(at: Address, part: UInt32, mut releases: Releases) raises Failure:
+        ref node = at.unsafe_bitcast[Node]()[]
+        if part == 0:
+            releases.add(at, 1, step_Node)          # what comes after the hook, also if the hook fails
+            end(node)
+            return
+        var next = take(node.next)                  # the last part: nothing of this node is needed any more
+        free[Node](at)
+        if next: releases.add(next.unsafe_take().address(), 0, step_Node)
+
+`release` of such a type puts its first entry into a list of its own and calls `Releases.run`: take the last entry, call its step, keep an error and go on. When the list is empty, the last error goes on.
+
+- **Order.** The entry for the rest of an object is under the entries of the part that is being released. So a part is complete before the next one begins, and the block is freed after its last part. That is the order of nested calls.
+- **A part in place**, such as an arm of a union, an element of an array or a value of a map, has an entry with its address in the parent. The parent stays until its own entry comes up again, which is after the part. A list is an entry whose part is the number of elements that are left, from the last to the first.
+- **The last part is a tail** if it is in a block of its own: its pointer is taken out, the block of the parent is freed, and no entry of the parent stays. A chain through the last part needs one entry, one through the first part an entry for each node, and a tree of 524,287 nodes 19 (P19).
+- **A part of another group or of none** is released by a call, as everywhere else. A release that a hook starts comes from outside of the group and has a list of its own.
+- **Behind a function value, an interface value or a `Shared`** the type is not known. The `Head` of an environment, the table of an interface and the block of a `Shared` have the step function in place of the release if their type is in a group.
+- **Closing a chain of tasks** is not a release of this kind. It runs bodies of the program, and each body is a call ([part 5](05-tasks-and-threads.md#6-closing)).
+
+The step functions are written by `emit/release`. `Releases` is in `runtime/block`.
 
 ## 10. What the platform releases by itself
 
@@ -236,5 +252,6 @@ Order of hooks and parts, "exactly once" and the rule for errors are those of `C
 | a closure made in each round of a loop and called after it; one that changes its own capture | programs |
 | an owner of a library whose last use is before the end of its scope | libraries |
 | the order of releases on every way out, against the trace that the specification gives, and no block that is left | programs |
+| a chain of 1,000,000 nodes through the last part and through the first; a tree; a node that comes back through a list, a map, a union, an environment, an interface value and a `Shared`; each with and without a hook, and with hooks that fail | programs |
 | E in the body, A and B in two releases: in a function, in a chain, in a frame that is closed, and in a replacement whose new value has to be in its place | programs |
 | each shared program with every operand in a name: the trace is the same | cases |

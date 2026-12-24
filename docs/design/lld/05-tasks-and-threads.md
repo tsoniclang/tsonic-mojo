@@ -31,9 +31,12 @@ Each body that can wait is a struct, the **frame**, with a function `step`:
         def step(mut self, mut loop: Loop) raises Failure -> …
 
 - A field is a slot that `live` of `Program` names for some suspension, a flag that is read later, or the sequence of a loop. Every other slot is an ordinary variable of `step`.
-- An owner is in `MaybeUninit`, because Mojo cannot follow whether it is filled. For these the plan has to list all ends, also those of automatic values such as a text.
+- An owner is in `MaybeUninit`, because Mojo cannot follow whether it is filled. The plan lists all of its ends, also those of an owner without a hook, which it marks `plain`.
+- A value that is copied by itself, such as a text or a record of texts, has no end in the plan, because nobody can see it. Its field is valid from the beginning and empty at first: `String()`, or an `Optional`. Mojo releases it with the frame.
 - The frame of a `Sequence` is an ordinary value and can be moved between two steps. The frame of an async body is made at the place where it stays ([section 3](#3-where-a-frame-lies)) and does not move.
 - **No loan of the caller crosses a suspension** ([part 9, section 6](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/09-concurrency.md#6-threads)). The one loan that may live across an `await` is that of a temporary without a name, as in `use(new P(1), await step())`. The frame keeps the temporary and every projection that was evaluated, such as an index. After the suspension the loan is made again from these. A call that computed the index does not run again. This ran with a frame that was moved in between (P18).
+- **A loop that waits.** The loan of a loop, and a name that is a part of its item, may live across a suspension if the body owns the source. `live` names the slots of the place, such as the source and the index. The frame keeps them, and the loan is made again from them after the suspension.
+- **Inputs that are copied.** An async body copies an input of a type that is copied by itself into a slot of its own before anything else runs. This is in core, and the slot is a field like every other.
 - **Methods and arrows.** The receiver or the environment is an input of the first part, which runs inside the call. It is no field of the frame. Two tasks of one arrow have two frames, and both read the captures only in their first part.
 
 | | `step` gives |
@@ -142,10 +145,10 @@ Closing has two passes.
 1. **From the outer frame to the inner one: nothing is delivered any more.** `closing` is set in each frame, and `turn` of each task on the way goes up. No code of the program runs in this pass. After it, no outcome can reach a frame that is about to go away, whatever the cleanup does.
 2. **From the inner frame to the outer one: the cleanup.** A frame first closes what it waits for, with all of its cleanup, and only then runs its own. An item that is ready and not taken is released before the cleanup of its generator.
 
-- The cleanup is the way `closed` of the plan: it passes the handlers around the suspension, runs the finalizers and releases what is there, also automatic values, because Mojo does not follow the frame. CLOSE01 of the shared compiler guarantees that it does not wait.
+- The cleanup is the way `closed` of the plan: it passes the handlers around the suspension, runs the finalizers and releases what is there, also owners without a hook, because Mojo does not follow the frame. CLOSE01 of the shared compiler guarantees that it does not wait.
 - A request that is open while a sequence closes gets the end, and no item.
 - An error of the inner frame is on its way while the outer one cleans up. The last one goes to whoever closed.
-- A chain of tasks in which each one has the next is a deep structure ([part 3](03-loans-and-releases.md#9-deep-structures)).
+- A chain of tasks in which each one has the next closes by nested calls, because each close runs a body. The rule for [deep structures](03-loans-and-releases.md#9-deep-structures) does not cover it.
 
 | State | In the frame | Close |
 | --- | --- | --- |
