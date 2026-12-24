@@ -6,7 +6,9 @@ The backend turns a checked `Program` of the shared compiler into modules of Moj
 
 **First condition: native first.** The backend uses the types, the memory, the scheduling, the threads, the errors and the calls of the platform. Nothing stands above native correctness and performance. It does not imitate JavaScript, Node or another target. Where the platforms differ and the specification does not fix the result, the result of this platform is right, and a program must not rely on it. A form of our own exists only where the platform cannot give what the specification fixes, or for a technical reason that section 3 names.
 
-For Mojo this means:
+**Second condition: the tools of the platform build.** It is that of the [specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/HLD.md#second-condition-the-tools-of-the-platform-build). For this backend the tools are `mojo` and pixi.
+
+For Mojo, native first means:
 
 | | Native |
 | --- | --- |
@@ -176,14 +178,3 @@ The release of a node releases the next one. If each release calls the next, a c
 | what a programmer has to do | nothing | release long chains in a loop of their own |
 
 Recommendation: promise it. The decision holds for every target. Until then nothing is built that excludes one of the two.
-
-**2. `node:` and `js:` outside of JavaScript.** Parts 13, 16 and 21 of the specification plan these libraries for every target:
-
-    import { readFileSync } from "node:fs";
-
-| | Rebuild them for this target | Leave them out here |
-| --- | --- | --- |
-| a program for several targets | one import | one small file for each target, which uses the library of its platform: `files.mojo.ts` with `std` |
-| cost | a second library with the behaviour of Node, kept up for each target | none; parts 13, 16 and 21 change, and our own command gets one file for each target |
-
-Recommendation: leave them out, as "native first" says.

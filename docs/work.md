@@ -11,13 +11,13 @@ A slice ends with a commit that builds, passes its tests and removes `(not writt
 | 1 | Numbers with all checks, truth values, texts with `+` and templates, functions, branches, loops, failures of the language, several modules, constants of these, external functions. **Done.** | | |
 | 2 | The corrections of [section 2](#2-corrections-of-the-code). The code works with the shared compiler of the specification that the design describes. | every shared case is emitted or refused with MOJO_UNSUPPORTED at a place; the cases run with the options of a user; the 252 cases of today still run | |
 | 3 | Loans in local variables, results and fields: `layout/loan`, `emit/grant`, `runtime/place`, loans of unions | the programs of [part 3](design/lld/03-loans-and-releases.md#11-tests) for loans | |
-| 4 | Classes, records, releases with flags, constructors, copies, `throw`, `try`, `catch`, `finally` | the order of releases is the one that the shared programs state, and no block is left | HLD section 7, question 1, for types that contain themselves |
+| 4 | Classes, records, releases with flags, constructors, copies, `throw`, `try`, `catch`, `finally` | the order of releases is the one that the shared programs state, and no block is left | HLD section 7, for types that contain themselves |
 | 5 | Unions, absence, fixed arrays, destructuring, constants of them, and the struct `Loop` with the constants that are made once | the shared cases about them | S3 (who reaches a constant) |
 | 6 | Lists, slices, `split`, text with positions, floats as text, maps and sets, `for…of` over all of these and `Indexed` | the shared cases about them, and the cost against programs by hand | S11 |
 | 7 | Function values, interface values, `Shared`, `Weak`, `Atomic`, `Mutex` | a program with threads from a native file runs under both checkers | S4, S5, S3 (who can start a task) |
 | 8 | The loop, tasks, sequences, async generators, `for await`, `Pending`, the entry that waits | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests); tasks of their own that go on at once are measured | S2, S3, S10 |
 | 9 | The engine for patterns | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns | S11, slices 6 and 8 |
-| 10 | Manifest, options, command, reader of packages, native files, `Unknown` | `tsonic-mojo build` builds a program that uses `std` and a small package from pixi | S7, S10, HLD section 7, question 2 |
+| 10 | Manifest, options, command, reader of packages, native files, `Unknown` | `tsonic-mojo build` builds a program that uses `std` and a small package from pixi | S7, S10 |
 | 11 | The compiler compiles itself with this backend; the native command | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) | |
 
 Slices 7 and 8 can change places; `Loop` is there from slice 5. Slice 10 needs slices 2 to 8: native files use `Pending` and `Sender`, and a loop over a library is a `Sequence`.
