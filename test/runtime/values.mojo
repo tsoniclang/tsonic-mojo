@@ -200,6 +200,8 @@ def unknowns(mut r: Report):
         r.same(unknowntext(third) is None, True)
         _ = first^
         r.same(ends[], 0)
+        # Mojo ends a value after its last use, which is here.
+        r.same(unknownabsent(third), False)
     r.same(ends[], 1)
     r.same(unknownabsent(absentvalue()), True)
     r.same(unknownnumber[DType.int32](numbervalue(Int64(7))).value(), 7)
