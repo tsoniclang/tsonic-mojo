@@ -17,8 +17,8 @@ import type { Type } from "../tree/type.js";
 import { runtimeCall } from "./apply.js";
 import { constantLoan, constantValue } from "./constant.js";
 import { type ExpressionId, invoke, load, method0, method1, reference } from "./expression.js";
-import { behind, type Frame, type Held, heldAs, holding, Open, Result } from "./frame.js";
-import { movedOut, onward } from "./moved.js";
+import { behind, type Frame, type Held, heldAs, heldValue, holding, Open, Result } from "./frame.js";
+import { movedOut, onward, still } from "./moved.js";
 import { placeValue, slotValue } from "./place.js";
 import type { Source } from "./source.js";
 import { contentType } from "./typing.js";
@@ -134,7 +134,10 @@ export function give(frame: mut<Frame>, source: Source, variables: Variables, sl
     const row = source.slot(slot);
     const type = contentType(frame.link, row.type, row.content);
     const held = heldAs(frame.link, row.type, row.content);
-    if (source.nested(slot) || variables.returned(slot)) return frame.push(new Open(value, type, held, result.late));
+    if (source.nested(slot) || variables.returned(slot)) {
+        const moves = held.same(heldValue) && !still(frame.link.program, row.type);
+        return frame.push(new Open(value, type, held, result.late, moves));
+    }
     if (!variables.read(slot)) {
         // Nothing has to be released, for example `null` in a union with an owner.
         const ended = row.content.owned() && frame.link.layout.releasing.has(row.type);

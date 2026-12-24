@@ -1,14 +1,14 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { move, type mut, type owned } from "@platform/core";
+import { move, type mut, type owned, type uint32 } from "@platform/core";
 import type { TypeId } from "@types/type-rows";
 import { emptyField } from "../layout/class.js";
 import type { RuntimeName } from "../runtime/catalog.js";
 import { type Expression, Specialize } from "../tree/expression.js";
 import type { Type } from "../tree/type.js";
-import { type ExpressionId, integer, invoke, invoke1, invoke2, invoke3, named, reference, typeValue } from "./expression.js";
+import { type ExpressionId, integer, invoke, invoke0, invoke1, invoke2, invoke3, named, reference, typeValue } from "./expression.js";
 import type { Link } from "./link.js";
-import { valueType } from "./typing.js";
+import { valueType, whichType } from "./typing.js";
 
 // name[T](input)
 export function applied(link: mut<Link>, name: RuntimeName, type: Id<Type>, input: ExpressionId): ExpressionId {
@@ -52,6 +52,13 @@ export function runtimeCalls(link: mut<Link>, name: RuntimeName, inputs: IdList<
     const binding = link.runtime(name);
     const callee = reference(link.tree, binding);
     return invoke(link.tree, callee, inputs);
+}
+
+// Which[1](), the first input of every constructor except the first one of its class.
+export function whichConstructor(link: mut<Link>, number: uint32): ExpressionId {
+    const type = whichType(link, number);
+    const callee = typeValue(link.tree, type);
+    return invoke0(link.tree, callee);
 }
 
 // Point(x=a, y=b), an object with all its fields

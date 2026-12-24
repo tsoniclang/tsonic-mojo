@@ -79,6 +79,12 @@ export class Names {
 
     enter(): uint32 { return this.open.count(); }
 
+    // In a function of a struct `self` is the object, also behind the marks that make a word a name.
+    receiver(this: mut<Names>, taken: boolean): void {
+        const word = this.word("self");
+        this.taken.replace(word, taken ? 1 : 0);
+    }
+
     leave(this: mut<Names>, mark: uint32): void {
         while (this.open.count() > mark) {
             const binding = this.open.pop();

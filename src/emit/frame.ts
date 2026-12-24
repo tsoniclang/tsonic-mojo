@@ -10,7 +10,7 @@ import { loanForm } from "../layout/loan.js";
 import { runtimeLend, runtimeLendmut } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
-import { type Expression, ListLiteral, Load } from "../tree/expression.js";
+import { Choice, type Expression, ListLiteral, Load, Reference } from "../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { type Statement, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
@@ -46,12 +46,15 @@ export class Open implements ImplicitlyCopyable {
     readonly held: Held;
     // It means the same at its use as here: a constant, or a place that nothing changes until then.
     readonly late: boolean;
+    // A variable with it is empty after its use.
+    readonly moves: boolean;
 
-    constructor(value: ExpressionId, type: Id<Type>, held: Held, late: boolean) {
+    constructor(value: ExpressionId, type: Id<Type>, held: Held, late: boolean, moves: boolean) {
         this.value = value;
         this.type = type;
         this.held = held;
         this.late = late;
+        this.moves = moves;
     }
 }
 
@@ -72,7 +75,18 @@ export function literal(tree: Tree, value: ExpressionId): boolean {
 }
 
 // Whether Mojo has to be told the type before it converts the expression to an `Optional`.
-export function bare(tree: Tree, value: ExpressionId): boolean { return literal(tree, value) || is<ListLiteral>(tree.expressions.at(value)); }
+export function bare(link: Link, value: ExpressionId): boolean {
+    const row = link.tree.expressions.at(value);
+    return literal(link.tree, value) || is<ListLiteral>(row) || staticText(link, row);
+}
+
+// A constant text, or a choice of two texts that the program writes. Its type is `StaticString`.
+function staticText(link: Link, row: Expression): boolean {
+    if (is<Reference>(row)) return link.text(row.binding);
+    if (!is<Choice>(row)) return false;
+    const other = link.tree.expressions.at(row.no);
+    return is<TextLiteral>(other) || staticText(link, other);
+}
 
 // How a slot or a field holds something of this type.
 export function heldAs(link: Link, type: TypeId, content: PassingMode): Held {
@@ -184,7 +198,7 @@ export class Frame {
 
     // Adds the result of the current operation, for a later one that takes it.
     push(this: mut<Frame>, value: Open): void {
-        if (literal(this.link.tree, value.value)) return this.add(new Open(value.value, value.type, value.held, true), 0);
+        if (literal(this.link.tree, value.value)) return this.add(new Open(value.value, value.type, value.held, true, value.moves), 0);
         const height = this.height + 1;
         if (height <= highest) return this.add(value, height);
         this.flush();
@@ -263,7 +277,7 @@ export class Frame {
         const stored = holding(this.link, value.value, value.held);
         this.append(new Variable(binding, value.type, stored));
         const name = reference(this.link.tree, binding);
-        return new Open(behind(this.link.tree, name, value.held), value.type, value.held, true);
+        return new Open(behind(this.link.tree, name, value.held), value.type, value.held, true, value.moves);
     }
 
     private append(this: mut<Frame>, statement: Statement): void {

@@ -13,7 +13,7 @@ import { elements, filled } from "./array.js";
 import { integer, member, named } from "./expression.js";
 import { type Frame, heldValue, Open, Result } from "./frame.js";
 import type { Literals } from "./literal.js";
-import { onward } from "./moved.js";
+import { onward, still } from "./moved.js";
 import { give, stored } from "./operand.js";
 import type { Source } from "./source.js";
 import { join } from "./text.js";
@@ -46,7 +46,8 @@ export function fieldValue(frame: mut<Frame>, source: Source, operation: Write):
     const field = fieldAt(source.program, source.slot(root).type, step.position);
     const value = stored(frame, source, operation.value, field.type, field.content);
     const type = contentType(frame.link, field.type, field.content);
-    frame.push(new Open(value, type, heldValue, false));
+    const moves = field.content.owned() && !still(frame.link.program, field.type);
+    frame.push(new Open(value, type, heldValue, false, moves));
 }
 
 // Point(x=a, y=b), in the order in which the program writes the fields

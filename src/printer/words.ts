@@ -1,5 +1,6 @@
-import { scalarAt, sliceUnits, unitLength } from "@platform/strings";
 import { Error, type mut, type uint32 } from "@platform/core";
+import { scalarAt, sliceUnits, unitLength } from "@platform/strings";
+import { unitWidth } from "@platform/text";
 import type { Writer } from "./writer.js";
 
 // Words that Mojo 1.3.0 does not read as a name.
@@ -8,7 +9,7 @@ function reserved(text: string): boolean {
         || text === "as" || text === "assert" || text === "async" || text === "await" || text === "break" || text === "case"
         || text === "class" || text === "comptime" || text === "continue" || text === "def" || text === "deinit" || text === "del"
         || text === "elif" || text === "else" || text === "enum" || text === "except" || text === "extension" || text === "finally"
-        || text === "fn" || text === "for" || text === "from" || text === "global" || text === "if" || text === "import"
+        || text === "fn" || text === "for" || text === "from" || text === "global" || text === "guard" || text === "if" || text === "import"
         || text === "in" || text === "is" || text === "lambda" || text === "let" || text === "match" || text === "mut"
         || text === "nonlocal" || text === "not" || text === "or" || text === "out" || text === "owned" || text === "pass"
         || text === "raise" || text === "raises" || text === "read" || text === "ref" || text === "return" || text === "self"
@@ -79,8 +80,7 @@ export function quote(out: mut<Writer>, text: string): void {
             }
             start = offset + 1;
         }
-        if (scalar > 0xffff) offset += 1;
-        offset += 1;
+        offset += unitWidth(scalar);
     }
     copyUnits(out, text, start, length);
     out.text("\"");

@@ -1,12 +1,12 @@
 import { Id } from "@base/id";
-import type { Uint32Vector } from "@base/uint32-vector";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { ClosureKey, InstanceKey } from "@core/key";
 import { move, type uint32 } from "@platform/core";
 import { BodyList } from "@program/body-list";
 import { Callers, type Reached, requirementAt } from "@program/callers";
 import type { Program } from "@program/program";
 import { TypeContents } from "@program/type-contents";
-import type { TypeId } from "@types/type-rows";
+import type { TypeId, TypeRow } from "@types/type-rows";
 import { Boxes, placesOf } from "./box.js";
 import { Bits } from "./constant.js";
 import { Environments } from "./environment.js";
@@ -17,10 +17,23 @@ import { Steps } from "./step.js";
 import { Threads } from "./thread.js";
 import { Views } from "./view.js";
 
+function lending(program: Program, contents: TypeContents): Uint32Vector {
+    let marks = zeros(program.types.count());
+    for (let position: uint32 = 0; position < marks.count(); position += 1) {
+        const type = new Id<TypeRow>(position);
+        if (contents.reads(type) || contents.functions(type) || contents.interfaces(type)) marks.replace(position, 1);
+    }
+    contents.named().spread(marks);
+    return move(marks);
+}
+
 // How a program is represented in Mojo. It is computed once, before any body is emitted.
 export class Layout {
     readonly bodies: BodyList;
     readonly contents: TypeContents;
+    // By type: one if its struct has a parameter for loans for reading. That holds also for a type with a loan of something that owns a
+    // function or an interface value.
+    private readonly read: Uint32Vector;
     readonly boxes: Boxes;
     readonly environments: Environments;
     readonly releasing: Releasing;
@@ -39,6 +52,7 @@ export class Layout {
         let environments = new Environments(program, bodies);
         const places = placesOf(program);
         this.contents = new TypeContents(program);
+        this.read = lending(program, this.contents);
         const boxes = new Boxes(places);
         const bits = new Bits(program, places, boxes);
         this.boxes = move(boxes);
@@ -60,6 +74,8 @@ export class Layout {
         this.environments = move(environments);
         this.bodies = move(bodies);
     }
+
+    reads(type: TypeId): boolean { return this.read.at(type.position) !== 0; }
 
     // What a call of the body gives.
     result(program: Program, body: uint32): TypeId {

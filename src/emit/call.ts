@@ -8,7 +8,7 @@ import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { builtError, builtRegExp, builtUnknown, familyList, familyMap, familyPlace, familyText } from "@types/operations";
 import { runtimeExchangeplace, runtimeFailure, runtimeLendmut } from "../runtime/catalog.js";
 import { type Expression, Reference } from "../tree/expression.js";
-import { runtimeCall, runtimeCall2 } from "./apply.js";
+import { runtimeCall, runtimeCall2, whichConstructor } from "./apply.js";
 import { valueCall } from "./closure.js";
 import { type ExpressionId, invoke, invoke0, load, reference, typeValue } from "./expression.js";
 import type { Frame } from "./frame.js";
@@ -21,18 +21,10 @@ import { patternCall } from "./pattern.js";
 import { resourceCall } from "./shared.js";
 import type { Source } from "./source.js";
 import { textCall } from "./text.js";
-import { valueType, whichType } from "./typing.js";
+import { valueType } from "./typing.js";
 import { unknownCall } from "./unknown.js";
 import type { Variables } from "./variable.js";
 import { viewCall } from "./view.js";
-
-// Which[1](), the first input of every constructor except the first one of its class.
-function whichConstructor(link: mut<Link>, id: InstanceId): ExpressionId {
-    const number = link.names.constructors.number(id);
-    const type = whichType(link, number);
-    const callee = typeValue(link.tree, type);
-    return invoke0(link.tree, callee);
-}
 
 // The function, or the class that a constructor makes an object of.
 function calledInstance(link: mut<Link>, id: InstanceId): ExpressionId {
@@ -72,7 +64,8 @@ function direct(frame: mut<Frame>, source: Source, operation: Call, id: Id<Insta
     const object = frame.link.names.constructors.type(id);
     const callee = calledInstance(frame.link, id);
     let inputs = new IdList<Expression>();
-    if (object !== null && frame.link.names.constructors.number(id) !== 0) inputs.append(whichConstructor(frame.link, id));
+    const number: uint32 = object === null ? 0 : frame.link.names.constructors.number(id);
+    if (number !== 0) inputs.append(whichConstructor(frame.link, number));
     if (source.layout.looped(source.layout.bodies.instance(id))) {
         const loop = frame.loop;
         if (loop === null) throw new Error("A function without the loop calls one that needs it");

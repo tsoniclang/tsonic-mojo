@@ -159,6 +159,7 @@ export class Code {
         const mark = this.text.names.enter();
         this.text.out.text("(");
         if (method !== null) {
+            this.text.names.receiver(true);
             this.text.convention(method.self);
             this.text.out.text("self");
             const type = method.type;
@@ -182,6 +183,7 @@ export class Code {
         this.text.out.text(":");
         this.block(routine.body);
         this.text.names.leave(mark);
+        if (method !== null) this.text.names.receiver(false);
     }
 
     // `@fieldwise_init` makes the constructor of a struct that has none.

@@ -2,11 +2,13 @@ import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Error, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import { Binding } from "../tree/binding.js";
+import { Reference } from "../tree/expression.js";
 import { AbsentLiteral } from "../tree/literal.js";
 import { Assign, type Statement, Variable } from "../tree/statement.js";
+import type { Tree } from "../tree/tree.js";
 import type { Type } from "../tree/type.js";
 import { branch, choice } from "./control.js";
-import { type ExpressionId, invoke1, reference, typeValue } from "./expression.js";
+import { type ExpressionId, invoke1, reference, take, typeValue } from "./expression.js";
 import { behind, type Frame, holding, literal, Open } from "./frame.js";
 import type { Link } from "./link.js";
 import { typedAs } from "./number.js";
@@ -63,6 +65,12 @@ function missing(link: mut<Link>, type: Id<Type>, value: ExpressionId): Expressi
     return invoke1(link.tree, callee, value);
 }
 
+// A value that got a name goes out of it.
+function handed(tree: mut<Tree>, open: Open, value: ExpressionId): ExpressionId {
+    const row = tree.expressions.at(value);
+    return open.moves && is<Reference>(row) && tree.bindings.at(row.binding).wanted === null ? take(tree, value) : value;
+}
+
 // The value of a branch with statements gets a variable.
 function join(frame: mut<Frame>, test: ExpressionId, yes: owned<Part>, no: owned<Part>): void {
     const first = yes.value;
@@ -77,14 +85,16 @@ function join(frame: mut<Frame>, test: ExpressionId, yes: owned<Part>, no: owned
         const other = missing(frame.link, first.type, right);
         const result = choice(frame.link.tree, test, value, other);
         const place = behind(frame.link.tree, result, first.held);
-        return frame.push(new Open(place, first.type, first.held, false));
+        return frame.push(new Open(place, first.type, first.held, false, first.moves));
     }
     const binding = frame.link.tree.bindings.add(new Binding(null));
     frame.statement(new Variable(binding, first.type, null));
     const target = reference(frame.link.tree, binding);
-    yes.statements.append(frame.link.tree.addStatement(new Assign(target, left)));
-    no.statements.append(frame.link.tree.addStatement(new Assign(target, right)));
+    const one = handed(frame.link.tree, first, left);
+    yes.statements.append(frame.link.tree.addStatement(new Assign(target, one)));
+    const other = handed(frame.link.tree, second, right);
+    no.statements.append(frame.link.tree.addStatement(new Assign(target, other)));
     branch(frame, test, yes.statements, no.statements);
     const place = behind(frame.link.tree, target, first.held);
-    frame.push(new Open(place, first.type, first.held, true));
+    frame.push(new Open(place, first.type, first.held, true, first.moves));
 }

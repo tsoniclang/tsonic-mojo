@@ -12,12 +12,13 @@ import { receiver } from "../tree/expression.js";
 import { intrinsicUInt8 } from "../tree/intrinsic.js";
 import { copyNever, copyWritten, Method, StructField, StructItem } from "../tree/item.js";
 import { Parameter, Routine } from "../tree/routine.js";
-import { Evaluate } from "../tree/statement.js";
-import { conventionEnd, conventionMake, conventionRead, Outcome, type Type } from "../tree/type.js";
+import { Assign, Evaluate, type Statement } from "../tree/statement.js";
+import { conventionEnd, conventionMake, conventionOwn, conventionRead, Outcome, type Type } from "../tree/type.js";
 import { applied } from "./apply.js";
 import { endField, Endings, hooked, structForm } from "./ending.js";
-import type { ExpressionId } from "./expression.js";
+import { type ExpressionId, integer, member, reference } from "./expression.js";
 import type { Link } from "./link.js";
+import { movedOut } from "./moved.js";
 import { instanceBody } from "./routine.js";
 import { changesLoans, contentType, loopParameter, readsLoans, valueType, whichType } from "./typing.js";
 
@@ -89,6 +90,38 @@ function making(link: mut<Link>, program: Program, layout: Layout, id: InstanceI
     return new Method("__init__", conventionMake, self, routine);
 }
 
+// def __init__(out self, which: Which[2], var x: Int32, …): every field, for a constant
+function filling(link: mut<Link>, type: TypeId, number: uint32): Method {
+    const which = link.tree.bindings.add(new Binding("which"));
+    const marked = whichType(link, number);
+    let inputs = new IdList<Parameter>();
+    inputs.append(link.tree.parameters.add(new Parameter(conventionRead, which, marked)));
+    let statements = new IdList<Statement>();
+    const count = fieldRun(link.program, type).count;
+    const loans = readsLoans(link, type) || changesLoans(link, type);
+    const self: Id<Type> | null = loans ? valueType(link, type) : null;
+    for (let position: uint32 = 0; position < count; position += 1) {
+        const field = fieldAt(link.program, type, position);
+        const form = contentType(link, field.type, field.content);
+        const binding = link.tree.bindings.add(new Binding(field.name));
+        inputs.append(link.tree.parameters.add(new Parameter(conventionOwn, binding, form)));
+        const place = reference(link.tree, binding);
+        const value = field.content.owned() ? movedOut(link, field.type, place) : place;
+        const object = link.tree.expressions.add(receiver);
+        const target = member(link.tree, object, field.name);
+        statements.append(link.tree.addStatement(new Assign(target, value)));
+    }
+    if (count === 0) {
+        const object = link.tree.expressions.add(receiver);
+        const target = member(link.tree, object, emptyField);
+        const nothing = integer(link.tree, 0);
+        statements.append(link.tree.addStatement(new Assign(target, nothing)));
+    }
+    const body = link.tree.block(statements);
+    const parameters = link.tree.parameters.run(inputs);
+    return new Method("__init__", conventionMake, self, new Routine(parameters, new Outcome(null, null), body));
+}
+
 // The struct of a class or a record, with its constructors and its release.
 export function writeStruct(link: mut<Link>, program: Program, layout: Layout, type: TypeId): void {
     const binding = link.struct(type);
@@ -99,6 +132,11 @@ export function writeStruct(link: mut<Link>, program: Program, layout: Layout, t
     let methods = new IdList<Method>();
     for (let next = link.names.constructors.first(type); next !== null; next = link.names.constructors.after(next)) {
         const method = making(link, program, layout, next, type);
+        methods.append(link.tree.methods.add(method));
+    }
+    const whole = link.names.constructors.whole(type);
+    if (whole !== null) {
+        const method = filling(link, type, whole);
         methods.append(link.tree.methods.add(method));
     }
     if (link.layout.releasing.has(type) && link.layout.steps.at(type) === null) {

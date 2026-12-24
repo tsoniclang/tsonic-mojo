@@ -2,6 +2,7 @@ import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Body } from "@core/body";
 import { Begin } from "@core/build";
+import { AggregateConstant, type Constant } from "@core/constant";
 import type { InstanceId, InstanceKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
 import { isResult, type SlotId } from "@core/slot";
@@ -28,6 +29,9 @@ export class Constructors {
     // By type one more than its first constructor, and by instance one more than the next one of the same type.
     private heads: Uint32Vector;
     private rest: Uint32Vector;
+    // By type how many it has, and one if the program has a constant of it.
+    private counts: Uint32Vector;
+    private constants: Uint32Vector;
 
     constructor(program: Program, reach: Reach) {
         const count = program.rows.instances.count();
@@ -35,7 +39,8 @@ export class Constructors {
         this.numbers = zeros(count);
         this.heads = zeros(program.types.count());
         this.rest = zeros(count);
-        let found = zeros(program.types.count());
+        this.counts = zeros(program.types.count());
+        this.constants = zeros(program.types.count());
         for (let position: uint32 = 0; position < count; position += 1) {
             if (reach.instances.at(position) === 0) continue;
             const code: borrow<Verified> = program.rows.instances.at(new Id<InstanceKey>(position)).code;
@@ -44,9 +49,9 @@ export class Constructors {
             if (object === null) continue;
             const type = body.rows.slots.at(object).type.position;
             this.types.replace(position, type + 1);
-            const number = found.at(type);
+            const number = this.counts.at(type);
             this.numbers.replace(position, number);
-            found.replace(type, number + 1);
+            this.counts.replace(type, number + 1);
         }
         for (let position = count; position > 0; position -= 1) {
             const type = this.types.at(position - 1);
@@ -54,6 +59,10 @@ export class Constructors {
             const next = this.heads.at(type - 1);
             this.rest.replace(position - 1, next);
             this.heads.replace(type - 1, position);
+        }
+        for (let position: uint32 = 0; position < program.rows.constants.count(); position += 1) {
+            const constant = program.rows.constants.at(new Id<Constant>(position));
+            if (is<AggregateConstant>(constant)) this.constants.replace(constant.type.position, 1);
         }
     }
 
@@ -65,6 +74,11 @@ export class Constructors {
 
     // Zero for the first constructor of a type. Every further one has an input that names it.
     number(id: InstanceId): uint32 { return this.numbers.at(id.position); }
+    // The number of one more `__init__` that takes every field: constants of a type whose own constructors do something else.
+    whole(type: TypeId): uint32 | null {
+        const count = this.counts.at(type.position);
+        return count === 0 || this.constants.at(type.position) === 0 ? null : count;
+    }
     first(type: TypeId): InstanceId | null { return constructorAt(this.heads.at(type.position)); }
     after(id: InstanceId): InstanceId | null { return constructorAt(this.rest.at(id.position)); }
 }

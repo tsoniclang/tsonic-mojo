@@ -22,7 +22,7 @@ import { ConstantItem } from "../tree/item.js";
 import { absent, FloatLiteral, IntegerLiteral } from "../tree/literal.js";
 import { operatorNegate } from "../tree/operator.js";
 import { TextName, type Type } from "../tree/type.js";
-import { newObject, runtimeCall, runtimeCalls } from "./apply.js";
+import { newObject, runtimeCall, runtimeCalls, whichConstructor } from "./apply.js";
 import { widenValue } from "./arm.js";
 import { plainFunction } from "./dispatch.js";
 import { type ExpressionId, integer, invoke0, list, load, named, reference, text, truth, typeValue, unary } from "./expression.js";
@@ -152,11 +152,13 @@ function aggregate(link: mut<Link>, program: Program, constant: AggregateConstan
         return list(link.tree, items);
     }
     let fields = new IdList<Expression>();
+    const whole = link.names.constructors.whole(constant.type);
+    if (whole !== null) fields.append(whichConstructor(link, whole));
     for (let position: uint32 = 0; position < constant.components.count; position += 1) {
         const field = fieldAt(program, constant.type, position);
         const part = program.rows.pool.at(constant.components, position);
         const value = field.content.owned() ? constantValue(link, program, part) : link.refuse("a constant with a loan in a field");
-        fields.append(named(link.tree, field.name, value));
+        fields.append(whole === null ? named(link.tree, field.name, value) : value);
     }
     return newObject(link, constant.type, move(fields));
 }

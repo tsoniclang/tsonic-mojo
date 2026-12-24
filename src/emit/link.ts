@@ -1,8 +1,8 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { ConstantId } from "@core/constant";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
+import { type ConstantId, TextConstant } from "@core/constant";
 import type { ClosureId, InstanceId, ModuleConstantId } from "@core/key";
 import type { Origin } from "@core/origin";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
@@ -62,6 +62,8 @@ export class Link {
     private instances: Uint32Vector;
     private constants: Uint32Vector;
     private values: Uint32Vector;
+    // By binding: one if it is a constant text, which has a type of its own in Mojo.
+    private texts: Uint32Vector;
     private closures: Uint32Vector;
     private environments: Uint32Vector;
     // By body: its frame, and the function with its code.
@@ -92,6 +94,7 @@ export class Link {
         this.runtimeFiles = createList<RuntimeFile>();
         this.instances = zeros(program.rows.instances.count());
         this.constants = zeros(program.rows.moduleConstants.count());
+        this.texts = new Uint32Vector(0xffff_ffff);
         this.values = zeros(program.rows.constants.count());
         this.closures = zeros(program.rows.closures.count());
         this.environments = zeros(program.rows.closures.count());
@@ -201,8 +204,17 @@ export class Link {
         const name = this.names.constant(id);
         const binding = this.own(module, name);
         this.constants.replace(id.position, binding.position + 1);
+        if (is<TextConstant>(this.program.rows.constants.at(this.program.rows.moduleConstants.at(id).value))) this.markText(binding);
         return binding;
     }
+
+    private markText(this: mut<Link>, binding: Id<Binding>): void {
+        while (this.texts.count() <= binding.position) this.texts.append(0);
+        this.texts.replace(binding.position, 1);
+    }
+
+    // Whether the binding is a constant text.
+    text(binding: Id<Binding>): boolean { return binding.position < this.texts.count() && this.texts.at(binding.position) !== 0; }
 
     // The name of a constant that has none in the source, or null if this module has not written it.
     knownValue(id: ConstantId): Id<Binding> | null {

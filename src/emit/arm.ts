@@ -56,7 +56,7 @@ export function widenValue(link: mut<Link>, from: TypeId, to: TypeId, value: Exp
     }
     if (narrow !== null) {
         // Mojo makes one conversion from a literal and not two.
-        if (!bare(link.tree, inside)) return inside;
+        if (!bare(link, inside)) return inside;
         const union = valueType(link, to);
         const callee = typeValue(link.tree, union);
         return invoke1(link.tree, callee, inside);
