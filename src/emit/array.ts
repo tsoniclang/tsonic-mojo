@@ -1,23 +1,26 @@
-// Structure only: both functions are stubs.
-// Owns: `[a, b, c]` and `new T[N]` as fixed arrays and lists.
-// Not here: constants of arrays (`emit/constant`), objects (`emit/build`).
-// Design: LLD 02 section 5. Follow src/emit/array.ts of tsonic-js. Different in Mojo: a fixed array is `Array[T, N]` in place and is never an
-// object of its own; a list literal is `List[T]` with its elements moved in.
-// Steps: 1. `elements`: the tree needs no new row, a list in brackets is `ListLiteral`; the type stands at the variable; 2. `filled`:
-// `Array[T, N](fill=0)`, and `fill_with` for elements that cannot be copied by their bits.
-// Proved by: arrays/build, arrays/factory, lists/build*.
+import { IdList } from "@base/id-list";
 import type { ArrayBuild, ArrayFill } from "@core/build";
-import type { mut } from "@platform/core";
-import type { ExpressionId } from "./expression.js";
+import type { mut, uint32 } from "@platform/core";
+import type { Expression } from "../tree/expression.js";
+import { type ExpressionId, invoke0, list, typeValue } from "./expression.js";
 import type { Frame } from "./frame.js";
+import { taken } from "./operand.js";
 import type { Source } from "./source.js";
+import { valueType } from "./typing.js";
 
-// [a, b, c], or List[T](a, b, c)
+// [a, b, c]. The place where it is stored says whether it is an array or a list.
 export function elements(frame: mut<Frame>, source: Source, operation: ArrayBuild): ExpressionId {
-    return frame.link.refuse("array.elements");
+    let items = new IdList<Expression>();
+    for (let position: uint32 = 0; position < operation.elements.count; position += 1) {
+        const value = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.elements, position));
+        items.append(taken(frame, source, value));
+    }
+    return list(frame.link.tree, items);
 }
 
-// Array[T, N](fill=0). Every element has the zero value of its type.
-export function filled(frame: mut<Frame>, source: Source, operation: ArrayFill): ExpressionId {
-    return frame.link.refuse("array.filled");
+// Array[T, N](). Every element has the zero value of its type.
+export function filled(frame: mut<Frame>, operation: ArrayFill): ExpressionId {
+    const type = valueType(frame.link, operation.type);
+    const callee = typeValue(frame.link.tree, type);
+    return invoke0(frame.link.tree, callee);
 }

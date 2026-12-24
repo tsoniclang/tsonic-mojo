@@ -1,15 +1,30 @@
-import { AbsentConstant, AggregateConstant, CallableConstant, type ConstantId, FilledConstant, PatternConstant, ScalarConstant, TextConstant } from "@core/constant";
+import type { Id } from "@base/id";
+import { IdList } from "@base/id-list";
+import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, FilledConstant, PatternConstant, ScalarConstant,
+    TextConstant } from "@core/constant";
+import type { Run } from "@core/run";
 import { domainFloat32, NumericDomain } from "@names/standard";
-import { floating, kindBoolean } from "@types/domains";
+import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
+import { floating, kindArray, kindBoolean, kindList, kindString, kindUnion } from "@types/domains";
+import type { TypeId } from "@types/type-rows";
 import type { Scalar } from "@types/value";
-import { Error, is, type mut, type uint32 } from "@platform/core";
-import { runtimeInfinity32, runtimeInfinity64, runtimeNan32, runtimeNan64 } from "../runtime/catalog.js";
+import { fieldAt } from "../layout/class.js";
+import { homeKept, homeStatic } from "../layout/constant.js";
+import { loanForm } from "../layout/loan.js";
+import { runtimeChanged, runtimeInfinity32, runtimeInfinity64, runtimeLend, runtimeNan32, runtimeNan64 } from "../runtime/catalog.js";
+import type { Binding } from "../tree/binding.js";
+import { type Expression, Specialize } from "../tree/expression.js";
+import { ConstantItem } from "../tree/item.js";
 import { absent, FloatLiteral, IntegerLiteral } from "../tree/literal.js";
 import { operatorNegate } from "../tree/operator.js";
-import { type ExpressionId, reference, text, truth, unary } from "./expression.js";
+import type { Type } from "../tree/type.js";
+import { newObject, runtimeCall, runtimeCalls } from "./apply.js";
+import { widenValue } from "./arm.js";
+import { type ExpressionId, integer, invoke0, list, load, named, reference, text, truth, typeValue, unary } from "./expression.js";
 import type { Link } from "./link.js";
 import { signed } from "./number.js";
+import { valueType } from "./typing.js";
 
 const singleInfinity: uint32 = 0x7f80_0000;
 const doubleInfinity: uint32 = 0x7ff0_0000;
@@ -44,14 +59,120 @@ function scalar(link: mut<Link>, value: Scalar): ExpressionId {
     return link.tree.expressions.add(new IntegerLiteral(0, value.bits.low, false));
 }
 
-// A constant where it is used.
+// A constant where it is used, as a new value.
 export function constantValue(link: mut<Link>, program: Program, id: ConstantId): ExpressionId {
     const constant = program.rows.constants.at(id);
     if (is<ScalarConstant>(constant)) return scalar(link, constant.value);
     if (is<TextConstant>(constant)) return text(link.tree, constant.value);
     if (is<AbsentConstant>(constant)) return link.tree.expressions.add(absent);
-    if (is<AggregateConstant | FilledConstant>(constant)) return link.refuse("a constant of an array, a list or an object");
+    if (is<AggregateConstant>(constant)) return aggregate(link, program, constant);
+    if (is<FilledConstant>(constant)) return filled(link, program, constant);
     if (is<CallableConstant>(constant)) return link.refuse("a function as a constant");
     if (is<PatternConstant>(constant)) return link.refuse("a pattern");
     throw new Error("A body of an instance has a constant of a template");
+}
+
+// A constant as a loan of this type. A number is its own loan, and a text without an owner is a loan of static memory.
+export function constantLoan(link: mut<Link>, program: Program, id: ConstantId, type: TypeId): ExpressionId {
+    const value = constantValue(link, program, id);
+    if (loanForm(program, type, false).whole) return value;
+    const home = link.layout.bits.home(program, id);
+    if (home.same(homeKept)) return link.refuse("the loan of a constant with a text or a list");
+    const place = home.same(homeStatic) ? shared(link, program, id, type) : value;
+    const pointer = runtimeCall(link, runtimeLend, place);
+    return load(link.tree, pointer, false);
+}
+
+// global_constant[name](), the place of a constant of numbers.
+export function inMemory(link: mut<Link>, name: Id<Binding>): ExpressionId {
+    const callee = link.library("std.builtin.globals", "global_constant");
+    const value = link.plain(name);
+    let types = new IdList<Type>();
+    types.append(value);
+    const run = link.tree.types.run(types);
+    const special = link.tree.expressions.add(new Specialize(callee, run));
+    return invoke0(link.tree, special);
+}
+
+// A constant without a name in the source gets one in the module that lends it.
+function shared(link: mut<Link>, program: Program, id: ConstantId, type: TypeId): ExpressionId {
+    const known = link.knownValue(id);
+    if (known !== null) return inMemory(link, known);
+    const name = link.value(id);
+    const form = valueType(link, type);
+    const value = constantValue(link, program, id);
+    link.item(new ConstantItem(name, form, value));
+    return inMemory(link, name);
+}
+
+function inputs(link: mut<Link>, program: Program, components: Run<Constant>): IdList<Expression> {
+    let parts = new IdList<Expression>();
+    for (let position: uint32 = 0; position < components.count; position += 1) {
+        const part = program.rows.pool.at(components, position);
+        const value = constantValue(link, program, part);
+        parts.append(value);
+    }
+    return move(parts);
+}
+
+function aggregate(link: mut<Link>, program: Program, constant: AggregateConstant): ExpressionId {
+    const kind = program.types.kind(constant.type);
+    if (kind.same(kindUnion)) {
+        const part = program.rows.pool.at(constant.components, 0);
+        const value = constantValue(link, program, part);
+        const arm = armOf(program, constant);
+        return widenValue(link, arm, constant.type, value);
+    }
+    if (kind.same(kindArray) || kind.same(kindList)) {
+        const items = inputs(link, program, constant.components);
+        return list(link.tree, items);
+    }
+    let fields = new IdList<Expression>();
+    for (let position: uint32 = 0; position < constant.components.count; position += 1) {
+        const field = fieldAt(program, constant.type, position);
+        const part = program.rows.pool.at(constant.components, position);
+        const value = field.content.owned() ? constantValue(link, program, part) : link.refuse("a constant with a loan in a field");
+        fields.append(named(link.tree, field.name, value));
+    }
+    return newObject(link, constant.type, move(fields));
+}
+
+// The arm of a union that a constant holds. A text is the only constant that does not name its type.
+function armOf(program: Program, union: AggregateConstant): TypeId {
+    const value = program.rows.constants.at(program.rows.pool.at(union.components, 0));
+    if (is<ScalarConstant>(value)) return value.type;
+    if (is<AbsentConstant>(value)) return value.type;
+    if (is<PatternConstant>(value)) return value.type;
+    if (is<AggregateConstant>(value)) return value.type;
+    if (is<FilledConstant>(value)) return value.type;
+    if (is<CallableConstant>(value)) return value.type;
+    if (!is<TextConstant>(value)) throw new Error("A body of an instance has a constant of a template");
+    for (let position: uint32 = 0; position < program.types.memberCount(union.type); position += 1) {
+        const arm = program.types.member(union.type, position);
+        if (program.types.kind(arm).same(kindString)) return arm;
+    }
+    throw new Error("The union has no text");
+}
+
+// changed(Array[Int32, 5](), [1, 3], [7, 8])
+function filled(link: mut<Link>, program: Program, constant: FilledConstant): ExpressionId {
+    const type = valueType(link, constant.type);
+    const callee = typeValue(link.tree, type);
+    const zeros = invoke0(link.tree, callee);
+    if (constant.changes.count === 0) return zeros;
+    let positions = new IdList<Expression>();
+    let values = new IdList<Expression>();
+    for (let index: uint32 = 0; index < constant.changes.count; index += 1) {
+        const change = program.rows.changes.at(program.rows.pool.at(constant.changes, index));
+        positions.append(integer(link.tree, change.position));
+        const value = constantValue(link, program, change.value);
+        values.append(value);
+    }
+    const at = list(link.tree, positions);
+    const written = list(link.tree, values);
+    let parts = new IdList<Expression>();
+    parts.append(zeros);
+    parts.append(at);
+    parts.append(written);
+    return runtimeCalls(link, runtimeChanged, parts);
 }

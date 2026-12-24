@@ -5,7 +5,7 @@
 // its text, so most operations are one call of the runtime.
 // Steps: 1. the missing bodies in the runtime; 2. the three stubs; 3. `replaceAll` of a text, which the shared compiler gives as `swap`.
 // Proved by: text/*, numbers/text*, classes/class-constants:text.
-import type { Id } from "@base/id";
+import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { Join } from "@core/build";
 import { BuiltInTarget, type Call } from "@core/call";
@@ -21,18 +21,18 @@ import { builtAfter, builtAt16, builtByteCount, builtCharacterCount, builtCode, 
     builtUpper, builtWidth } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
 import { runtimeAfterpart, runtimeCharacterat, runtimeCharacterwidth, runtimeCodeatplace, runtimeComparetexts, runtimeContainstext,
-    runtimeCountbytes, runtimeCountcharacters, runtimeDigits, runtimeEndstext, runtimeFindlastplace, runtimeFindplace,
-    runtimeFindplacefrom, runtimeJoin, runtimeLowertext, type RuntimeName, runtimeNextplace, runtimeOffset16, runtimePiece,
-    runtimePlace16, runtimePreviousplace, runtimeSlicefrom, runtimeSliceto, runtimeSplittext, runtimeStartstext, runtimeTextbytes,
-    runtimeTextend, runtimeTextfrombytes, runtimeTextfromcode, runtimeTextof32, runtimeTextof64, runtimeTextstart, runtimeTrimtext,
-    runtimeTruth, runtimeUppertext } from "../runtime/catalog.js";
+    runtimeCountbytes, runtimeCountcharacters, runtimeDigits, runtimeEndstext, runtimeFindlastplace, runtimeFindplace, runtimeFindplacefrom,
+    runtimeJoin, runtimeLowertext, type RuntimeName, runtimeNextplace, runtimeOffset16, runtimePiece, runtimePlace16, runtimePreviousplace,
+    runtimeSlicefrom, runtimeSliceto, runtimeSplittext, runtimeStartstext, runtimeTextbytes, runtimeTextend, runtimeTextfrombytes,
+    runtimeTextfromcode, runtimeTextof32, runtimeTextof64, runtimeTextstart, runtimeTrimtext, runtimeTruth,
+    runtimeUppertext } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { operatorEqual } from "../tree/operator.js";
+import { runtimeCall } from "./apply.js";
 import { binary, type ExpressionId, integer, invoke, invoke1, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { typed } from "./number.js";
 import { finish, input, plainCall, taken } from "./operand.js";
-import { runtimeCall } from "./place.js";
 import type { Source } from "./source.js";
 import type { Variables } from "./variable.js";
 

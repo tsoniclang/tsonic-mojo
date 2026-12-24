@@ -1,14 +1,14 @@
-import { Id } from "@base/id";
+import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
 import { move, type mut, type uint32 } from "@platform/core";
 import { kindArray, kindCallable, kindGuard, kindInterface, kindList, kindMap, kindShared, kindWeak, steps } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
-import { concat, decimal } from "../platform/format.js";
 import { ownStruct } from "../layout/class.js";
 import { foreign } from "../layout/release.js";
 import { insideOf } from "../layout/step.js";
 import { onlyArm } from "../layout/union.js";
+import { concat, decimal } from "../platform/format.js";
 import { runtimeDropshared, runtimeDropweak, runtimeFailure, type RuntimeName, runtimeReleasearray, runtimeReleaselist, runtimeReleasemap,
     runtimeReleasemaybe, runtimeReleaseshared } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
@@ -16,9 +16,10 @@ import { intrinsicOptional } from "../tree/intrinsic.js";
 import { absent } from "../tree/literal.js";
 import { operatorIsNot } from "../tree/operator.js";
 import { Assign, Evaluate, Handler, If, Protect, Raise, type Statement, Variable } from "../tree/statement.js";
+import { runtimeCall } from "./apply.js";
 import { binary, type ExpressionId, invoke1, method0, method1, reference, take } from "./expression.js";
 import type { Link } from "./link.js";
-import { runtimeCall } from "./place.js";
+import { finish } from "./operand.js";
 import { typeOf1 } from "./typing.js";
 
 // The name of the function that releases a value by steps.

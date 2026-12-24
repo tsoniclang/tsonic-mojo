@@ -5,16 +5,18 @@ import type { OperationId, OperationRow } from "@core/operation";
 import type { SlotId } from "@core/slot";
 import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
+import { written } from "@program/order";
 import { runtimeLend, runtimeLendmut } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
+import { type Expression, ListLiteral, Load } from "../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { type Statement, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import type { Type } from "../tree/type.js";
-import { type Expression, Load } from "../tree/expression.js";
-import { type ExpressionId, invoke1, load, method0, reference } from "./expression.js";
+import { type ExpressionId, invoke1, load, method0, reference, take } from "./expression.js";
 import type { Link } from "./link.js";
+import { finish } from "./operand.js";
 
 // How many expressions can be inside each other. A deeper one gets a name.
 const highest: uint32 = 100;
@@ -67,6 +69,9 @@ export function literal(tree: Tree, value: ExpressionId): boolean {
     const row = tree.expressions.at(value);
     return is<IntegerLiteral>(row) || is<FloatLiteral>(row) || is<TextLiteral>(row) || is<TruthLiteral>(row);
 }
+
+// Whether Mojo has to be told the type before it converts the expression to an `Optional`.
+export function bare(tree: Tree, value: ExpressionId): boolean { return literal(tree, value) || is<ListLiteral>(tree.expressions.at(value)); }
 
 // The place behind a name with a pointer, or the name.
 export function behind(tree: mut<Tree>, name: ExpressionId, held: Held): ExpressionId {

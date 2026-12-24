@@ -15,11 +15,11 @@ import { type CopyForm, copyNever, copyWritten, Method, StructEnd, StructField, 
 import { Parameter, Routine } from "../tree/routine.js";
 import { Evaluate } from "../tree/statement.js";
 import { conventionEnd, conventionMake, conventionRead, Outcome, type Type } from "../tree/type.js";
+import { applied } from "./apply.js";
 import { instanceBody } from "./body.js";
-import { Endings, ending, planned } from "./ending.js";
+import { ending, Endings, planned } from "./ending.js";
 import { type ExpressionId, invoke, member, reference, take } from "./expression.js";
 import type { Link } from "./link.js";
-import { applied } from "./place.js";
 import { changesLoans, contentType, loopInput, readsLoans, valueType, whichType } from "./typing.js";
 
 // The head of the struct of a type.

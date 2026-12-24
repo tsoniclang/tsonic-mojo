@@ -1,93 +1,160 @@
-// Structure only: everything except `count` is a stub.
-// Owns: the calls for operations of arrays, lists and slices, and the check of an index.
-// Not here: how they work (`runtime/list`, `runtime/slice`), taking a list apart (`emit/parts`), `count` of a map (it comes here too).
-// Design: LLD 02 section 6, LLD 04 sections 9 and 11. Follow src/emit/list.ts of tsonic-js. Different in Mojo: a list has one owner and
-// no copies by itself, a slice is a `Span`, an index is `UInt32` and goes to `unsafe_get(Int(i))` after its check.
-// Steps: 1. `bound`; 2. `add`, `pop`, `clear`, `reserve`; 3. `part` with `partSource`; 4. `remove`, `exchange`, `resize`.
-// Proved by: lists/*, slices/*, loops/*, arrays/index-*.
+import { IdList } from "@base/id-list";
 import { BuiltInTarget, type Call } from "@core/call";
 import type { Bound } from "@core/compute";
 import type { OperationId } from "@core/operation";
-import { Error, is, type mut } from "@platform/core";
-import { kindMap, kindSet } from "@types/domains";
-import { builtAdd, builtClear, builtCount, builtExchange, builtHalves, builtHalvesToChange, type BuiltIn, builtPart, builtPartToChange,
-    builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
-import { intrinsicLen, intrinsicUInt32 } from "../tree/intrinsic.js";
-import { type ExpressionId, invoke1, method0 } from "./expression.js";
+import { Error, is, type mut, type uint32 } from "@platform/core";
+import { kindArray, kindList, kindMap, kindSet, kindSlice } from "@types/domains";
+import { builtAdd, builtAppend, builtAppendOwned, builtClear, builtCount, builtExchange, type BuiltIn, builtInsert, builtPart,
+    builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
+import type { TypeId } from "@types/type-rows";
+import { onlyArm } from "../layout/union.js";
+import { runtimeAppendarray, runtimeAppendcopied, runtimeAppendlist, runtimeCheckindex, runtimeClearplanned, runtimeExchangeat,
+    runtimeExchangeplace, type RuntimeName, runtimePartfrom, runtimePartof, runtimePoplast, runtimeRemoveat, runtimeResizelist,
+    runtimeResizeplanned, runtimeViewarray, runtimeViewlist } from "../runtime/catalog.js";
+import type { Expression } from "../tree/expression.js";
+import { type Intrinsic, intrinsicInt, intrinsicLen, intrinsicUInt32 } from "../tree/intrinsic.js";
+import { operatorNotEqual } from "../tree/operator.js";
+import { Evaluate } from "../tree/statement.js";
+import { runtimeCall, runtimeCall2, runtimeCalls } from "./apply.js";
+import { maybeValue } from "./arm.js";
+import { planned, released } from "./ending.js";
+import { binary, type ExpressionId, integer, invoke0, invoke1, method0, method1, method2, typeValue } from "./expression.js";
 import type { Frame } from "./frame.js";
-import { finish, input, inputType } from "./operand.js";
+import type { Link } from "./link.js";
+import { finish, input, inputType, operand, plainCall } from "./operand.js";
 import type { Source } from "./source.js";
+import { valueType } from "./typing.js";
 import type { Variables } from "./variable.js";
+
+function plainInvoke(link: mut<Link>, name: Intrinsic, value: ExpressionId): ExpressionId {
+    const callee = link.tree.expressions.add(name);
+    return invoke1(link.tree, callee, value);
+}
+
+// UInt32(len(xs))
+export function counted(link: mut<Link>, value: ExpressionId): ExpressionId {
+    const length = plainInvoke(link, intrinsicLen, value);
+    return plainInvoke(link, intrinsicUInt32, length);
+}
+
+// All elements as a slice, with the access that the place has.
+export function viewed(link: mut<Link>, type: TypeId, value: ExpressionId): ExpressionId {
+    const kind = link.program.types.kind(type);
+    if (kind.same(kindSlice)) return value;
+    if (kind.same(kindArray)) return runtimeCall(link, runtimeViewarray, value);
+    return kind.same(kindList) ? runtimeCall(link, runtimeViewlist, value) : link.refuse("a slice of this value");
+}
+
+// Int(n) of the input at this position.
+function size(frame: mut<Frame>, source: Source, operation: Call, position: uint32): ExpressionId {
+    const value = input(frame, source, operation, position);
+    return plainInvoke(frame.link, intrinsicInt, value);
+}
 
 // UInt32(len(xs)), or m.count() for a map.
 function count(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
-    const type = inputType(source, operation, 0);
+    const kind = source.program.types.kind(inputType(source, operation, 0));
     const value = input(frame, source, operation, 0);
-    const kind = source.program.types.kind(type);
     if (kind.same(kindMap) || kind.same(kindSet)) return method0(frame.link.tree, value, "count");
-    const callee = frame.link.tree.expressions.add(intrinsicLen);
-    const length = invoke1(frame.link.tree, callee, value);
-    const number = frame.link.tree.expressions.add(intrinsicUInt32);
-    return invoke1(frame.link.tree, number, length);
+    return counted(frame.link, value);
 }
 
-// `xs.append(x)`. The result is the new count, if something reads it.
-function add(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("list.add");
+// `poplast(xs)`. The test is written if the result is no `Optional` of the element.
+function pop(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
+    const element = source.program.types.argument(inputType(source, operation, 0), 0);
+    const place = input(frame, source, operation, 0);
+    const result = operation.result;
+    const to = result === null ? null : source.slot(result).type;
+    if (to === null) return method0(frame.link.tree, place, "pop");
+    const only = onlyArm(source.program, to);
+    if (only !== null && only.same(element) && !frame.link.layout.boxes.has(element)) return runtimeCall(frame.link, runtimePoplast, place);
+    const length = plainInvoke(frame.link, intrinsicLen, place);
+    const zero = integer(frame.link.tree, 0);
+    const there = binary(frame.link.tree, operatorNotEqual, length, zero);
+    const last = method0(frame.link.tree, place, "pop");
+    return maybeValue(frame.link, element, to, there, last);
 }
 
-// `poplast(xs)`, an `Optional`.
-function pop(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("list.pop");
+// `xs.clear()`. Elements with a planned release end one by one, and those that come back to their type by steps.
+function clear(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
+    const type = inputType(source, operation, 0);
+    const element = source.program.types.argument(type, 0);
+    const place = input(frame, source, operation, 0);
+    if (!frame.link.layout.releasing.has(element)) return method0(frame.link.tree, place, "clear");
+    if (planned(frame.link, element)) return runtimeCall(frame.link, runtimeClearplanned, place);
+    const form = valueType(frame.link, type);
+    const callee = typeValue(frame.link.tree, form);
+    const empty = invoke0(frame.link.tree, callee);
+    const old = runtimeCall2(frame.link, runtimeExchangeplace, place, empty);
+    return released(frame.link, type, old, null);
 }
 
-// `removeat(xs, i, place)`.
-function remove(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("list.remove");
+function resize(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
+    const element = source.program.types.argument(inputType(source, operation, 0), 0);
+    const plain = !frame.link.layout.releasing.has(element);
+    if (!plain && !planned(frame.link, element)) return frame.link.refuse("a smaller list of elements that need the loop");
+    return called(frame, source, operation, plain ? runtimeResizelist : runtimeResizeplanned);
 }
 
-// `exchangeat(partfrom(xs, 0, place), i, j, place)`.
-function exchange(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("list.exchange");
+// The runtime function with the inputs in their order.
+function called(frame: mut<Frame>, source: Source, operation: Call, name: RuntimeName): ExpressionId {
+    let inputs = new IdList<Expression>();
+    for (let position: uint32 = 0; position < operation.inputs.count; position += 1) inputs.append(input(frame, source, operation, position));
+    return runtimeCalls(frame.link, name, inputs);
 }
 
-// `xs.clear()`, or `clearplanned(xs)` if `planned(link, element)`.
-function clear(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("list.clear");
+// The same with the first input as a slice. The place in the source comes last if the function can fail.
+function viewCall(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, name: RuntimeName): ExpressionId {
+    let inputs = new IdList<Expression>();
+    const type = inputType(source, operation, 0);
+    const place = input(frame, source, operation, 0);
+    inputs.append(viewed(frame.link, type, place));
+    for (let position: uint32 = 1; position < operation.inputs.count; position += 1) inputs.append(input(frame, source, operation, position));
+    inputs.append(frame.link.place(source.code.body.rows.operations.at(id).origin));
+    return runtimeCalls(frame.link, name, inputs);
 }
 
-// `xs.reserve(Int(n))`.
-function reserve(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("list.reserve");
-}
-
-// `resizelist(xs, n, value)`, or `resizeplanned` if `planned(link, element)`.
-function resize(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("list.resize");
-}
-
-// `partof(view, start, end, place)`, or `partfrom(view, start, place)` with one bound. `view` is `Span(xs)`, or the slice itself.
+// `partof(view, start, end, place)`, `partfrom(view, start, place)`, or all elements.
 function part(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("list.part");
+    const type = inputType(source, operation, 0);
+    if (operation.inputs.count > 1) return viewCall(frame, source, id, operation, operation.inputs.count === 2 ? runtimePartfrom : runtimePartof);
+    const place = input(frame, source, operation, 0);
+    return viewed(frame.link, type, place);
 }
 
-// Belongs to `Split` in `emit/parts`, which checks once and makes both parts.
-function halves(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("list.halves");
+// The elements of the last input go behind the others: copies of a slice, or the elements of an owner.
+function append(frame: mut<Frame>, source: Source, operation: Call, owned: boolean): ExpressionId {
+    const type = inputType(source, operation, 2);
+    if (owned) return called(frame, source, operation, source.program.types.kind(type).same(kindArray) ? runtimeAppendarray : runtimeAppendlist);
+    let inputs = new IdList<Expression>();
+    for (let position: uint32 = 0; position < 2; position += 1) inputs.append(input(frame, source, operation, position));
+    const other = input(frame, source, operation, 2);
+    inputs.append(viewed(frame.link, type, other));
+    return runtimeCalls(frame.link, runtimeAppendcopied, inputs);
 }
 
 function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
     if (built.same(builtCount)) return count(frame, source, operation);
-    if (built.same(builtAdd)) return add(frame, source, id, operation);
-    if (built.same(builtPop)) return pop(frame, source, id, operation);
-    if (built.same(builtRemove)) return remove(frame, source, id, operation);
-    if (built.same(builtExchange)) return exchange(frame, source, id, operation);
-    if (built.same(builtClear)) return clear(frame, source, id, operation);
-    if (built.same(builtReserve)) return reserve(frame, source, id, operation);
-    if (built.same(builtResize)) return resize(frame, source, id, operation);
+    if (built.same(builtPop)) return pop(frame, source, operation);
+    if (built.same(builtRemove)) return plainCall(frame, source, id, operation, runtimeRemoveat);
+    if (built.same(builtExchange)) return viewCall(frame, source, id, operation, runtimeExchangeat);
+    if (built.same(builtClear)) return clear(frame, source, operation);
+    if (built.same(builtResize)) return resize(frame, source, operation);
     if (built.same(builtPart) || built.same(builtPartToChange)) return part(frame, source, id, operation);
-    if (built.same(builtHalves) || built.same(builtHalvesToChange)) return halves(frame, source, id, operation);
-    throw new Error("An operation that does not belong here");
+    if (built.same(builtAppend) || built.same(builtAppendOwned)) return append(frame, source, operation, built.same(builtAppendOwned));
+    const list = input(frame, source, operation, 0);
+    if (built.same(builtReserve)) {
+        const room = size(frame, source, operation, 1);
+        return method1(frame.link.tree, list, "reserve", room);
+    }
+    if (built.same(builtInsert)) {
+        const at = size(frame, source, operation, 1);
+        const value = input(frame, source, operation, 2);
+        return method2(frame.link.tree, list, "insert", at, value);
+    }
+    if (!built.same(builtAdd)) throw new Error("An operation that does not belong here");
+    const value = input(frame, source, operation, 1);
+    return method1(frame.link.tree, list, "append", value);
 }
 
 // An operation of an array, a list or a slice.
@@ -98,7 +165,15 @@ export function listCall(frame: mut<Frame>, source: Source, variables: Variables
     finish(frame, source, variables, id, value);
 }
 
-// if i >= UInt32(len(xs)): raise bounds(place). It is a statement before the place is used, and gives the index as its result.
-export function bound(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Bound): void {
-    frame.link.refuse("list.bound");
+// checkindex(i, UInt32(len(xs)), place), before the element is used.
+export function bound(frame: mut<Frame>, source: Source, id: OperationId, operation: Bound): void {
+    const index = operand(frame, source, operation.index);
+    const length = operand(frame, source, operation.length);
+    if (!operation.fails) return;
+    let inputs = new IdList<Expression>();
+    inputs.append(index);
+    inputs.append(length);
+    inputs.append(frame.link.place(source.code.body.rows.operations.at(id).origin));
+    const check = runtimeCalls(frame.link, runtimeCheckindex, inputs);
+    frame.statement(new Evaluate(check, true));
 }

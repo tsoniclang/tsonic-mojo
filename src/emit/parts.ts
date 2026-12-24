@@ -1,32 +1,197 @@
-// Structure only: `fields`, `elements` and `halves` are stubs.
-// Owns: `Unpack` (a record or a fixed array), `UnpackList` (a list with a rest) and `Split` (one slice as two).
-// Not here: patterns of the source, which lowering turns into these operations.
-// Design: LLD 04 section 10. Follow src/emit/parts.ts of tsonic-js. Different in Mojo: the parts are moved out of the value. A value that Mojo
-// releases by itself lets its fields be moved out one by one; one with a planned release gives them with `takefrom`, and `forget` ends it.
-// Steps: 1. `fields`; 2. `halves`: `splitcheck`, `firstpart`, `secondpart`; 3. `elements`: `takeelement`, `skippedof`, `tailof`,
-// `spentlist`.
-// Proved by: lists/parts, records/parts*, constants/patterns, slices/split*.
+import { Id } from "@base/id";
+import { IdList } from "@base/id-list";
+import type { Constant } from "@core/constant";
 import type { OperationId } from "@core/operation";
-import { type Parts, Unpack, UnpackList } from "@core/parts";
+import { type NamedElement, type Parts, Unpack, UnpackList } from "@core/parts";
+import type { Taken } from "@core/place";
+import type { Run } from "@core/run";
 import type { Split } from "@core/split";
-import { is, type mut } from "@platform/core";
-import type { Frame } from "./frame.js";
+import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
+import { kindArray } from "@types/domains";
+import { ownedPassing, type TypeId } from "@types/type-rows";
+import { plainType } from "../layout/shape.js";
+import { onlyArm } from "../layout/union.js";
+import { runtimeFirstpart, runtimeForget, runtimeSecondpart, runtimeSkippedfrom, runtimeSkippedof, runtimeSpentlist, runtimeSplitcheck,
+    runtimeTailof, runtimeTakeelement, runtimeTakefrom } from "../runtime/catalog.js";
+import { type Expression, Reference } from "../tree/expression.js";
+import { intrinsicUInt32 } from "../tree/intrinsic.js";
+import { operatorGreater } from "../tree/operator.js";
+import { Evaluate } from "../tree/statement.js";
+import { runtimeCall, runtimeCall2, runtimeCalls } from "./apply.js";
+import { maybeValue } from "./arm.js";
+import { binary, type ExpressionId, integer, list, method1 } from "./expression.js";
+import { type Frame, literal, Result } from "./frame.js";
+import { counted, viewed } from "./list.js";
+import { give, movedOut, operand, taken } from "./operand.js";
+import { field, Spot } from "./place.js";
 import type { Source } from "./source.js";
+import { valueType } from "./typing.js";
 import type { Variables } from "./variable.js";
 
-// var one = value; var a = one.a^; var b = one.b^
+// The type of what the operation takes apart. No constant is taken apart.
+function typeOf(source: Source, value: Taken): TypeId {
+    if (is<Id<Constant>>(value)) throw new Error("A constant is not taken apart");
+    return source.slot(value).type;
+}
+
+// var one = value; a = one.a^; b = one.b^
 function fields(frame: mut<Frame>, source: Source, variables: Variables, operation: Unpack): void {
-    frame.link.refuse("parts.fields");
+    const type = typeOf(source, operation.value);
+    const form = valueType(frame.link, type);
+    const value = taken(frame, source, operation.value);
+    const object = frame.keep(value, form);
+    // Mojo follows the fields of an object that it releases by itself.
+    const followed = !frame.link.layout.releasing.has(type);
+    for (let position: uint32 = 0; position < operation.parts.count; position += 1) {
+        const slot = source.code.body.rows.pool.at(operation.parts, position);
+        const spot = field(frame.link, source, new Spot(object, type, ownedPassing), position);
+        const kept = followed || !spot.content.owned() || plainType(source.program, spot.type);
+        const part = kept ? owned(frame, spot) : runtimeCall(frame.link, runtimeTakefrom, spot.value);
+        give(frame, source, variables, slot, new Result(part, false));
+    }
+    if (followed) return;
+    const gone = movedOut(frame.link, type, object);
+    const end = runtimeCall(frame.link, runtimeForget, gone);
+    frame.statement(new Evaluate(end, true));
 }
 
-// takeelement(xs, 0) for each name, then tailof(xs^, width) for the rest.
+function owned(frame: mut<Frame>, spot: Spot): ExpressionId { return spot.content.owned() ? movedOut(frame.link, spot.type, spot.value) : spot.value; }
+
+// An array or a list under a name, while its elements are given away.
+class Elements implements ImplicitlyCopyable {
+    readonly object: ExpressionId;
+    readonly type: TypeId;
+    readonly element: TypeId;
+    // Whether it is a list, so that an element can be missing.
+    readonly grows: boolean;
+    // Whether the places keep their values, because the elements are numbers.
+    readonly plain: boolean;
+
+    constructor(source: Source, object: ExpressionId, type: TypeId) {
+        this.object = object;
+        this.type = type;
+        this.element = source.program.types.argument(type, 0);
+        this.grows = !source.program.types.kind(type).same(kindArray);
+        this.plain = plainType(source.program, this.element);
+    }
+
+    view(frame: mut<Frame>): ExpressionId { return viewed(frame.link, this.type, this.object); }
+
+    // The element, or absence if a list does not have it. `to` is the type of what gets it.
+    at(frame: mut<Frame>, source: Source, position: uint32, to: TypeId): ExpressionId {
+        const index = integer(frame.link.tree, position);
+        const only = onlyArm(source.program, to);
+        if (this.grows && only !== null && only.same(this.element) && !frame.link.layout.boxes.has(only)) {
+            const view = this.view(frame);
+            return runtimeCall2(frame.link, runtimeTakeelement, view, index);
+        }
+        const place = method1(frame.link.tree, this.object, "unsafe_get", index);
+        const item = this.plain ? place : runtimeCall(frame.link, runtimeTakefrom, place);
+        if (!this.grows) return item;
+        const count = counted(frame.link, this.object);
+        const there = binary(frame.link.tree, operatorGreater, count, index);
+        return maybeValue(frame.link, this.element, to, there, item);
+    }
+
+    // The object is empty now. Elements that are numbers are still in their places, and Mojo ends the object by itself.
+    end(frame: mut<Frame>): void {
+        if (this.plain) return;
+        const gone = movedOut(frame.link, this.type, this.object);
+        const end = runtimeCall(frame.link, this.grows ? runtimeSpentlist : runtimeForget, gone);
+        frame.statement(new Evaluate(end, true));
+    }
+}
+
+// The positions before `width` without a name.
+function gaps(frame: mut<Frame>, source: Source, operation: UnpackList): IdList<Expression> {
+    let items = new IdList<Expression>();
+    let start: uint32 = 0;
+    for (let next: uint32 = 0; next < operation.named.count; next += 1) {
+        const position = namedAt(source, operation.named, next).position;
+        for (let gap = start; gap < position; gap += 1) items.append(integer(frame.link.tree, gap));
+        start = position + 1;
+    }
+    for (let gap = start; gap < operation.width; gap += 1) items.append(integer(frame.link.tree, gap));
+    return move(items);
+}
+
+function namedAt(source: Source, named: Run<NamedElement>, position: uint32): NamedElement {
+    return source.code.body.rows.elements.at(source.code.body.rows.pool.at(named, position));
+}
+
+// The elements without a name: `skippedof(view, [1])` and `tailof(view, width)`.
+function others(frame: mut<Frame>, source: Source, variables: Variables, operation: UnpackList, elements: Elements): void {
+    const skipped = operation.others.skipped;
+    const tail = operation.others.tail;
+    if (skipped !== null) {
+        const items = gaps(frame, source, operation);
+        const none = items.count() === 0;
+        const at = list(frame.link.tree, items);
+        const view = elements.view(frame);
+        let value = runtimeCall2(frame.link, runtimeSkippedof, view, at);
+        if (tail === null) value = beyond(frame, operation.width, view, none ? null : at);
+        give(frame, source, variables, skipped, new Result(value, false));
+    }
+    if (tail === null) return;
+    const width = integer(frame.link.tree, operation.width);
+    const view = elements.view(frame);
+    const value = runtimeCall2(frame.link, runtimeTailof, view, width);
+    give(frame, source, variables, tail, new Result(value, false));
+}
+
+// Without a rest those behind the last position are skipped too.
+function beyond(frame: mut<Frame>, width: uint32, view: ExpressionId, at: ExpressionId | null): ExpressionId {
+    const start = integer(frame.link.tree, width);
+    if (at === null) return runtimeCall2(frame.link, runtimeTailof, view, start);
+    let inputs = new IdList<Expression>();
+    inputs.append(view);
+    inputs.append(at);
+    inputs.append(start);
+    return runtimeCalls(frame.link, runtimeSkippedfrom, inputs);
+}
+
 function elements(frame: mut<Frame>, source: Source, variables: Variables, operation: UnpackList): void {
-    frame.link.refuse("parts.elements");
+    const type = typeOf(source, operation.value);
+    const form = valueType(frame.link, type);
+    const value = taken(frame, source, operation.value);
+    const object = frame.keep(value, form);
+    const parts = new Elements(source, object, type);
+    const count = operation.count;
+    if (count !== null) {
+        const length = counted(frame.link, object);
+        give(frame, source, variables, count, new Result(length, false));
+    }
+    for (let position: uint32 = 0; position < operation.named.count; position += 1) {
+        const row = namedAt(source, operation.named, position);
+        const item = parts.at(frame, source, row.position, source.slot(row.slot).type);
+        give(frame, source, variables, row.slot, new Result(item, false));
+    }
+    others(frame, source, variables, operation, parts);
+    parts.end(frame);
 }
 
-// splitcheck(len(xs), at, place); var low = firstpart(xs, at); var high = secondpart(xs, at)
+// splitcheck(at, UInt32(len(xs)), place); low = firstpart(xs, at); high = secondpart(xs, at)
 function halves(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Split): void {
-    frame.link.refuse("parts.halves");
+    const type = typeOf(source, operation.source);
+    const value = taken(frame, source, operation.source);
+    const view = viewed(frame.link, type, value);
+    let at = operand(frame, source, operation.at);
+    if (!literal(frame.link.tree, at) && !is<Reference>(frame.link.tree.expressions.at(at))) {
+        const number = frame.link.plain(intrinsicUInt32);
+        at = frame.keep(at, number);
+    }
+    if (operation.fails) {
+        let inputs = new IdList<Expression>();
+        inputs.append(at);
+        inputs.append(counted(frame.link, view));
+        inputs.append(frame.link.place(source.code.body.rows.operations.at(id).origin));
+        const check = runtimeCalls(frame.link, runtimeSplitcheck, inputs);
+        frame.statement(new Evaluate(check, true));
+    }
+    const low = runtimeCall2(frame.link, runtimeFirstpart, view, at);
+    give(frame, source, variables, operation.first, new Result(low, false));
+    const high = runtimeCall2(frame.link, runtimeSecondpart, view, at);
+    give(frame, source, variables, operation.second, new Result(high, false));
 }
 
 export function takeApart(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Parts): void {

@@ -1,21 +1,23 @@
 import type { Widen } from "@core/build";
 import type { Test } from "@core/compute";
-import { type mut, type uint32 } from "@platform/core";
+import type { mut, uint32 } from "@platform/core";
 import type { TypeId } from "@types/type-rows";
 import { type LoanForm, loanForm, loanMaybe, loanUnion, loanValue, loanWide } from "../layout/loan.js";
 import { absence, armTag, onlyArm, tagged } from "../layout/union.js";
-import { runtimeArmloan, runtimeArmof, runtimeLoanmaybe, runtimeMaybearm, runtimeMaybeloan, runtimeMaybewide, runtimeNarrowloan, runtimeNoarm,
-    runtimeOptionalof, runtimeWidearm, runtimeWidemaybe } from "../runtime/catalog.js";
+import { runtimeArmloan, runtimeLoanmaybe, runtimeMaybeloan, runtimeMaybewide, runtimeNarrowloan, runtimeWidearm,
+    runtimeWidemaybe } from "../runtime/catalog.js";
+import { intrinsicUInt32 } from "../tree/intrinsic.js";
 import { absent } from "../tree/literal.js";
 import { operatorEqual, operatorIs, operatorIsNot, operatorOr } from "../tree/operator.js";
-import { intrinsicUInt32 } from "../tree/intrinsic.js";
-import { binary, type ExpressionId, integer, invoke0, invoke1, invoke2, member, method0, reference, typeValue } from "./expression.js";
-import { type Frame, literal, Result } from "./frame.js";
+import { applied, applied2, runtimeCall } from "./apply.js";
+import { typedNumber, widenValue } from "./arm.js";
+import { binary, type ExpressionId, integer, invoke1, invoke2, member, method0, typeValue } from "./expression.js";
+import { type Frame, Result } from "./frame.js";
 import type { Link } from "./link.js";
 import { give, stored } from "./operand.js";
-import { applied, applied2, placeSpot, runtimeCall } from "./place.js";
+import { placeSpot } from "./place.js";
 import type { Source } from "./source.js";
-import { armType, loanType, valueType } from "./typing.js";
+import { loanType } from "./typing.js";
 import type { Variables } from "./variable.js";
 
 // x is not None, or x is None if absence is the arm.
@@ -45,62 +47,6 @@ export function test(frame: mut<Frame>, source: Source, variables: Variables, op
     }
     const value = result ?? frame.link.refuse("a test without an arm");
     give(frame, source, variables, operation.result, new Result(value, false));
-}
-
-// Union_1(parts)
-function inUnion(link: mut<Link>, union: TypeId, parts: ExpressionId): ExpressionId {
-    const type = valueType(link, union);
-    const callee = typeValue(link.tree, type);
-    return invoke1(link.tree, callee, parts);
-}
-
-function noArm(link: mut<Link>): ExpressionId {
-    const binding = link.runtime(runtimeNoarm);
-    const callee = reference(link.tree, binding);
-    return invoke0(link.tree, callee);
-}
-
-function typedNumber(link: mut<Link>, arm: TypeId): ExpressionId { return integer(link.tree, armTag(link.program, arm)); }
-
-// An owned value of one arm, or of another union, as a value of the union.
-function widenValue(link: mut<Link>, from: TypeId, to: TypeId, value: ExpressionId): ExpressionId {
-    const narrow = onlyArm(link.program, to);
-    if (absence(link.program, from)) {
-        if (narrow !== null) return value;
-        const none = noArm(link);
-        return inUnion(link, to, none);
-    }
-    if (tagged(link.program, from)) {
-        const parts = method0(link.tree, value, "open");
-        if (narrow === null) return inUnion(link, to, parts);
-        const type = armType(link, narrow);
-        const tag = typedNumber(link, narrow);
-        return applied2(link, runtimeOptionalof, type, parts, tag);
-    }
-    const only = onlyArm(link.program, from);
-    if (only !== null) {
-        if (narrow !== null) return value;
-        const type = armType(link, only);
-        const tag = typedNumber(link, only);
-        const parts = applied2(link, runtimeMaybearm, type, value, tag);
-        return inUnion(link, to, parts);
-    }
-    const type = armType(link, from);
-    let inside = value;
-    if (link.layout.boxes.has(from)) {
-        const callee = typeValue(link.tree, type);
-        inside = invoke1(link.tree, callee, value);
-    }
-    if (narrow !== null) {
-        // Mojo makes one conversion from a literal and not two.
-        if (!literal(link.tree, inside)) return inside;
-        const union = valueType(link, to);
-        const callee = typeValue(link.tree, union);
-        return invoke1(link.tree, callee, inside);
-    }
-    const tag = typedNumber(link, from);
-    const parts = applied2(link, runtimeArmof, type, inside, tag);
-    return inUnion(link, to, parts);
 }
 
 // The form of the loan of a union that is wanted, from the loan of one arm or of another union.

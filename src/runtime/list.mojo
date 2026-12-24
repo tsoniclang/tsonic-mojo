@@ -1,7 +1,8 @@
 # What a list needs beside the functions of Mojo.
 
 from .fault import Failure, bounds
-from .place import Planned, forget, takefrom
+from .place import Change, Planned, Read, forget, takefrom
+from .slice import viewarray, viewlist
 
 
 @always_inline
@@ -50,32 +51,64 @@ def resizeplanned[T: Planned & Copyable](mut list: List[T], count: UInt32, value
         list.append(value.copy())
 
 
-# Taking a list apart. `takeelement` leaves its place empty, so the list has to go to `tailof` or `spentlist` in the end.
+# Appending. `room` is the number of single elements that still come after these.
+
+
+def appendcopied[T: Copyable](mut list: List[T], room: UInt32, view: Span[T, Read]):
+    list.reserve(len(list) + len(view) + Int(room))
+    for i in range(len(view)):
+        list.append(view.unsafe_get(i).copy())
+
+
+def appendlist[T: Movable](mut list: List[T], room: UInt32, var other: List[T]):
+    appendmoved(list, room, viewlist(other))
+    spentlist(other^)
+
+
+def appendarray[T: Movable, count: Int](mut list: List[T], room: UInt32, var other: Array[T, count]):
+    appendmoved(list, room, viewarray(other))
+    forget(other^)
+
+
+def appendmoved[T: Movable](mut list: List[T], room: UInt32, view: Span[T, Change]):
+    list.reserve(len(list) + len(view) + Int(room))
+    for i in range(len(view)):
+        list.append(takefrom(view.unsafe_get(i)))
+
+
+# Taking an array or a list apart. The places of what these functions give are empty, so the owner has to end in `forget` or
+# `spentlist`.
 
 
 @always_inline
-def takeelement[T: Movable](mut list: List[T], at: UInt32) -> Optional[T]:
-    if Int(at) >= len(list):
+def takeelement[T: Movable](view: Span[T, Change], at: UInt32) -> Optional[T]:
+    if Int(at) >= len(view):
         return None
-    return takefrom(list.unsafe_get(Int(at)))
+    return takefrom(view.unsafe_get(Int(at)))
 
 
-def skippedof[T: Movable](mut list: List[T], gaps: List[UInt32]) -> List[T]:
-    """The elements that a pattern leaves out, in their order."""
+def skippedof[T: Movable](view: Span[T, Change], gaps: List[UInt32]) -> List[T]:
+    """The elements at these positions, in their order."""
     var skipped = List[T](capacity=len(gaps))
     for at in gaps:
-        if Int(at) < len(list):
-            skipped.append(takefrom(list.unsafe_get(Int(at))))
+        if Int(at) < len(view):
+            skipped.append(takefrom(view.unsafe_get(Int(at))))
     return skipped^
 
 
-def tailof[T: Movable](var list: List[T], width: UInt32) -> List[T]:
-    """The elements from `width` on. The places before are empty."""
-    var count = len(list) - Int(width)
-    var tail = List[T](capacity=max(count, 0))
-    for i in range(Int(width), len(list)):
-        tail.append(takefrom(list.unsafe_get(i)))
-    spentlist(list^)
+def skippedfrom[T: Movable](view: Span[T, Change], gaps: List[UInt32], width: UInt32) -> List[T]:
+    """The elements at these positions, and then those from `width` on."""
+    var skipped = skippedof(view, gaps)
+    for i in range(Int(width), len(view)):
+        skipped.append(takefrom(view.unsafe_get(i)))
+    return skipped^
+
+
+def tailof[T: Movable](view: Span[T, Change], width: UInt32) -> List[T]:
+    """The elements from `width` on."""
+    var tail = List[T](capacity=max(len(view) - Int(width), 0))
+    for i in range(Int(width), len(view)):
+        tail.append(takefrom(view.unsafe_get(i)))
     return tail^
 
 
@@ -83,3 +116,16 @@ def tailof[T: Movable](var list: List[T], width: UInt32) -> List[T]:
 def spentlist[T: Movable](var list: List[T]):
     """Frees the block of a list whose places are all empty."""
     list^.deinit_with(forget[T])
+
+
+# Constants.
+
+
+def changed[T: Movable, count: Int, changes: Int](
+    var array: Array[T, count], at: Array[UInt32, changes], var values: Array[T, changes]
+) -> Array[T, count] where conforms_to(T, Deinitable):
+    """An array of zero values with other elements at these positions."""
+    for i in range(changes):
+        array[Int(at[i])] = takefrom(values[i])
+    forget(values^)
+    return array^

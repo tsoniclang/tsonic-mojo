@@ -178,11 +178,21 @@ export const runtimeClearplanned = new RuntimeName(listFile, "clearplanned", tru
 export const runtimeShrinkplanned = new RuntimeName(listFile, "shrinkplanned", true, false);
 export const runtimeResizelist = new RuntimeName(listFile, "resizelist", true, false);
 export const runtimeResizeplanned = new RuntimeName(listFile, "resizeplanned", true, false);
+export const runtimeAppendcopied = new RuntimeName(listFile, "appendcopied", true, false);
+export const runtimeAppendlist = new RuntimeName(listFile, "appendlist", true, false);
+export const runtimeAppendarray = new RuntimeName(listFile, "appendarray", true, false);
+export const runtimeAppendmoved = new RuntimeName(listFile, "appendmoved", true, false);
 export const runtimeTakeelement = new RuntimeName(listFile, "takeelement", true, false);
 export const runtimeSkippedof = new RuntimeName(listFile, "skippedof", true, false);
+export const runtimeSkippedfrom = new RuntimeName(listFile, "skippedfrom", true, false);
 export const runtimeTailof = new RuntimeName(listFile, "tailof", true, false);
 export const runtimeSpentlist = new RuntimeName(listFile, "spentlist", true, false);
+export const runtimeChanged = new RuntimeName(listFile, "changed", true, false);
 
+export const runtimeViewlist = new RuntimeName(sliceFile, "viewlist", true, false);
+export const runtimeViewarray = new RuntimeName(sliceFile, "viewarray", true, false);
+export const runtimeReadview = new RuntimeName(sliceFile, "readview", true, false);
+export const runtimeCheckindex = new RuntimeName(sliceFile, "checkindex", true, true);
 export const runtimePartof = new RuntimeName(sliceFile, "partof", true, true);
 export const runtimePartfrom = new RuntimeName(sliceFile, "partfrom", true, true);
 export const runtimeSplitcheck = new RuntimeName(sliceFile, "splitcheck", true, true);
@@ -274,7 +284,7 @@ export function filesFor(file: RuntimeFile): string {
     if (file.same(textFile)) return "fault";
     if (file.same(positionFile)) return "fault text";
     if (file.same(blockFile)) return "fault place";
-    if (file.same(listFile)) return "fault place";
+    if (file.same(listFile)) return "fault place slice";
     if (file.same(sliceFile)) return "fault place";
     if (file.same(mapFile)) return "fault place";
     if (file.same(functionFile)) return "fault inbox loop place poller pool task";

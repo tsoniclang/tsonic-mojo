@@ -3,8 +3,8 @@ import { Arithmetic, Bound, Compare, type Compute, Convert, Find, Not, OpenCompu
 import type { OperationId } from "@core/operation";
 import type { SlotId } from "@core/slot";
 import { NumericDomain } from "@names/standard";
-import { compareText, compareTruth, NumericOperation, PlainSubject } from "@types/operators";
 import { Error, is, type mut } from "@platform/core";
+import { compareText, compareTruth, NumericOperation, PlainSubject } from "@types/operators";
 import type { Expression } from "../tree/expression.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
 import { negated } from "./control.js";
@@ -42,7 +42,7 @@ function compared(frame: mut<Frame>, source: Source, operation: Compare): Expres
 
 export function compute(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Compute): void {
     if (is<OpenCompute>(operation)) throw new Error("A body of an instance has an operation of a template");
-    if (is<Bound>(operation)) return bound(frame, source, variables, id, operation);
+    if (is<Bound>(operation)) return bound(frame, source, id, operation);
     if (is<Test>(operation)) return test(frame, source, variables, operation);
     if (is<Find>(operation)) return find(frame, source, variables, id, operation);
     simple(frame, source, variables, id, operation);

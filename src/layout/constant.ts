@@ -1,8 +1,15 @@
+import type { Graph } from "@base/graph";
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import { AbsentConstant, AggregateConstant, type Constant, type ConstantId, FilledConstant, ScalarConstant } from "@core/constant";
+import { AggregateConstant, type ConstantId, FilledConstant } from "@core/constant";
+import type { ModuleConstantKey } from "@core/key";
 import { type ImplicitlyCopyable, is, move, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
+import { kindArray, kindUnion } from "@types/domains";
+import type { TypeId, TypeRow } from "@types/type-rows";
+import { fieldAt, fieldRun, ownStruct } from "./class.js";
+import { plainType } from "./shape.js";
+import { onlyArm } from "./union.js";
 
 // Where a constant is.
 class ConstantHome implements ImplicitlyCopyable {
@@ -21,36 +28,50 @@ export const homeStatic = new ConstantHome("static");
 // In a block that the loop of the thread keeps.
 export const homeKept = new ConstantHome("kept");
 
-// Whether the bits of the constant are its whole value.
-function plain(program: Program, id: ConstantId): boolean {
-    const row = program.rows.constants.at(id);
-    if (is<ScalarConstant>(row) || is<AbsentConstant>(row)) return true;
-    if (is<AggregateConstant>(row)) {
-        for (let position: uint32 = 0; position < row.components.count; position += 1) {
-            if (!plain(program, program.rows.pool.at(row.components, position))) return false;
+// The types whose bits are their whole value, so that a constant of them can stand in static memory.
+export class Bits {
+    private others: Uint32Vector;
+
+    constructor(program: Program, places: Graph) {
+        this.others = zeros(program.types.count());
+        for (let position: uint32 = 0; position < program.types.count(); position += 1) {
+            const type = new Id<TypeRow>(position);
+            if (!program.types.open(type) && !simple(program, type)) this.others.replace(position, 1);
         }
-        return true;
+        places.spread(this.others);
     }
-    if (!is<FilledConstant>(row)) return false;
-    for (let position: uint32 = 0; position < row.changes.count; position += 1) {
-        if (!plain(program, program.rows.changes.at(program.rows.pool.at(row.changes, position)).value)) return false;
+
+    has(type: TypeId): boolean { return this.others.at(type.position) === 0; }
+
+    home(program: Program, id: ConstantId): ConstantHome {
+        const row = program.rows.constants.at(id);
+        if (is<AggregateConstant>(row)) return this.has(row.type) ? homeStatic : homeKept;
+        if (is<FilledConstant>(row)) return this.has(row.type) ? homeStatic : homeKept;
+        return homeInline;
     }
-    return true;
+
+    // By constant: one if it is a constant of a module that the loop keeps. A function that reads it needs the loop.
+    kept(program: Program): Uint32Vector {
+        let marks = zeros(program.rows.constants.count());
+        for (let position: uint32 = 0; position < program.rows.moduleConstants.count(); position += 1) {
+            const value = program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position)).value;
+            const home = this.home(program, value);
+            if (home.same(homeKept)) marks.replace(value.position, 1);
+        }
+        return move(marks);
+    }
 }
 
-// A text that is lent for longer than a call is kept by the loop too. `emit/constant` sees that at the loan.
-export function constantHome(program: Program, id: ConstantId): ConstantHome {
-    const row = program.rows.constants.at(id);
-    if (!is<AggregateConstant>(row) && !is<FilledConstant>(row)) return homeInline;
-    return plain(program, id) ? homeStatic : homeKept;
-}
-
-// By constant: one if the loop keeps it. A function that reads it needs the loop.
-export function keptConstants(program: Program): Uint32Vector {
-    let marks = zeros(program.rows.constants.count());
-    for (let position: uint32 = 0; position < marks.count(); position += 1) {
-        const id = new Id<Constant>(position);
-        if (constantHome(program, id).same(homeKept)) marks.replace(position, 1);
+// A number, a union of numbers, or a type that only has parts in place.
+function simple(program: Program, type: TypeId): boolean {
+    const kind = program.types.kind(type);
+    if (plainType(program, type) || kind.same(kindArray)) return true;
+    if (kind.same(kindUnion)) return onlyArm(program, type) !== null;
+    if (!ownStruct(program, type)) return false;
+    const fields = fieldRun(program, type);
+    for (let position: uint32 = 0; position < fields.count; position += 1) {
+        if (!fieldAt(program, type, position).content.owned()) return false;
     }
-    return move(marks);
+    const cleanup = program.rows.cleanup(type);
+    return cleanup === null || cleanup.hook === null;
 }

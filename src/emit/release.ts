@@ -9,12 +9,13 @@ import { runtimeTakefrom } from "../runtime/catalog.js";
 import { TruthLiteral } from "../tree/literal.js";
 import { Assign, If, Protect, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
+import { runtimeCall } from "./apply.js";
+import { ending } from "./ending.js";
 import { type ExpressionId, method0, take } from "./expression.js";
 import type { Flags } from "./flags.js";
 import type { Frame } from "./frame.js";
-import { ending } from "./ending.js";
-import { followed } from "./operand.js";
-import { placeSpot, runtimeCall } from "./place.js";
+import { finish, followed } from "./operand.js";
+import { placeSpot } from "./place.js";
 import type { Source } from "./source.js";
 
 // The lists of a body and its flags.

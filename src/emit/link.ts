@@ -2,16 +2,17 @@ import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
+import type { ConstantId } from "@core/constant";
 import type { ExternalId, InstanceId, ModuleConstantId } from "@core/key";
 import type { Origin } from "@core/origin";
-import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
+import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
 import type { TypeId } from "@types/type-rows";
 import type { Layout } from "../layout/layout.js";
 import { concat, decimal } from "../platform/format.js";
-import type { RuntimeName } from "../runtime/catalog.js";
+import type { RuntimeFile, RuntimeName } from "../runtime/catalog.js";
 import { type RuntimeFiles, runtimeModule } from "../runtime/files.js";
 import { codeUnsupported, MojoDiagnostic, siteOf } from "../selection/diagnostic.js";
 import type { OutputNames } from "../selection/names.js";
@@ -23,7 +24,7 @@ import { absent, TextLiteral } from "../tree/literal.js";
 import type { Run } from "../tree/run.js";
 import { Tree } from "../tree/tree.js";
 import { Type, type TypeName } from "../tree/type.js";
-import type { RuntimeFile } from "../runtime/catalog.js";
+import { finish } from "./operand.js";
 
 // How many forms a type of the program can have in the output: a value, a loan for reading and one for change, each inside and
 // outside of a struct.
@@ -51,6 +52,7 @@ export class Link {
     // By row: one more than its binding, or zero.
     private instances: Uint32Vector;
     private constants: Uint32Vector;
+    private values: Uint32Vector;
     private externals: Uint32Vector;
     // By type of the program and by form: one more than the type of the output, or zero.
     private types: Uint32Vector;
@@ -76,6 +78,7 @@ export class Link {
         this.runtimeFiles = createList<RuntimeFile>();
         this.instances = zeros(program.rows.instances.count());
         this.constants = zeros(program.rows.moduleConstants.count());
+        this.values = zeros(program.rows.constants.count());
         this.externals = zeros(program.rows.externals.count());
         this.types = zeros(program.types.count() * typeForms);
         this.structs = zeros(program.types.count());
@@ -136,6 +139,18 @@ export class Link {
         const name = this.names.constant(id);
         const binding = this.own(module, name);
         this.constants.replace(id.position, binding.position + 1);
+        return binding;
+    }
+
+    // The name of a constant that has none in the source, or null if this module has not written it.
+    knownValue(id: ConstantId): Id<Binding> | null {
+        const known = this.values.at(id.position);
+        return known === 0 ? null : new Id<Binding>(known - 1);
+    }
+
+    value(this: mut<Link>, id: ConstantId): Id<Binding> {
+        const binding = this.tree.bindings.add(new Binding("constant"));
+        this.values.replace(id.position, binding.position + 1);
         return binding;
     }
 

@@ -6,7 +6,7 @@ import type { Program } from "@program/program";
 import { TypeContents } from "@program/type-contents";
 import type { TypeId } from "@types/type-rows";
 import { Boxes, placesOf } from "./box.js";
-import { keptConstants } from "./constant.js";
+import { Bits } from "./constant.js";
 import { Environments } from "./environment.js";
 import { Loans } from "./loan.js";
 import { Releasing } from "./release.js";
@@ -24,6 +24,7 @@ export class Layout {
     readonly releasing: Releasing;
     readonly steps: Steps;
     readonly loans: Loans;
+    readonly bits: Bits;
     readonly views: Views;
     readonly threads: Threads;
     readonly suspended: Suspended;
@@ -36,6 +37,7 @@ export class Layout {
         const places = placesOf(program);
         this.contents = new TypeContents(program);
         this.boxes = new Boxes(places);
+        const bits = new Bits(program, places);
         const releasing = new Releasing(program, bodies, environments);
         this.steps = new Steps(program, releasing);
         this.releasing = move(releasing);
@@ -45,7 +47,8 @@ export class Layout {
         this.suspended = new Suspended(program, bodies);
         const callers = new Callers(program, bodies);
         this.tasks = callers.startsTask();
-        const constants = keptConstants(program);
+        const constants = bits.kept(program);
+        this.bits = move(bits);
         const externals = zeros(program.rows.externals.count());
         this.kept = callers.uses(constants, externals);
         this.environments = move(environments);

@@ -1,23 +1,24 @@
 import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
 import type { Constant } from "@core/constant";
 import type { Field } from "@core/layout";
 import { ArmStep, ElementStep, EntryStep, FieldStep, type PlaceId, SharedStep, type Step, TargetStep } from "@core/place";
 import type { Slot, SlotId } from "@core/slot";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import { kindGuard, kindList, kindShared } from "@types/domains";
+import { kindArray, kindGuard, kindShared } from "@types/domains";
 import { ownedPassing, type PassingMode, readPassing, type TypeId } from "@types/type-rows";
 import { fieldAt } from "../layout/class.js";
-import { loanFunction, type LoanForm, loanForm, loanInterface, loanMaybe, loanPointer, loanUnion, loanValue, loanWide } from "../layout/loan.js";
+import { homeKept, homeStatic } from "../layout/constant.js";
+import { type LoanForm, loanForm, loanFunction, loanInterface, loanMaybe, loanPointer, loanUnion, loanValue, loanView,
+    loanWide } from "../layout/loan.js";
 import { armTag, onlyArm } from "../layout/union.js";
-import { runtimeFunctionLoan, runtimeLendmaybe, runtimeLendmaybebox, runtimeLoanarm, runtimeLoanwide, type RuntimeName, runtimeSharedvalue,
+import { runtimeFunctionLoan, runtimeLendmaybe, runtimeLendmaybebox, runtimeLoanarm, runtimeLoanwide, runtimeReadview, runtimeSharedvalue,
     runtimeUnionarm, runtimeViewLoan } from "../runtime/catalog.js";
-import { Choice, Specialize } from "../tree/expression.js";
+import { Choice } from "../tree/expression.js";
 import { intrinsicInt } from "../tree/intrinsic.js";
 import { operatorEqual } from "../tree/operator.js";
-import type { Type } from "../tree/type.js";
-import { constantValue } from "./constant.js";
-import { binary, type ExpressionId, integer, invoke1, invoke2, load, member, method0, method1, reference } from "./expression.js";
+import { applied, runtimeCall } from "./apply.js";
+import { constantValue, inMemory } from "./constant.js";
+import { binary, type ExpressionId, integer, invoke1, load, member, method0, method1, reference } from "./expression.js";
 import { behind, type Frame, heldChange, heldRead, heldValue, holding, literal } from "./frame.js";
 import type { Link } from "./link.js";
 import type { Source } from "./source.js";
@@ -35,38 +36,6 @@ export class Spot implements ImplicitlyCopyable {
         this.type = type;
         this.content = content;
     }
-}
-
-// name[T](input)
-export function applied(link: mut<Link>, name: RuntimeName, type: Id<Type>, input: ExpressionId): ExpressionId {
-    const binding = link.runtime(name);
-    let types = new IdList<Type>();
-    types.append(type);
-    const run = link.tree.types.run(types);
-    const callee = link.tree.expressions.add(new Specialize(binding, run));
-    return invoke1(link.tree, callee, input);
-}
-
-// name[T](first, second)
-export function applied2(link: mut<Link>, name: RuntimeName, type: Id<Type>, first: ExpressionId, second: ExpressionId): ExpressionId {
-    const binding = link.runtime(name);
-    let types = new IdList<Type>();
-    types.append(type);
-    const run = link.tree.types.run(types);
-    const callee = link.tree.expressions.add(new Specialize(binding, run));
-    return invoke2(link.tree, callee, first, second);
-}
-
-export function runtimeCall(link: mut<Link>, name: RuntimeName, input: ExpressionId): ExpressionId {
-    const binding = link.runtime(name);
-    const callee = reference(link.tree, binding);
-    return invoke1(link.tree, callee, input);
-}
-
-export function runtimeCall2(link: mut<Link>, name: RuntimeName, first: ExpressionId, second: ExpressionId): ExpressionId {
-    const binding = link.runtime(name);
-    const callee = reference(link.tree, binding);
-    return invoke2(link.tree, callee, first, second);
 }
 
 // What is in a slot.
@@ -102,8 +71,12 @@ export function placeValue(frame: mut<Frame>, source: Source, id: PlaceId): Expr
 function constantSpot(frame: mut<Frame>, source: Source, id: PlaceId): Spot {
     const root = source.place(id).root;
     if (is<Id<Slot>>(root)) throw new Error("A slot is no constant");
+    const row = source.program.rows.moduleConstants.at(root);
+    const home = frame.link.layout.bits.home(source.program, row.value);
     const binding = frame.link.constant(root);
-    return new Spot(reference(frame.link.tree, binding), source.program.rows.moduleConstants.at(root).type, ownedPassing);
+    if (home.same(homeKept)) return new Spot(frame.link.refuse("a constant that the loop keeps"), row.type, ownedPassing);
+    const value = home.same(homeStatic) ? inMemory(frame.link, binding) : reference(frame.link.tree, binding);
+    return new Spot(value, row.type, ownedPassing);
 }
 
 function after(frame: mut<Frame>, source: Source, spot: Spot, step: Step): Spot {
@@ -120,7 +93,7 @@ function after(frame: mut<Frame>, source: Source, spot: Spot, step: Step): Spot 
     return payload(frame.link, source, spot, step.type);
 }
 
-function field(link: mut<Link>, source: Source, spot: Spot, position: uint32): Spot {
+export function field(link: mut<Link>, source: Source, spot: Spot, position: uint32): Spot {
     const row: Field = fieldAt(source.program, spot.type, position);
     const value = member(link.tree, spot.value, row.name);
     if (row.content.owned()) return new Spot(value, row.type, ownedPassing);
@@ -129,11 +102,11 @@ function field(link: mut<Link>, source: Source, spot: Spot, position: uint32): S
     return new Spot(whole ? value : load(link.tree, value, change), row.type, row.content);
 }
 
-// The index of an element: `Int(i)` for a list.
+// The index of an element: `Int(i)` for a list and a slice.
 function element(frame: mut<Frame>, source: Source, spot: Spot, step: ElementStep): ExpressionId {
     const index = step.index;
     let place = is<Id<Constant>>(index) ? constantValue(frame.link, source.program, index) : slotValue(frame, source, index);
-    if (source.program.types.kind(spot.type).same(kindList) && !literal(frame.link.tree, place)) {
+    if (!source.program.types.kind(spot.type).same(kindArray) && !literal(frame.link.tree, place)) {
         const type = frame.link.tree.expressions.add(intrinsicInt);
         place = invoke1(frame.link.tree, type, place);
     }
@@ -206,6 +179,7 @@ function common(frame: mut<Frame>, source: Source, spot: Spot, step: SharedStep)
 export function lentSpot(link: mut<Link>, spot: Spot, access: PassingMode): ExpressionId {
     const form = loanForm(link.program, spot.type, access.mutable());
     if (!spot.content.owned() && !spot.content.mutable()) return spot.value;
+    if (form.same(loanView)) return access.mutable() ? spot.value : runtimeCall(link, runtimeReadview, spot.value);
     return lent(link, spot.type, form, spot.value);
 }
 

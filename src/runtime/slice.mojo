@@ -1,7 +1,31 @@
-# Parts of arrays, lists and slices.
+# Arrays and lists as slices, and the parts of a slice.
 
 from .fault import Failure, bounds
-from .place import Change
+from .place import Around, Change, Read
+
+
+@always_inline
+def viewlist[T: Movable](ref list: List[T]) -> Span[T, Around[origin_of(list).mut]]:
+    """All elements of a list."""
+    return Span(list).unsafe_origin_cast[Around[origin_of(list).mut]]()
+
+
+@always_inline
+def viewarray[T: Movable, count: Int](ref array: Array[T, count]) -> Span[T, Around[origin_of(array).mut]]:
+    """All elements of an array."""
+    return Span(array).unsafe_origin_cast[Around[origin_of(array).mut]]()
+
+
+@always_inline
+def readview[T: AnyType](view: Span[T, Change]) -> Span[T, Read]:
+    """From a slice for change to one for reading."""
+    return Span[T, Read](unsafe_ptr=view.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[Read](), length=len(view))
+
+
+@always_inline
+def checkindex(at: UInt32, count: UInt32, place: StaticString) raises Failure:
+    if at >= count:
+        raise bounds(place)
 
 
 @always_inline
@@ -23,8 +47,8 @@ def partfrom[
 
 
 @always_inline
-def splitcheck(count: Int, at: UInt32, place: StaticString) raises Failure:
-    if Int(at) > count:
+def splitcheck(at: UInt32, count: UInt32, place: StaticString) raises Failure:
+    if at > count:
         raise bounds(place)
 
 

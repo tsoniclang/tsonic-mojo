@@ -1,12 +1,11 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import type { Constant, ConstantId } from "@core/constant";
-import type { Call } from "@core/call";
+import { Call } from "@core/call";
+import type { Constant } from "@core/constant";
 import type { OperationId } from "@core/operation";
 import type { Operand, Taken } from "@core/place";
 import type { SlotId } from "@core/slot";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import type { Program } from "@program/program";
 import type { PassingMode, TypeId } from "@types/type-rows";
 import { loanForm } from "../layout/loan.js";
 import { plainType } from "../layout/shape.js";
@@ -16,11 +15,12 @@ import { type Expression, Load, Member, Receiver, Reference, Take } from "../tre
 import { Assign, Evaluate, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import type { Type } from "../tree/type.js";
-import { constantValue } from "./constant.js";
+import { runtimeCall } from "./apply.js";
+import { constantLoan, constantValue } from "./constant.js";
 import { type ExpressionId, invoke, load, method0, method1, reference, take } from "./expression.js";
 import { behind, type Frame, type Held, heldChange, heldRead, heldValue, holding, Open, Result } from "./frame.js";
 import type { Link } from "./link.js";
-import { placeValue, runtimeCall, slotValue } from "./place.js";
+import { placeValue, slotValue } from "./place.js";
 import type { Source } from "./source.js";
 import { contentType } from "./typing.js";
 import type { Variables } from "./variable.js";
@@ -75,15 +75,7 @@ export function heldAs(link: Link, type: TypeId, content: PassingMode): Held {
     return content.mutable() ? heldChange : heldRead;
 }
 
-// A constant as a loan of this type. A number is its own loan, and a text without an owner is a loan of static memory.
-function constantLoan(link: mut<Link>, program: Program, id: ConstantId, type: TypeId): ExpressionId {
-    if (loanForm(program, type, false).whole) return constantValue(link, program, id);
-    const value = constantValue(link, program, id);
-    const pointer = runtimeCall(link, runtimeLend, value);
-    return load(link.tree, pointer, false);
-}
-
-// The same for a place that stores it, such as a field: a pointer for a loan of this form.
+// What a place that stores it gets, such as a field: a pointer for a loan of this form.
 export function stored(frame: mut<Frame>, source: Source, value: Taken, type: TypeId, content: PassingMode): ExpressionId {
     if (is<Id<Constant>>(value)) return content.owned() ? constantValue(frame.link, source.program, value) : constantLoan(frame.link, source.program, value, type);
     const given = whole(frame, source, value);

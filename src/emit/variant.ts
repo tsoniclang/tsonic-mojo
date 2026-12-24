@@ -15,12 +15,13 @@ import { operatorEqual } from "../tree/operator.js";
 import { Parameter, Routine } from "../tree/routine.js";
 import { Assign, Evaluate, If, Return, type Statement } from "../tree/statement.js";
 import { ComputedName, conventionEnd, conventionMake, conventionNamed, conventionRead, Outcome, Type } from "../tree/type.js";
+import { applied, applied2, runtimeCall, runtimeCall2 } from "./apply.js";
 import { ending } from "./ending.js";
 import { binary, type ExpressionId, integer, invoke1, invoke2, member, method0, reference, typeValue } from "./expression.js";
 import { holding } from "./frame.js";
 import type { Link } from "./link.js";
 import { heldAs } from "./operand.js";
-import { applied, applied2, lentSpot, runtimeCall, runtimeCall2, Spot } from "./place.js";
+import { lentSpot, Spot } from "./place.js";
 import { structForm } from "./struct.js";
 import { armType, loanType, typeOf1, typeOf2 } from "./typing.js";
 

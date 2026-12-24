@@ -1,18 +1,19 @@
 import { IdList } from "@base/id-list";
-import type { InstanceId, ModuleConstantId } from "@core/key";
 import { TextConstant } from "@core/constant";
-import type { Program } from "@program/program";
+import type { InstanceId, ModuleConstantId } from "@core/key";
 import { type borrow, is, move, type mut, type owned, type uint32 } from "@platform/core";
-import type { Layout } from "../layout/layout.js";
+import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
 import { kindInterface, kindUnion } from "@types/domains";
+import { homeKept } from "../layout/constant.js";
+import type { Layout } from "../layout/layout.js";
 import type { RuntimeFiles } from "../runtime/files.js";
 import type { MojoDiagnostic } from "../selection/diagnostic.js";
 import type { OutputModule } from "../selection/modules.js";
 import type { OutputNames } from "../selection/names.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
-import type { Parameter } from "../tree/routine.js";
 import { ConstantItem, FunctionItem } from "../tree/item.js";
+import type { Parameter } from "../tree/routine.js";
 import { Tree } from "../tree/tree.js";
 import { instanceBody } from "./body.js";
 import { constantValue } from "./constant.js";
@@ -30,6 +31,8 @@ function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: In
 
 function writeConstant(link: mut<Link>, program: Program, id: ModuleConstantId): void {
     const row = program.rows.moduleConstants.at(id);
+    // A function that uses one that the loop keeps is refused until the loop is there.
+    if (link.layout.bits.home(program, row.value).same(homeKept)) return;
     const value = constantValue(link, program, row.value);
     const text = is<TextConstant>(program.rows.constants.at(row.value));
     const type = text ? link.plain(intrinsicStaticString) : valueType(link, row.type);

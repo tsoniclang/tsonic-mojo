@@ -2,7 +2,7 @@ import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { mut, uint32 } from "@platform/core";
 import type { Binding } from "../tree/binding.js";
-import { Binary, type Expression, Invoke, Load, Member, Named, Reference, Take, TypeValue, Unary } from "../tree/expression.js";
+import { Binary, type Expression, Invoke, ListLiteral, Load, Member, Named, Reference, Take, TypeValue, Unary } from "../tree/expression.js";
 import { IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import type { BinaryOperator, UnaryOperator } from "../tree/operator.js";
 import type { Tree } from "../tree/tree.js";
@@ -69,4 +69,15 @@ export function method0(tree: mut<Tree>, value: ExpressionId, name: string): Exp
 export function method1(tree: mut<Tree>, value: ExpressionId, name: string, input: ExpressionId): ExpressionId {
     const callee = member(tree, value, name);
     return invoke1(tree, callee, input);
+}
+
+// [a, b]
+export function list(tree: mut<Tree>, items: IdList<Expression>): ExpressionId {
+    const run = tree.expressions.run(items);
+    return tree.expressions.add(new ListLiteral(run));
+}
+
+export function method2(tree: mut<Tree>, value: ExpressionId, name: string, first: ExpressionId, second: ExpressionId): ExpressionId {
+    const callee = member(tree, value, name);
+    return invoke2(tree, callee, first, second);
 }

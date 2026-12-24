@@ -1,20 +1,21 @@
-import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Join, Widen } from "@core/build";
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
+import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Join, Widen } from "@core/build";
 import { FieldStep } from "@core/place";
 import type { Slot } from "@core/slot";
 import type { Write } from "@core/transfer";
-import { Error, is, type mut, type uint32 } from "@platform/core";
+import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { emptyField, fieldAt, fieldRun } from "../layout/class.js";
 import type { Expression } from "../tree/expression.js";
 import { Assign } from "../tree/statement.js";
+import { newObject } from "./apply.js";
 import { elements, filled } from "./array.js";
-import { integer, invoke, member, named, typeValue } from "./expression.js";
+import { integer, member, named } from "./expression.js";
 import { type Frame, heldValue, Open, Result } from "./frame.js";
 import { give, onward, stored } from "./operand.js";
 import type { Source } from "./source.js";
 import { join } from "./text.js";
-import { contentType, valueType } from "./typing.js";
+import { contentType } from "./typing.js";
 import { widen } from "./union.js";
 import type { Variables } from "./variable.js";
 import { view } from "./view.js";
@@ -57,13 +58,7 @@ export function complete(frame: mut<Frame>, source: Source, variables: Variables
         if (field.content.owned()) value = onward(frame.link, field.type, value);
         inputs.append(named(frame.link.tree, field.name, value));
     }
-    if (fields.count === 0) {
-        const nothing = integer(frame.link.tree, 0);
-        inputs.append(named(frame.link.tree, emptyField, nothing));
-    }
-    const type = valueType(frame.link, object);
-    const callee = typeValue(frame.link.tree, type);
-    const value = invoke(frame.link.tree, callee, inputs);
+    const value = newObject(frame.link, object, move(inputs));
     give(frame, source, variables, operation.object, new Result(value, false));
 }
 
@@ -82,6 +77,6 @@ export function build(frame: mut<Frame>, source: Source, variables: Variables, o
         return give(frame, source, variables, operation.result, new Result(list, false));
     }
     if (!is<ArrayFill>(operation)) throw new Error("A body of an instance has a value of a template");
-    const array = filled(frame, source, operation);
+    const array = filled(frame, operation);
     give(frame, source, variables, operation.result, new Result(array, false));
 }

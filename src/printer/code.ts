@@ -280,7 +280,7 @@ export class Code {
     }
 
     private assign(this: mut<Code>, row: Assign): void {
-        this.expression(row.target, primaryStrength);
+        this.expression(row.target, accessStrength);
         const update = this.update(row);
         this.text.out.text(" ");
         if (update !== null) this.text.out.text(update.operator.text);
