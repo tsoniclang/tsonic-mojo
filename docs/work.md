@@ -77,6 +77,8 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 | `Copyable & Movable` | `Copyable` | `Copyable` contains `Movable`, and `TrivialRegisterPassable` contains `ImplicitlyCopyable`. Mojo warns, and a warning fails the build of a test. |
 | `ImplicitlyCopyable` with an `Array` field and no constructor | `def __init__(out self, *, copy: Self)` by hand | Mojo makes no copy for it |
 | `try:` with only a `finally:` whose body leaves, in a function that does not raise | an empty `except` between them (`emit/body`) | Mojo refuses it |
+| `_ = x^` for the end of a value that somebody can see | `endvalue(x^)` of `runtime/place` | a loan with a wildcard that is used later keeps `x` alive to that place, also after an assignment to `_` |
+| `x^` for a value that Mojo copies like a number | `x` | Mojo warns, and a warning fails the build of a test |
 | a call that never returns inside of a `finally` | refuse it (`emit/body`) | the compiler of Mojo ends with a crash |
 | a function as a value inside of the functions that it calls | a number, and one function that calls each function directly (`emit/dispatch`, `emit/step`) | Mojo 1.3.0 refuses an address in a circle of functions (P31) |
 | a function of the runtime that gives `ref[self]` or `ref[place]` | `ref[Around[origin_of(place).mut]]` | with the exact origin Mojo refuses to move the owner later while a loan with a wildcard lives (P31) |
