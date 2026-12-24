@@ -25,7 +25,7 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
-**The next step.** The compiler compiles itself with this backend, and its output is that of the compiler on Node. What is left is in [section 2](#2-open-files) and in slice 11.
+**The state.** All slices are done. The compiler compiles itself with this backend, its output is that of the compiler on Node, and all tests passed together on 2026-12-25. What comes next are the libraries `globals-mojo` and `node-mojo` ([section 7](#7-points-for-every-target)).
 
 ## 2. Open files
 
@@ -47,7 +47,7 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 | 8 | Tasks, sequences, async generators, `for await`, `Pending`, the entry that waits. **Done**. | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests) |
 | 9 | The engine for patterns. **Done.** | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns |
 | 10 | The reader of packages, native files, `Unknown`, the command. **Done.** | `tsonic-mojo build` builds a program that uses `std` and a small package from pixi |
-| 11 | The compiler compiles itself with this backend; the native command. The output is equal. Open: the complete run. | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) |
+| 11 | The compiler compiles itself with this backend; the native command. The output is equal. **Done.** | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) |
 
 ## 4. The shared compiler
 
@@ -118,7 +118,7 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 | The optimizer uses "no overlap" of `mut` inputs in a way that the proof does not cover | rule G4; programs with loans run with `-O0`, `-O3` and the address checker and must give the same output. The address checker alone is not enough (P18, P25). |
 | A release or a move gets between a loan and its use, because an operation is written later than in core | rule G3 compares the finished statements with the order of core |
 | Mojo's own compiler fails on unusual output, as `mojo doc` did once | output stays plain: no parameters except origins, no nested functions except closures for libraries |
-| Compile time: 41,000 lines need 28 to 33 s, and 12 s after a change of one function (P13). The compiler itself will have more. | tests join many cases into one program; `-O3` needs less time and memory than `-O0`, and `--num-threads` limits the memory |
+| Compile time: 41,000 lines need 28 to 33 s, and 12 s after a change of one function (P13). The compiler itself, 14 MB of Mojo, needs 232 to 274 s and 8.1 to 9.1 GB with `-O3`. | tests join many cases into one program; `-O3` needs less time and memory than `-O0`, and `--num-threads` limits the memory |
 | A finished program needs four shared libraries of Mojo | Whether they can be linked into the program, and what their license allows, has to be read before a release. It does not change the design. |
 | ARM and macOS: the data of `pthread` has another size there | a table for each platform in `runtime/loop` and `runtime/mutex`; until it is tested only Linux x64 is named as supported |
 
