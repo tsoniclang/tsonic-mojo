@@ -1,11 +1,11 @@
-import { AbsentConstant, AggregateConstant, CallableConstant, type ConstantId, FilledConstant, ScalarConstant, TextConstant } from "@core/constant";
+import { AbsentConstant, AggregateConstant, CallableConstant, type ConstantId, FilledConstant, PatternConstant, ScalarConstant, TextConstant } from "@core/constant";
 import { domainFloat32, NumericDomain } from "@names/standard";
 import { floating, kindBoolean } from "@types/domains";
 import type { Program } from "@program/program";
 import type { Scalar } from "@types/value";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { runtimeInfinity32, runtimeInfinity64, runtimeNan32, runtimeNan64 } from "../runtime/catalog.js";
-import { FloatLiteral, IntegerLiteral } from "../tree/literal.js";
+import { absent, FloatLiteral, IntegerLiteral } from "../tree/literal.js";
 import { operatorNegate } from "../tree/operator.js";
 import { type ExpressionId, reference, text, truth, unary } from "./expression.js";
 import type { Link } from "./link.js";
@@ -49,6 +49,9 @@ export function constantValue(link: mut<Link>, program: Program, id: ConstantId)
     const constant = program.rows.constants.at(id);
     if (is<ScalarConstant>(constant)) return scalar(link, constant.value);
     if (is<TextConstant>(constant)) return text(link.tree, constant.value);
-    if (is<AbsentConstant | AggregateConstant | FilledConstant | CallableConstant>(constant)) throw new Error("A constant that is not written yet");
+    if (is<AbsentConstant>(constant)) return link.tree.expressions.add(absent);
+    if (is<AggregateConstant | FilledConstant>(constant)) return link.refuse("a constant of an array, a list or an object");
+    if (is<CallableConstant>(constant)) return link.refuse("a function as a constant");
+    if (is<PatternConstant>(constant)) return link.refuse("a pattern");
     throw new Error("A body of an instance has a constant of a template");
 }

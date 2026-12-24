@@ -63,7 +63,8 @@ function join(frame: mut<Frame>, test: ExpressionId, yes: owned<Part>, no: owned
         const both = literal(frame.link.tree, left) && literal(frame.link.tree, right);
         const typed = both ? typedAs(frame.link, first.type, left) : left;
         const value = choice(frame.link.tree, test, typed, right);
-        return frame.push(new Open(behind(frame.link.tree, value, first.held), first.type, first.held, false));
+        const place = behind(frame.link.tree, value, first.held);
+        return frame.push(new Open(place, first.type, first.held, false));
     }
     const binding = frame.link.tree.bindings.add(new Binding(null));
     frame.statement(new Variable(binding, first.type, null));
@@ -71,5 +72,6 @@ function join(frame: mut<Frame>, test: ExpressionId, yes: owned<Part>, no: owned
     yes.statements.append(frame.link.tree.addStatement(new Assign(target, left)));
     no.statements.append(frame.link.tree.addStatement(new Assign(target, right)));
     branch(frame, test, yes.statements, no.statements);
-    frame.push(new Open(behind(frame.link.tree, target, first.held), first.type, first.held, true));
+    const place = behind(frame.link.tree, target, first.held);
+    frame.push(new Open(place, first.type, first.held, true));
 }

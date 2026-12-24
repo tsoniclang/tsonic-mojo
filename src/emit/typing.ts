@@ -107,7 +107,8 @@ function made(link: mut<Link>, type: TypeId): Id<Type> {
         link.refuse("a type of a library");
         return link.plain(intrinsicNoneType);
     }
-    return container(link, type, link.program.types.kind(type));
+    const kind = link.program.types.kind(type);
+    return container(link, type, kind);
 }
 
 function container(link: mut<Link>, type: TypeId, kind: Kind): Id<Type> {

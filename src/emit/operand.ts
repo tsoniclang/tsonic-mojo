@@ -1,8 +1,11 @@
 import { Id } from "@base/id";
-import type { Constant } from "@core/constant";
+import type { Constant, ConstantId } from "@core/constant";
+import type { Call } from "@core/call";
+import type { OperationId } from "@core/operation";
 import type { Operand, Taken } from "@core/place";
 import type { Slot, SlotId } from "@core/slot";
-import { is, type mut } from "@platform/core";
+import { is, type mut, type uint32 } from "@platform/core";
+import type { Program } from "@program/program";
 import type { PassingMode, TypeId } from "@types/type-rows";
 import { loanForm } from "../layout/loan.js";
 import { runtimeJoin, runtimeLend } from "../runtime/catalog.js";
@@ -10,9 +13,9 @@ import { Binding } from "../tree/binding.js";
 import { Load, Take } from "../tree/expression.js";
 import { Assign, Evaluate, Variable } from "../tree/statement.js";
 import type { Type } from "../tree/type.js";
-import { constantLoan, constantValue } from "./constant.js";
+import { constantValue } from "./constant.js";
 import { type ExpressionId, load, method1, reference } from "./expression.js";
-import { type Frame, type Held, heldChange, heldRead, heldValue, holding, Open, type Result } from "./frame.js";
+import { type Frame, type Held, heldChange, heldRead, heldValue, holding, Open, Result } from "./frame.js";
 import type { Link } from "./link.js";
 import { placeValue, runtimeCall, slotValue } from "./place.js";
 import type { Source } from "./source.js";
@@ -35,11 +38,20 @@ export function heldAs(link: Link, type: TypeId, content: PassingMode): Held {
     return content.mutable() ? heldChange : heldRead;
 }
 
+// A constant as a loan of this type. A number is its own loan, and a text without an owner is a loan of static memory.
+function constantLoan(link: mut<Link>, program: Program, id: ConstantId, type: TypeId): ExpressionId {
+    if (loanForm(program, type, false).whole) return constantValue(link, program, id);
+    const value = constantValue(link, program, id);
+    const pointer = runtimeCall(link, runtimeLend, value);
+    return load(link.tree, pointer, false);
+}
+
 // The same for a place that stores it, such as a field: a pointer for a loan of this form.
 export function stored(frame: mut<Frame>, source: Source, value: Taken, type: TypeId, content: PassingMode): ExpressionId {
     if (is<Id<Constant>>(value)) return content.owned() ? constantValue(frame.link, source.program, value) : constantLoan(frame.link, source.program, value, type);
     const given = slotValue(frame, source, value);
-    return holding(frame.link, given, heldAs(frame.link, type, content));
+    const held = heldAs(frame.link, type, content);
+    return holding(frame.link, given, held);
 }
 
 // The input of a call: the place itself for a loan that is a pointer everywhere else.
@@ -89,7 +101,10 @@ export function give(frame: mut<Frame>, source: Source, variables: Variables, sl
         return;
     }
     const space = frame.space(slot);
-    if (space !== null) return frame.statement(new Evaluate(method1(frame.link.tree, space, "fill", value), true));
+    if (space !== null) {
+        const filled = method1(frame.link.tree, space, "fill", value);
+        return frame.statement(new Evaluate(filled, true));
+    }
     if (variables.beginsAt(slot, frame.current)) return declare(frame, source, slot, value);
     store(frame, slot, value, held, type);
 }
@@ -99,4 +114,17 @@ function store(frame: mut<Frame>, slot: SlotId, value: ExpressionId, held: Held,
     const target = holding(frame.link, place, held);
     const given = holding(frame.link, value, held);
     assign(frame, target, given, type);
+}
+
+// Puts the result of a call where it belongs. Nothing goes on after a function that never returns.
+export function finish(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call, value: ExpressionId): void {
+    const result = operation.result;
+    if (result === null || !source.completes(id)) frame.statement(new Evaluate(value, true));
+    else give(frame, source, variables, result, new Result(value, false));
+}
+
+// The input of a call at this position.
+export function input(frame: mut<Frame>, source: Source, operation: Call, position: uint32): ExpressionId {
+    const value = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
+    return taken(frame, source, value);
 }

@@ -62,9 +62,8 @@ function partsOf(program: Program): Graph {
 // By type: one if a function, a constant or another such type of the output names it.
 function usedTypes(program: Program, reach: Reach, bodies: BodyList): Uint32Vector {
     let used = zeros(program.types.count());
-    for (let body: uint32 = 0; body < bodies.count; body += 1) {
-        if (reach.bodies.at(body) === 0) continue;
-        const code: borrow<Verified> = bodies.code(program, body);
+    for (let position: uint32 = 0; position < reach.bodies.count(); position += 1) {
+        const code: borrow<Verified> = bodies.code(program, reach.bodies.at(position));
         for (let slot: uint32 = 0; slot < code.body.rows.slots.count(); slot += 1) used.replace(code.body.rows.slots.at(new Id<Slot>(slot)).type.position, 1);
         for (let place: uint32 = 0; place < code.body.rows.places.count(); place += 1) used.replace(code.body.rows.places.at(new Id<Place>(place)).type.position, 1);
     }

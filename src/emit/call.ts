@@ -1,41 +1,85 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { BuiltInTarget, type Call } from "@core/call";
-import type { ExternalKey, InstanceKey } from "@core/key";
+import { BuiltInTarget, type Call, OpenTarget, SlotTarget, ValueTarget } from "@core/call";
+import type { InstanceKey } from "@core/key";
 import type { OperationId } from "@core/operation";
-import { builtError } from "@types/operations";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import { runtimeFailure } from "../runtime/catalog.js";
-import type { Binding } from "../tree/binding.js";
+import { builtError, builtRegExp, builtUnknown, familyList, familyMap, familyPlace, familyText } from "@types/operations";
+import { runtimeExchangeplace, runtimeFailure } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
-import { Evaluate } from "../tree/statement.js";
-import { invoke, reference } from "./expression.js";
-import { type Frame, Result } from "./frame.js";
-import { give, taken } from "./operand.js";
+import { valueCall } from "./closure.js";
+import { type ExpressionId, invoke, reference } from "./expression.js";
+import type { Frame } from "./frame.js";
+import { libraryCall } from "./library.js";
+import { listCall } from "./list.js";
+import { mapCall } from "./map.js";
+import { finish, input, passed } from "./operand.js";
+import { patternCall } from "./pattern.js";
+import { runtimeCall2 } from "./place.js";
+import { resourceCall } from "./shared.js";
 import type { Source } from "./source.js";
+import { textCall } from "./text.js";
+import { unknownCall } from "./unknown.js";
 import type { Variables } from "./variable.js";
+import { viewCall } from "./view.js";
 
-function callee(frame: mut<Frame>, operation: Call): Id<Binding> {
-    const target = operation.target;
-    if (is<Id<InstanceKey>>(target)) return frame.link.instance(target);
-    if (is<Id<ExternalKey>>(target)) return frame.link.external(target);
-    // Failure(text, place)
-    if (is<BuiltInTarget>(target) && target.operation.same(builtError)) return frame.link.runtime(runtimeFailure);
-    throw new Error("A call that is not written yet");
+// f(a, b), or f(loop, a, b) if the function can start a task or call something that does.
+function direct(frame: mut<Frame>, source: Source, operation: Call, id: Id<InstanceKey>): ExpressionId {
+    const binding = frame.link.instance(id);
+    const callee = reference(frame.link.tree, binding);
+    let inputs = new IdList<Expression>();
+    if (source.layout.looped(source.layout.bodies.instance(id))) {
+        const loop = frame.loop;
+        if (loop === null) throw new Error("A function without the loop calls one that needs it");
+        inputs.append(loop);
+    }
+    const rows = source.program.rows.instances.at(id).signature.inputs;
+    for (let position: uint32 = 0; position < operation.inputs.count; position += 1) {
+        const value = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
+        const row = source.program.rows.inputs.at(source.program.rows.pool.at(rows, position));
+        inputs.append(passed(frame, source, value, row.type, row.content));
+    }
+    return invoke(frame.link.tree, callee, inputs);
+}
+
+// Failure(text, place)
+function failure(frame: mut<Frame>, source: Source, operation: Call, id: OperationId): ExpressionId {
+    const text = input(frame, source, operation, 0);
+    const place = frame.link.place(source.code.body.rows.operations.at(id).origin);
+    return runtimeCall2(frame.link, runtimeFailure, text, place);
+}
+
+function exchange(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
+    const place = input(frame, source, operation, 0);
+    const next = input(frame, source, operation, 1);
+    return runtimeCall2(frame.link, runtimeExchangeplace, place, next);
+}
+
+function builtIn(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call, target: BuiltInTarget): void {
+    const family = target.operation.family;
+    if (target.operation.same(builtError)) {
+        const error = failure(frame, source, operation, id);
+        return finish(frame, source, variables, id, operation, error);
+    }
+    if (family.same(familyList)) return listCall(frame, source, variables, id, operation);
+    if (family.same(familyMap)) return mapCall(frame, source, variables, id, operation);
+    if (family.same(familyText)) return textCall(frame, source, variables, id, operation);
+    if (family.same(builtRegExp.family)) return patternCall(frame, source, variables, id, operation);
+    if (family.same(builtUnknown.family)) return unknownCall(frame, source, variables, id, operation);
+    if (!family.same(familyPlace)) return resourceCall(frame, source, variables, id, operation);
+    const value = exchange(frame, source, operation);
+    finish(frame, source, variables, id, operation, value);
 }
 
 export function call(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
-    const binding = callee(frame, operation);
-    const target = reference(frame.link.tree, binding);
-    let inputs = new IdList<Expression>();
-    for (let position: uint32 = 0; position < operation.inputs.count; position += 1) {
-        const input = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
-        inputs.append(taken(frame, source, input));
+    const target = operation.target;
+    if (is<OpenTarget>(target)) throw new Error("A body of an instance has a call of a template");
+    if (is<BuiltInTarget>(target)) return builtIn(frame, source, variables, id, operation, target);
+    if (is<SlotTarget>(target)) return viewCall(frame, source, variables, id, operation);
+    if (is<ValueTarget>(target)) return valueCall(frame, source, variables, id, operation);
+    if (is<Id<InstanceKey>>(target)) {
+        const value = direct(frame, source, operation, target);
+        return finish(frame, source, variables, id, operation, value);
     }
-    if (is<BuiltInTarget>(operation.target)) inputs.append(frame.link.place(source.code.body.rows.operations.at(id).origin));
-    const value = invoke(frame.link.tree, target, inputs);
-    const result = operation.result;
-    // Nothing goes on after a function that never returns.
-    if (result === null || !source.completes(id)) frame.statement(new Evaluate(value, true));
-    else give(frame, source, variables, result, new Result(value, false));
+    libraryCall(frame, source, variables, id, operation, target);
 }

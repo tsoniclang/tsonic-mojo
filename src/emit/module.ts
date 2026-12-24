@@ -14,14 +14,17 @@ import { writeBody } from "./body.js";
 import { constantValue } from "./constant.js";
 import { Frame } from "./frame.js";
 import { Link } from "./link.js";
+import { Plan } from "./plan.js";
 import { Source } from "./source.js";
+import { valueType } from "./typing.js";
 
 function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: InstanceId): void {
     const code: borrow<Verified> = program.rows.instances.at(id).code;
-    const source = new Source(program, layout, code);
+    const source = new Source(program, layout, code, layout.bodies.instance(id));
     const binding = link.instance(id);
     let frame = new Frame(link, code.body.rows.slots.count());
-    const routine = writeBody(frame, source, program.rows.instances.at(id).signature.result);
+    const plan = new Plan(source);
+    const routine = writeBody(frame, source, plan, program.rows.instances.at(id).signature.result);
     link.item(new FunctionItem(binding, routine));
 }
 
@@ -29,7 +32,7 @@ function writeConstant(link: mut<Link>, program: Program, id: ModuleConstantId):
     const row = program.rows.moduleConstants.at(id);
     const value = constantValue(link, program, row.value);
     const text = is<TextConstant>(program.rows.constants.at(row.value));
-    const type = text ? link.plain(intrinsicStaticString) : link.type(row.type);
+    const type = text ? link.plain(intrinsicStaticString) : valueType(link, row.type);
     const binding = link.constant(id);
     link.item(new ConstantItem(binding, type, value));
 }

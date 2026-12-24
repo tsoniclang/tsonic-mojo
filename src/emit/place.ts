@@ -139,47 +139,54 @@ function arm(link: mut<Link>, spot: Spot, type: TypeId): Spot {
         return new Spot(applied(link, runtimeUnionarm, inside, words), type, ownedPassing);
     }
     if (scalar(link.program.types.kind(type))) {
+        if (only) return new Spot(method0(link.tree, spot.value, "unsafe_value"), type, readPassing);
         const inside = valueType(link, type);
-        return new Spot(only ? method0(link.tree, spot.value, "unsafe_value") : applied(link, form.same(loanWide) ? runtimeLoanwide : runtimeLoannumber, inside, spot.value), type, readPassing);
+        const value = applied(link, form.same(loanWide) ? runtimeLoanwide : runtimeLoannumber, inside, spot.value);
+        return new Spot(value, type, readPassing);
     }
     const pointer = !loanForm(link.program, type, false).whole;
     let value = spot.value;
     if (only) value = method0(link.tree, value, "unsafe_value");
-    else if (form.same(loanWide)) value = applied(link, runtimeLoanwide, loanType(link, type, false), value);
-    else value = applied(link, runtimeLoanarm, valueType(link, type), value);
+    else {
+        const wide = form.same(loanWide);
+        const inside = wide ? loanType(link, type, false) : valueType(link, type);
+        value = applied(link, wide ? runtimeLoanwide : runtimeLoanarm, inside, value);
+    }
     return new Spot(pointer ? load(link.tree, value, false) : value, type, readPassing);
 }
 
 function payload(link: mut<Link>, source: Source, spot: Spot, type: TypeId): Spot {
     const kind = source.program.types.kind(spot.type);
-    if (kind.same(kindShared)) return new Spot(load(link.tree, runtimeCall(link, runtimeSharedvalue, spot.value), false), type, ownedPassing);
+    if (kind.same(kindShared)) {
+        const pointer = runtimeCall(link, runtimeSharedvalue, spot.value);
+        return new Spot(load(link.tree, pointer, false), type, ownedPassing);
+    }
     if (kind.same(kindGuard)) return new Spot(method0(link.tree, spot.value, "at"), type, ownedPassing);
     return new Spot(link.refuse("the value in this resource"), type, ownedPassing);
 }
 
 // The field that every member has: one branch on the tag. The place is the one behind a pointer to it.
 function common(frame: mut<Frame>, source: Source, spot: Spot, step: SharedStep): Spot {
-    const link = frame.link;
     let result: ExpressionId | null = null;
     const change = spot.content.mutable();
-    const tag = member(link.tree, spot.value, "tag");
+    const tag = member(frame.link.tree, spot.value, "tag");
     for (let position: uint32 = 0; position < step.fields.count; position += 1) {
         const row = source.code.body.rows.members.at(source.code.body.rows.pool.at(step.fields, position));
         const at = row.position;
         if (at === null) throw new Error("A field that only an instance knows");
-        const inside = arm(link, spot, row.member);
-        const place = field(link, source, inside, at);
-        const pointer = holdingRead(link, place.value);
+        const inside = arm(frame.link, spot, row.member);
+        const place = field(frame.link, source, inside, at);
+        const pointer = holdingRead(frame.link, place.value);
         if (result === null) result = pointer;
         else {
-            const number = integer(link.tree, armTag(source.program, row.member));
-            const test = binary(link.tree, operatorEqual, tag, number);
-            result = link.tree.expressions.add(new Choice(test, pointer, result));
+            const number = integer(frame.link.tree, armTag(source.program, row.member));
+            const test = binary(frame.link.tree, operatorEqual, tag, number);
+            result = frame.link.tree.expressions.add(new Choice(test, pointer, result));
         }
     }
     if (result === null) throw new Error("A union without members");
-    if (change) return new Spot(link.refuse("a change of a field that several members have"), step.type, ownedPassing);
-    return new Spot(load(link.tree, result, false), step.type, ownedPassing);
+    if (change) return new Spot(frame.link.refuse("a change of a field that several members have"), step.type, ownedPassing);
+    return new Spot(load(frame.link.tree, result, false), step.type, ownedPassing);
 }
 
 function holdingRead(link: mut<Link>, place: ExpressionId): ExpressionId { return runtimeCall(link, runtimeLend, place); }

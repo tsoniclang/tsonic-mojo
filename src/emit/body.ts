@@ -13,7 +13,7 @@ import type { Operation, OperationId } from "@core/operation";
 import { type Parts } from "@core/parts";
 import type { Slot, SlotId } from "@core/slot";
 import { type Transfer, Write } from "@core/transfer";
-import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, is, move, type mut, type origins, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import { kindNever } from "@types/domains";
 import { ownedPassing, type TypeId } from "@types/type-rows";
@@ -75,7 +75,7 @@ class Writer {
     private readonly source: borrow<Source, source>;
     private readonly plan: borrow<Plan, plan>;
     private readonly declarations: Declarations;
-    private scopes: Scopes;
+    private scopes: origins<Scopes, source | plan>;
     private inputs: Inputs;
     // The open loops, outermost first.
     private loops: List<Loop>;
@@ -151,7 +151,8 @@ class Writer {
         const inside = contentType(this.frame.link, row.type, row.content);
         const type = spaceType(this.frame.link, inside);
         const binding = this.frame.link.tree.bindings.add(new Binding(this.source.wanted(slot)));
-        const empty = invoke0(this.frame.link.tree, typeValue(this.frame.link.tree, type));
+        const callee = typeValue(this.frame.link.tree, type);
+        const empty = invoke0(this.frame.link.tree, callee);
         this.frame.statement(new Variable(binding, type, empty));
         this.frame.bindSpace(slot, binding);
     }
@@ -198,19 +199,18 @@ class Writer {
     }
 
     private simple(this: mut<Writer>, id: OperationId, operation: Operation): void {
-        const frame = this.frame;
         const source: borrow<Source> = this.source;
         const variables: borrow<Variables> = this.plan.variables;
         if (is<Write>(operation) && this.plan.releases.of(source.code.facts.operations.at(id).previous) !== 0) {
-            const released = this.scopes.previous(frame, id);
-            replace(frame, source, operation, released, this.plan.exits.replacedThrows(id));
-        } else if (is<Transfer>(operation)) transfer(frame, source, variables, operation);
-        else if (is<Compute>(operation)) compute(frame, source, variables, id, operation);
-        else if (is<Call>(operation)) call(frame, source, variables, id, operation);
-        else if (is<ClosureBuild>(operation)) closure(frame, source, variables, operation);
-        else if (is<Build>(operation)) build(frame, source, variables, operation);
-        else if (is<Parts>(operation)) takeApart(frame, source, variables, id, operation);
-        else if (is<Start | Await | Yield | Advance>(operation)) suspend(frame, source, variables, id, operation);
+            const released = this.scopes.previous(this.frame, id);
+            replace(this.frame, source, operation, released, this.plan.exits.replacedThrows(id));
+        } else if (is<Transfer>(operation)) transfer(this.frame, source, variables, operation);
+        else if (is<Compute>(operation)) compute(this.frame, source, variables, id, operation);
+        else if (is<Call>(operation)) call(this.frame, source, variables, id, operation);
+        else if (is<ClosureBuild>(operation)) closure(this.frame, source, variables, operation);
+        else if (is<Build>(operation)) build(this.frame, source, variables, operation);
+        else if (is<Parts>(operation)) takeApart(this.frame, source, variables, id, operation);
+        else if (is<Start | Await | Yield | Advance>(operation)) suspend(this.frame, source, variables, id, operation);
         else throw new Error("Expected an operation without blocks");
     }
 
@@ -284,11 +284,14 @@ class Writer {
         if (is<ContinueExit>(exit)) {
             this.innermost(exit.loop.position);
             // Mojo goes on with the test, so the step comes first.
-            if (rowCount(this.loops) !== 0) this.block(rowAt(this.loops, rowCount(this.loops) - 1).step);
+            const step = rowAt(this.loops, rowCount(this.loops) - 1).step;
+            this.block(step);
             return this.frame.statement(jumpContinue);
         }
         const error = taken(this.frame, this.source, exit.error);
-        this.frame.statement(new Raise(movedOut(this.frame.link, this.source.slot(exit.error).type, error)));
+        const from = exit.error;
+        const given = is<Id<Slot>>(from) ? movedOut(this.frame.link, this.source.slot(from).type, error) : error;
+        this.frame.statement(new Raise(given));
     }
 
     private innermost(this: mut<Writer>, loop: uint32): void {
@@ -306,8 +309,9 @@ class Writer {
         const row = this.source.slot(result);
         const held = heldAs(this.frame.link, row.type, row.content);
         if (this.plan.variables.returned(result)) {
-            const value = this.frame.pop();
-            return this.frame.statement(new Return(holding(this.frame.link, value.value, held)));
+            const last = this.frame.pop();
+            const given = holding(this.frame.link, last.value, held);
+            return this.frame.statement(new Return(given));
         }
         const kept = this.frame.variable(result);
         const value = row.content.owned() ? movedOut(this.frame.link, row.type, kept) : holding(this.frame.link, kept, held);

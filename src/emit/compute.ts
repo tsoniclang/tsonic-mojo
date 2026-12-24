@@ -1,5 +1,5 @@
 import type { Id } from "@base/id";
-import { Arithmetic, Bound, Compare, type Compute, Convert, Find, Not, Test, Unary } from "@core/compute";
+import { Arithmetic, Bound, Compare, type Compute, Convert, Find, Not, OpenCompute, Test, Unary } from "@core/compute";
 import type { OperationId } from "@core/operation";
 import type { SlotId } from "@core/slot";
 import { NumericDomain } from "@names/standard";
@@ -10,9 +10,12 @@ import { intrinsicStaticString } from "../tree/intrinsic.js";
 import { negated } from "./control.js";
 import { binary, type ExpressionId, invoke1 } from "./expression.js";
 import { type Frame, literal, Result } from "./frame.js";
+import { bound } from "./list.js";
+import { find } from "./map.js";
 import { arithmetic, convert, operands, relation, single } from "./number.js";
 import { give, operand } from "./operand.js";
 import type { Source } from "./source.js";
+import { test } from "./union.js";
 import type { Variables } from "./variable.js";
 
 // Where a failure of the operation says that it was, or null if it cannot fail.
@@ -27,7 +30,7 @@ function compared(frame: mut<Frame>, source: Source, operation: Compare): Expres
     const operator = relation(operation.relation);
     if (is<NumericDomain>(subject)) return operands(frame.link, subject, operator, left, right);
     if (is<PlainSubject>(subject) && !subject.same(compareText) && !subject.same(compareTruth)) {
-        throw new Error("A comparison that is not written yet");
+        return frame.link.refuse("a comparison of these values");
     }
     if (!subject.same(compareText) || !literal(frame.link.tree, left) || !literal(frame.link.tree, right)) {
         return binary(frame.link.tree, operator, left, right);
@@ -38,8 +41,14 @@ function compared(frame: mut<Frame>, source: Source, operation: Compare): Expres
 }
 
 export function compute(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Compute): void {
-    if (is<Bound>(operation) || is<Test>(operation)) throw new Error("A test that is not written yet");
-    if (is<Find>(operation)) throw new Error("A map lookup that is not written yet");
+    if (is<OpenCompute>(operation)) throw new Error("A body of an instance has an operation of a template");
+    if (is<Bound>(operation)) return bound(frame, source, variables, id, operation);
+    if (is<Test>(operation)) return test(frame, source, variables, operation);
+    if (is<Find>(operation)) return find(frame, source, variables, id, operation);
+    simple(frame, source, variables, id, operation);
+}
+
+function simple(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Arithmetic | Unary | Compare | Not | Convert): void {
     // A conversion that changes nothing is the place itself.
     const same = is<Convert>(operation) && operation.from.same(operation.to);
     const value = valueOf(frame, source, id, operation);
