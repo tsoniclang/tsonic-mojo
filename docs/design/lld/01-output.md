@@ -400,7 +400,7 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `modules` | the path of each output module, and what is defined in it | names inside |
 | `names`, `taken` | the name of each function and constant in its module | names inside a function |
 
-- **What is emitted** is what `Reach` finds from the exports. A function that nobody needs has no link and no text.
+- **What is emitted** is what `Reach` finds from the exports. A function that nobody needs has no link and no text. A type has a struct if a function names it, also only as its result: nobody else in the program has to use what an exported function gives.
 - **An application** exports only `main`. Everything about its start is in [part 5](05-tasks-and-threads.md#11-an-entry-that-waits).
 - **A library as output** is a package of Mojo: the exported functions are in `tsonic_program/<package>/__init__.mojo` under their names. Their inputs have the types of [part 2](02-values.md) and the loans of [part 3](03-loans-and-releases.md#3-which-form-a-loan-gets).
 - **Files for a target** (`name.mojo.ts`), private modules (`internal`), ambient modules and installed Tsonic packages are finished in the shared compiler and its command. `Program` has only the module that is in force. The key of a module says which file it came from, and `site` gives that file for a message. The path of the output has the logical name, without `.mojo`.

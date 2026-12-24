@@ -14,11 +14,24 @@ import { Write } from "@core/transfer";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
 import { type Outline, Spot } from "@program/outline";
 import type { Releases } from "@program/releases";
-import { passes } from "./finalizer.js";
+import { guarded, passes } from "./finalizer.js";
 import type { Levels } from "./level.js";
 import type { Literals } from "./literal.js";
 import { Mentions } from "./mention.js";
 import type { Source } from "./source.js";
+
+// The operation behind which the releases of a way out are written: the outermost `try` with a finalizer that is inside of the
+// scope and around the operation of the exit, or this operation.
+function behind(source: Source, outline: Outline, exit: ScopeExit): OperationId {
+    let result = exit.edge.operation;
+    let block = outline.spot(result).block;
+    while (block !== 0) {
+        const owner = new Id<OperationRow>(outline.owner(block) - 1);
+        if (source.guards(owner) && !outline.last(block) && !guarded(outline, owner, exit.scope)) result = owner;
+        block = outline.spot(owner).block;
+    }
+    return result;
+}
 
 // Finds for every slot whether it has a variable, and where that is declared: in the innermost block that contains every
 // use, before the first of them.
@@ -55,7 +68,11 @@ export class Variables {
         this.mentions = new Mentions();
         this.behind = false;
         this.operations(source, outline, levels, literals);
-        for (let position: uint32 = 0; position < source.code.facts.exits.count(); position += 1) this.exit(source, levels, releases, new Id<ScopeExit>(position));
+        for (let position: uint32 = 0; position < source.code.facts.exits.count(); position += 1) {
+            const exit = source.code.facts.exits.at(new Id<ScopeExit>(position));
+            const late = levels.operation(behind(source, outline, exit));
+            this.exit(source, levels, releases, exit, late);
+        }
         const left = this.left(source, outline, levels);
         this.outlast(source, outline, levels, left);
         for (let position: uint32 = 0; position < count; position += 1) if (this.first(source, levels, position)) this.starts.replace(position, 1);
@@ -115,12 +132,11 @@ export class Variables {
         for (let position: uint32 = 0; position < slots.count(); position += 1) this.write(levels, slots.at(position), id);
     }
 
-    // The releases on a way out use their owners after the operation.
-    private exit(this: mut<Variables>, source: Source, levels: Levels, releases: Releases, id: Id<ScopeExit>): void {
-        const exit = source.code.facts.exits.at(id);
-        const spot = levels.operation(exit.edge.operation);
+    // The releases on a way out use their owners after the operation, and those of a scope around a finalizer behind it.
+    private exit(this: mut<Variables>, source: Source, levels: Levels, releases: Releases, exit: ScopeExit, late: Spot): void {
         this.behind = true;
-        this.list(source, levels, releases, releases.of(exit.releases), spot);
+        this.list(source, levels, releases, releases.of(exit.releases), late);
+        const spot = levels.operation(exit.edge.operation);
         this.list(source, levels, releases, releases.of(source.code.facts.operations.at(exit.edge.operation).previous), spot);
     }
 

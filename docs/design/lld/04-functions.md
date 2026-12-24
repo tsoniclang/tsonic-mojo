@@ -197,7 +197,8 @@ A number and a pointer: which class it is, and the object. Each interface that i
             return area_1(known[Square](self.object)[])
 
 - **A call** is a method for each function that the interface asks for, with a branch for each delivery to this interface and a direct call of the function of the class. The reasons are those of [section 6](#6-function-values). `emit/dispatch` writes them, and `release`. `Reached.requirement` says whether a method has the loop as an input.
-- **An interface without a class** has no value. A call through it is written as `noclass[T]()` of the runtime, which gives a result of the right type and ends the program if it is ever reached.
+- **An interface without a class** has no value. A call through it is written as `noclass[T]()` of the runtime, which gives a result of the right type, can fail like every such call, and ends the program if it is ever reached. A function type of which the output has no function keeps its `call`, which does the same.
+- **A call that never returns** has the result `Never`, also through a function value or an interface value. Mojo then knows that nothing follows it.
 - If the value owns its object, the object is in a block, and `release` ends object and block.
 - **A loan for reading** has the same type and fields. Its object is the place that is lent. From an owned value it is a copy of the fields. So nothing is stored for a loan, and it can leave the function, also as an arm of a union:
 

@@ -72,6 +72,10 @@ function loansOf(link: Link, body: uint32): Loans {
     const code: borrow<Verified> = link.layout.bodies.code(link.program, body);
     let loans = new Loans();
     for (let position: uint32 = 0; position < code.body.rows.slots.count(); position += 1) loans.add(link, code.body.rows.slots.at(new Id<Slot>(position)));
+    // Its first field is the result or an item.
+    const inner = link.program.types.argument(link.layout.result(link.program, body), 0);
+    loans.reads = loans.reads || readsLoans(link, inner);
+    loans.changes = loans.changes || changesLoans(link, inner);
     if (code.body.captures.count !== 0) {
         loans.reads = true;
         loans.changes = true;
@@ -159,7 +163,9 @@ function innermost(source: Source): boolean {
 
 function writeFrame(link: mut<Link>, source: Source, fields: FrameFields, inner: TypeId): void {
     let rows = new IdList<StructField>();
+    link.inside = true;
     const value = valueType(link, inner);
+    link.inside = false;
     const base = link.runtime(runtimeBase);
     const first = typeOf1(link, base, value);
     rows.append(link.tree.fields.add(new StructField("base", first)));

@@ -84,15 +84,18 @@ class Before {
     }
 }
 
-function before(row: DocFunction, start: uint32, module: DocModule): Before {
-    let count = start;
-    const looped = count < row.inputs.count && row.inputs[count].type === "Loop" && row.inputs[count].convention === "mut";
-    if (looped) count += 1;
-    if (count >= row.inputs.count || row.inputs[count].convention !== "mut") return new Before(count, looped, "");
+// `count` inputs of the function from `start` on are more than the declaration has: the loop, then one state. Null if they are
+// something else.
+function before(row: DocFunction, start: uint32, count: uint32, module: DocModule): Before | null {
+    let next = start;
+    const looped = count > 0 && row.inputs[next].type === "Loop" && row.inputs[next].convention === "mut";
+    if (looped) next += 1;
+    if (next === start + count) return new Before(count, looped, "");
+    if (next + 1 !== start + count || row.inputs[next].convention !== "mut") return null;
     for (const struct of module.structs) {
-        if (struct.name === row.inputs[count].type && has(struct.traits, "Defaultable")) return new Before(count + 1, looped, struct.name);
+        if (struct.name === row.inputs[next].type && has(struct.traits, "Defaultable")) return new Before(count, looped, struct.name);
     }
-    return new Before(count, looped, "");
+    return null;
 }
 
 // `ref` is a loan for reading that keeps its place, and `deinit` an input that is used up.
@@ -105,14 +108,14 @@ function takes(input: DocInput, wanted: Expected): boolean {
 function linked(row: DocFunction, declaration: Declaration, module: DocModule, home: string): NativeLink | null {
     const parameters: borrow<DocParameter[]> = row.parameters;
     if (declaration.method && (row.inputs.count === 0 || !takes(row.inputs[0], declaration.inputs[0]))) return null;
-    const skipped: uint32 = declaration.method ? 1 : 0;
-    const ahead = before(row, skipped, module);
-    if (row.waits || row.inputs.count - ahead.count !== declaration.inputs.count - skipped) return null;
+    if (row.waits || row.inputs.count < declaration.inputs.count) return null;
+    const ahead = before(row, declaration.method ? 1 : 0, row.inputs.count - declaration.inputs.count, module);
+    if (ahead === null) return null;
     let chosen = new Map<string, string>();
     chosen.set("Self", declaration.owner);
     let conversions: string[] = [];
-    for (let position = skipped; position < declaration.inputs.count; position += 1) {
-        const input: borrow<DocInput> = row.inputs[ahead.count + position - skipped];
+    for (let position: uint32 = declaration.method ? 1 : 0; position < declaration.inputs.count; position += 1) {
+        const input: borrow<DocInput> = row.inputs[ahead.count + position];
         const wanted: borrow<Expected> = declaration.inputs[position];
         if (!takes(input, wanted) || !fits(input.type, wanted.type, parameters, chosen)) return null;
     }

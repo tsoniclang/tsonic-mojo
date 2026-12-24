@@ -151,9 +151,10 @@ struct Loop(Movable):
     var order: UInt64
     var outside: Optional[Outside]
     var pool: Optional[PoolShare]
-    # By number: one more than the position in `kept`, or zero.
-    var numbers: List[UInt32]
-    var kept: List[Block]
+    # What it keeps, in the order in which it was made, and by number where each value is.
+    var constants: List[Block]
+    var states: List[Block]
+    var made: List[Optional[Address]]
 
     def __init__(out self, step: StepFrame = noframe, close: CloseFrame = noend):
         self.step = step
@@ -169,39 +170,58 @@ struct Loop(Movable):
         self.order = 0
         self.outside = None
         self.pool = None
-        self.numbers = {}
-        self.kept = {}
+        self.constants = {}
+        self.states = {}
+        self.made = {}
 
     def __deinit__(deinit self):
-        # First nothing new can arrive. Then the values go, the last one that was made first.
+        # First nothing new can arrive. A state can still use a constant, so the constants go last.
         if self.pool:
             self.pool.value().close()
         if self.outside:
             self.outside.value().inbox.close()
         self.answers.clear()
         self.places.clear()
-        while len(self.kept) > 0:
-            _ = self.kept.pop()
+        while len(self.states) > 0:
+            _ = self.states.pop()
+        while len(self.constants) > 0:
+            _ = self.constants.pop()
 
-    # What the loop keeps: a constant or the state of a library. The backend gives each a number.
+    # What the loop keeps: constants, and the states of libraries. The backend gives each a number.
 
     @always_inline
     def keep[T: Deinitable & Movable](mut self, number: Int, make: def() thin -> T) -> Pointer[T, MutUnsafeAnyOrigin]:
-        # Programs call it thousands of times. A subscript of a list would be written out with its check in each of them.
-        if number >= len(self.numbers) or self.numbers.unsafe_ptr()[unsafe_offset=number] == 0:
+        """A constant."""
+        if not self.has(number):
             self.fill(number, make)
-        var position = Int(self.numbers.unsafe_ptr()[unsafe_offset=number]) - 1
-        return self.kept.unsafe_ptr()[unsafe_offset=position].at.unsafe_bitcast[T]().unsafe_origin_cast[MutUnsafeAnyOrigin]()
+        return self.at[T](number)
+
+    # Programs call `keep` and `state` thousands of times. A subscript of a list would be written out with its check in each of them.
+
+    @always_inline
+    def has(self, number: Int) -> Bool:
+        return number < len(self.made) and self.made.unsafe_ptr()[unsafe_offset=number] is not None
+
+    @always_inline
+    def at[T: AnyType](self, number: Int) -> Pointer[T, MutUnsafeAnyOrigin]:
+        return self.made.unsafe_ptr()[unsafe_offset=number].unsafe_value().unsafe_bitcast[T]().unsafe_origin_cast[MutUnsafeAnyOrigin]()
 
     @no_inline
     def fill[T: Deinitable & Movable](mut self, number: Int, make: def() thin -> T):
-        self.enter(number, Block(make()))
+        var block = Block(make())
+        self.enter(number, block.at)
+        self.constants.append(block^)
 
-    def enter(mut self, number: Int, var block: Block):
-        while len(self.numbers) <= number:
-            self.numbers.append(0)
-        self.kept.append(block^)
-        self.numbers[number] = UInt32(len(self.kept))
+    @no_inline
+    def first[T: Defaultable & Deinitable & Movable](mut self, number: Int):
+        var block = Block(T())
+        self.enter(number, block.at)
+        self.states.append(block^)
+
+    def enter(mut self, number: Int, at: Address):
+        while len(self.made) <= number:
+            self.made.append(None)
+        self.made[number] = at
 
     # The waits of a library.
 
@@ -453,6 +473,9 @@ struct Loop(Movable):
         self.places[Int(moment.slot)].spot = spot
 
 
-def state[T: Defaultable & Deinitable & Movable]() -> T:
-    """The first value of what a native file keeps between two calls."""
-    return T()
+@always_inline
+def state[T: Defaultable & Deinitable & Movable](mut loop: Loop, number: Int) -> Pointer[T, MutUnsafeAnyOrigin]:
+    """What a native file keeps between two calls."""
+    if not loop.has(number):
+        loop.first[T](number)
+    return loop.at[T](number)

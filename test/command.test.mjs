@@ -46,6 +46,8 @@ test("native files: later results, states, failures, a class, a folder beside a 
 for (const [title, path, change, wanted] of [
     ["another type", "src/clock.mojo", text => text.replace("ms: UInt32", "ms: UInt64"), /src\/clock\.ts:1:1 MOJO_LINK .*another sleep\. The declaration needs sleep\(UInt32\) -> Pending\[NoneType\]/],
     ["another convention", "src/clock.mojo", text => text.replace("def parse(text", "def parse(mut text"), /src\/clock\.ts:5:1 MOJO_LINK .*another parse/],
+    ["an input too many", "src/clock.mojo", text => text.replace("def reset(mut meter", "def reset(mut counts: Counts, mut more: Counts, mut meter"), /has another reset/],
+    ["a state after the inputs", "src/clock.mojo", text => text.replace("mut counts: Counts, mut meter: Meter, label: String", "mut meter: Meter, label: String, mut counts: Counts"), /has another counted/],
     ["a missing function", "src/clock.mojo", text => text.replace("def parse(", "def read(").replace("raises -> Int32", "raises -> Int32"), /has no parse/],
     ["an error that the rules exclude", "src/clock.mojo", text => text.replace("label: String) -> UInt32", "label: String) raises -> UInt32"), /has count, which raises/],
     ["a mistake in the file", "src/clock.mojo", text => text + "\nnonsense nonsense\n", /Mojo cannot read the native files of this package/],

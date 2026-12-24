@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildMojo, limited, scratch, said } from "./build.mjs";
+import { buildMojo, limited, production, said, scratch } from "./build.mjs";
 import { write } from "./program.mjs";
 import { waitAlways } from "./turns.mjs";
 
@@ -34,6 +34,12 @@ def left(before: Int):
 
 def begin(position: Int):
     print("call", position, flush=True)
+
+
+@no_inline
+def hold[F: AnyType](function: F):
+    """Uses a function without a call, so that Mojo checks all of it."""
+    print("held", flush=True)
 
 
 def show(value: Bool):
@@ -157,6 +163,9 @@ function shown(union, name) {
     return "\n\ndef " + name + "(value: " + union.name + "):\n" + arms.join("") + '    print("none", flush=True)\n';
 }
 
+// The module in the joined program. A part of its path can be a number or a word of Mojo.
+const placed = (module, folder) => folder + module.slice("tsonic_program".length).replaceAll(/[^.]+/g, "`$&`");
+
 function writeCall({ files, exports }, folder, row, position) {
     const { module, symbol, fails } = exports.find(entry => entry.name === row.call);
     const { name, types, result: type } = signature(files, module, symbol), unions = unionsOf(files);
@@ -173,7 +182,7 @@ function writeCall({ files, exports }, folder, row, position) {
     const body = fails || waits ? "    try:\n" + lines.map(line => "        " + line + "\n").join("") + "    except failure:\n        thrown(failure)\n" : lines.map(line => "    " + line + "\n").join("");
     const renamed = [...names].reduce((text, used) => text.replaceAll(new RegExp("\\b" + used + "\\b", "g"), used + "_of_" + position), body);
     return {
-        head: "from " + module.replace("tsonic_program", folder) + " import " + name + " as " + alias + "\n" +
+        head: "from " + placed(module, folder) + " import " + name + " as " + alias + "\n" +
             (frames && loop.length !== 0 ? "from " + folder + "_frames import newloop as " + maker + "\n" : "") +
             [...names].map(used => "from " + folder + "_types import " + used + " as " + used + "_of_" + position + "\n").join(""),
         body: (union === undefined ? "" : shown({ ...union, name: union.name + "_of_" + position }, printer)) + "\n\ndef run_" + position + "():\n    begin(" + position + ")\n" + renamed,
@@ -207,7 +216,7 @@ function valueOf(line) {
     return kind === "none" ? null : kind === "text" ? Buffer.from(rest.split(",").filter(Boolean).map(Number)).toString() : kind === "truth" ? rest === "1" : number(kind, rest);
 }
 
-const start = "from std.memory import bitcast\nfrom std.sys import argv\nfrom support import begin, blocks, left, show, thrown\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.frame import finish\nfrom tsonic_runtime.loop import Loop\nfrom tsonic_runtime.place import lend\n";
+const start = "from std.memory import bitcast\nfrom std.sys import argv\nfrom support import begin, blocks, hold, left, show, thrown\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.frame import finish\nfrom tsonic_runtime.loop import Loop\nfrom tsonic_runtime.place import lend\n";
 
 // Builds the program with the calls of these cases. A case that Mojo refuses is taken out, with its first error, and the others are
 // built again.
@@ -218,7 +227,7 @@ function builtWithout(folder, rows, refused, options) {
         write(folder, "main.mojo", start + used.map(row => row.head).join("") + used.map(row => row.body).join("") +
             "\n\ndef main() raises:\n    var first = Int(argv()[1])\n    var open = blocks()\n" + lines);
         try {
-            return buildMojo(join(folder, "main.mojo"), ["-I", folder, "-Xlinker", join(folder, "blocks.o"), ...options]);
+            return buildMojo(join(folder, "main.mojo"), ["-I", folder, "-Xlinker", join(folder, "blocks.o"), ...production, ...options]);
         } catch (failure) {
             const before = refused.size;
             for (const [, i, text] of (failure.output ?? "").split("\n").filter(line => !said.test(line)).join("\n").matchAll(/\/case_(\d+)(?:_(?:types|frames)\.mojo|\/).*? (?:error|warning): (.*)/g)) if (!refused.has(Number(i))) refused.set(Number(i), "Mojo refuses it: " + text);
@@ -249,24 +258,48 @@ function runEach(program, rows, refused) {
     return found;
 }
 
+// The modules of an output under the name of its case.
+function placeOutput(folder, i, files) {
+    for (const file of files) {
+        const own = file.path.startsWith("tsonic_program/") ? file.path.replace("tsonic_program", "case_" + i) : /^tsonic_(?:types|frames)\.mojo$/.test(file.path) ? file.path.replace("tsonic", "case_" + i) : null;
+        if (own !== null) write(folder, own, file.text.replaceAll("tsonic_program.", "case_" + i + ".").replaceAll(/^from tsonic_(types|frames) import/gm, "from case_" + i + "_$1 import"));
+    }
+}
+
+function joinedFolder(name) {
+    const folder = scratch(name);
+    cpSync(runtime, join(folder, "tsonic_runtime"), { recursive: true, filter: path => !path.endsWith(".ts") });
+    write(folder, "support.mojo", support);
+    assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", join(folder, "blocks.o")]).code, 0);
+    return folder;
+}
+
+// Builds outputs { files, exports } that nobody calls, and gives what Mojo refuses, by the position of the output.
+export function refusedByMojo(outputs) {
+    const folder = joinedFolder("uncalled"), rows = [], refused = new Map();
+    outputs.forEach(({ files, exports }, i) => {
+        placeOutput(folder, i, files);
+        for (const { module, symbol } of exports) {
+            const position = rows.length, { name } = signature(files, module, symbol);
+            rows.push({ i, position, head: "from " + placed(module, "case_" + i) + " import " + name + " as call_" + position + "\n", body: "", line: "    hold(call_" + position + ")\n" });
+        }
+    });
+    builtWithout(folder, rows, refused, []);
+    return refused;
+}
+
 // `outputs` are { files, exports, calls }. The answer has the results of the calls of each one.
 export async function runJoined(outputs) {
-    const folder = scratch("cases"), rows = [], refused = new Map();
-    cpSync(runtime, join(folder, "tsonic_runtime"), { recursive: true, filter: path => !path.endsWith(".ts") });
+    const folder = joinedFolder("cases"), rows = [], refused = new Map();
     waitAlways(join(folder, "tsonic_runtime", "frame.mojo"));
     outputs.forEach((output, i) => {
-        for (const file of output.files) {
-            const own = file.path.startsWith("tsonic_program/") ? file.path.replace("tsonic_program", "case_" + i) : /^tsonic_(?:types|frames)\.mojo$/.test(file.path) ? file.path.replace("tsonic", "case_" + i) : null;
-            if (own !== null) write(folder, own, file.text.replaceAll("tsonic_program.", "case_" + i + ".").replaceAll(/^from tsonic_(types|frames) import/gm, "from case_" + i + "_$1 import"));
-        }
+        placeOutput(folder, i, output.files);
         try {
             for (const call of output.calls) rows.push({ i, position: rows.length, ...writeCall(output, "case_" + i, call, rows.length) });
         } catch (error) {
             refused.set(i, "the test cannot call it: " + error.message);
         }
     });
-    write(folder, "support.mojo", support);
-    assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", join(folder, "blocks.o")]).code, 0);
     const found = runEach(builtWithout(folder, rows, refused, []), rows, refused);
     // The same with the address checker and another level of the optimizer.
     const checked = runEach(builtWithout(folder, rows, refused, ["-O1", "--sanitize", "address"]), rows, refused);

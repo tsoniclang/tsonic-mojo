@@ -11,9 +11,11 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 | `emit/transfer` | `Move`, `Copy`, `Borrow`, `Write` | |
 | `emit/place` | a place as an expression: field, element, arm, referent, payload | |
 | `emit/moved` | whether Mojo follows a place, and moves out of it | |
-| `emit/releases` | the lists of releases of a body, without the releases that do nothing | |
-| `emit/exits` | the exits of each operation, and which releases can fail | |
-| `emit/plan` | what is known about a body before it is written, also which slots are in a `Space` | |
+| `@program/releases`, `@program/exits` of the shared compiler | the lists of releases of a body without those that do nothing; the exits of each operation, and which releases can fail | what this target adds: the types of `layout/release`, and the places of `emit/space` |
+| `emit/plan` | builds both for a body, with everything else that is known about it before it is written | |
+| `emit/space`, `emit/home` | which slots are in a `Space`, a `Keep` or a field of the frame | |
+| `emit/variable` | the block in which each variable is declared: the innermost one with every use. A release that runs behind a finalizer is a use there, outside of the `try`. | |
+| `layout/step` | which types are released by steps ([section 9](#9-deep-structures)) | |
 | `emit/scope` | which releases belong to each way out: the end of a scope, `return`, `break`, `continue`, an error | |
 | `emit/handler` | the `try` around statements that release the same when they fail. In JavaScript it is around a whole region with a number for its list; Mojo has to see at compile time what is there. | |
 | `emit/release` | the statements of a list of releases, the release function of a type | when a list applies |
@@ -142,7 +144,7 @@ The shared compiler has proved that the loans of a program are right. Mojo check
 | G3 | The order of core stays. An operation runs later than in core only as an operand of another one, and only if `lateNesting` allows it. A release stands at the edge that `Program` names, and in its order. | `emit/source` asks `lateNesting`, `emit/plan` and `emit/frame` write what it says | cases |
 | G4 | The loans of one call stay loans of this one call. The proof that they do not overlap holds for the call and not for two operations whose order changes. So an operation that changes something is never written inside the inputs of another one that has a loan of it. | `lateNesting` | cases |
 | G5 | If two inputs of a call are places in one variable and one of them is for change, each is lent on its own: `swap(lendmut(row.unsafe_get(i))[], lendmut(row.unsafe_get(j))[])`. | `emit/call`; Mojo refuses the call without it | every build |
-| G6 | No loan is stored in a frame across a suspension, except as [part 5](05-tasks-and-threads.md#2-the-frame) says for a temporary. | `emit/field` | cases |
+| G6 | No loan is stored in a frame across a suspension, except as [part 5](05-tasks-and-threads.md#2-the-frame) says for a temporary. | the shared compiler, with the live places of each suspension; `emit/home`, which chooses the slots of the frame from them | cases |
 | G7 | A pointer in a function value or an interface value is one for reading. An untracked origin exists only inside the runtime, and there only for blocks whose end the runtime decides, and in the small closures for a library ([part 6](06-libraries.md#7-links-and-calls)). | the runtime. No name for an untracked origin stands in `tree/intrinsic`. | structure |
 
 **Why G3 asks for the order.** The shared compiler has proved the program in the order of core: that no source is moved, replaced or released while a loan of it is used. The backend can break this only by another order. In `let p: mut<A> = a; p = new A(5); return p.n;` the source is replaced through the loan itself, and that is right.
@@ -262,6 +264,7 @@ A chain of any length can be released: the release of a type that can contain it
 - **A container in a container**, such as a list of lists of values with a hook, has numbers and steps too, also outside of a group. All other planned types have the function `release`.
 - **A container of values whose release needs the loop**, such as a list of tasks, has numbers and steps in the same way, so the runtime has no second form of its functions. The step of a type that needs the loop has it as a second input: `step_3(mut releases: Releases, mut loop: Loop)`. `runsteps(releases)` calls the steps without it, and `runlooped(releases, loop)` calls all of them. The step of a task is `takefrom(place).release(loop)`.
 - **An environment** that has a value with steps and another planned value gives the type of the other one a number as well. All of them are entries of the list then, so the last capture ends first.
+- **A type with a number gives one to every container of it**, because the functions of the runtime call `release`, which it does not have. This rule and the one for environments can each lead to the other, so `layout/step` repeats both until nothing changes.
 - **An operation that takes elements out** of a list or a map gives them back if their type has steps, and the generated code releases them: `release_4(resizecut(xs, n, value), loop)`, and for a map the old value of `replace`.
 - **Numbers and not addresses.** Mojo 1.3.0 refuses a function whose address is needed to build the function itself, on any way through other functions ("function instantiation in parameter domain that recursively requires itself", P31). Direct calls in a circle are allowed. So a step is named by a number, as every other function that is chosen at run time ([part 4](04-functions.md#6-function-values)).
 - **Closing a chain of tasks** is not a release of this kind. It runs bodies of the program, and each body is a call ([part 5](05-tasks-and-threads.md#6-closing)).

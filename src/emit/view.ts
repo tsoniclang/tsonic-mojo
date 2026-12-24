@@ -10,7 +10,7 @@ import { readPassing, type TypeId } from "@types/type-rows";
 import { memberName } from "../layout/view.js";
 import { runtimeNewobject, runtimeNoclass, runtimeObjectof, runtimeViewobject } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
-import { intrinsicNoneType } from "../tree/intrinsic.js";
+import { intrinsicNever, intrinsicNoneType } from "../tree/intrinsic.js";
 import { appliedTo, runtimeCall } from "./apply.js";
 import { giveLoop } from "./closure.js";
 import { requirement, valueOf } from "./dispatch.js";
@@ -71,7 +71,8 @@ export function viewCall(frame: mut<Frame>, source: Source, variables: Variables
         // No value has this type.
         const result = operation.result;
         const row = result === null ? null : source.slot(result);
-        const form = row === null ? frame.link.plain(intrinsicNoneType) : contentType(frame.link, row.type, row.content);
+        const nothing = source.completes(id) ? intrinsicNoneType : intrinsicNever;
+        const form = row === null ? frame.link.plain(nothing) : contentType(frame.link, row.type, row.content);
         const never = appliedTo(frame.link, runtimeNoclass, form);
         finish(frame, source, variables, id, never);
         return;

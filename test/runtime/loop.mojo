@@ -3,7 +3,7 @@
 from std.ffi import external_call
 from std.sys import exit
 from tsonic_runtime.fault import Failure
-from tsonic_runtime.loop import Handler, Loop, Timer
+from tsonic_runtime.loop import Handler, Loop, Timer, state
 from tsonic_runtime.task import Pending, Signal, Work
 
 
@@ -71,15 +71,43 @@ struct Own(Handler):
         return UInt64(self.text.byte_length())
 
 
-struct Counts(Movable):
+struct Counts(Defaultable, Movable):
     var of: Dict[String, Int]
 
     def __init__(out self):
         self.of = {}
 
 
-def counts() -> Counts:
-    return Counts()
+struct Ended[number: Int](Defaultable, Movable):
+    """Says when it ends."""
+
+    var trace: Optional[Pointer[List[Int], MutUntrackedOrigin]]
+
+    def __init__(out self):
+        self.trace = None
+
+    def __deinit__(deinit self):
+        if self.trace:
+            self.trace.value()[].append(Self.number)
+
+
+def ended[number: Int]() -> Ended[number]:
+    return Ended[number]()
+
+
+def ends(mut checks: Checks):
+    """The states of the libraries end first, the last one first, and then the constants."""
+    var trace = List[Int]()
+    var at = Pointer(to=trace).unsafe_origin_cast[MutUntrackedOrigin]()
+    var loop = Loop()
+    state[Ended[1]](loop, 0)[].trace = at
+    loop.keep(5, ended[2])[].trace = at
+    state[Ended[3]](loop, 2)[].trace = at
+    loop.keep(1, ended[4])[].trace = at
+    state[Ended[5]](loop, 7)[].trace = at
+    _ = loop^
+    checks.that(trace == [5, 3, 1, 4, 2], "states end before constants, the last one first")
+    _ = trace^
 
 
 def table() -> List[String]:
@@ -271,7 +299,7 @@ def main() raises:
     var checks = Checks()
     var loop = Loop()
     checks.that(loop.keep(4, table)[][0] == "one" and loop.keep(4, table) == loop.keep(4, table), "a table is made once")
-    checks.that(count(loop.keep(1, counts)[], "a") == 1 and count(loop.keep(1, counts)[], "a") == 2, "a state stays")
+    checks.that(count(state[Counts](loop, 1)[], "a") == 1 and count(state[Counts](loop, 1)[], "a") == 2, "a state stays")
     try:
         times(checks, loop)
         signals(checks, loop)
@@ -280,6 +308,7 @@ def main() raises:
     except failure:
         checks.that(False, failure.text)
     descriptors(checks, loop)
+    ends(checks)
     # Work that still runs when the loop ends.
     loop.work(Text("late", 20000)).close(loop)
     _ = loop^

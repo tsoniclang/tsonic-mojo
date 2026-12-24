@@ -58,8 +58,12 @@ def last[T: Movable & Deinitable, //](values: List[T]) -> ref[values[0]] T:
     return values[len(values) - 1]
 
 
-struct Meter(Movable):
+# The struct of a state is `Defaultable`, and any other struct can be too.
+struct Meter(Defaultable, Movable):
     var sum: UInt32
+
+    def __init__(out self):
+        self.sum = 0
 
     def __init__(out self, start: UInt32):
         self.sum = start
@@ -78,3 +82,11 @@ struct Meter(Movable):
     @staticmethod
     def largest() -> UInt32:
         return UInt32.max
+
+
+def reset(mut meter: Meter):
+    meter.sum = 0
+
+
+def counted(mut counts: Counts, mut meter: Meter, label: String):
+    meter.sum += count(counts, label)

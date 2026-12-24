@@ -1,4 +1,4 @@
-import { Meter, count, last, later, mark, parse, sleep, twice } from "./clock";
+import { Meter, count, counted, last, later, mark, parse, reset, sleep, twice } from "./clock";
 import { kind } from "./files";
 import { depth } from "./files/deep";
 import { greeting } from "greeter";
@@ -33,6 +33,11 @@ function meters(): void {
     let meter = new Meter(3);
     meter.add(4);
     same("total", `${meter.total()}`, "7");
+    reset(meter);
+    counted(meter, "own");
+    counted(meter, "own");
+    same("counted", `${meter.total()}`, "3");
+    meter.add(4);
     let meters: Meter[] = [move(meter), new Meter(1)];
     meters[1].add(1);
     same("total", `${meters[0].total() + meters[1].total()} ${Meter.largest()}`, "9 4294967295");

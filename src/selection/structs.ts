@@ -9,13 +9,13 @@ import type { Slot } from "@core/slot";
 import type { Verified } from "@core/verified";
 import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import type { BodyList } from "@program/body-list";
 import type { Program } from "@program/program";
 import type { Reach } from "@program/reach";
 import type { ModuleId } from "@source/project";
 import { kindCallable, kindRecord, kindSequence, kindUnion } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { ownStruct } from "../layout/class.js";
+import type { Layout } from "../layout/layout.js";
 import { dispatched } from "../layout/union.js";
 import { concat, decimal } from "../platform/format.js";
 import type { TakenNames } from "./taken.js";
@@ -62,10 +62,12 @@ function partsOf(program: Program): Graph {
 }
 
 // By type: one if a function, a constant or another such type of the output names it.
-function usedTypes(program: Program, reach: Reach, bodies: BodyList): Uint32Vector {
+function usedTypes(program: Program, reach: Reach, layout: Layout): Uint32Vector {
     let used = zeros(program.types.count());
     for (let position: uint32 = 0; position < reach.bodies.count(); position += 1) {
-        const code: borrow<Verified> = bodies.code(program, reach.bodies.at(position));
+        const code: borrow<Verified> = layout.bodies.code(program, reach.bodies.at(position));
+        // No slot has the result of a generator, and only a caller has the one of a function that never returns.
+        used.replace(layout.result(program, reach.bodies.at(position)).position, 1);
         for (let slot: uint32 = 0; slot < code.body.rows.slots.count(); slot += 1) used.replace(code.body.rows.slots.at(new Id<Slot>(slot)).type.position, 1);
         for (let place: uint32 = 0; place < code.body.rows.places.count(); place += 1) used.replace(code.body.rows.places.at(new Id<Place>(place)).type.position, 1);
     }
@@ -102,10 +104,10 @@ export class OutputStructs {
     // By type: one if the output names it.
     private used: Uint32Vector;
 
-    constructor(program: Program, reach: Reach, bodies: BodyList, names: mut<TakenNames>) {
+    constructor(program: Program, reach: Reach, layout: Layout, names: mut<TakenNames>) {
         this.rows = createList<StructName>();
         this.positions = zeros(program.types.count());
-        this.used = usedTypes(program, reach, bodies);
+        this.used = usedTypes(program, reach, layout);
         let records: uint32 = 0;
         let unions: uint32 = 0;
         let callables: uint32 = 0;

@@ -7,7 +7,7 @@ import type { Write } from "@core/transfer";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { emptyField, fieldAt, fieldRun } from "../layout/class.js";
 import type { Expression } from "../tree/expression.js";
-import { Assign } from "../tree/statement.js";
+import { Assign, Evaluate } from "../tree/statement.js";
 import { newObject } from "./apply.js";
 import { elements, filled } from "./array.js";
 import { integer, member, named } from "./expression.js";
@@ -63,6 +63,8 @@ export function complete(frame: mut<Frame>, source: Source, variables: Variables
         inputs.append(named(frame.link.tree, field.name, value));
     }
     const value = newObject(frame.link, object, move(inputs));
+    // The shared compiler counts the `Complete` as a use, so it is the only one of an object that could be nested.
+    if (source.nested(operation.object)) return frame.statement(new Evaluate(value, false));
     give(frame, source, variables, operation.object, new Result(value, false));
 }
 

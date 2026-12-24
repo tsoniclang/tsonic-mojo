@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { cpSync, readdirSync } from "node:fs";
 import test from "node:test";
-import { buildMojo, join, limited, scratch } from "./support/build.mjs";
+import { buildMojo, join, limited, production, scratch } from "./support/build.mjs";
 import { writePatterns } from "./support/patterns.mjs";
 
 // The options that decide about results are those of the output (src/project/options.ts).
-const folder = scratch("runtime"), options = ["-I", folder, "--fp-mode", "contract=off"];
+const folder = scratch("runtime"), options = ["-I", folder, ...production];
 cpSync("dist/mojo/tsonic_runtime", join(folder, "tsonic_runtime"), { recursive: true });
 cpSync("test/runtime", folder, { recursive: true });
 

@@ -190,5 +190,7 @@ export function structForm(link: mut<Link>, type: TypeId, copies: CopyForm): Str
         const error = plain && link.layout.releasing.throws(type) ? link.runtimeType(runtimeFailure) : null;
         end = new StructEnd(trait, error);
     }
+    // A sequence has only the address of its frame.
+    if (link.program.types.kind(type).same(kindSequence)) return new StructForm(false, false, copies, end, null);
     return new StructForm(readsLoans(link, type), changesLoans(link, type), copies, end, null);
 }

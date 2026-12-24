@@ -7,6 +7,8 @@
     "parse": {"requires": "nothing", "inputs": [{}], "thread": "program"},
     "last": {"requires": "nothing", "inputs": [{"escapes": "result"}], "thread": "program"},
     "mark": {"fails": false, "requires": "nothing", "inputs": [{"escapes": "no"}], "thread": "program"},
+    "reset": {"fails": false, "requires": "nothing", "inputs": [{"escapes": "no"}], "thread": "program"},
+    "counted": {"fails": false, "requires": "nothing", "inputs": [{"escapes": "no"}, {}], "thread": "program"},
     "Meter.constructor": {"fails": false, "requires": "nothing", "inputs": [{}], "thread": "program"},
     "Meter.add": {"requires": "nothing", "inputs": [{}], "thread": "program", "receiver": {"escapes": "no"}},
     "Meter.total": {"fails": false, "requires": "nothing", "inputs": [], "thread": "program", "receiver": {"escapes": "no"}},

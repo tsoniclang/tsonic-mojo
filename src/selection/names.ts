@@ -3,10 +3,10 @@ import type { Instance } from "@core/function";
 import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
 import { type borrow, Error, move, type owned, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
-import type { BodyList } from "@program/body-list";
 import type { ModuleConstant } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { Reach } from "@program/reach";
+import type { Layout } from "../layout/layout.js";
 import { concat } from "../platform/format.js";
 import { Callables } from "./callables.js";
 import { ClosureNames } from "./closures.js";
@@ -31,7 +31,7 @@ export class OutputNames {
     private instances: List<string | null>;
     private constants: List<string | null>;
 
-    constructor(program: Program, reach: Reach, bodies: BodyList, functions: owned<FunctionLinks>) {
+    constructor(program: Program, reach: Reach, layout: Layout, functions: owned<FunctionLinks>) {
         this.functions = move(functions);
         this.instances = createList<string | null>();
         this.constants = createList<string | null>();
@@ -39,7 +39,7 @@ export class OutputNames {
         // In every module of Mojo `main` is the start of a program, and it cannot raise an error of our type.
         for (let position: uint32 = 0; position < program.rows.modules.count(); position += 1) names.take(position, "main");
         // A class keeps its name before a function gets it.
-        const structs = new OutputStructs(program, reach, bodies, names);
+        const structs = new OutputStructs(program, reach, layout, names);
         const constructors = new Constructors(program, reach);
         this.modules = new OutputModules(program, reach, structs, constructors);
         for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
@@ -52,9 +52,9 @@ export class OutputNames {
             const wanted = constantName(program, row);
             appendRow<string | null>(this.constants, reach.constants.at(position) === 0 ? null : names.free(row.module.position, wanted));
         }
-        this.closures = new ClosureNames(program, reach, bodies, names);
-        this.callables = new Callables(program, reach, bodies);
-        this.frames = new FrameNames(program, reach, bodies, names);
+        this.closures = new ClosureNames(program, reach, layout.bodies, names);
+        this.callables = new Callables(program, reach, layout.bodies);
+        this.frames = new FrameNames(program, reach, layout.bodies, names);
         this.structs = move(structs);
         this.constructors = move(constructors);
     }

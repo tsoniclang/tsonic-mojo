@@ -78,8 +78,9 @@ def wrongarm() -> Never:
     abort("A defect of the compiler: a union without this arm")
 
 
-def noclass[T: AnyType]() -> T:
-    """The result of a call through an interface that no class of the program has. No value has such a type, so nothing makes this call."""
+def noclass[T: AnyType]() raises Failure -> T:
+    """The result of a call through an interface that no class of the program has. No value has such a type, so nothing makes this call.
+    Like every call through an interface it can fail for Mojo."""
     abort("A defect of the compiler: a value of an interface without a class")
 
 

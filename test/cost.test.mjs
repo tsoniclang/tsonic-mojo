@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join as pathOf } from "node:path";
 import test from "node:test";
-import { buildMojo, join, limited, scratch } from "./support/build.mjs";
+import { buildMojo, join, limited, production, scratch } from "./support/build.mjs";
 import { compileFolder, write } from "./support/program.mjs";
 
 const rounds = 15;
@@ -63,7 +63,7 @@ for (const [group, functions] of Object.entries(groups)) test("the cost of " + g
     const output = compileFolder("test/cost/" + group, { library: true }), blocks = pathOf(scratch("blocks"), "blocks.o");
     assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
     write(output.folder, "measure.mojo", measurement(functions));
-    const program = buildMojo(join(output.folder, "measure.mojo"), ["-I", output.folder, "--fp-mode", "contract=off", "-D", "TSONIC_BUILD", "-Xlinker", blocks]);
+    const program = buildMojo(join(output.folder, "measure.mojo"), ["-I", output.folder, ...production, "-Xlinker", blocks]);
     const { code, out, errors } = limited(program, []);
     assert.equal(code, 0, out + errors);
     const found = new Map(out.trim().split("\n").map(line => line.split(" ")).map(([name, whose, time, made, result]) => [name + " " + whose, { time: Number(time), made: Number(made), result }]));

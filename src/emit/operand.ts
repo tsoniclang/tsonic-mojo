@@ -1,7 +1,7 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Call } from "@core/call";
-import type { Constant } from "@core/constant";
+import { CallableConstant, type Constant } from "@core/constant";
 import type { OperationId } from "@core/operation";
 import type { Operand, Taken } from "@core/place";
 import type { SlotId } from "@core/slot";
@@ -195,6 +195,8 @@ export function plainCall(frame: mut<Frame>, source: Source, id: OperationId, op
 // The type of the program of an input.
 export function inputType(source: Source, operation: Call, position: uint32): TypeId {
     const value = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
-    if (is<Id<Constant>>(value)) throw new Error("Expected a value with a slot");
-    return source.slot(value).type;
+    if (!is<Id<Constant>>(value)) return source.slot(value).type;
+    const constant = source.program.rows.constants.at(value);
+    if (!is<CallableConstant>(constant)) throw new Error("Expected a value with a slot or a function");
+    return constant.type;
 }

@@ -12,7 +12,7 @@ import { intrinsicInt, intrinsicString, intrinsicStringSpan, intrinsicUInt } fro
 import { Handler, Protect, Raise, type Statement } from "../tree/statement.js";
 import type { Type } from "../tree/type.js";
 import { runtimeCall2, runtimeCalls } from "./apply.js";
-import { type ExpressionId, integer, invoke, invoke1, load, member, method2, reference, typeValue } from "./expression.js";
+import { type ExpressionId, integer, invoke, invoke1, invoke2, load, member, reference, typeValue } from "./expression.js";
 import { literal } from "./frame.js";
 import type { Link } from "./link.js";
 import { valueType } from "./typing.js";
@@ -35,7 +35,7 @@ function ofType(link: mut<Link>, type: Id<Type>, value: ExpressionId): Expressio
     return invoke1(link.tree, callee, value);
 }
 
-// loop.keep(12, state[Counts])[]
+// state[Counts](loop, 12)[]
 function stateOf(link: mut<Link>, loop: ExpressionId, row: FunctionLink, name: string): ExpressionId {
     const position = link.layout.bits.behind() + link.names.functions.state(row.module, name);
     const number = integer(link.tree, position);
@@ -44,8 +44,8 @@ function stateOf(link: mut<Link>, loop: ExpressionId, row: FunctionLink, name: s
     types.append(link.plain(struct));
     const run = link.tree.types.run(types);
     const maker = link.runtime(runtimeState);
-    const make = link.tree.expressions.add(new Specialize(maker, run));
-    const pointer = method2(link.tree, loop, "keep", number, make);
+    const callee = link.tree.expressions.add(new Specialize(maker, run));
+    const pointer = invoke2(link.tree, callee, loop, number);
     return load(link.tree, pointer, true);
 }
 

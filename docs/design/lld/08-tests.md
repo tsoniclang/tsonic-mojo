@@ -37,10 +37,11 @@ The tests run after a piece of work is written, not after each change.
 
 ## 3. Shared cases
 
+- **Every accepted case has an output**, also without a call: a case in which something is only declared shows forms that no call needs. A case that exports two functions under one name is compiled once for each of them, because both together are refused ([part 1](01-output.md#3-exports-and-names)). A case with functions of a library gets links with invented names, since nobody builds it.
 - The cases of the shared compiler that have calls are compiled, and their results compared. All of them run twice: as a user builds them, and with `-O1` and the address checker. No call may leave a block of the heap behind.
 - A case that Mojo refuses is taken out of the program with its first error, and the others are built again. So one run shows every failure.
 - Many cases are joined into one program, because each build takes 3 s before it compiles anything (P13). Each case has its own folder of modules in it. Records and unions of each case are in a module of that folder.
-- The joined program is built with the options of [part 1](01-output.md#9-files-of-a-build), as a user builds it.
+- Both programs are built with the options of [part 1](01-output.md#9-files-of-a-build), which `support/build` has for every test.
 - **No list of exceptions.** A refusal, a failure of `mojo build` and a wrong result always fail.
 - **When a waiting body goes on.** Mojo goes on at once if the task has ended ([part 5](05-tasks-and-threads.md)), and the language leaves this to the platform. In the shared cases nothing else than a task of the program is waited for. So with the runtime of a user no task of a case would be closed while it waits, and the cases that expect the errors of its cleanup would show nothing. `support/turns` changes the copy of `frame.mojo` for these cases: `waits` puts the body into the queue once also if the task has ended. So every point of a case is left and entered again. The programs and the tests of the runtime use the runtime as it is.
 

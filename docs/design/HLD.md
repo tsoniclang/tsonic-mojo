@@ -31,7 +31,7 @@ The language is described in the [specification](https://github.com/tsoniclang/t
 | --- | --- | --- | --- |
 | what is emitted, into which file, under which name, with which link | `src/selection` | links, modules, names | [1](lld/01-output.md) |
 | how each type and each loan is represented | `src/layout` | types of Mojo | [2](lld/02-values.md), [3](lld/03-loans-and-releases.md) |
-| operations to statements; then the rules for loans are checked | `src/emit` | a tree for each module | [3](lld/03-loans-and-releases.md), [4](lld/04-functions.md), [5](lld/05-tasks-and-threads.md) |
+| operations to statements, in a form that keeps the rules for loans | `src/emit` | a tree for each module | [3](lld/03-loans-and-releases.md), [4](lld/04-functions.md), [5](lld/05-tasks-and-threads.md) |
 | Mojo as data | `src/tree` | | [1](lld/01-output.md#4-tree) |
 | text | `src/printer` | the text of each module | [1](lld/01-output.md#5-printer) |
 | the order of the steps, start file, options, manifest | `src/project` | the files | [1](lld/01-output.md#9-files-of-a-build) |
@@ -48,7 +48,7 @@ The [tests](lld/08-tests.md) are part 8.
 
 `/` needs no check for zero here, because `Program` says that it cannot fail. `quotient` is a function of the runtime, because `//` of Mojo rounds down.
 
-**Two compilers check the ownership.** The shared compiler proves the plan of releases. For every type with a planned release Mojo checks the printed plan again: a forgotten release, a double release and a use after a move are errors of `mojo build` (P1). Loans are different: with a wildcard origin Mojo does not check whether a loan outlives its source. The shared compiler has proved it, and the output keeps to the proof by the rules of [part 3](lld/03-loans-and-releases.md#5-rules-for-loans).
+**Two compilers check the ownership.** The shared compiler proves the plan of releases. For a type with a planned release and no destructor Mojo checks the printed plan again: a forgotten release, a double release and a use after a move are errors of `mojo build` (P1). It cannot do so for an owner in a `Space` or a `Keep`, which Mojo does not follow, nor for an owner whose destructor is right and only has to run at the moment of the plan. There the facts of the shared compiler and the tests of the order of releases are the proof. Loans are different: with a wildcard origin Mojo does not check whether a loan outlives its source. The shared compiler has proved it. No pass checks it again: each rule that keeps the output to the proof has one owner in the code, listed in [part 3](lld/03-loans-and-releases.md#5-rules-for-loans).
 
 **The same structure as the other targets.** The folders, their order, the headings of the design and the names of files with the same task are those of `tsonic-cil`. When a file changes its owner, one representative operation is followed through all targets, for example a write that replaces a resource: its release list comes from the checked operation, layout says how the resource is stored, emit orders release and store, the printer only prints.
 

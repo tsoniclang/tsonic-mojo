@@ -11,3 +11,5 @@ export declare class Meter {
     static largest(): uint32;
 }
 export declare function mark(text: string): void;
+export declare function reset(meter: mut<Meter>): void;
+export declare function counted(meter: mut<Meter>, label: string): void;

@@ -140,12 +140,12 @@ Each thread that runs async code has one `Loop`. When nothing can go on, the thr
                    places:  slot -> { turn, waiter }     what waits for something outside
                    inbox:   outcomes in the order in which they arrive, with one lock
                    times:   a heap of the times that are waited for
-                   kept:    constants and states of libraries, made at their first use
+                   made:    constants and states of libraries by their number, made at their first use
     struct Token:  slot, turn
 
 - **One turn** of the loop steps one frame of `ready`, or handles one entry of the inbox, which puts the frame that waits for it into `ready`.
 - **An entry** in the inbox is a token with a result, an error, or only a sign. The loop takes all entries out in one step of the lock, and handles them in the order in which they arrived.
-- **A token** names one wait of one task. It is not an address. `turn` of the slot goes up when a wait begins, when its outcome is delivered, and when the task ends or is closed. A token is good only while its `turn` is the one of the slot. So a wait gets exactly one outcome. A second wake for it, a wake for an earlier wait of the same live task, and a wake after a close find another number and do nothing, also if the slot has a new task by then (P22).
+- **A token** names one wait of one task. It is not an address. `turn` of the slot goes up when its wait is over: its outcome was taken, or it was closed. A token is good only while its `turn` is the one of the slot, and only until an outcome has arrived. So a wait gets exactly one outcome. A second wake for it, a wake for an earlier wait of the same live task, and a wake after a close find another number and do nothing, also if the slot has a new task by then (P22).
 - **A sender on the same thread**, such as a library that calls back during a call, puts its entry into the inbox like every other. No task goes on inside a call of the program.
 - **The loop is an input.** Mojo has no variables outside of functions. A function gets the loop as a hidden first input if it can start a task, also in a release, or if it reaches a constant that the loop keeps ([part 2](02-values.md#11-constants)), both also through what it calls. `Program` says which functions these are. The function that calls a function value or an interface value has it if one of its branches needs it ([part 4](04-functions.md#6-function-values)).
 - **An exported function** that needs the loop has it as a visible first input: `def load(mut loop: Loop, name: String)`. Code of Mojo makes a loop for its thread with `newloop` and passes it. So such a function cannot be called without one.
@@ -154,7 +154,7 @@ Each thread that runs async code has one `Loop`. When nothing can go on, the thr
 
 **When the loop may sleep.** The loop counts what it waits for: descriptors, times and senders. Each is counted before the call that began it returns, and it ends once: by its outcome or by the close of its wait. A sender cannot be lost, because one that goes away gives an error. If a task is left, no frame is ready and nothing is counted, nothing can bring the outcome, and the loop reports it as an error of the program ([section 11](#11-an-entry-that-waits)).
 
-**The end.** The loop closes the inbox and takes everything out, in one step. The values are released after the lock is given back, because a release can run code of the program. Then the states of the libraries are released, the last one first, and the constants after them.
+**The end.** The loop closes the inbox and takes everything out, in one step. The values are released after the lock is given back, because a release can run code of the program. Then the states of the libraries are released, the last one first, and the constants after them, because a state can still use a constant. So the loop has a list of each, and one table of addresses for both.
 
 ## 6. Closing
 
@@ -290,7 +290,7 @@ On Linux a process (`pidfd_open`), a signal (`signalfd`) and a change of a folde
     def count(mut counts: Counts, label: String) -> UInt32: …
 
 - The state is a struct of the same native file that is `Defaultable`. A function that needs it has it as an input for change before those of its declaration. There is one value for each thread and struct. It is made at the first call and released once with the loop.
-- **The place has a number** that the backend gives while it writes the output, so a call finds it without a search. It is a place like that of a constant which the loop keeps ([part 2](02-values.md#11-constants)): `count(loop.keep(3, state[Counts])[], label)`.
+- **The place has a number** that the backend gives while it writes the output, so a call finds it without a search. It is a place like that of a constant which the loop keeps ([part 2](02-values.md#11-constants)): `count(state[Counts](loop, 3)[], label)`.
 - No native file has a function as an input ([part 6](06-libraries.md#5-forms)), so none is called again while it changes its state.
 - **A function that begins a wait can raise**, which is an error of the call and not of the task.
 - A function that needs neither the loop nor a state gets nothing. For all others the caller has the loop as an input, which `Callers` of `Program` finds from the external functions that the backend marks.

@@ -3,19 +3,19 @@ import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
 import type { ClosureId, ClosureKey, DeliveryId, DeliveryKey, ExternalId, ExternalKey, InstanceId, InstanceKey } from "@core/key";
 import type { CallSignature } from "@core/signature";
-import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
-import { kindNever, kindSlice } from "@types/domains";
+import { kindNever, kindSlice, kindVoid } from "@types/domains";
 import type { PassingMode, TypeId } from "@types/type-rows";
 import { plainType } from "../layout/shape.js";
 import { memberName, releaseName } from "../layout/view.js";
 import { concat } from "../platform/format.js";
-import { runtimeFailure, runtimeKnown, runtimeKnownview, runtimeNoobject, runtimeTakeobject } from "../runtime/catalog.js";
+import { runtimeFailure, runtimeKnown, runtimeKnownview, runtimeNoobject, runtimeTakeobject, runtimeUnreached } from "../runtime/catalog.js";
 import type { Callable } from "../selection/callables.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, receiver } from "../tree/expression.js";
-import { intrinsicNoneType, intrinsicUInt32 } from "../tree/intrinsic.js";
+import { intrinsicNever, intrinsicNoneType, intrinsicUInt32 } from "../tree/intrinsic.js";
 import { copyBits, Method, StructField, StructItem } from "../tree/item.js";
 import { operatorEqual } from "../tree/operator.js";
 import { Parameter, Routine } from "../tree/routine.js";
@@ -45,6 +45,19 @@ export function requirement(link: Link, type: TypeId, position: uint32): CallSig
     const functions = link.program.rows.deliveries.at(target).functions;
     return link.program.rows.instances.at(link.program.rows.pool.at(functions, position)).signature;
 }
+
+// What a call gives: a value, nothing, or it never comes back.
+class GivenResult implements ImplicitlyCopyable {
+    private readonly number: uint32;
+
+    constructor(number: uint32) { this.number = number; }
+
+    same(other: GivenResult): boolean { return this.number === other.number; }
+}
+
+const givesValue = new GivenResult(0);
+const givesNothing = new GivenResult(1);
+const givesNever = new GivenResult(2);
 
 // One function with a branch for each number. It has the inputs that the program gives, without the object.
 class Dispatch {
@@ -103,18 +116,26 @@ class Dispatch {
     }
 
     // One call, and the end of the function.
-    calls(this: mut<Dispatch>, row: Callable, last: boolean, value: ExpressionId, gives: boolean): void {
+    calls(this: mut<Dispatch>, row: Callable, last: boolean, value: ExpressionId, gives: GivenResult): void {
         const target = row.target;
         let inside = new IdList<Statement>();
-        inside.append(this.link.tree.addStatement(gives ? new Return(value) : new Evaluate(value, true)));
+        inside.append(this.link.tree.addStatement(gives.same(givesValue) ? new Return(value) : new Evaluate(value, true)));
         if (is<Id<ExternalKey>>(target) && this.link.names.functions.at(target).needs.raises) {
             const place = foreignPlace(this.link, target);
             const statement = caught(this.link, move(inside), place);
             inside = new IdList<Statement>();
             inside.append(this.link.tree.addStatement(statement));
         }
-        if (!gives && !last) inside.append(this.link.tree.addStatement(new Return(null)));
+        if (gives.same(givesNothing) && !last) inside.append(this.link.tree.addStatement(new Return(null)));
         this.branch(row.number, !last, inside);
+    }
+
+    // For a type without a function in the output: there is no value to call.
+    nothing(this: mut<Dispatch>): void {
+        const unreached = this.link.runtime(runtimeUnreached);
+        const callee = reference(this.link.tree, unreached);
+        const call = invoke0(this.link.tree, callee);
+        this.statements.append(this.link.tree.addStatement(new Evaluate(call, true)));
     }
 
     // The function, with what follows if no branch was taken.
@@ -139,10 +160,15 @@ function giveLoop(dispatch: Dispatch, inputs: mut<IdList<Expression>>, looped: b
     inputs.append(loop);
 }
 
-// Null for a function that gives nothing or never ends.
+// Null for a function that gives nothing.
 function givenType(link: mut<Link>, type: TypeId, owned: boolean, change: boolean): Id<Type> | null {
-    if (link.program.types.kind(type).same(kindNever)) return null;
+    if (link.program.types.kind(type).same(kindNever)) return link.plain(intrinsicNever);
     return resultType(link, type, owned, change);
+}
+
+function resultOf(link: Link, type: TypeId): GivenResult {
+    const kind = link.program.types.kind(type);
+    return kind.same(kindNever) ? givesNever : kind.same(kindVoid) ? givesNothing : givesValue;
 }
 
 // def call(self, …) raises Failure -> R
@@ -152,6 +178,7 @@ function calling(link: mut<Link>, type: TypeId): Method {
     const owned = access.value();
     const change = access.mutable();
     const result = givenType(link, given, owned, change);
+    const gives = resultOf(link, given);
     const inputs = link.program.types.parameterCount(type);
     const rows = link.names.callables.of(type);
     let dispatch = new Dispatch(link);
@@ -187,14 +214,15 @@ function calling(link: mut<Link>, type: TypeId): Method {
             dispatch.passes(inputs, count);
             const place = foreignPlace(dispatch.link, target);
             const value = foreignCall(dispatch.link, dispatch.loop, target, inputs, place);
-            dispatch.calls(row, position + 1 === rowCount(rows), value, result !== null);
+            dispatch.calls(row, position + 1 === rowCount(rows), value, gives);
             continue;
         }
         if (callee === null) throw new Error("Expected a function");
         const name = reference(dispatch.link.tree, callee);
         const value = invoke(dispatch.link.tree, name, inputs);
-        dispatch.calls(row, position + 1 === rowCount(rows), value, result !== null);
+        dispatch.calls(row, position + 1 === rowCount(rows), value, gives);
     }
+    if (rowCount(rows) === 0) dispatch.nothing();
     return dispatch.finish("call", conventionRead, result, true);
 }
 
@@ -215,6 +243,7 @@ function received(dispatch: mut<Dispatch>, concrete: TypeId, owned: boolean): Ex
 // def call_0(self, …) raises Failure -> R
 function requiring(link: mut<Link>, type: TypeId, position: uint32, signature: CallSignature): Method {
     const result = givenType(link, signature.result, signature.content.owned(), signature.content.mutable());
+    const gives = resultOf(link, signature.result);
     const rows = link.names.callables.of(type);
     let dispatch = new Dispatch(link);
     if (dispatch.link.layout.requirementLooped(dispatch.link.program, type, position)) dispatch.takesLoop();
@@ -241,7 +270,7 @@ function requiring(link: mut<Link>, type: TypeId, position: uint32, signature: C
         const callee = dispatch.link.instance(id);
         const name = reference(dispatch.link.tree, callee);
         const value = invoke(dispatch.link.tree, name, inputs);
-        dispatch.calls(row, index + 1 === rowCount(rows), value, result !== null);
+        dispatch.calls(row, index + 1 === rowCount(rows), value, gives);
     }
     return dispatch.finish(memberName(position), conventionRead, result, true);
 }
@@ -296,7 +325,7 @@ export function writeDispatch(link: mut<Link>, type: TypeId): void {
     if (link.layout.views.counts(type)) fields.append(link.tree.fields.add(new StructField(countName, code)));
     let methods = new IdList<Method>();
     const used = rowCount(link.names.callables.of(type)) !== 0;
-    if (used && seen === null) {
+    if (seen === null) {
         const method = calling(link, type);
         methods.append(link.tree.methods.add(method));
     }

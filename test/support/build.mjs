@@ -8,6 +8,9 @@ const cores = 6, seconds = 600;
 const limits = ["--user", "--scope", "-q", "-p", "MemoryMax=8G", "-p", "MemorySwapMax=0", "-p", "TasksMax=400",
     "taskset", "-c", "0-" + (cores - 1), "timeout", String(seconds)];
 
+// The options of a build for a user. `programs.test.mjs` compares them with those of an output.
+export const production = ["--fp-mode", "contract=off", "-D", "TSONIC_BUILD"];
+
 // A new folder for the files of a test.
 export function scratch(name) {
     mkdirSync(resolve(".temp"), { recursive: true });

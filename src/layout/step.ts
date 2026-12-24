@@ -33,17 +33,12 @@ export class Steps {
         this.numbers = zeros(program.types.count());
         this.last = 0;
         let marks = zeros(program.types.count());
-        for (let position: uint32 = 0; position < program.types.count(); position += 1) {
+        for (let position: uint32 = 0; position < marks.count(); position += 1) {
             const type = new Id<TypeRow>(position);
-            if (program.types.open(type) || !releasing.has(type)) continue;
-            const inside = insideOf(program, type);
-            if (releasing.group(type) !== null) marks.replace(position, 1);
-            else if (inside !== null && releasing.has(inside) && (tasks.release(inside) || kept.release(inside) || !called(program, releasing, inside))) {
-                marks.replace(position, 1);
-                marks.replace(inside.position, 1);
-            }
+            if (!program.types.open(type) && releasing.has(type) && releasing.group(type) !== null) marks.replace(position, 1);
         }
-        while (beside(program, releasing, marks)) {}
+        // Each of the two rules can give the other one something to do.
+        while (around(program, releasing, new Needs(tasks, kept), marks) || beside(program, releasing, marks)) {}
         for (let position: uint32 = 0; position < marks.count(); position += 1) {
             if (marks.at(position) === 0) continue;
             this.last += 1;
@@ -58,6 +53,35 @@ export class Steps {
     }
 
     any(): boolean { return this.last !== 0; }
+}
+
+// What says which releases need the loop.
+class Needs {
+    readonly tasks: borrow<Reached, tasks>;
+    readonly kept: borrow<Reached, kept>;
+
+    constructor(tasks: Reached, kept: Reached) {
+        this.tasks = tasks;
+        this.kept = kept;
+    }
+
+    has(type: TypeId): boolean { return this.tasks.release(type) || this.kept.release(type); }
+}
+
+// Marks the containers of values that the runtime cannot release by a call, and these values. Gives whether there was one.
+function around(program: Program, releasing: Releasing, needs: Needs, marks: mut<Uint32Vector>): boolean {
+    let found = false;
+    for (let position: uint32 = 0; position < program.types.count(); position += 1) {
+        const type = new Id<TypeRow>(position);
+        if (marks.at(position) !== 0 || program.types.open(type) || !releasing.has(type)) continue;
+        const inside = insideOf(program, type);
+        if (inside === null || !releasing.has(inside)) continue;
+        if (marks.at(inside.position) === 0 && !needs.has(inside) && called(program, releasing, inside)) continue;
+        marks.replace(position, 1);
+        marks.replace(inside.position, 1);
+        found = true;
+    }
+    return found;
 }
 
 // Marks the planned captures beside one that is marked: a call would come before the steps of the captures in front of it. Gives
