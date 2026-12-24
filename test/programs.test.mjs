@@ -13,6 +13,7 @@ assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks])
 const programs = [
     ["primes", 0, []], ["nulls", 0, []], ["holes", 0, ["address"]], ["lent", 0, ["address"]], ["foreign", 0, ["address"]], ["deep", 0, ["address"]], ["weak", 0, ["address"]], ["closing", 1, ["address"]], ["early", 1, []],
     ["fault", 1, []], ["tasks", 0, ["address", "thread"]], ["latefault", 1, ["address"]], ["stuck", 1, ["address"]],
+    ["handler", 1, ["address"]], ["cleanup", 1, ["address"]],
     ["loops", 0, ["address", "thread"]],
 ];
 

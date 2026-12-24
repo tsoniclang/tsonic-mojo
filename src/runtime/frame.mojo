@@ -408,10 +408,13 @@ def answers[T: Deinitable & Movable](number: UInt32, var pending: Pending[T], mu
 
 
 def finish[T: Movable](var task: Task[T], mut loop: Loop, place: StaticString) raises Failure -> T:
-    """Runs the loop until the task has ended."""
+    """Runs the loop until the task has ended. If the loop fails first, the task is closed, and an error of its cleanup goes first."""
     var at = task^.leave()
-    while not headat(at).answered:
-        if not loop.turn():
-            endframe(at, loop)
-            raise Failure("Nothing can end this wait", place)
+    try:
+        while not headat(at).answered:
+            if not loop.turn():
+                raise Failure("Nothing can end this wait", place)
+    except failure:
+        endframe(at, loop)
+        raise failure^
     return taketask[T](at, loop)

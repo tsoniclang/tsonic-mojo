@@ -6,5 +6,5 @@ const row = (module, name, inputs, link = name) => ({
 
 export const functions = [
     row("console", "print", 1, "line"), row("later", "print", 1, "line"), row("later", "sleep", 1), row("later", "twice", 1),
-    row("later", "lost", 0), row("later", "refused", 0), row("later", "never", 0),
+    row("later", "lost", 0), row("later", "refused", 0), row("later", "never", 0), row("later", "fail", 1),
 ];

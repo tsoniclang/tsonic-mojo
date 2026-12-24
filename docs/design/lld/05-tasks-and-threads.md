@@ -274,7 +274,7 @@ On Linux a process (`pidfd_open`), a signal (`signalfd`) and a change of a folde
 - A function that begins something keeps no loan of an input. It takes copies.
 - `Work`, its result and what a `Sender` sends change their thread. The author states that they can.
 - `run` and a sender have no `Loop` and call nothing of the program.
-- A failure of a `Handler` ends the program like an error of `main` that nobody caught.
+- A failure of a `Handler` ends the program like an error of `main` that nobody caught. It leaves `loop.turn()`, so whoever turns the loop closes what it waits for, once, before the failure goes on: `finish` the frame of `main`, `loop.finish` its `Pending`.
 
 **Waiting.** The loop sleeps in `epoll_pwait2` until the earliest time. A descriptor is registered at its first wait. The inbox has an `eventfd` with which another thread wakes the loop. Both are made at the first wait for something outside, so a program without one opens nothing. After waking the loop handles the inbox, then the descriptors, then the times. A program must not rely on this order. macOS needs `kqueue` in the same place.
 
@@ -337,6 +337,7 @@ The signature of the entry says whether it gives a task, not the form of its bod
             report(failure)
 
 - **An error that nobody caught** is written as `Error: <text>` with its place to the error output, and the exit code is 1. `main` of Mojo could only raise its own `Error`. The report comes after the cleanup, because it ends the process. A failure after a wait gives the same text, place and code as one before it.
+- **If the loop fails while `main` waits**, because of a `Handler` or a wait that nothing can end, `finish` closes the task of `main` with all of its cleanup and then gives the failure on. If the cleanup fails too, its error is reported instead, as for every `finally` that fails.
 - **A wait that nothing can end** ([section 5](#5-the-loop-of-a-thread)) is reported in the same way. As long as a registration is there, the program sleeps without a limit of time.
 - A library as output has no start file.
 
@@ -350,6 +351,7 @@ The signature of the entry says whether it gives a task, not the form of its bod
 | every state of the table in section 6 that a program can reach, with and without an error in the cleanup | programs: `closing` |
 | an item that nobody took, with frames written by hand | runtime: `frame` |
 | an entry that fails before it waits, fails later, fails and closes a task that fails too, waits for something that nothing can end | programs: `early`, `latefault`, `closing`, `stuck` |
+| a handler that fails while tasks, a sequence and a loop over it wait, with a cleanup that works and with one that fails too | programs: `handler`, `cleanup` |
 | an exported function with the loop as an input, called from Mojo, with one loop on each of two threads; with both checkers | programs: `loops` |
-| a sender that goes away, two waits for one descriptor, a closed pipe, a number of a descriptor that is used again, a regular file, 200 results of threads, work that fails, work that is closed while it runs, work that runs when the loop ends, a handler that fails or cancels itself, a state | runtime: `loop` |
+| a sender that goes away, two waits for one descriptor, a closed pipe, a number of a descriptor that is used again, a regular file, 200 results of threads, work that fails, work that is closed while it runs, work that runs when the loop ends, a handler that fails, also during a wait, or cancels itself, a state | runtime: `loop` |
 | items of a sequence, five nested awaits | cost |

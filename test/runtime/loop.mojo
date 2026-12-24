@@ -256,6 +256,14 @@ def handlers(mut checks: Checks, mut loop: Loop) raises Failure:
     except failure:
         error = failure.text
     checks.that(error == "the handler failed" and loop.waiting == 0, "a handler that fails")
+    # The wait of whoever turns the loop is given up too.
+    error = String()
+    _ = loop.call(0, Beat(0, at))
+    try:
+        _ = loop.finish(loop.sleep(60_000_000_000), "a")
+    except failure:
+        error = failure.text
+    checks.that(error == "the handler failed" and loop.waiting == 0 and len(loop.times) == 0, "a handler that fails during a wait")
     _ = trace^
 
 
