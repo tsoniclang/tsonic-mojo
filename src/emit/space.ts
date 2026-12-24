@@ -7,7 +7,7 @@ import { ByFlag, Either, type ReleaseList, type ReleaseListId, type ReleaseStep 
 import type { Slot } from "@core/slot";
 import { Move } from "@core/transfer";
 import type { Verified } from "@core/verified";
-import { is, type mut, type uint32 } from "@platform/core";
+import { is, move, type mut, type uint32 } from "@platform/core";
 import type { Releasing } from "../layout/release.js";
 
 // The slots in a `Space`: Mojo cannot follow whether the owner in them is there. The releases of the plan apply to all that they
@@ -69,10 +69,20 @@ export class Spaces {
         if (is<Id<Slot>>(root) && rows.slots.at(root).content.owned()) this.marks.replace(root.position, 1);
     }
 
+    // By step of the releases: one if its storage is a `Space`. Such a step empties it, also where the value needs no call.
+    kept(code: Verified): Uint32Vector {
+        let marks = zeros(code.facts.releases.count());
+        for (let position: uint32 = 0; position < marks.count(); position += 1) {
+            const step = code.facts.releases.at(new Id<ReleaseStep>(position));
+            if (!is<Either>(step) && this.owns(code.body.rows, step.place)) marks.replace(position, 1);
+        }
+        return move(marks);
+    }
+
     has(slot: Id<Slot>): boolean { return this.marks.at(slot.position) !== 0; }
 
     // Whether the place belongs to a slot in a `Space`.
-    owns(rows: BodyRows, place: PlaceId): boolean {
+    private owns(rows: BodyRows, place: PlaceId): boolean {
         const root = rows.places.at(place).root;
         return is<Id<Slot>>(root) && this.has(root);
     }

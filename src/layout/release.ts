@@ -33,7 +33,8 @@ function countedTypes(program: Program, environments: Environments): Uint32Vecto
 
 // Which types have a planned release. Mojo releases all others by itself.
 export class Releasing {
-    private readonly owners: Owners;
+    // What the choice of the releases in the shared compiler asks.
+    readonly owners: Owners;
 
     constructor(program: Program, bodies: BodyList, environments: Environments) {
         let own = countedTypes(program, environments);

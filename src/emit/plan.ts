@@ -1,8 +1,8 @@
 import { move } from "@platform/core";
 import { Outline } from "@program/outline";
-import { Exits } from "./exits.js";
+import { Exits } from "@program/exits";
+import { Releases } from "@program/releases";
 import { Levels } from "./level.js";
-import { Releases } from "./releases.js";
 import type { Source } from "./source.js";
 import { Spaces } from "./space.js";
 import { Variables } from "./variable.js";
@@ -20,9 +20,9 @@ export class Plan {
         const outline = new Outline(source.code.body);
         const levels = new Levels(outline, source.code.body);
         const spaces = new Spaces(source.code, source.layout.releasing);
-        const releases = new Releases(source.code, source.layout.releasing, spaces);
+        const releases = new Releases(source.code, source.layout.releasing.owners, spaces.kept(source.code));
         this.variables = new Variables(source, outline, levels, releases);
-        this.exits = new Exits(source, releases, outline);
+        this.exits = new Exits(source.code, source.program.types, source.layout.releasing.owners, releases, outline);
         this.spaces = move(spaces);
         this.releases = move(releases);
         this.outline = move(outline);

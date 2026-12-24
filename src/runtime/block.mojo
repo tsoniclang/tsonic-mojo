@@ -37,7 +37,7 @@ struct Box[T: Movable](Movable, not Deinitable else "a defect of the compiler: a
 
     @always_inline
     def at(ref self) -> ref[self] Self.T:
-        return self.block.unsafe_value().unsafe_origin_cast[origin_of(self)]()[]
+        return self.block.unsafe_value().unsafe_mut_cast[origin_of(self).mut]().unsafe_origin_cast[origin_of(self)]()[]
 
     @always_inline
     def address(self) -> Address:

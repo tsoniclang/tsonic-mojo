@@ -4,6 +4,7 @@ import { Uint32Vector } from "@base/uint32-vector";
 import { ByFlag, Either, type Release, type ReleaseStep } from "@core/release";
 import type { Slot } from "@core/slot";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
+import type { Releases } from "@program/releases";
 import { kindArray, kindCallable, kindGuard, kindInterface, kindList, kindMap, kindShared, kindWeak, steps } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
 import { ownStruct } from "../layout/class.js";
@@ -19,7 +20,6 @@ import type { Flags } from "./flags.js";
 import type { Frame } from "./frame.js";
 import type { Link } from "./link.js";
 import { placeSpot, runtimeCall } from "./place.js";
-import type { Releases } from "./releases.js";
 import type { Source } from "./source.js";
 
 // The lists of a body and its flags.

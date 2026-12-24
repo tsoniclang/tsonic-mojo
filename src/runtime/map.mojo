@@ -194,7 +194,7 @@ def needentry(entry: Int32, place: StaticString) raises Failure -> Int32:
     return entry
 
 
-def getcopy[K: MapKey, V: Movable & Copyable](map: OrderedMap[K, V], key: K) -> Optional[V]:
+def getcopy[K: MapKey, V: Copyable](map: OrderedMap[K, V], key: K) -> Optional[V]:
     var entry = map.find(key)
     if entry < 0:
         return None

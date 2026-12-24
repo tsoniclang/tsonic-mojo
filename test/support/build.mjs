@@ -28,7 +28,7 @@ export function buildMojo(source, options = []) {
     const program = source.replace(/\.mojo$/, "");
     const { code, errors } = limited(mojo, ["build", "-j", String(cores), ...options, source, "-o", program]);
     const warnings = errors.split("\n").filter(line => line.includes(": warning: ") && !said.test(line));
-    if (code !== 0 || warnings.length > 0) throw new Error("mojo build " + source + " (" + code + ")\n" + (code === 0 ? warnings.join("\n") : errors).slice(0, 6000));
+    if (code !== 0 || warnings.length > 0) throw new Error("mojo build " + source + " (" + code + ")\n" + (code === 0 ? warnings.join("\n") : errors.split(/\n(?=\S*Imported from)/).filter(part => part.includes(": error: ")).join("\n") || errors).slice(0, 12000));
     return program;
 }
 

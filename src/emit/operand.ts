@@ -15,7 +15,7 @@ import { Assign, Evaluate, Variable } from "../tree/statement.js";
 import type { Type } from "../tree/type.js";
 import { constantValue } from "./constant.js";
 import { type ExpressionId, load, method1, reference } from "./expression.js";
-import { type Frame, type Held, heldChange, heldRead, heldValue, holding, Open, Result } from "./frame.js";
+import { behind, type Frame, type Held, heldChange, heldRead, heldValue, holding, Open, Result } from "./frame.js";
 import type { Link } from "./link.js";
 import { placeValue, runtimeCall, slotValue } from "./place.js";
 import type { Source } from "./source.js";
@@ -119,8 +119,12 @@ function store(frame: mut<Frame>, slot: SlotId, value: ExpressionId, held: Held,
 // Puts the result of a call where it belongs. Nothing goes on after a function that never returns.
 export function finish(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call, value: ExpressionId): void {
     const result = operation.result;
-    if (result === null || !source.completes(id)) frame.statement(new Evaluate(value, true));
-    else give(frame, source, variables, result, new Result(value, false));
+    if (result === null || !source.completes(id)) return frame.statement(new Evaluate(value, true));
+    // A function gives the pointer of a loan, and everything else uses the place behind it.
+    const row = source.slot(result);
+    const held = heldAs(frame.link, row.type, row.content);
+    const place = behind(frame.link.tree, value, held);
+    give(frame, source, variables, result, new Result(place, false));
 }
 
 // The input of a call at this position.

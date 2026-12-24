@@ -105,7 +105,7 @@ def jointexts(texts: Span[String, ImmUnsafeAnyOrigin], between: String) -> Strin
     var size = 0
     for i in range(len(texts)):
         size += texts.unsafe_get(i).byte_length() + (between.byte_length() if i > 0 else 0)
-    var result = String(capacity=size)
+    var result = String(capacity_bytes=size)
     for i in range(len(texts)):
         if i > 0:
             result += between

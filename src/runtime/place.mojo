@@ -58,7 +58,7 @@ def armloan[T: AnyType](loan: Pointer[T, Read], tag: UInt32) -> UnionLoan[Read]:
 
 
 @always_inline
-def armnumber[T: TrivialRegisterPassable & ImplicitlyCopyable](value: T, tag: UInt32) -> UnionLoan[Read]:
+def armnumber[T: TrivialRegisterPassable](value: T, tag: UInt32) -> UnionLoan[Read]:
     """The same for an arm that is a number or a truth value."""
     var word: UInt64 = 0
     Pointer(to=word).unsafe_bitcast[T]()[] = value
@@ -73,7 +73,7 @@ def loanarm[T: AnyType](loan: UnionLoan[Read]) -> Pointer[T, Read]:
 
 
 @always_inline
-def loannumber[T: TrivialRegisterPassable & ImplicitlyCopyable](loan: UnionLoan[Read]) -> T:
+def loannumber[T: TrivialRegisterPassable](loan: UnionLoan[Read]) -> T:
     var word = loan.word
     return Pointer(to=word).unsafe_bitcast[T]()[]
 
@@ -224,6 +224,10 @@ struct WideLoan[r: ImmOrigin](ImplicitlyCopyable):
     def __init__(out self, tag: UInt32):
         self.words = Array[UInt64, 3](fill=0)
         self.tag = tag
+
+    def __init__(out self, *, copy: Self):
+        self.words = copy.words.copy()
+        self.tag = copy.tag
 
 
 @always_inline

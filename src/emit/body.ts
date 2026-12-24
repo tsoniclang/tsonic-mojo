@@ -29,7 +29,7 @@ import { closure } from "./closure.js";
 import { compute } from "./compute.js";
 import { repeat } from "./control.js";
 import { invoke0, reference, typeValue } from "./expression.js";
-import { canFail } from "./fault.js";
+import { canFail, fails } from "./fault.js";
 import { type Frame, heldValue, holding } from "./frame.js";
 import type { Levels } from "./level.js";
 import { declare, heldAs, operand, taken } from "./operand.js";
@@ -270,6 +270,12 @@ class Writer {
         }
         if (finalizer === null) return this.frame.statement(new Guarded(body, caught, null));
         const last = this.statements(finalizer.body);
+        // A finalizer that leaves replaces an error too, but Mojo wants to see where the error ends.
+        if (handler === null && !this.completes(finalizer.body) && fails(this.source.code, protect.body)) {
+            const nothing = this.frame.link.tree.bindings.add(new Binding("failure"));
+            const none = new IdList<Statement>();
+            caught = new Handler(nothing, this.frame.link.tree.block(none));
+        }
         const end = this.frame.link.tree.block(last);
         this.frame.statement(new Guarded(body, caught, end));
     }
@@ -307,6 +313,11 @@ class Writer {
             return;
         }
         const row = this.source.slot(result);
+        const output = this.source.code.body.result;
+        if (output === null || !output.type.same(row.type)) {
+            this.frame.link.refuse("a result of another type that a finalizer replaces");
+            return;
+        }
         const held = heldAs(this.frame.link, row.type, row.content);
         if (this.plan.variables.returned(result)) {
             const last = this.frame.pop();

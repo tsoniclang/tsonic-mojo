@@ -1,0 +1,196 @@
+# Places, lists, slices, maps, blocks, positions and functions of the runtime, with owners that count their releases.
+from std.sys import exit
+from tsonic_runtime.block import Box, Releases, freeblock, makeblock
+from tsonic_runtime.fault import Failure
+from tsonic_runtime.list import clearplanned, poplast, removeat, resizelist, shrinkplanned, skippedof, tailof, takeelement
+from tsonic_runtime.map import (OrderedMap, Present, clearmap, excludekey, getcopy, includekey, needentry, nothingleft, putentry, putplanned,
+    releasemap)
+from tsonic_runtime.place import *
+from tsonic_runtime.position import *
+from tsonic_runtime.slice import exchangeat, firstpart, partfrom, partof, secondpart, splitcheck
+from tsonic_runtime.text import (characterat, comparetexts, containstext, countbytes, countcharacters, endstext, jointexts, splittext, startstext,
+    textbytes, textfromcode)
+
+struct Report:
+    var checks: Int
+    var wrong: Int
+    # The numbers of the owners, in the order of their releases.
+    var order: String
+    def __init__(out self): self.checks = 0; self.wrong = 0; self.order = String("")
+    def same[T: Equatable & Writable](mut self, found: T, expected: T):
+        self.checks += 1
+        if found == expected: return
+        self.wrong += 1
+        print("wrong:", found, "for", expected)
+    def text(mut self, found: String, expected: String): self.same(found, expected)
+    def number(mut self, found: UInt32, expected: UInt32): self.same(found, expected)
+    def ordered(mut self, expected: String):
+        var found = self.order.copy()
+        self.order = String("")
+        self.text(found, expected)
+
+struct Owner(Planned, not Deinitable):
+    comptime Error = Failure
+    var id: Int32
+    var report: Pointer[Report, MutUntrackedOrigin]
+    def __init__(out self, id: Int32, mut report: Report): self.id = id; self.report = Pointer(to=report).unsafe_origin_cast[MutUntrackedOrigin]()
+    def release(deinit self) raises Failure:
+        self.report[].order += String(self.id) + " "
+        if self.id == 3: raise Failure("three", "place")
+
+struct Quiet(Planned, not Deinitable):
+    comptime Error = Never
+    var id: Int32
+    var report: Pointer[Report, MutUntrackedOrigin]
+    def __init__(out self, id: Int32, mut report: Report): self.id = id; self.report = Pointer(to=report).unsafe_origin_cast[MutUntrackedOrigin]()
+    def release(deinit self): self.report[].order += String(self.id) + " "
+
+def places(mut r: Report):
+    var text = String("a long text that has a block of its own")
+    r.text(lend(text)[], text)
+    lendmut(text)[] += "!"
+    r.same(exchangeplace(text, String("other")).byte_length(), 40)
+    r.text(text, "other")
+    var maybe = Optional(String("there"))
+    r.text(lendmaybe(maybe).value()[], "there")
+    r.text(takeoption(maybe^), "there")
+    r.same(lendmaybe(Optional[String](None)) is None, True)
+    r.same(loannumber[Int32](armnumber(Int32(-7), 2)), -7)
+    var loan = armloan(lend(text), 5)
+    r.number(loan.tag, 5)
+    r.text(loanarm[String](loan)[], "other")
+    r.same(loanwide[Int64](widearm(Int64(-9), 1)), -9)
+    var words = Array[UInt64, 3](fill=0)
+    putarm(words, String("in the words of a union, longer than the small form"))
+    r.text(unionarm[String](words), "in the words of a union, longer than the small form")
+    droparm[String](words)
+    var space = Space[String]()
+    space.fill(String("in a space that is filled later than its declaration"))
+    space.at() += "."
+    r.text(space.take(), "in a space that is filled later than its declaration.")
+
+def lists(mut r: Report) raises Failure:
+    var numbers: List[Int32] = [1, 2, 3, 4, 5]
+    r.same(poplast(numbers).value(), 5)
+    r.same(removeat(numbers, 1, "p"), 2)
+    resizelist(numbers, 5, Int32(9))
+    r.same(len(numbers), 5)
+    r.same(numbers[4], 9)
+    try:
+        _ = removeat(numbers, 5, "p")
+        r.same(True, False)
+    except failure: r.checks += 1
+    exchangeat(partof(Span(lendmut(numbers)[]), 1, 4, "p"), 0, 2, "p")
+    r.same(numbers[1], 9)
+    r.same(len(partfrom(Span(lendmut(numbers)[]), 2, "p")), 3)
+    splitcheck(5, 5, "p")
+    r.same(len(firstpart(Span(numbers), 2)), 2)
+    r.same(secondpart(Span(numbers), 2)[0], numbers[2])
+    var owners = List[Quiet]()
+    for i in range(7, 10): owners.append(Quiet(Int32(i), r))
+    releasemaybe(takeelement(owners, 0))
+    releaselist(tailof(owners^, 1))
+    r.ordered("7 9 8 ")
+    var more = List[Quiet]()
+    for i in range(1, 6): more.append(Quiet(Int32(i), r))
+    shrinkplanned(more, 3)
+    r.ordered("5 4 ")
+    clearplanned(more)
+    r.ordered("3 2 1 ")
+    releaselist(more^)
+    var pair: Array[Quiet, 2] = [Quiet(1, r), Quiet(2, r)]
+    releasearray(pair^)
+    r.ordered("2 1 ")
+
+def maps(mut r: Report) raises Failure:
+    var map = OrderedMap[String, Int32]()
+    for i in range(1000): putentry(map, String(i), Int32(i))
+    for i in range(0, 1000, 2): _ = map.take(String(i))
+    r.number(map.count(), 500)
+    for i in range(1000): putentry(map, String(i), Int32(i + 1))
+    var sum: Int32 = 0
+    var entry = map.first()
+    r.text(map.keyat(entry), "1")
+    while entry >= 0:
+        sum += map.valueat(entry)
+        entry = map.following(entry)
+    r.same(sum, 500500)
+    r.same(map.find("nothing"), -1)
+    r.same(getcopy(map, String("7")).value(), 8)
+    r.same(needentry(map.find("7"), "p") >= 0, True)
+    var set = OrderedMap[Int32, Present]()
+    r.same(includekey(set, 5), True)
+    r.same(includekey(set, 5), False)
+    r.same(excludekey(set, 5), True)
+    r.same(excludekey(set, 5), False)
+    var quiet = OrderedMap[Int32, Quiet]()
+    putplanned(quiet, 2, Quiet(21, r)); putplanned(quiet, 2, Quiet(22, r)); putplanned(quiet, 3, Quiet(23, r))
+    r.ordered("21 ")
+    clearmap(quiet)
+    r.ordered("23 22 ")
+    releasemap(quiet^)
+    # One release fails: the others run, and the error comes out.
+    var owners = OrderedMap[Int32, Owner]()
+    for i in range(1, 6): nothingleft(owners.replace(Int32(i), Owner(Int32(i), r)))
+    try:
+        releasemap(owners^)
+        r.same(True, False)
+    except failure: r.text(failure.text, "three")
+    r.ordered("5 4 3 2 1 ")
+
+def positions(mut r: Report) raises Failure:
+    var text = String("äb😀c")
+    var second = nextplace(textstart(text)).value()
+    r.same(second.at, 2)
+    r.number(offset16(text, textend(text), "p"), 5)
+    r.text(slicefrom(text, second, "p"), "b😀c")
+    r.text(sliceto(text, second, previousplace(textend(text)).value(), "p"), "b😀")
+    r.number(codeatplace(second).value(), 98)
+    r.same(place16(text, 3) is None, True)
+    r.same(place16(text, 4).value().at, 7)
+    r.same(afterpart(second, "b😀").value().at, 7)
+    r.same(findlastplace("abab", "ab").value().at, 2)
+    r.same(findplace("abab", "ba").value().at, 1)
+    r.same(findplace("abab", "bb") is None, True)
+    r.same(sameplace(second, second, "p"), True)
+    r.same(compareplaces(textstart(text), second, "p") < 0, True)
+
+def texts(mut r: Report) raises Failure:
+    var text = String("äb😀c")
+    r.number(countbytes(text), 8)
+    r.number(countcharacters(text), 4)
+    r.number(characterat(text, 3), 0x1F600)
+    r.same(comparetexts("a", "b") < 0, True)
+    r.same(comparetexts("ab", "a") > 0, True)
+    r.same(comparetexts("a", "a"), 0)
+    r.same(containstext(text, "b😀"), True)
+    r.same(startstext(text, "b"), False)
+    r.same(endstext(text, "c"), True)
+    var parts = splittext("a,b,,c", ",", "p")
+    r.same(len(parts), 4)
+    r.text(jointexts(Span(lend(parts)[]), "-"), "a-b--c")
+    r.same(len(textbytes(text)), 8)
+    r.text(textfromcode(0x1F600).value(), "😀")
+    r.same(textfromcode(0xD800) is None, True)
+
+def blocks(mut r: Report):
+    var box = Box(String("a text in a block of its own, which is long enough"))
+    r.same(box.there(), True)
+    box.at() += "!"
+    r.text(box^.take(), "a text in a block of its own, which is long enough!")
+    var none = Box[String](None)
+    r.same(none.there(), False)
+    none^.forget()
+    var block = makeblock(Int64(5))
+    r.same(block[], 5)
+    freeblock(block)
+
+def main():
+    var r = Report()
+    try:
+        places(r); lists(r); maps(r); positions(r); texts(r); blocks(r)
+    except failure:
+        print("failed", failure.text, failure.place)
+        r.wrong += 1
+    print(r.checks, "checks of values,", r.wrong, "wrong")
+    if r.wrong > 0: exit(1)

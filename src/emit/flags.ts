@@ -9,6 +9,7 @@ import { ByFlag, Either, type Flag, type FlagChange, type FlagId, type ReleaseSt
 import type { Run } from "@core/run";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
+import type { Releases } from "@program/releases";
 import { Binding } from "../tree/binding.js";
 import { Choice, type Expression } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";
@@ -17,7 +18,6 @@ import { Assign, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import { type ExpressionId, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
-import type { Releases } from "./releases.js";
 import type { Source } from "./source.js";
 
 class FlagEdge implements ImplicitlyCopyable {

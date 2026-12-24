@@ -35,7 +35,7 @@ export function placed(tree: Tree, value: ExpressionId): boolean {
 
 // `x^`, except for a type whose moves nobody sees.
 export function movedOut(link: mut<Link>, type: TypeId, value: ExpressionId): ExpressionId {
-    if (plainType(link.program, type)) return value;
+    if (plainType(link.program, type) || !placed(link.tree, value)) return value;
     return followed(link.tree, value) ? take(link.tree, value) : runtimeCall(link, runtimeTakefrom, value);
 }
 

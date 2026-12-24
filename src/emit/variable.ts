@@ -1,7 +1,7 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
-import { Leave, ReturnExit } from "@core/control";
+import { Leave, Protect, ReturnExit } from "@core/control";
 import { Inputs, resultOf } from "@core/inputs";
 import type { OperationId, OperationRow } from "@core/operation";
 import { ElementStep, type PlaceId } from "@core/place";
@@ -10,8 +10,8 @@ import { isResult, type Slot, type SlotId, SlotUse } from "@core/slot";
 import { Write } from "@core/transfer";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
 import { type Outline, Spot } from "@program/outline";
+import type { Releases } from "@program/releases";
 import type { Levels } from "./level.js";
-import type { Releases } from "./releases.js";
 import type { Source } from "./source.js";
 
 // Finds for every slot whether it has a variable, and where that is declared: in the innermost block that contains every
@@ -26,6 +26,8 @@ export class Variables {
     private reads: Uint32Vector;
     // One for a result slot of which every write is followed by the return.
     private direct: Uint32Vector;
+    // One for the error of a handler, which the `except` declares.
+    private caught: Uint32Vector;
 
     constructor(source: Source, outline: Outline, levels: Levels, releases: Releases) {
         const rows: borrow<BodyRows> = source.code.body.rows;
@@ -36,6 +38,7 @@ export class Variables {
         this.starts = zeros(count);
         this.reads = zeros(count);
         this.direct = zeros(count);
+        this.caught = zeros(count);
         this.operations(source, levels);
         for (let position: uint32 = 0; position < source.code.facts.exits.count(); position += 1) this.exit(source, levels, releases, new Id<ScopeExit>(position));
         for (let position: uint32 = 0; position < count; position += 1) if (this.first(source, levels, position)) this.starts.replace(position, 1);
@@ -51,6 +54,8 @@ export class Variables {
             const spot = levels.operation(id);
             inputs.read(rows, operation);
             for (let input: uint32 = 0; input < inputs.count(); input += 1) this.use(source, levels, inputs.at(input).slot, spot);
+            const handler = is<Protect>(operation) ? operation.handler : null;
+            if (handler !== null) this.caught.replace(handler.error.position, 1);
             const result = resultOf(operation);
             if (result !== null) this.write(levels, result, id);
             if (!is<Write>(operation)) continue;
@@ -143,7 +148,7 @@ export class Variables {
 
     // Whether the slot has a variable of its own. An input has the one of the function.
     declared(source: Source, slot: SlotId): boolean {
-        if (!is<SlotUse>(source.slot(slot).role) || this.returned(slot) || !this.read(slot)) return false;
+        if (!is<SlotUse>(source.slot(slot).role) || this.caught.at(slot.position) !== 0 || this.returned(slot) || !this.read(slot)) return false;
         return !source.nested(slot) && source.named(slot) === null && !source.pin(slot);
     }
 

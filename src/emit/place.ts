@@ -92,7 +92,8 @@ function constantSpot(frame: mut<Frame>, source: Source, id: PlaceId): Spot {
 }
 
 function after(frame: mut<Frame>, source: Source, spot: Spot, step: Step): Spot {
-    if (is<TargetStep>(step)) return new Spot(spot.value, step.type, spot.content);
+    // Behind a loan for change is the owner itself.
+    if (is<TargetStep>(step)) return new Spot(spot.value, step.type, spot.content.mutable() ? ownedPassing : spot.content);
     if (is<FieldStep>(step)) return field(frame.link, source, spot, step.position);
     if (is<ArmStep>(step)) return arm(frame.link, spot, step.type);
     if (is<ElementStep>(step)) return new Spot(element(frame, source, spot, step), step.type, ownedPassing);
