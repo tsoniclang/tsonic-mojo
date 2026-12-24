@@ -4,7 +4,7 @@ import type { BodyRows } from "@core/body";
 import type { OperationRow } from "@core/operation";
 import { ArmStep, FieldStep, type Place, type PlaceId } from "@core/place";
 import { ByFlag, Either, type ReleaseList, type ReleaseListId, type ReleaseStep } from "@core/release";
-import type { Slot } from "@core/slot";
+import type { Slot, SlotId } from "@core/slot";
 import { Move } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { is, move, type mut, type uint32 } from "@platform/core";
@@ -15,13 +15,15 @@ import type { Releasing } from "../layout/release.js";
 export class Spaces {
     private marks: Uint32Vector;
 
-    constructor(code: Verified, releasing: Releasing) {
+    constructor(code: Verified, releasing: Releasing, object: SlotId | null) {
         this.marks = zeros(code.body.rows.slots.count());
         for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) this.release(code, releasing, new Id<ReleaseStep>(position));
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
             const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
             if (is<Move>(operation)) this.part(code.body.rows, releasing, operation.place);
         }
+        // Mojo follows each field of the object that a constructor makes.
+        if (object !== null) this.marks.replace(object.position, 0);
     }
 
     // An owner that is there only on some ways, or one of which only parts are left.

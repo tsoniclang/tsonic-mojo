@@ -39,6 +39,10 @@ export const intrinsicArray = new Intrinsic("Array");
 export const intrinsicSpan = new Intrinsic("Span");
 export const intrinsicPointer = new Intrinsic("Pointer");
 export const intrinsicNoneType = new Intrinsic("NoneType");
+// The struct in which it stands.
+export const intrinsicSelf = new Intrinsic("Self");
+// An input of a type that Mojo finds itself.
+export const intrinsicAny = new Intrinsic("_");
 export const intrinsicLen = new Intrinsic("len");
 export const intrinsicInt = new Intrinsic("Int");
 // The wildcards for loans, and the origin of static memory.

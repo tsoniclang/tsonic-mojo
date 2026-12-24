@@ -101,6 +101,8 @@ export const conventionRead = new Convention("");
 export const conventionChange = new Convention("mut ");
 export const conventionOwn = new Convention("var ");
 export const conventionMake = new Convention("out ");
+// The caller names this input and all after it.
+export const conventionNamed = new Convention("*, ");
 export const conventionEnd = new Convention("deinit ");
 // A loan for reading that keeps the address of the place. The printer writes the origin.
 export const conventionPlace = new Convention("ref");

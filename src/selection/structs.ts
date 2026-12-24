@@ -91,16 +91,18 @@ export class OutputStructs {
     private rows: List<StructName>;
     // By type: one more than its row, or zero.
     private positions: Uint32Vector;
+    // By type: one if the output names it.
+    private used: Uint32Vector;
 
     constructor(program: Program, reach: Reach, bodies: BodyList, names: mut<TakenNames>) {
         this.rows = createList<StructName>();
         this.positions = zeros(program.types.count());
-        const used = usedTypes(program, reach, bodies);
+        this.used = usedTypes(program, reach, bodies);
         let records: uint32 = 0;
         let unions: uint32 = 0;
-        for (let position: uint32 = 0; position < used.count(); position += 1) {
+        for (let position: uint32 = 0; position < this.used.count(); position += 1) {
             const type = new Id<TypeRow>(position);
-            if (used.at(position) === 0 || program.types.open(type)) continue;
+            if (this.used.at(position) === 0 || program.types.open(type)) continue;
             if (!program.types.kind(type).same(kindInterface) && !ownStruct(program, type)) continue;
             const origin = declared(program, type);
             if (origin !== null) {
@@ -116,6 +118,8 @@ export class OutputStructs {
             }
         }
     }
+
+    uses(type: TypeId): boolean { return this.used.at(type.position) !== 0; }
 
     private add(this: mut<OutputStructs>, row: StructName): void {
         appendRow(this.rows, row);

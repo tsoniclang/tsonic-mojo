@@ -1,4 +1,5 @@
 import { Id } from "@base/id";
+import { Begin, Complete } from "@core/build";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
 import { Leave, Protect, ReturnExit } from "@core/control";
@@ -12,6 +13,7 @@ import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
 import { type Outline, Spot } from "@program/outline";
 import type { Releases } from "@program/releases";
 import type { Levels } from "./level.js";
+import type { Literals } from "./literal.js";
 import type { Source } from "./source.js";
 
 // Finds for every slot whether it has a variable, and where that is declared: in the innermost block that contains every
@@ -29,7 +31,7 @@ export class Variables {
     // One for the error of a handler, which the `except` declares.
     private caught: Uint32Vector;
 
-    constructor(source: Source, outline: Outline, levels: Levels, releases: Releases) {
+    constructor(source: Source, outline: Outline, levels: Levels, releases: Releases, literals: Literals) {
         const rows: borrow<BodyRows> = source.code.body.rows;
         const count = rows.slots.count();
         this.blocks = zeros(count);
@@ -39,21 +41,32 @@ export class Variables {
         this.reads = zeros(count);
         this.direct = zeros(count);
         this.caught = zeros(count);
-        this.operations(source, levels);
+        this.operations(source, levels, literals);
         for (let position: uint32 = 0; position < source.code.facts.exits.count(); position += 1) this.exit(source, levels, releases, new Id<ScopeExit>(position));
         for (let position: uint32 = 0; position < count; position += 1) if (this.first(source, levels, position)) this.starts.replace(position, 1);
         this.results(source, outline);
     }
 
-    private operations(this: mut<Variables>, source: Source, levels: Levels): void {
+    private operations(this: mut<Variables>, source: Source, levels: Levels, literals: Literals): void {
         const rows: borrow<BodyRows> = source.code.body.rows;
         let inputs = new Inputs();
         for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
             const id = new Id<OperationRow>(position);
             const operation = rows.operations.at(id).operation;
             const spot = levels.operation(id);
+            const part = literals.has(id);
+            // An object that is written as one call is there with its `Complete`.
+            if (is<Complete>(operation) && part) {
+                this.write(levels, operation.object, id);
+                continue;
+            }
+            if (is<Begin>(operation) && part) continue;
             inputs.read(rows, operation);
-            for (let input: uint32 = 0; input < inputs.count(); input += 1) this.use(source, levels, inputs.at(input).slot, spot);
+            const object = part && is<Write>(operation) ? source.place(operation.place).root : null;
+            for (let input: uint32 = 0; input < inputs.count(); input += 1) {
+                const slot = inputs.at(input).slot;
+                if (object === null || !is<Id<Slot>>(object) || !object.same(slot)) this.use(source, levels, slot, spot);
+            }
             const handler = is<Protect>(operation) ? operation.handler : null;
             if (handler !== null) this.caught.replace(handler.error.position, 1);
             const result = resultOf(operation);

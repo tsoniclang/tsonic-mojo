@@ -29,10 +29,7 @@ The files of `src` are written in the language that the released compiler knows:
 
 | File | Slice | Left to write | Waits for |
 | --- | ---: | --- | --- |
-| `src/emit/struct.ts` | 4 | every kind of struct; first a class and a record, then unions, then tables |  |
-| `src/emit/build.ts` | 4 | `Begin` and `Complete` | `emit/struct` |
 | `src/emit/parts.ts` | 4 | `Unpack`, `UnpackList`, `Split` |  |
-| `src/emit/union.ts` | 5 | tests by the tag, `Widen` | `emit/struct` |
 | `src/emit/array.ts` | 5 | lists and arrays from elements, filled arrays |  |
 | `src/emit/list.ts` | 6 | everything except `count` | `emit/array` |
 | `src/emit/map.ts` | 6 | everything that is not one call of the runtime |  |

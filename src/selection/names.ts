@@ -9,7 +9,8 @@ import type { Program } from "@program/program";
 import type { Reach } from "@program/reach";
 import { concat } from "../platform/format.js";
 import type { FunctionLinks } from "./links.js";
-import type { OutputModules } from "./modules.js";
+import { Constructors } from "./constructors.js";
+import { OutputModules } from "./modules.js";
 import { OutputStructs } from "./structs.js";
 import { TakenNames } from "./taken.js";
 
@@ -19,12 +20,12 @@ export class OutputNames {
     readonly modules: OutputModules;
     readonly functions: FunctionLinks;
     readonly structs: OutputStructs;
+    readonly constructors: Constructors;
     // By instance and by module constant. Null if the output does not have it.
     private instances: List<string | null>;
     private constants: List<string | null>;
 
-    constructor(program: Program, reach: Reach, bodies: BodyList, modules: owned<OutputModules>, functions: owned<FunctionLinks>) {
-        this.modules = move(modules);
+    constructor(program: Program, reach: Reach, bodies: BodyList, functions: owned<FunctionLinks>) {
         this.functions = move(functions);
         this.instances = createList<string | null>();
         this.constants = createList<string | null>();
@@ -32,16 +33,21 @@ export class OutputNames {
         // In every module of Mojo `main` is the start of a program, and it cannot raise an error of our type.
         for (let position: uint32 = 0; position < program.rows.modules.count(); position += 1) names.take(position, "main");
         // A class keeps its name before a function gets it.
-        this.structs = new OutputStructs(program, reach, bodies, names);
+        const structs = new OutputStructs(program, reach, bodies, names);
+        const constructors = new Constructors(program, reach);
+        this.modules = new OutputModules(program, reach, structs, constructors);
         for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
             const row: borrow<Instance> = program.rows.instances.at(new Id<InstanceKey>(position));
-            appendRow<string | null>(this.instances, reach.instances.at(position) === 0 ? null : names.free(row.module.position, row.name));
+            const own = reach.instances.at(position) !== 0 && constructors.type(new Id<InstanceKey>(position)) === null;
+            appendRow<string | null>(this.instances, own ? names.free(row.module.position, row.name) : null);
         }
         for (let position: uint32 = 0; position < program.rows.moduleConstants.count(); position += 1) {
             const row = program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position));
             const wanted = constantName(program, row);
             appendRow<string | null>(this.constants, reach.constants.at(position) === 0 ? null : names.free(row.module.position, wanted));
         }
+        this.structs = move(structs);
+        this.constructors = move(constructors);
     }
 
     instance(id: InstanceId): string { return known(rowAt(this.instances, id.position)); }

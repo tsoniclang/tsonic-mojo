@@ -2,44 +2,49 @@ import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Block } from "@core/block";
-import { type Build, ClosureBuild } from "@core/build";
+import { type Build, ClosureBuild, Complete } from "@core/build";
 import { Call } from "@core/call";
 import type { Compute } from "@core/compute";
 import { Advance, Await, BreakExit, Choose, ContinueExit, Leave, Loop, Protect, ReturnExit, Scope, Start, Yield } from "@core/control";
 import { type EdgeWay, wayNo, wayYes } from "@core/edge";
 import { Inputs } from "@core/inputs";
+import type { InstanceId } from "@core/key";
 import { rootScope, type ScopeId } from "@core/marks";
 import type { Operation, OperationId } from "@core/operation";
 import { type Parts } from "@core/parts";
 import type { Slot, SlotId } from "@core/slot";
 import { type Transfer, Write } from "@core/transfer";
+import type { Verified } from "@core/verified";
 import { type borrow, Error, is, move, type mut, type origins, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
+import type { Program } from "@program/program";
 import { kindNever } from "@types/domains";
 import { ownedPassing, type TypeId } from "@types/type-rows";
+import type { Layout } from "../layout/layout.js";
 import { runtimeFailure } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { receiver } from "../tree/expression.js";
 import { Parameter, Routine } from "../tree/routine.js";
 import { Handler, jumpBreak, jumpContinue, Protect as Guarded, Raise, Return, type Statement, Variable } from "../tree/statement.js";
 import { Outcome, type Type } from "../tree/type.js";
-import { build } from "./build.js";
+import { build, complete, fieldValue } from "./build.js";
 import { call } from "./call.js";
 import { closure } from "./closure.js";
 import { compute } from "./compute.js";
 import { repeat } from "./control.js";
 import { invoke0, reference, typeValue } from "./expression.js";
 import { canFail, fails } from "./fault.js";
-import { type Frame, heldValue, holding } from "./frame.js";
+import { Frame, heldValue, holding } from "./frame.js";
 import type { Levels } from "./level.js";
-import { declare, heldAs, operand, taken } from "./operand.js";
+import type { Link } from "./link.js";
+import { declare, heldAs, operand, taken, whole } from "./operand.js";
 import { ended, merge, type Part } from "./part.js";
 import { takeApart } from "./parts.js";
-import type { Plan } from "./plan.js";
+import { Plan } from "./plan.js";
 import { Scopes } from "./scope.js";
-import type { Source } from "./source.js";
+import { Source } from "./source.js";
 import { suspend } from "./suspend.js";
-import { movedOut, replace, transfer } from "./transfer.js";
+import { replace, transfer } from "./transfer.js";
 import { contentType, inputForm, loopInput, spaceType } from "./typing.js";
 import type { Variables } from "./variable.js";
 
@@ -93,8 +98,9 @@ class Writer {
         this.finalizers = 0;
     }
 
-    parameters(this: mut<Writer>, looped: boolean): IdList<Parameter> {
+    parameters(this: mut<Writer>, looped: boolean, extra: IdList<Parameter>): IdList<Parameter> {
         let result = new IdList<Parameter>();
+        for (let position: uint32 = 0; position < extra.count(); position += 1) result.append(extra.at(position));
         if (looped) {
             const binding = this.frame.link.tree.bindings.add(new Binding("loop"));
             const form = loopInput(this.frame.link);
@@ -190,7 +196,9 @@ class Writer {
             return this.leave(id, operation);
         }
         this.scopes.before(this.frame, id);
-        this.take(operation);
+        const fields = this.plan.literals.fields(id);
+        if (fields === null) this.take(operation);
+        else this.frame.take(fields);
         // Mojo 1.3.0 ends with a segmentation fault there.
         if (this.finalizers !== 0 && is<Call>(operation) && !this.source.completes(id)) this.frame.link.refuse("a call in a finalizer that never returns");
         if (this.frame.link.refused()) return;
@@ -207,7 +215,8 @@ class Writer {
     private simple(this: mut<Writer>, id: OperationId, operation: Operation): void {
         const source: borrow<Source> = this.source;
         const variables: borrow<Variables> = this.plan.variables;
-        if (is<Write>(operation) && this.plan.releases.of(source.code.facts.operations.at(id).previous) !== 0) {
+        if (this.plan.literals.has(id)) this.literal(operation);
+        else if (is<Write>(operation) && this.plan.releases.of(source.code.facts.operations.at(id).previous) !== 0) {
             const released = this.scopes.previous(this.frame, id);
             replace(this.frame, source, operation, released, this.plan.exits.replacedThrows(id));
         } else if (is<Transfer>(operation)) transfer(this.frame, source, variables, operation);
@@ -218,6 +227,14 @@ class Writer {
         else if (is<Parts>(operation)) takeApart(this.frame, source, variables, id, operation);
         else if (is<Start | Await | Yield | Advance>(operation)) suspend(this.frame, source, variables, id, operation);
         else throw new Error("Expected an operation without blocks");
+    }
+
+    // One of the operations that make an object with all fields at once.
+    private literal(this: mut<Writer>, operation: Operation): void {
+        const source: borrow<Source> = this.source;
+        const variables: borrow<Variables> = this.plan.variables;
+        if (is<Write>(operation)) return fieldValue(this.frame, source, operation);
+        if (is<Complete>(operation)) complete(this.frame, source, variables, operation);
     }
 
     private scope(this: mut<Writer>, scope: ScopeId, block: Block): void {
@@ -303,9 +320,7 @@ class Writer {
             return this.frame.statement(jumpContinue);
         }
         const error = taken(this.frame, this.source, exit.error);
-        const from = exit.error;
-        const given = is<Id<Slot>>(from) ? movedOut(this.frame.link, this.source.slot(from).type, error) : error;
-        this.frame.statement(new Raise(given));
+        this.frame.statement(new Raise(error));
     }
 
     private innermost(this: mut<Writer>, loop: uint32): void {
@@ -332,8 +347,8 @@ class Writer {
             const given = holding(this.frame.link, last.value, held);
             return this.frame.statement(new Return(given));
         }
-        const kept = this.frame.variable(result);
-        const value = row.content.owned() ? movedOut(this.frame.link, row.type, kept) : holding(this.frame.link, kept, held);
+        const kept = whole(this.frame, this.source, result);
+        const value = holding(this.frame.link, kept, held);
         this.frame.statement(new Return(value));
     }
 }
@@ -346,10 +361,20 @@ function given(frame: mut<Frame>, source: Source, output: TypeId): Id<Type> | nu
     return source.program.types.kind(output).same(kindNever) ? contentType(frame.link, output, ownedPassing) : null;
 }
 
+// The function of the output for a function of the program. `extra` are the inputs that the source does not have.
+export function instanceBody(link: mut<Link>, program: Program, layout: Layout, id: InstanceId, extra: IdList<Parameter>): Routine {
+    const code: borrow<Verified> = program.rows.instances.at(id).code;
+    const source = new Source(program, layout, code, layout.bodies.instance(id));
+    const result = program.rows.instances.at(id).signature.result;
+    let frame = new Frame(link, code.body.rows.slots.count());
+    const plan = new Plan(source);
+    return writeBody(frame, source, plan, result, extra);
+}
+
 // The function of the output for a body. `output` is the type of its result in the source.
-export function writeBody(frame: mut<Frame>, source: Source, plan: Plan, output: TypeId): Routine {
+export function writeBody(frame: mut<Frame>, source: Source, plan: Plan, output: TypeId, extra: IdList<Parameter>): Routine {
     let writer = new Writer(frame, source, plan);
-    const inputs = writer.parameters(source.looped);
+    const inputs = writer.parameters(source.looped, extra);
     const result = source.code.body.result;
     const object = source.object;
     if (object !== null) {

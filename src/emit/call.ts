@@ -1,16 +1,17 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { BuiltInTarget, type Call, OpenTarget, SlotTarget, ValueTarget } from "@core/call";
-import type { InstanceKey } from "@core/key";
+import type { InstanceId, InstanceKey } from "@core/key";
 import type { OperationId } from "@core/operation";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { builtError, builtRegExp, builtUnknown, familyList, familyMap, familyPlace, familyText } from "@types/operations";
 import { runtimeExchangeplace, runtimeFailure } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { valueCall } from "./closure.js";
-import { type ExpressionId, invoke, reference } from "./expression.js";
+import { type ExpressionId, invoke, invoke0, reference, typeValue } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { libraryCall } from "./library.js";
+import type { Link } from "./link.js";
 import { listCall } from "./list.js";
 import { mapCall } from "./map.js";
 import { finish, input, passed } from "./operand.js";
@@ -19,15 +20,36 @@ import { runtimeCall2 } from "./place.js";
 import { resourceCall } from "./shared.js";
 import type { Source } from "./source.js";
 import { textCall } from "./text.js";
+import { valueType, whichType } from "./typing.js";
 import { unknownCall } from "./unknown.js";
 import type { Variables } from "./variable.js";
 import { viewCall } from "./view.js";
 
+// Which[1](), the first input of every constructor except the first one of its class.
+function whichConstructor(link: mut<Link>, id: InstanceId): ExpressionId {
+    const number = link.names.constructors.number(id);
+    const type = whichType(link, number);
+    const callee = typeValue(link.tree, type);
+    return invoke0(link.tree, callee);
+}
+
+// The function, or the class that a constructor makes an object of.
+function calledInstance(link: mut<Link>, id: InstanceId): ExpressionId {
+    const object = link.names.constructors.type(id);
+    if (object === null) {
+        const binding = link.instance(id);
+        return reference(link.tree, binding);
+    }
+    const type = valueType(link, object);
+    return typeValue(link.tree, type);
+}
+
 // f(a, b), or f(loop, a, b) if the function can start a task or call something that does.
 function direct(frame: mut<Frame>, source: Source, operation: Call, id: Id<InstanceKey>): ExpressionId {
-    const binding = frame.link.instance(id);
-    const callee = reference(frame.link.tree, binding);
+    const object = frame.link.names.constructors.type(id);
+    const callee = calledInstance(frame.link, id);
     let inputs = new IdList<Expression>();
+    if (object !== null && frame.link.names.constructors.number(id) !== 0) inputs.append(whichConstructor(frame.link, id));
     if (source.layout.looped(source.layout.bodies.instance(id))) {
         const loop = frame.loop;
         if (loop === null) throw new Error("A function without the loop calls one that needs it");

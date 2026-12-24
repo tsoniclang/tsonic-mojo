@@ -6,12 +6,13 @@ import { resultOf } from "@core/inputs";
 import type { OperationId, OperationRow } from "@core/operation";
 import { FieldStep, type Place, type PlaceId, TargetStep } from "@core/place";
 import { InputSlot, isResult, type Slot, type SlotId, SlotUse, temporarySlot } from "@core/slot";
-import { Borrow, Pin } from "@core/transfer";
+import { Borrow, Move, Pin } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
 import { lateNesting, type Nesting } from "@program/nesting";
 import type { Program } from "@program/program";
 import type { Layout } from "../layout/layout.js";
+import { constructed } from "../selection/constructors.js";
 
 function temporary(rows: BodyRows, slot: SlotId): boolean {
     const role = rows.slots.at(slot).role;
@@ -51,6 +52,8 @@ export class Source {
         const writes = resultCounts(code.body);
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
             const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
+            // Mojo follows the rest of a value only in a variable.
+            if (is<Move>(operation)) this.keep(operation.place);
             if (is<Pin>(operation)) this.pins.replace(operation.result.position, 1);
             else if (is<Borrow>(operation) && writes.at(operation.result.position) === 1) this.name(code.body.rows, operation);
         }
@@ -64,6 +67,12 @@ export class Source {
         if (!this.fixed(rows, operation.place, root)) return;
         this.names.replace(operation.result.position, operation.place.position + 1);
         if (temporary(rows, root)) this.kept.replace(root.position, 1);
+    }
+
+    private keep(this: mut<Source>, id: PlaceId): void {
+        const place = this.code.body.rows.places.at(id);
+        const root = place.root;
+        if (place.steps.count !== 0 && is<Id<Slot>>(root)) this.kept.replace(root.position, 1);
     }
 
     private fixed(rows: BodyRows, id: PlaceId, root: SlotId): boolean {
@@ -98,15 +107,6 @@ export class Source {
 
     pin(id: SlotId): boolean { return this.pins.at(id.position) !== 0; }
     completes(id: OperationId): boolean { return this.code.facts.operations.at(id).completes; }
-}
-
-// A constructor begins the object that it gives.
-export function constructed(body: Body): SlotId | null {
-    for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
-        const operation = body.rows.operations.at(new Id<OperationRow>(position)).operation;
-        if (is<Begin>(operation) && isResult(body.rows.slots.at(operation.result))) return operation.result;
-    }
-    return null;
 }
 
 function resultCounts(body: Body): Uint32Vector {

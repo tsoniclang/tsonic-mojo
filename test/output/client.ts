@@ -194,7 +194,7 @@ export function structItem(builder: mut<Builder>, name: uint32): void {
     const run = builder.tree.fields.run(builder.fields);
     builder.fields.clear();
     const methods = builder.tree.methods.run(new IdList<Method>());
-    builder.tree.items.add(new StructItem(binding(name), new StructForm(false, false, copyNever, null, null), run, methods));
+    builder.tree.items.add(new StructItem(binding(name), new StructForm(false, false, copyNever, null), run, methods));
 }
 // The error is a binding, because every error of the output is a type of the runtime.
 export function functionItem(builder: mut<Builder>, name: uint32, result: string | null, error: uint32 | null, body: uint32): void {

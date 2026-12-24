@@ -161,6 +161,15 @@ export class Link {
         return binding;
     }
 
+    // A function in the module with the records and unions, which also has what belongs to no module of the program.
+    common(this: mut<Link>, name: string): Id<Binding> {
+        if (this.module !== null) return this.library(typesModule, name);
+        const position = this.libraryNames.intern(name);
+        if (position === null) throw new Error("Too many names of a library");
+        if (position === this.libraryBindings.count()) this.libraryBindings.append(this.tree.bindings.add(new Binding(name)));
+        return this.libraryBindings.at(position);
+    }
+
     // The struct of a class, a record or a union, or of the table of an interface.
     struct(this: mut<Link>, type: TypeId): Id<Binding> {
         const known = this.structs.at(type.position);

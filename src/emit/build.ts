@@ -1,36 +1,76 @@
-// Structure only: `begin` and `complete` are stubs.
-// Owns: which file makes which value, and objects of classes and records.
-// Not here: arrays (`emit/array`), interface values (`emit/view`), unions (`emit/union`), texts (`emit/text`), closures (`emit/closure`).
-// Design: LLD 02 section 3, LLD 04 section 2. Follow src/emit/build.ts of tsonic-js. Different in Mojo: an object is complete at one point.
-// `Begin` writes nothing, the writes of the fields between it and `Complete` leave their values among the open expressions or in variables,
-// and `Complete` is `Point(x = a, y = b)` with every field by name. In a constructor (`source.object`) the writes go to `self.x`.
-// Steps: 1. `emit/struct` for a class without a hook; 2. `complete`: the fields of `fieldRun` in their order, each `named(name, value)`; 3. a
-// class without fields, which has one byte; 4. a field that `layout.boxes.at` puts into a `Box`.
-// Proved by: classes/constructed-slots, records/*, classes/*.
 import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Join, Widen } from "@core/build";
-import { Error, is, type mut } from "@platform/core";
+import { Id } from "@base/id";
+import { IdList } from "@base/id-list";
+import { FieldStep } from "@core/place";
+import type { Slot } from "@core/slot";
+import type { Write } from "@core/transfer";
+import { Error, is, type mut, type uint32 } from "@platform/core";
+import { emptyField, fieldAt, fieldRun } from "../layout/class.js";
+import type { Expression } from "../tree/expression.js";
+import { Assign } from "../tree/statement.js";
 import { elements, filled } from "./array.js";
-import { type Frame, Result } from "./frame.js";
-import { give } from "./operand.js";
+import { integer, invoke, member, named, typeValue } from "./expression.js";
+import { type Frame, heldValue, Open, Result } from "./frame.js";
+import { give, onward, stored } from "./operand.js";
 import type { Source } from "./source.js";
 import { join } from "./text.js";
+import { contentType, valueType } from "./typing.js";
 import { widen } from "./union.js";
 import type { Variables } from "./variable.js";
 import { view } from "./view.js";
 
-// Nothing yet: the fields are written before the object is there.
+// In a constructor the fields are written one by one, and nothing begins. Only a class without fields has one byte to write.
 function begin(frame: mut<Frame>, source: Source, operation: Begin): void {
-    frame.link.refuse("build.begin");
+    const object = source.object;
+    if (object === null || !object.same(operation.result)) {
+        frame.link.refuse("an object whose fields are not written together");
+        return;
+    }
+    if (fieldRun(source.program, operation.type).count !== 0) return;
+    const self = frame.variable(object);
+    const place = member(frame.link.tree, self, emptyField);
+    const nothing = integer(frame.link.tree, 0);
+    frame.statement(new Assign(place, nothing));
 }
 
-// Point(x = a, y = b)
-function complete(frame: mut<Frame>, source: Source, variables: Variables, operation: Complete): void {
-    frame.link.refuse("build.complete");
+// The value of one field of an object that is written with all fields at once. It is an open expression until the object is.
+export function fieldValue(frame: mut<Frame>, source: Source, operation: Write): void {
+    const place = source.place(operation.place);
+    const root = place.root;
+    if (!is<Id<Slot>>(root)) throw new Error("A constant is no object");
+    const step = source.code.body.rows.steps.at(source.code.body.rows.pool.at(place.steps, 0));
+    if (!is<FieldStep>(step)) throw new Error("Expected a field");
+    const field = fieldAt(source.program, source.slot(root).type, step.position);
+    const value = stored(frame, source, operation.value, field.type, field.content);
+    const type = contentType(frame.link, field.type, field.content);
+    frame.push(new Open(value, type, heldValue, false));
+}
+
+// Point(x=a, y=b)
+export function complete(frame: mut<Frame>, source: Source, variables: Variables, operation: Complete): void {
+    const object = source.slot(operation.object).type;
+    const fields = fieldRun(source.program, object);
+    let inputs = new IdList<Expression>();
+    for (let position: uint32 = 0; position < fields.count; position += 1) {
+        const field = fieldAt(source.program, object, position);
+        let value = frame.next();
+        if (field.content.owned()) value = onward(frame.link, field.type, value);
+        inputs.append(named(frame.link.tree, field.name, value));
+    }
+    if (fields.count === 0) {
+        const nothing = integer(frame.link.tree, 0);
+        inputs.append(named(frame.link.tree, emptyField, nothing));
+    }
+    const type = valueType(frame.link, object);
+    const callee = typeValue(frame.link.tree, type);
+    const value = invoke(frame.link.tree, callee, inputs);
+    give(frame, source, variables, operation.object, new Result(value, false));
 }
 
 export function build(frame: mut<Frame>, source: Source, variables: Variables, operation: Build): void {
     if (is<Begin>(operation)) return begin(frame, source, operation);
-    if (is<Complete>(operation)) return complete(frame, source, variables, operation);
+    // The constructor gives the object at its end.
+    if (is<Complete>(operation)) return;
     if (is<Widen>(operation)) return widen(frame, source, variables, operation);
     if (is<InterfaceBuild>(operation)) return view(frame, source, variables, operation);
     if (is<Join>(operation)) {

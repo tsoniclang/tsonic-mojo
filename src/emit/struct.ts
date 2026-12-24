@@ -1,31 +1,148 @@
-// Structure only: every kind of struct is a stub, named by its function.
-// Owns: the struct of a class, a record, a union and a table, with their functions `__init__`, `release`, `__deinit__`, `arm_n`, `lent`.
-// Not here: the fields and forms (`layout/class`, `layout/union`, `layout/view`), the bodies of methods and constructors (`emit/body`).
-// Design: LLD 02 sections 3 and 4, LLD 03 sections 7 and 9, LLD 04 section 7. tsonic-js has no such file: JavaScript needs no declaration of an
-// object. Its closest part is src/emit/cleanup.ts, the release function of a type.
-// Steps: 1. `ofFields` without a release: `StructItem` with `StructForm` and one `StructField` for each field of `fieldRun`; 2. its functions
-// `copy` and `release` (the hook first, then the fields from the last to the first, `releases` of `Cleanup`); 3. constructors: a body whose
-// `source.object` is not null is an `__init__`, further ones take `Which[n]`; 4. `ofUnion`; 5. `ofTable`; 6. types that contain
-// themselves (`runtime/block`, `Releases`).
-// Proved by: classes/*, records/*, unions/*, failure/releases*, ownership/*.
-import type { mut } from "@platform/core";
-import { kindInterface, kindUnion } from "@types/domains";
+import type { Id } from "@base/id";
+import { IdList } from "@base/id-list";
+import type { InstanceId } from "@core/key";
+import { FieldPart } from "@core/layout";
+import { is, move, type mut, type uint32 } from "@platform/core";
+import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
+import { emptyField, fieldAt, fieldRun } from "../layout/class.js";
+import type { Layout } from "../layout/layout.js";
+import { runtimeFailure, runtimePlaceas, runtimePlanned } from "../runtime/catalog.js";
+import { Binding } from "../tree/binding.js";
+import { type Expression, receiver } from "../tree/expression.js";
+import { intrinsicUInt8 } from "../tree/intrinsic.js";
+import { type CopyForm, copyNever, copyWritten, Method, StructEnd, StructField, StructForm, StructItem } from "../tree/item.js";
+import { Parameter, Routine } from "../tree/routine.js";
+import { Evaluate } from "../tree/statement.js";
+import { conventionEnd, conventionMake, conventionRead, Outcome, type Type } from "../tree/type.js";
+import { instanceBody } from "./body.js";
+import { Endings, ending, planned } from "./ending.js";
+import { type ExpressionId, invoke, member, reference, take } from "./expression.js";
 import type { Link } from "./link.js";
+import { applied } from "./place.js";
+import { changesLoans, contentType, loopInput, readsLoans, valueType, whichType } from "./typing.js";
 
-// struct Point(Copyable, Movable): fields, copies, release
-function ofFields(link: mut<Link>, type: TypeId): void { link.refuse("struct.ofFields"); }
+// The head of the struct of a type.
+export function structForm(link: mut<Link>, type: TypeId, copies: CopyForm): StructForm {
+    let end: StructEnd | null = null;
+    if (link.layout.releasing.has(type)) {
+        const plain = planned(link, type);
+        const trait = plain ? link.runtime(runtimePlanned) : null;
+        const error = plain && link.layout.releasing.throws(type) ? link.runtimeType(runtimeFailure) : null;
+        end = new StructEnd(trait, error);
+    }
+    return new StructForm(readsLoans(link, type), changesLoans(link, type), copies, end);
+}
 
-// struct Union_3: words, tag, one constructor and one `arm_n` for each arm, `lent`, the release by its tag
-function ofUnion(link: mut<Link>, type: TypeId): void { link.refuse("struct.ofUnion"); }
+// The fields in the order of the program. A class without fields has one byte, so that every object has an address of its own.
+function fields(link: mut<Link>, type: TypeId): IdList<StructField> {
+    const count = fieldRun(link.program, type).count;
+    let rows = new IdList<StructField>();
+    link.inside = true;
+    for (let position: uint32 = 0; position < count; position += 1) {
+        const field = fieldAt(link.program, type, position);
+        const form = contentType(link, field.type, field.content);
+        rows.append(link.tree.fields.add(new StructField(field.name, form)));
+    }
+    if (count === 0) {
+        const nothing = link.plain(intrinsicUInt8);
+        rows.append(link.tree.fields.add(new StructField(emptyField, nothing)));
+    }
+    link.inside = false;
+    return move(rows);
+}
 
-// struct Shape_table: one field with the type of a function for each requirement, and `give`
-function ofTable(link: mut<Link>, type: TypeId): void { link.refuse("struct.ofTable"); }
+// The object as the functions of the program take it, with the wildcards for its loans.
+function object(link: mut<Link>, type: TypeId): ExpressionId {
+    const self = link.tree.expressions.add(receiver);
+    if (!readsLoans(link, type) && !changesLoans(link, type)) return self;
+    const form = valueType(link, type);
+    return applied(link, runtimePlaceas, form, self);
+}
 
-// The struct of a type of the program.
-export function writeStruct(link: mut<Link>, type: TypeId): void {
-    const kind = link.program.types.kind(type);
-    if (kind.same(kindInterface)) return ofTable(link, type);
-    if (kind.same(kindUnion)) return ofUnion(link, type);
-    ofFields(link, type);
+// The call of a hook.
+export function hooked(link: mut<Link>, hook: InstanceId, value: ExpressionId, loop: ExpressionId | null): ExpressionId {
+    const binding = link.instance(hook);
+    const callee = reference(link.tree, binding);
+    let inputs = new IdList<Expression>();
+    if (link.layout.looped(link.layout.bodies.instance(hook))) {
+        if (loop === null) return link.refuse("a hook that needs the loop");
+        inputs.append(loop);
+    }
+    inputs.append(value);
+    return invoke(link.tree, callee, inputs);
+}
+
+// def release(deinit self) raises Failure: the hook, then the planned fields in their order. Mojo releases the others at the end.
+function releasing(link: mut<Link>, type: TypeId): Method {
+    let endings = new Endings();
+    let inputs = new IdList<Parameter>();
+    let loop: ExpressionId | null = null;
+    if (link.layout.releaseLooped(type)) {
+        const binding = link.tree.bindings.add(new Binding("loop"));
+        const form = loopInput(link);
+        inputs.append(link.tree.parameters.add(new Parameter(form.convention, binding, form.type)));
+        loop = reference(link.tree, binding);
+    }
+    const cleanup = link.program.rows.cleanup(type);
+    const hook = cleanup === null ? null : cleanup.hook;
+    if (hook !== null) {
+        const value = object(link, type);
+        const call = hooked(link, hook, value, loop);
+        const throws = link.layout.releasing.hookThrows(type);
+        endings.add(link, new Evaluate(call, true), throws);
+    }
+    for (let position: uint32 = 0; cleanup !== null && position < cleanup.parts.count; position += 1) {
+        const part = link.program.rows.parts.at(link.program.rows.pool.at(cleanup.parts, position));
+        if (!is<FieldPart>(part)) continue;
+        const inside = part.type;
+        const at = part.position;
+        if (!link.layout.releasing.has(inside)) continue;
+        const self = link.tree.expressions.add(receiver);
+        const place = member(link.tree, self, fieldAt(link.program, type, at).name);
+        const value = take(link.tree, place);
+        const statement = ending(link, inside, value, loop);
+        const throws = link.layout.releasing.throws(inside);
+        endings.add(link, statement, throws);
+    }
+    const statements = endings.finish(link);
+    const body = link.tree.block(statements);
+    const error = link.layout.releasing.throws(type) ? link.runtimeType(runtimeFailure) : null;
+    const parameters = link.tree.parameters.run(inputs);
+    return new Method("release", conventionEnd, null, new Routine(parameters, new Outcome(null, error), body));
+}
+
+// def __init__(out self, which: Which[1], …)
+function making(link: mut<Link>, program: Program, layout: Layout, id: InstanceId, type: TypeId): Method {
+    const number = link.names.constructors.number(id);
+    let extra = new IdList<Parameter>();
+    if (number !== 0) {
+        const binding = link.tree.bindings.add(new Binding("which"));
+        const which = whichType(link, number);
+        extra.append(link.tree.parameters.add(new Parameter(conventionRead, binding, which)));
+    }
+    const routine = instanceBody(link, program, layout, id, extra);
+    const loans = readsLoans(link, type) || changesLoans(link, type);
+    const self: Id<Type> | null = loans ? valueType(link, type) : null;
+    return new Method("__init__", conventionMake, self, routine);
+}
+
+// The struct of a class or a record, with its constructors and its release.
+export function writeStruct(link: mut<Link>, program: Program, layout: Layout, type: TypeId): void {
+    const binding = link.struct(type);
+    const copies = link.program.copies(type) ? copyWritten : copyNever;
+    const form = structForm(link, type, copies);
+    const rows = fields(link, type);
+    let methods = new IdList<Method>();
+    for (let next = link.names.constructors.first(type); next !== null; next = link.names.constructors.after(next)) {
+        const method = making(link, program, layout, next, type);
+        methods.append(link.tree.methods.add(method));
+    }
+    if (link.layout.releasing.has(type) && link.layout.steps.at(type) === null) {
+        const method = releasing(link, type);
+        methods.append(link.tree.methods.add(method));
+    }
+    const all = link.tree.fields.run(rows);
+    const functions = link.tree.methods.run(methods);
+    link.item(new StructItem(binding, form, all, functions));
 }

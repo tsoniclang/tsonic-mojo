@@ -10,7 +10,7 @@ import { ownedPassing, type PassingMode, readPassing, type TypeId } from "@types
 import { fieldAt } from "../layout/class.js";
 import { loanFunction, type LoanForm, loanForm, loanInterface, loanMaybe, loanPointer, loanUnion, loanValue, loanWide } from "../layout/loan.js";
 import { armTag, onlyArm } from "../layout/union.js";
-import { runtimeFunctionLoan, runtimeLend, runtimeLendmaybe, runtimeLoanarm, runtimeLoanwide, type RuntimeName,
+import { runtimeFunctionLoan, runtimeLend, runtimeLendmaybe, runtimeLendmaybebox, runtimeLoanarm, runtimeLoanwide, type RuntimeName,
     runtimeSharedvalue, runtimeUnionarm, runtimeViewLoan } from "../runtime/catalog.js";
 import { Choice, Specialize } from "../tree/expression.js";
 import { intrinsicInt } from "../tree/intrinsic.js";
@@ -18,10 +18,10 @@ import { operatorEqual } from "../tree/operator.js";
 import type { Type } from "../tree/type.js";
 import { constantValue } from "./constant.js";
 import { binary, type ExpressionId, integer, invoke1, invoke2, load, member, method0, method1, reference } from "./expression.js";
-import { type Frame, literal } from "./frame.js";
+import { behind, type Frame, heldChange, heldRead, heldValue, holding, literal } from "./frame.js";
 import type { Link } from "./link.js";
 import type { Source } from "./source.js";
-import { loanType, valueType } from "./typing.js";
+import { armType, loanType } from "./typing.js";
 
 // A place after some of its steps: the expression, the type of what is there, and whether that is a value or a loan. A loan that
 // is a pointer is the place behind it.
@@ -45,6 +45,16 @@ export function applied(link: mut<Link>, name: RuntimeName, type: Id<Type>, inpu
     const run = link.tree.types.run(types);
     const callee = link.tree.expressions.add(new Specialize(binding, run));
     return invoke1(link.tree, callee, input);
+}
+
+// name[T](first, second)
+export function applied2(link: mut<Link>, name: RuntimeName, type: Id<Type>, first: ExpressionId, second: ExpressionId): ExpressionId {
+    const binding = link.runtime(name);
+    let types = new IdList<Type>();
+    types.append(type);
+    const run = link.tree.types.run(types);
+    const callee = link.tree.expressions.add(new Specialize(binding, run));
+    return invoke2(link.tree, callee, first, second);
 }
 
 export function runtimeCall(link: mut<Link>, name: RuntimeName, input: ExpressionId): ExpressionId {
@@ -72,10 +82,15 @@ export function slotSpot(frame: mut<Frame>, source: Source, slot: SlotId): Spot 
 export function slotValue(frame: mut<Frame>, source: Source, slot: SlotId): ExpressionId { return slotSpot(frame, source, slot).value; }
 
 export function placeSpot(frame: mut<Frame>, source: Source, id: PlaceId): Spot {
+    return placeUntil(frame, source, id, source.place(id).steps.count);
+}
+
+// The place after this many of its steps.
+export function placeUntil(frame: mut<Frame>, source: Source, id: PlaceId, count: uint32): Spot {
     const place = source.place(id);
     const root = place.root;
     let spot = is<Id<Slot>>(root) ? slotSpot(frame, source, root) : constantSpot(frame, source, id);
-    for (let position: uint32 = 0; position < place.steps.count; position += 1) {
+    for (let position: uint32 = 0; position < count; position += 1) {
         const step = source.code.body.rows.steps.at(source.code.body.rows.pool.at(place.steps, position));
         spot = after(frame, source, spot, step);
     }
@@ -108,10 +123,7 @@ function after(frame: mut<Frame>, source: Source, spot: Spot, step: Step): Spot 
 function field(link: mut<Link>, source: Source, spot: Spot, position: uint32): Spot {
     const row: Field = fieldAt(source.program, spot.type, position);
     const value = member(link.tree, spot.value, row.name);
-    if (row.content.owned()) {
-        if (!link.layout.boxes.at(spot.type, row.type)) return new Spot(value, row.type, ownedPassing);
-        return new Spot(method0(link.tree, value, "at"), row.type, ownedPassing);
-    }
+    if (row.content.owned()) return new Spot(value, row.type, ownedPassing);
     const change = row.content.mutable();
     const whole = loanForm(source.program, row.type, change).whole;
     return new Spot(whole ? value : load(link.tree, value, change), row.type, row.content);
@@ -134,10 +146,14 @@ function arm(link: mut<Link>, spot: Spot, type: TypeId): Spot {
     const form = loanForm(link.program, spot.type, spot.content.mutable());
     const stored = spot.content.owned() || !form.whole || form.same(loanValue);
     if (stored) {
-        if (only) return new Spot(method0(link.tree, spot.value, "unsafe_value"), type, ownedPassing);
-        const inside = valueType(link, type);
-        const words = member(link.tree, spot.value, "words");
-        return new Spot(applied(link, runtimeUnionarm, inside, words), type, ownedPassing);
+        let place = spot.value;
+        if (only) place = method0(link.tree, place, "unsafe_value");
+        else {
+            const inside = armType(link, type);
+            const words = member(link.tree, place, "words");
+            place = applied(link, runtimeUnionarm, inside, words);
+        }
+        return new Spot(link.layout.boxes.has(type) ? method0(link.tree, place, "at") : place, type, ownedPassing);
     }
     const pointer = !loanForm(link.program, type, false).whole;
     let value = spot.value;
@@ -162,7 +178,8 @@ function payload(link: mut<Link>, source: Source, spot: Spot, type: TypeId): Spo
 // The field that every member has: one branch on the tag. The place is the one behind a pointer to it.
 function common(frame: mut<Frame>, source: Source, spot: Spot, step: SharedStep): Spot {
     let result: ExpressionId | null = null;
-    const change = spot.content.mutable();
+    let content = ownedPassing;
+    let held = heldValue;
     const tag = member(frame.link.tree, spot.value, "tag");
     for (let position: uint32 = 0; position < step.fields.count; position += 1) {
         const row = source.code.body.rows.members.at(source.code.body.rows.pool.at(step.fields, position));
@@ -170,7 +187,10 @@ function common(frame: mut<Frame>, source: Source, spot: Spot, step: SharedStep)
         if (at === null) throw new Error("A field that only an instance knows");
         const inside = arm(frame.link, spot, row.member);
         const place = field(frame.link, source, inside, at);
-        const pointer = holdingRead(frame.link, place.value);
+        content = place.content;
+        if (content.owned()) held = spot.content.owned() ? heldChange : heldRead;
+        else if (!loanForm(source.program, place.type, content.mutable()).whole) held = content.mutable() ? heldChange : heldRead;
+        const pointer = holding(frame.link, place.value, held);
         if (result === null) result = pointer;
         else {
             const number = integer(frame.link.tree, armTag(source.program, row.member));
@@ -179,11 +199,8 @@ function common(frame: mut<Frame>, source: Source, spot: Spot, step: SharedStep)
         }
     }
     if (result === null) throw new Error("A union without members");
-    if (change) return new Spot(frame.link.refuse("a change of a field that several members have"), step.type, ownedPassing);
-    return new Spot(load(frame.link.tree, result, false), step.type, ownedPassing);
+    return new Spot(behind(frame.link.tree, result, held), step.type, content);
 }
-
-function holdingRead(link: mut<Link>, place: ExpressionId): ExpressionId { return runtimeCall(link, runtimeLend, place); }
 
 // The loan of what is in a place.
 export function lentSpot(link: mut<Link>, spot: Spot, access: PassingMode): ExpressionId {
@@ -198,7 +215,8 @@ function lent(link: mut<Link>, type: TypeId, form: LoanForm, value: ExpressionId
     if (form.same(loanMaybe)) {
         const arm = onlyArm(link.program, type);
         if (arm === null || !loanForm(link.program, arm, false).same(loanPointer)) return link.refuse("a loan of this value that can be missing");
-        return runtimeCall(link, runtimeLendmaybe, value);
+        const boxed = link.layout.boxes.has(arm);
+        return runtimeCall(link, boxed ? runtimeLendmaybebox : runtimeLendmaybe, value);
     }
     if (form.same(loanUnion) || form.same(loanWide)) return method0(link.tree, value, "lent");
     return value;

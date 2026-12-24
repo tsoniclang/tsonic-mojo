@@ -155,16 +155,21 @@ export class Code {
         this.text.type(row.type);
     }
 
-    // Everything of a function after its name. `self` is how a function of a struct gets the object.
-    routine(this: mut<Code>, routine: Routine, self: Convention | null): void {
+    // Everything of a function after its name. A function of a struct has `self` first.
+    routine(this: mut<Code>, routine: Routine, method: Method | null): void {
         const mark = this.text.names.enter();
         this.text.out.text("(");
-        if (self !== null) {
-            this.text.convention(self);
+        if (method !== null) {
+            this.text.convention(method.self);
             this.text.out.text("self");
+            const type = method.type;
+            if (type !== null) {
+                this.text.out.text(": ");
+                this.text.type(type);
+            }
         }
         for (let position: uint32 = 0; position < routine.parameters.count; position += 1) {
-            if (position !== 0 || self !== null) this.text.out.text(", ");
+            if (position !== 0 || method !== null) this.text.out.text(", ");
             const row = this.tree.parameters.at(this.tree.parameters.item(routine.parameters, position));
             this.parameter(row);
         }
@@ -200,7 +205,7 @@ export class Code {
             const method = this.method(item, position);
             this.text.out.text("def ");
             this.text.out.text(method.name);
-            this.routine(method.routine, method.self);
+            this.routine(method.routine, method);
         }
         this.text.out.depth -= 1;
     }

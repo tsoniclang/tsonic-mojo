@@ -71,12 +71,13 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         loan.ts               the form of each loan, and which types contain one
         release.ts            which types Mojo releases by itself
         shape.ts              the type of Mojo for a closed type
-        step.ts               which types are released by steps, and the number of each (not written yet)
+        step.ts               which types are released by steps, and the number of each
         suspended.ts          whether the frame of a task or a sequence lies in place or in a block
         thread.ts             how the owners of a `Shared` are counted
         union.ts              tag, size and arms of a union
         view.ts               the classes behind each interface
       selection/              what is emitted, into which file, under which name
+        constructors.ts       which functions are constructors, and of which struct
         diagnostic.ts         why a program cannot be emitted
         exports.ts            the functions that a caller of the output can use
         links.ts              external operations and what implements them
@@ -96,7 +97,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         compute.ts            arithmetic, comparisons and tests as an operation
         constant.ts           constants in place and of a module
         control.ts            branches and loops
-        ending.ts             how one value ends: a call of its release (not written yet)
+        ending.ts             how one value ends: a call of its release
         dispatch.ts           the functions that call what a function value or an interface value names (not written yet)
         expression.ts         short names for making rows of the tree
         fault.ts              whether an operation can fail
@@ -108,7 +109,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         library.ts            calls of a Mojo library with their conversions
         link.ts               names from other modules, and the imports they need
         list.ts               operations of lists and slices
-        literal.ts            objects that are written with all fields at once (not written yet)
+        literal.ts            objects that are written with all fields at once
         map.ts                operations of maps and sets
         module.ts             one output module
         number.ts             arithmetic, comparison, conversion and their checks
@@ -124,7 +125,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         shared.ts             `Shared`, `Weak`, `Atomic`, `Mutex`
         source.ts             the body that is translated, with the answers about its slots
         space.ts              slots whose owner Mojo cannot follow, and how they are declared
-        step.ts               the steps of a release of any depth (not written yet)
+        step.ts               the steps of a release of any depth
         struct.ts             the struct of a class or a record with its functions
         suspend.ts            the frame of a task or a sequence
         text.ts               texts from parts, operations on texts
@@ -133,7 +134,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         union.ts              tests of an arm, a value in a wider union
         unknown.ts            operations of `Unknown`
         variable.ts           where the variable of each slot is declared
-        variant.ts            the struct of a union with a tag (not written yet)
+        variant.ts            the struct of a union with a tag
         view.ts               interface values
       project/                from modules to files
         emission.ts           the order of the steps, and the result

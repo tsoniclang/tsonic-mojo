@@ -3,7 +3,7 @@
 from std.memory.alloc import unsafe_alloc
 
 from .fault import Failure
-from .place import Around, forget, takefrom
+from .place import Around, Read, forget, lend, takefrom
 
 comptime Address = Pointer[NoneType, MutUntrackedOrigin]
 
@@ -12,6 +12,12 @@ comptime Address = Pointer[NoneType, MutUntrackedOrigin]
 def address[T: AnyType](ref place: T) -> Address:
     """Where a value is, for a step of a release."""
     return Pointer(to=place).unsafe_mut_cast[True]().unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
+
+
+@always_inline
+def placeat[T: AnyType](at: Address) -> ref[Around[True]] T:
+    """The value at this address."""
+    return at.unsafe_bitcast[T]().unsafe_origin_cast[Around[True]]()[]
 
 
 def makeblock[T: Movable](var value: T) -> Pointer[T, MutUntrackedOrigin]:
@@ -43,6 +49,14 @@ struct Box[T: Movable](Movable, not Deinitable else "a defect of the compiler: a
         var value = self.block.unsafe_take_pointee()
         freeblock(self.block)
         return value^
+
+
+@always_inline
+def lendmaybebox[T: Movable](ref place: Optional[Box[T]]) -> Optional[Pointer[T, Read]]:
+    """The loan of `T | null` whose value is in a block."""
+    if place is None:
+        return None
+    return lend(place.unsafe_value().at())
 
 
 struct ReleaseEntry(ImplicitlyCopyable, Movable):

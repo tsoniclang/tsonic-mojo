@@ -10,6 +10,7 @@ import { keptConstants } from "./constant.js";
 import { Environments } from "./environment.js";
 import { Loans } from "./loan.js";
 import { Releasing } from "./release.js";
+import { Steps } from "./step.js";
 import { Suspended } from "./suspended.js";
 import { Threads } from "./thread.js";
 import { Views } from "./view.js";
@@ -21,6 +22,7 @@ export class Layout {
     readonly boxes: Boxes;
     readonly environments: Environments;
     readonly releasing: Releasing;
+    readonly steps: Steps;
     readonly loans: Loans;
     readonly views: Views;
     readonly threads: Threads;
@@ -34,7 +36,9 @@ export class Layout {
         const places = placesOf(program);
         this.contents = new TypeContents(program);
         this.boxes = new Boxes(places);
-        this.releasing = new Releasing(program, bodies, environments);
+        const releasing = new Releasing(program, bodies, environments);
+        this.steps = new Steps(program, releasing);
+        this.releasing = move(releasing);
         this.loans = new Loans(program, places);
         this.views = new Views(program);
         this.threads = new Threads(program, bodies);

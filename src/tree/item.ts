@@ -65,23 +65,33 @@ export const copyNever = new CopyForm(null);
 export const copyWritten = new CopyForm("Copyable");
 export const copySilent = new CopyForm("ImplicitlyCopyable");
 
+// What a planned release says in the head of a struct: Mojo refuses to release the values by itself.
+export class StructEnd implements ImplicitlyCopyable {
+    // The trait of types with a function `release` that needs nothing, or null.
+    readonly trait: Id<Binding> | null;
+    // The type of the error of this function. Null if it cannot fail.
+    readonly error: Id<Type> | null;
+
+    constructor(trait: Id<Binding> | null, error: Id<Type> | null) {
+        this.trait = trait;
+        this.error = error;
+    }
+}
+
 // What stands in the head of a struct.
 export class StructForm implements ImplicitlyCopyable {
     // It contains loans for reading, or for change.
     readonly reads: boolean;
     readonly changes: boolean;
     readonly copies: CopyForm;
-    // The trait of types with a planned release, or null if Mojo releases the values.
-    readonly planned: Id<Binding> | null;
-    // The type of the error of this release. Null if it cannot fail.
-    readonly error: Id<Type> | null;
+    // Null if Mojo releases the values by itself.
+    readonly end: StructEnd | null;
 
-    constructor(reads: boolean, changes: boolean, copies: CopyForm, planned: Id<Binding> | null, error: Id<Type> | null) {
+    constructor(reads: boolean, changes: boolean, copies: CopyForm, end: StructEnd | null) {
         this.reads = reads;
         this.changes = changes;
         this.copies = copies;
-        this.planned = planned;
-        this.error = error;
+        this.end = end;
     }
 }
 
@@ -89,11 +99,14 @@ export class StructForm implements ImplicitlyCopyable {
 export class Method implements ImplicitlyCopyable {
     readonly name: string;
     readonly self: Convention;
+    // The type of the object if it is not the one of the struct with its parameters.
+    readonly type: Id<Type> | null;
     readonly routine: Routine;
 
-    constructor(name: string, self: Convention, routine: Routine) {
+    constructor(name: string, self: Convention, type: Id<Type> | null, routine: Routine) {
         this.name = name;
         this.self = self;
+        this.type = type;
         this.routine = routine;
     }
 }

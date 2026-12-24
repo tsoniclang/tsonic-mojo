@@ -28,16 +28,12 @@ export function placesOf(program: Program): Graph {
     return move(graph);
 }
 
-// Classes that would contain themselves in place. The field that leads back is a pointer to a block.
+// The types that would contain themselves in place. As an arm of a union such a value is in a block, in every union.
 export class Boxes {
     private readonly circles: Circles;
 
     constructor(places: Graph) { this.circles = new Circles(places); }
 
-    // Whether an owned field of this type in this class is in a block of its own.
-    at(owner: TypeId, field: TypeId): boolean {
-        const group = this.circles.of(owner.position);
-        const inner = this.circles.of(field.position);
-        return group !== null && inner !== null && group === inner;
-    }
+    // Whether an arm of this type is in a block of its own.
+    has(arm: TypeId): boolean { return this.circles.of(arm.position) !== null; }
 }

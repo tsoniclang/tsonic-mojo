@@ -41,6 +41,12 @@ def lendmaybe[T: Movable](ref place: Optional[T]) -> Optional[Pointer[T, Read]]:
 
 
 @always_inline
+def placeas[S: AnyType, //, T: AnyType](ref place: S) -> ref[Around[origin_of(place).mut]] T:
+    """The same object with the wildcards for its loans, as the functions of the program take it."""
+    return Pointer(to=place).unsafe_bitcast[T]().unsafe_origin_cast[Around[origin_of(place).mut]]()[]
+
+
+@always_inline
 def takefrom[T: Movable](ref place: T) -> T:
     """Moves the value out. Mojo does not know that the place is empty now."""
     return Pointer(to=place).unsafe_mut_cast[True]().unsafe_origin_cast[MutUnsafeUntrackedOrigin]().unsafe_take_pointee()

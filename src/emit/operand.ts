@@ -9,13 +9,15 @@ import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import type { PassingMode, TypeId } from "@types/type-rows";
 import { loanForm } from "../layout/loan.js";
-import { runtimeJoin, runtimeLend, type RuntimeName } from "../runtime/catalog.js";
+import { plainType } from "../layout/shape.js";
+import { runtimeJoin, runtimeLend, type RuntimeName, runtimeTakefrom } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
-import { type Expression, Load, Take } from "../tree/expression.js";
+import { type Expression, Load, Member, Receiver, Reference, Take } from "../tree/expression.js";
 import { Assign, Evaluate, Variable } from "../tree/statement.js";
+import type { Tree } from "../tree/tree.js";
 import type { Type } from "../tree/type.js";
 import { constantValue } from "./constant.js";
-import { type ExpressionId, invoke, load, method1, reference } from "./expression.js";
+import { type ExpressionId, invoke, load, method0, method1, reference, take } from "./expression.js";
 import { behind, type Frame, type Held, heldChange, heldRead, heldValue, holding, Open, Result } from "./frame.js";
 import type { Link } from "./link.js";
 import { placeValue, runtimeCall, slotValue } from "./place.js";
@@ -28,9 +30,43 @@ export function operand(frame: mut<Frame>, source: Source, value: Operand): Expr
     return is<Id<Constant>>(value) ? constantValue(frame.link, source.program, value) : placeValue(frame, source, value);
 }
 
+// Whether Mojo follows what is in the place: a variable, a field of one, or one of the object that a constructor makes.
+export function followed(tree: Tree, value: ExpressionId): boolean {
+    let row: Expression = tree.expressions.at(value);
+    while (is<Member>(row)) row = tree.expressions.at(row.value);
+    return is<Reference>(row) || is<Receiver>(row);
+}
+
+// `x^`, or the value out of a place that Mojo does not follow. The moves of a few types are not written.
+export function movedOut(link: mut<Link>, type: TypeId, place: ExpressionId): ExpressionId {
+    if (plainType(link.program, type)) return place;
+    return followed(link.tree, place) ? take(link.tree, place) : runtimeCall(link, runtimeTakefrom, place);
+}
+
+// An open expression goes on to what takes it over. If it got a name on the way, this is the last use of it.
+export function onward(link: mut<Link>, type: TypeId, value: ExpressionId): ExpressionId {
+    const row = link.tree.expressions.at(value);
+    if (plainType(link.program, type) || !is<Reference>(row)) return value;
+    return link.tree.bindings.at(row.binding).wanted === null ? take(link.tree, value) : value;
+}
+
+// The owner in a slot, which is empty afterwards. A loan can be used again.
+export function whole(frame: mut<Frame>, source: Source, slot: SlotId): ExpressionId {
+    const row = source.slot(slot);
+    if (!row.content.owned()) return slotValue(frame, source, slot);
+    if (source.nested(slot)) {
+        const value = frame.next();
+        return onward(frame.link, row.type, value);
+    }
+    const space = frame.space(slot);
+    if (space !== null) return method0(frame.link.tree, space, "take");
+    const variable = frame.variable(slot);
+    return movedOut(frame.link, row.type, variable);
+}
+
 // What an operation takes over, or a loan that it gets.
 export function taken(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
-    return is<Id<Constant>>(value) ? constantValue(frame.link, source.program, value) : slotValue(frame, source, value);
+    return is<Id<Constant>>(value) ? constantValue(frame.link, source.program, value) : whole(frame, source, value);
 }
 
 // How a slot or a field holds something of this type.
@@ -50,7 +86,7 @@ function constantLoan(link: mut<Link>, program: Program, id: ConstantId, type: T
 // The same for a place that stores it, such as a field: a pointer for a loan of this form.
 export function stored(frame: mut<Frame>, source: Source, value: Taken, type: TypeId, content: PassingMode): ExpressionId {
     if (is<Id<Constant>>(value)) return content.owned() ? constantValue(frame.link, source.program, value) : constantLoan(frame.link, source.program, value, type);
-    const given = slotValue(frame, source, value);
+    const given = whole(frame, source, value);
     const held = heldAs(frame.link, type, content);
     return holding(frame.link, given, held);
 }
@@ -58,7 +94,7 @@ export function stored(frame: mut<Frame>, source: Source, value: Taken, type: Ty
 // The input of a call: the place itself for a loan that is a pointer everywhere else.
 export function passed(frame: mut<Frame>, source: Source, value: Taken, type: TypeId, content: PassingMode): ExpressionId {
     if (is<Id<Constant>>(value)) return content.owned() ? constantValue(frame.link, source.program, value) : constantLoan(frame.link, source.program, value, type);
-    const given = slotValue(frame, source, value);
+    const given = content.owned() ? whole(frame, source, value) : slotValue(frame, source, value);
     if (!content.read() || !frame.link.layout.loans.keeps(type) || is<Load>(frame.link.tree.expressions.at(given))) return given;
     // A type whose address the input keeps.
     const pointer = runtimeCall(frame.link, runtimeLend, given);

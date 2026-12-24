@@ -9,8 +9,8 @@ import { foreign } from "../layout/release.js";
 import { loanForm, loanFunction, loanInterface, loanMaybe, loanUnion, loanValue, loanView, loanWide } from "../layout/loan.js";
 import { typeName } from "../layout/shape.js";
 import { onlyArm } from "../layout/union.js";
-import { RuntimeName, runtimeAsyncSequence, runtimeFailure, runtimeFunction, runtimeFunctionLoan, runtimeGuard, runtimeHead, runtimeLoop,
-    runtimeMutex, runtimeOrderedMap, runtimePresent, runtimeSequence, runtimeShared, runtimeSpace, runtimeUnionLoan, runtimeView, runtimeViewLoan, runtimeWeak,
+import { RuntimeName, runtimeAsyncSequence, runtimeBox, runtimeFailure, runtimeFunction, runtimeFunctionLoan, runtimeGuard, runtimeHead, runtimeLoop,
+    runtimeMutex, runtimeOrderedMap, runtimePresent, runtimeSequence, runtimeShared, runtimeSpace, runtimeUnionLoan, runtimeView, runtimeViewLoan, runtimeWeak, runtimeWhich,
     runtimeWideLoan } from "../runtime/catalog.js";
 import { intrinsicArray, intrinsicChange, intrinsicList, intrinsicNoneType, intrinsicOptional, intrinsicPointer, intrinsicRead,
     intrinsicSpan } from "../tree/intrinsic.js";
@@ -92,12 +92,18 @@ export function valueType(link: mut<Link>, type: TypeId): Id<Type> {
     return result;
 }
 
+// The type of an arm where a union stores it.
+export function armType(link: mut<Link>, arm: TypeId): Id<Type> {
+    const inside = valueType(link, arm);
+    return link.layout.boxes.has(arm) ? runtime1(link, runtimeBox, inside) : inside;
+}
+
 function made(link: mut<Link>, type: TypeId): Id<Type> {
     const name = typeName(link.program, type);
     if (name !== null) return is<RuntimeName>(name) ? link.runtimeType(name) : link.plain(name);
     const arm = onlyArm(link.program, type);
     if (arm !== null) {
-        const inside = valueType(link, arm);
+        const inside = armType(link, arm);
         return typeOf1(link, intrinsicOptional, inside);
     }
     if (ownStruct(link.program, type)) return structType(link, type);
@@ -262,4 +268,10 @@ export function functionType(link: mut<Link>, type: TypeId): Id<Type> {
 export function resultType(link: mut<Link>, type: TypeId, owned: boolean, change: boolean): Id<Type> | null {
     if (link.program.types.kind(type).same(kindVoid)) return null;
     return owned ? valueType(link, type) : loanType(link, type, change);
+}
+
+// The input that names one of several constructors.
+export function whichType(link: mut<Link>, number: uint32): Id<Type> {
+    const count = link.plain(new CountName(number));
+    return runtime1(link, runtimeWhich, count);
 }

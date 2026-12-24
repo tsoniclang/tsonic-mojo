@@ -10,6 +10,8 @@ import type { Program } from "@program/program";
 import type { Reach } from "@program/reach";
 import type { ModuleId, ModuleKey } from "@source/project";
 import { concat, decimal } from "../platform/format.js";
+import type { Constructors } from "./constructors.js";
+import type { OutputStructs } from "./structs.js";
 
 const folder = "tsonic_program";
 
@@ -65,17 +67,17 @@ function folders(known: mut<TextIndex>, path: string): void {
     }
 }
 
-// The modules of the program that become a file, in their order.
+// The modules of the program that become a file. A constructor belongs to its struct, in their order.
 export class OutputModules {
     private rows: List<OutputModule>;
     // By module: the position of its file plus one.
     private positions: Uint32Vector;
 
-    constructor(program: Program, reach: Reach) {
+    constructor(program: Program, reach: Reach, structs: OutputStructs, constructors: Constructors) {
         const count = program.rows.modules.count();
         this.rows = createList<OutputModule>();
         this.positions = zeros(count);
-        const needed = neededModules(program, reach);
+        const needed = neededModules(program, reach, structs);
         // A file cannot have the name of a folder beside it.
         let known = new TextIndex(0xffff_fff0);
         for (let position: uint32 = 0; position < count; position += 1) {
@@ -95,6 +97,7 @@ export class OutputModules {
         for (let position: uint32 = 0; position < reach.instances.count(); position += 1) {
             if (reach.instances.at(position) === 0) continue;
             const id = new Id<InstanceKey>(position);
+            if (constructors.type(id) !== null) continue;
             const file = this.position(program.rows.instances.at(id).module);
             editRow(this.rows, file).functions.append(id);
         }
@@ -125,8 +128,12 @@ function freePath(known: mut<TextIndex>, wanted: string): string {
     return path;
 }
 
-function neededModules(program: Program, reach: Reach): Uint32Vector {
+function neededModules(program: Program, reach: Reach, structs: OutputStructs): Uint32Vector {
     let needed = zeros(program.rows.modules.count());
+    for (let position: uint32 = 0; position < structs.count(); position += 1) {
+        const module = structs.row(position).module;
+        if (module !== null) needed.replace(module.position, 1);
+    }
     for (let position: uint32 = 0; position < reach.instances.count(); position += 1) {
         if (reach.instances.at(position) === 0) continue;
         needed.replace(program.rows.instances.at(new Id<InstanceKey>(position)).module.position, 1);

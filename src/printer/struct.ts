@@ -19,25 +19,26 @@ export function structHead(text: mut<TypePrinter>, form: StructForm): void {
         text.out.text("]");
     }
     text.out.text("(");
-    const planned = form.planned;
+    const end = form.end;
+    const planned = end === null ? null : end.trait;
     if (planned === null) text.intrinsic("Movable");
-    else {
-        text.name(planned);
-        text.out.text(", not ");
-        text.intrinsic("Deinitable");
-        text.out.text(" else \"a defect of the compiler: a value that is not released\"");
-    }
+    else text.name(planned);
     const copies = form.copies.trait;
     if (copies !== null) {
         text.out.text(", ");
         text.intrinsic(copies);
     }
+    if (end !== null) {
+        text.out.text(", not ");
+        text.intrinsic("Deinitable");
+        text.out.text(" else \"a defect of the compiler: a value that is not released\"");
+    }
     text.out.text("):");
-    if (planned === null) return;
+    if (end === null || planned === null) return;
     text.out.depth += 1;
     text.out.line();
     text.out.text("comptime Error = ");
-    const error = form.error;
+    const error = end.error;
     if (error === null) text.intrinsic("Never");
     else text.type(error);
     text.out.depth -= 1;

@@ -11,7 +11,7 @@ import { RuntimeFiles } from "../runtime/files.js";
 import { MojoDiagnostic } from "../selection/diagnostic.js";
 import { selectExports } from "../selection/exports.js";
 import { selectLinks } from "../selection/links.js";
-import { filePath, OutputModules } from "../selection/modules.js";
+import { filePath } from "../selection/modules.js";
 import { OutputNames } from "../selection/names.js";
 import type { MojoOptions } from "../selection/options.js";
 import { typesModule } from "../selection/structs.js";
@@ -64,7 +64,7 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
     const functions = selectLinks(program, reach.externals, reach.origins, options.links);
     if (is<MojoDiagnostic>(functions)) return refused(functions);
     const layout = new Layout(program);
-    const names = new OutputNames(program, reach, layout.bodies, new OutputModules(program, reach), move(functions));
+    const names = new OutputNames(program, reach, layout.bodies, move(functions));
     let runtime = new RuntimeFiles();
     let files = createList<MojoFile>();
     for (let file: uint32 = 0; file < names.modules.count(); file += 1) {
@@ -72,7 +72,7 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
         if (is<MojoDiagnostic>(tree)) return refused(tree);
         appendRow(files, new MojoFile(filePath(names.modules.at(file).path), printModule(tree)));
     }
-    if (names.structs.common()) {
+    if (names.structs.common() || layout.steps.any()) {
         const types = emitTypes(program, layout, names, runtime);
         if (is<MojoDiagnostic>(types)) return refused(types);
         appendRow(files, new MojoFile(filePath(typesModule), printModule(types)));

@@ -1,60 +1,74 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
+import { ArmStep } from "@core/place";
 import type { Slot } from "@core/slot";
 import { Borrow, Copy, Move, type Transfer, Write } from "@core/transfer";
 import { is, type mut, type uint32 } from "@platform/core";
 import { kindPosition, kindString } from "@types/domains";
 import { ownedPassing, type TypeId } from "@types/type-rows";
 import { plainType } from "../layout/shape.js";
-import { runtimeFillplace, runtimeTakefrom } from "../runtime/catalog.js";
-import { type Expression, Load, Member, Reference } from "../tree/expression.js";
+import { onlyArm } from "../layout/union.js";
+import { runtimeFillplace, runtimeTakearm, runtimeTakeOption } from "../runtime/catalog.js";
 import { Assign, Evaluate, Protect, type Statement } from "../tree/statement.js";
-import type { Tree } from "../tree/tree.js";
 import { type ExpressionId, method0, method1, take } from "./expression.js";
 import { type Frame, holding, literal, Result } from "./frame.js";
 import type { Link } from "./link.js";
-import { assign, give, heldAs, taken } from "./operand.js";
-import { lentSpot, placeSpot, runtimeCall, runtimeCall2, type Spot } from "./place.js";
+import { assign, followed, give, heldAs, movedOut, onward, taken, whole } from "./operand.js";
+import { applied, lentSpot, placeSpot, placeUntil, runtimeCall, runtimeCall2, Spot } from "./place.js";
 import type { Source } from "./source.js";
-import { contentType } from "./typing.js";
+import { armType, contentType } from "./typing.js";
 import type { Variables } from "./variable.js";
 
-// Whether Mojo follows what is in the place: a variable, or a field of one.
-function followed(tree: Tree, value: ExpressionId): boolean {
-    let row: Expression = tree.expressions.at(value);
-    while (is<Member>(row)) row = tree.expressions.at(row.value);
-    return is<Reference>(row);
-}
-
-// Whether the expression is a place, and not a value that was made for this use.
-export function placed(tree: Tree, value: ExpressionId): boolean {
-    let row: Expression = tree.expressions.at(value);
-    while (is<Member>(row)) row = tree.expressions.at(row.value);
-    return is<Reference>(row) || is<Load>(row);
-}
-
-// `x^`, except for a type whose moves nobody sees.
-export function movedOut(link: mut<Link>, type: TypeId, value: ExpressionId): ExpressionId {
-    if (plainType(link.program, type) || !placed(link.tree, value)) return value;
-    return followed(link.tree, value) ? take(link.tree, value) : runtimeCall(link, runtimeTakefrom, value);
+// The value of an arm out of its union, which is gone afterwards.
+function armOut(link: mut<Link>, union: TypeId, arm: TypeId, value: ExpressionId): ExpressionId {
+    let inside = value;
+    if (onlyArm(link.program, union) !== null) inside = runtimeCall(link, runtimeTakeOption, value);
+    else {
+        const parts = method0(link.tree, value, "open");
+        const type = armType(link, arm);
+        inside = applied(link, runtimeTakearm, type, parts);
+    }
+    return link.layout.boxes.has(arm) ? method0(link.tree, inside, "take") : inside;
 }
 
 // What a `Move` takes out of its place.
 function moved(frame: mut<Frame>, source: Source, operation: Move): ExpressionId {
     const place = source.place(operation.place);
     const root = place.root;
-    const space = is<Id<Slot>>(root) && place.steps.count === 0 && source.slot(root).content.owned() ? frame.space(root) : null;
-    if (space !== null) return method0(frame.link.tree, space, "take");
+    const count = place.steps.count;
+    if (count === 0) return is<Id<Slot>>(root) ? whole(frame, source, root) : placeSpot(frame, source, operation.place).value;
+    const last = source.code.body.rows.steps.at(source.code.body.rows.pool.at(place.steps, count - 1));
+    const before = is<ArmStep>(last) ? armBefore(frame, source, operation) : null;
+    if (before !== null && is<ArmStep>(last)) return armOut(frame.link, before.type, last.type, before.value);
     const spot = placeSpot(frame, source, operation.place);
-    // A temporary that is written at its use is a value already, and a loan can be used again.
-    if (!spot.content.owned() || (is<Id<Slot>>(root) && place.steps.count === 0 && source.nested(root))) return spot.value;
-    return movedOut(frame.link, spot.type, spot.value);
+    return spot.content.owned() ? movedOut(frame.link, spot.type, spot.value) : spot.value;
 }
+
+// The whole union around an arm that is moved out, as a value. Null if the arm can be read where it is.
+function armBefore(frame: mut<Frame>, source: Source, operation: Move): Spot | null {
+    const place = source.place(operation.place);
+    const root = place.root;
+    const row = source.code.body.rows.places.at(operation.place);
+    if (is<Id<Slot>>(root) && place.steps.count === 1) {
+        const slot = source.slot(root);
+        if (!slot.content.owned() || readable(frame.link, slot.type, row.type)) return null;
+        return new Spot(whole(frame, source, root), slot.type, ownedPassing);
+    }
+    const spot = placeUntil(frame, source, operation.place, place.steps.count - 1);
+    if (!spot.content.owned() || readable(frame.link, spot.type, row.type)) return null;
+    return new Spot(movedOut(frame.link, spot.type, spot.value), spot.type, ownedPassing);
+}
+
+function readable(link: Link, union: TypeId, arm: TypeId): boolean { return plainType(link.program, arm) && !link.layout.releasing.has(union); }
 
 // A second value from a place. Mojo copies a few types by itself where it is needed.
 export function copied(link: mut<Link>, type: TypeId, value: ExpressionId): ExpressionId {
     const kind = link.program.types.kind(type);
-    if (plainType(link.program, type) || kind.same(kindString) || kind.same(kindPosition)) return value;
+    if (plainType(link.program, type)) return value;
+    // A place without a name in the source is moved by what takes the value, so the copy is written.
+    const given = onward(link, type, value);
+    if ((kind.same(kindString) || kind.same(kindPosition)) && given.same(value)) return value;
+    if (link.layout.steps.at(type) !== null) return link.refuse("a copy of a type that contains itself");
     return method0(link.tree, value, "copy");
 }
 
