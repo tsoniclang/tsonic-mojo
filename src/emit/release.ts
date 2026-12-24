@@ -11,10 +11,10 @@ import { Assign, If, Protect, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import { runtimeCall } from "./apply.js";
 import { ending } from "./ending.js";
-import { type ExpressionId, method0, take } from "./expression.js";
+import { type ExpressionId, method0 } from "./expression.js";
 import type { Flags } from "./flags.js";
 import type { Frame } from "./frame.js";
-import { followed } from "./operand.js";
+import { followed, movedOut } from "./operand.js";
 import { placeSpot } from "./place.js";
 import type { Source } from "./source.js";
 
@@ -76,11 +76,11 @@ function owner(frame: mut<Frame>, source: Source, step: Release): ExpressionId {
         const space = frame.space(root);
         if (space !== null) return method0(frame.link.tree, space, "take");
         const variable = frame.variable(root);
-        return take(frame.link.tree, variable);
+        return movedOut(frame.link, step.type, variable);
     }
     const spot = placeSpot(frame, source, step.place);
     const object = source.object;
-    if (object !== null && is<Id<Slot>>(root) && root.same(object) && followed(frame.link.tree, spot.value)) return take(frame.link.tree, spot.value);
+    if (object !== null && is<Id<Slot>>(root) && root.same(object) && followed(frame.link.tree, spot.value)) return movedOut(frame.link, step.type, spot.value);
     return runtimeCall(frame.link, runtimeTakefrom, spot.value);
 }
 

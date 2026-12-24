@@ -25,7 +25,7 @@ import { counted, viewed } from "./list.js";
 import { give, movedOut, operand, taken } from "./operand.js";
 import { field, Spot } from "./place.js";
 import type { Source } from "./source.js";
-import { valueType } from "./typing.js";
+import { contentType, valueType } from "./typing.js";
 import type { Variables } from "./variable.js";
 
 // The type of what the operation takes apart. No constant is taken apart.
@@ -174,7 +174,10 @@ function elements(frame: mut<Frame>, source: Source, variables: Variables, opera
 function halves(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Split): void {
     const type = typeOf(source, operation.source);
     const value = taken(frame, source, operation.source);
-    const view = viewed(frame.link, type, value);
+    const both = viewed(frame.link, type, value);
+    const half = source.slot(operation.first);
+    const form = contentType(frame.link, half.type, half.content);
+    const view = frame.keep(both, form);
     let at = operand(frame, source, operation.at);
     if (!literal(frame.link.tree, at) && !is<Reference>(frame.link.tree.expressions.at(at))) {
         const number = frame.link.plain(intrinsicUInt32);

@@ -273,7 +273,9 @@ export const runtimeTextvalue = new RuntimeName(unknownFile, "textvalue", true, 
 export const runtimeNumbervalue = new RuntimeName(unknownFile, "numbervalue", true, false);
 export const runtimeUnknowntext = new RuntimeName(unknownFile, "unknowntext", true, false);
 export const runtimeUnknowntruth = new RuntimeName(unknownFile, "unknowntruth", true, false);
-export const runtimeUnknownnumber = new RuntimeName(unknownFile, "unknownnumber", false, false);
+export const runtimeUnknownnumber = new RuntimeName(unknownFile, "unknownnumber", true, false);
+export const runtimeExactly = new RuntimeName(unknownFile, "exactly", true, false);
+export const runtimeExactfloat = new RuntimeName(unknownFile, "exactfloat", true, false);
 export const runtimeUnknownabsent = new RuntimeName(unknownFile, "unknownabsent", true, false);
 
 export const runtimeRegExp = new RuntimeName(patternFile, "RegExp", true, false);
@@ -313,7 +315,6 @@ export function filesFor(file: RuntimeFile): string {
     if (file.same(loopFile)) return "fault inbox poller pool task";
     if (file.same(taskFile)) return "fault inbox loop poller pool";
     if (file.same(sequenceFile)) return "fault inbox loop poller pool task";
-    if (file.same(unknownFile)) return "fault";
     if (file.same(patternFile)) return "fault position text unicode";
     return "";
 }

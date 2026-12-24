@@ -34,6 +34,7 @@ The tests run after a piece of work is written, not after each change.
 ## 3. Shared cases
 
 - The cases of the shared compiler that have calls are compiled, and their results compared. `compareCalls` of the shared compiler does the comparison.
+- A case that Mojo refuses is taken out of the program with its first error, and the others are built again. So one run shows every failure.
 - Many cases are joined into one program, because each build takes 3 s before it compiles anything (P13). Each case has its own folder of modules in it. Records and unions of each case are in a module of that folder.
 - The joined program is built with the options of [part 1](01-output.md#9-files-of-a-build), as a user builds it.
 - **`pending.txt`** has the sorted names of the cases that are refused with MOJO_UNSUPPORTED. The test compares the lists as wholes: a case that is refused and not in the list, one that is in the list and runs, a name twice, and a name that does not exist fail. So a larger number of running cases cannot hide a lost one. The list is never made by a test run. It goes away when it is empty.

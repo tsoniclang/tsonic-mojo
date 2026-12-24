@@ -3,7 +3,7 @@ import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Body, BodyRows } from "@core/body";
 import { resultOf } from "@core/inputs";
 import type { OperationId, OperationRow } from "@core/operation";
-import { FieldStep, type Place, type PlaceId, TargetStep } from "@core/place";
+import { FieldStep, type Place, type PlaceId, SharedStep, TargetStep } from "@core/place";
 import { Either, type ReleaseStep } from "@core/release";
 import { InputSlot, type Slot, type SlotId, SlotUse, temporarySlot } from "@core/slot";
 import { Borrow, Copy, Move, Pin } from "@core/transfer";
@@ -80,9 +80,19 @@ export class Source {
         const root = this.code.body.rows.places.at(id).root;
         if (!is<Id<Slot>>(root)) return;
         const row = this.slot(root);
+        if (this.shared(id)) this.kept.replace(root.position, 1);
         if (!row.content.owned() || plainType(this.program, row.type)) return;
         const kind = this.program.types.kind(row.type);
         if (!copies || kind.same(kindArray) || kind.same(kindList)) this.kept.replace(root.position, 1);
+    }
+
+    // Whether the place has a field of every member of a union, which is a question and two places.
+    private shared(id: PlaceId): boolean {
+        const steps = this.code.body.rows.places.at(id).steps;
+        for (let position: uint32 = 0; position < steps.count; position += 1) {
+            if (is<SharedStep>(this.code.body.rows.steps.at(this.code.body.rows.pool.at(steps, position)))) return true;
+        }
+        return false;
     }
 
     // A planned release of a type without a hook. The nesting of the shared compiler does not see it.

@@ -1,17 +1,9 @@
-# `Unknown`: absence, a truth value, a number or a text of a library.
-# Structure only: `unknownnumber` compares nothing yet.
-# Owns: how an `Unknown` is stored, and the questions to it.
-# Design: LLD 02 section 2, LLD 06 section 10; part 15, section 6 of the specification.
-# Steps: 1. `unknownnumber`: convert to the type and back, and give `None` if the number changed (`runtime/number`, `narrow`); 2. a handle of a
-# library with a function that counts, with slice 10.
-# Proved by: unknown/values, and a new file test/runtime/unknown.mojo.
+# `Unknown`: no value, a truth value, a number or a text, of which only the questions here show what it is.
 
 from std.memory import bitcast
 
-from .fault import missing
 
-
-struct Unknown(Copyable):
+struct Unknown(ImplicitlyCopyable):
     # 0 absence, 1 a truth value, 2 a signed and 3 an unsigned integer, 4 a float, 5 a text.
     var tag: UInt32
     var bits: UInt64
@@ -57,8 +49,37 @@ def unknowntruth(value: Unknown) -> Optional[Bool]:
 
 
 def unknownnumber[D: DType](value: Unknown) -> Optional[Scalar[D]]:
-    """`None` if it is no number, or does not fit exactly."""
-    missing("unknownnumber")
+    """The same number as this type, if the type has it."""
+    if value.tag == 2:
+        return exactly[D](Int128(Int64(value.bits)))
+    if value.tag == 3:
+        return exactly[D](Int128(value.bits))
+    if value.tag == 4:
+        return exactfloat[D](bitcast[DType.float64](value.bits), value.bits)
+    return None
+
+
+def exactly[D: DType](value: Int128) -> Optional[Scalar[D]]:
+    var result = value.cast[D]()
+    if result.cast[DType.int128]() != value:
+        return None
+    return result
+
+
+def exactfloat[D: DType](value: Float64, bits: UInt64) -> Optional[Scalar[D]]:
+    comptime if D.is_floating_point():
+        var result = value.cast[D]()
+        if result.cast[DType.float64]() != value and value == value:
+            return None
+        return result
+    else:
+        # An integer has no -0. The limits keep the conversion inside of what `Int128` has.
+        if bits == UInt64(1) << 63 or not (value > -2.0e19 and value < 2.0e19):
+            return None
+        var whole = Int128(value)
+        if Float64(whole) != value:
+            return None
+        return exactly[D](whole)
 
 
 def unknownabsent(value: Unknown) -> Bool:

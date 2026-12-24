@@ -8,16 +8,18 @@ import { kindArray, kindGuard, kindShared } from "@types/domains";
 import { ownedPassing, type PassingMode, readPassing, type TypeId } from "@types/type-rows";
 import { fieldAt } from "../layout/class.js";
 import { homeKept, homeStatic } from "../layout/constant.js";
-import { loanForm, type LoanForm, loanMaybe, loanPointer, loanUnion, loanValue, loanView, loanWide } from "../layout/loan.js";
-import { armTag, onlyArm } from "../layout/union.js";
+import { type LoanForm, loanForm, loanMaybe, loanPointer, loanUnion, loanValue, loanView, loanWide } from "../layout/loan.js";
+import { absence, armTag, onlyArm } from "../layout/union.js";
 import { runtimeLendmaybe, runtimeLendmaybebox, runtimeLoanarm, runtimeLoanwide, runtimeReadview, runtimeSharedvalue,
     runtimeUnionarm } from "../runtime/catalog.js";
+import type { Binding } from "../tree/binding.js";
 import { Choice } from "../tree/expression.js";
 import { intrinsicInt } from "../tree/intrinsic.js";
+import { absent } from "../tree/literal.js";
 import { operatorEqual } from "../tree/operator.js";
 import { applied, runtimeCall } from "./apply.js";
 import { constantValue, inMemory } from "./constant.js";
-import { binary, type ExpressionId, integer, invoke1, load, member, method0, method1, reference } from "./expression.js";
+import { binary, type ExpressionId, integer, invoke1, load, member, method0, method1, method2, reference } from "./expression.js";
 import { behind, type Frame, heldChange, heldRead, heldValue, holding, literal } from "./frame.js";
 import type { Link } from "./link.js";
 import type { Source } from "./source.js";
@@ -67,13 +69,23 @@ export function placeUntil(frame: mut<Frame>, source: Source, id: PlaceId, count
 
 export function placeValue(frame: mut<Frame>, source: Source, id: PlaceId): ExpressionId { return placeSpot(frame, source, id).value; }
 
+// `loop.keep(3, names)[]`, where the function `names` makes the constant. The number of a constant is its position in the program.
+function kept(frame: mut<Frame>, maker: Id<Binding>, position: uint32): ExpressionId {
+    const loop = frame.loop;
+    if (loop === null) throw new Error("A function without the loop reads a constant that the loop keeps");
+    const number = integer(frame.link.tree, position);
+    const make = reference(frame.link.tree, maker);
+    const pointer = method2(frame.link.tree, loop, "keep", number, make);
+    return load(frame.link.tree, pointer, false);
+}
+
 function constantSpot(frame: mut<Frame>, source: Source, id: PlaceId): Spot {
     const root = source.place(id).root;
     if (is<Id<Slot>>(root)) throw new Error("A slot is no constant");
     const row = source.program.rows.moduleConstants.at(root);
     const home = frame.link.layout.bits.home(source.program, row.value);
     const binding = frame.link.constant(root);
-    if (home.same(homeKept)) return new Spot(frame.link.refuse("a constant that the loop keeps"), row.type, ownedPassing);
+    if (home.same(homeKept)) return new Spot(kept(frame, binding, root.position), row.type, ownedPassing);
     const value = home.same(homeStatic) ? inMemory(frame.link, binding) : reference(frame.link.tree, binding);
     return new Spot(value, row.type, ownedPassing);
 }
@@ -114,6 +126,7 @@ function element(frame: mut<Frame>, source: Source, spot: Spot, step: ElementSte
 
 // The arm of a stored union, or the loan of it in the loan of a union.
 function arm(link: mut<Link>, spot: Spot, type: TypeId): Spot {
+    if (absence(link.program, type)) return new Spot(link.tree.expressions.add(absent), type, ownedPassing);
     const only = onlyArm(link.program, spot.type) !== null;
     const form = loanForm(link.program, spot.type, spot.content.mutable());
     const stored = spot.content.owned() || !form.whole || form.same(loanValue);

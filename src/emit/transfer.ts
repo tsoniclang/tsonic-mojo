@@ -158,7 +158,9 @@ export function replace(frame: mut<Frame>, source: Source, operation: Write, rel
     if (space !== null) store = new Evaluate(method1(frame.link.tree, space, "fill", value), true);
     else {
         const target = placeSpot(frame, source, operation.place);
-        store = followed(frame.link.tree, target.value) ? new Assign(target.value, value) : new Evaluate(runtimeCall2(frame.link, runtimeFillplace, target.value, value), true);
+        // Mojo would release what it has in a place that it follows. It follows a variable and the object of a constructor.
+        const known = row.steps.count === 0 || (is<Id<Slot>>(root) && source.object !== null && root.same(source.object));
+        store = known && followed(frame.link.tree, target.value) ? new Assign(target.value, value) : new Evaluate(runtimeCall2(frame.link, runtimeFillplace, target.value, value), true);
     }
     if (!throws) {
         for (let position: uint32 = 0; position < released.count(); position += 1) frame.include(released.at(position));

@@ -27,7 +27,7 @@ import { binary, type ExpressionId, integer, invoke, invoke1, reference } from "
 import type { Frame } from "./frame.js";
 import { viewed } from "./list.js";
 import { numberKind, typed } from "./number.js";
-import { finish, input, inputType, plainCall, taken } from "./operand.js";
+import { finish, input, inputType, plainCall, seen } from "./operand.js";
 import type { Source } from "./source.js";
 import type { Variables } from "./variable.js";
 
@@ -43,7 +43,7 @@ function part(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
     const type = typeOf(source, value);
     const kind = type === null ? kindString : source.program.types.kind(type);
     const domain = numeric(kind);
-    const given = taken(frame, source, value);
+    const given = seen(frame, source, value);
     let shown = domain === null ? given : typed(frame.link, domain, given);
     let name = kind.same(kindBoolean) ? runtimeTruth : runtimePiece;
     if (domain !== null && floating(domain)) shown = runtimeCall(frame.link, domain.same(domainFloat32) ? runtimeTextof32 : runtimeTextof64, shown);

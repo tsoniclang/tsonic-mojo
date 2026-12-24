@@ -209,7 +209,13 @@ For a planned type Mojo refuses a program that forgets a release or makes it twi
 
 **Flags.** An owner that is there only on some ways is kept in a `Space` beside a `Bool`. The facts `flags` say when the `Bool` changes. A release reads it. For automatic values no flag is needed, because Mojo frees them on each way.
 
-**A part that is moved out.** Mojo follows `x.field^` for an automatic struct in a variable. A struct with a planned release cannot lose a part ("destroyed out of the middle of a value"), so a variable from which the plan releases single parts is a `Space` too: `takefrom(x.at().a)` moves the part out, and the other parts are released one by one, the plain ones included.
+**A part that is moved out.** Mojo lets a field leave a variable only if the field gets a new value before the variable ends ("destroyed out of the middle of a value"). So a variable from which a part is moved out is a `Space`: `takefrom(x.at().a)` moves the part out, and the plan names the other parts, also those without a hook. A union whose arm is moved out is empty as a whole and stays a variable.
+
+**An input that is in a `Space`** has the name of the source as a parameter, and the first statement of the body fills the `Space` with it.
+
+**A call that never ends.** Mojo wants an owner with a planned release to end also on the way into such a call. Nothing can release it there, so in a body with such a call these owners are in a `Space`.
+
+**The store after a release.** `a.release(); a = b` would release `a` twice, because an assignment of Mojo releases what was there. Behind a loan or in a field the store is `fillplace(a, b)`, which releases nothing.
 
 **The release function of a type** follows `Cleanup`: the hook with a loan of the whole value, then the parts in their order. It is `def release(deinit self)`, so Mojo checks that every planned part is released exactly once. If one of several steps can fail, each has a `try` that keeps the error in `pending`, and the last one goes on at the end: a `finally` cannot use the parts of a value that ends (P31). If the release can start a task, for example in a hook, the function gets the [loop](05-tasks-and-threads.md#5-the-loop-of-a-thread) as well; one behind a function type or an interface always gets it. For a union it is one branch for each arm that has something to release.
 

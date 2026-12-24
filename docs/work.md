@@ -25,7 +25,7 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
-**The next step.** The failures of the shared cases with Mojo are corrected by cause. Before `Shared`, `Atomic` and `Mutex` were written, 2,322 of the 2,539 cases with calls were emitted.
+**The next step.** 2,476 of the 2,539 shared cases with calls are emitted, and 2,454 of them give their results with Mojo. The others are corrected by cause. Then come tasks and sequences.
 
 ## 2. Open files
 
@@ -40,8 +40,6 @@ The files of `src` are written in the language that the released compiler knows:
 | `src/runtime/pattern_search.mojo` | 9 | the search | `runtime/pattern_steps` |
 | `src/runtime/pattern.mojo` | 9 | the operations | `runtime/pattern_search` |
 | `src/emit/pattern.ts` | 9 | inputs that are left out, a replacement with a function | `runtime/pattern`, `emit/closure` |
-| `src/runtime/unknown.mojo` | 10 | `unknownnumber`, handles |  |
-| `src/emit/unknown.ts` | 10 | all five operations | `runtime/unknown` |
 | `libraries/document.ts` | 10 | the reader of `mojo doc` |  |
 | `libraries/signatures.ts` | 10 | types and origins as trees |  |
 | `libraries/forms.ts` | 10 | forms of inputs and results | `libraries/signatures` |

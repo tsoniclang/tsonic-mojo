@@ -86,8 +86,9 @@ def truth(value: Bool) -> TextPiece[ImmStaticOrigin]:
     return TextPiece(StaticString("true") if value else StaticString("false"))
 
 
-def join[*Parts: Piece](*parts: *Parts) -> String:
-    """One block of the exact size, which every part writes into."""
+def join[*Parts: Piece](*parts: *Parts, owners: Optional[Pointer[NoneType, ImmUnsafeAnyOrigin]] = None) -> String:
+    """One block of the exact size, which every part writes into. Mojo does not see the wildcard inside of a part. The one in the type of
+    `owners` keeps the owners of the texts alive."""
     var total = 0
     comptime for i in range(parts.__len__()):
         total += parts[i].size()

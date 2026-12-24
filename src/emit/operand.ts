@@ -6,12 +6,14 @@ import type { OperationId } from "@core/operation";
 import type { Operand, Taken } from "@core/place";
 import type { SlotId } from "@core/slot";
 import { Error, is, type mut, type uint32 } from "@platform/core";
+import type { Program } from "@program/program";
 import type { PassingMode, TypeId } from "@types/type-rows";
 import { loanForm } from "../layout/loan.js";
 import { plainType } from "../layout/shape.js";
+import { dispatched } from "../layout/union.js";
 import { runtimeJoin, runtimeLend, type RuntimeName, runtimeTakefrom } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
-import { type Expression, Invoke, Load, Member, Receiver, Reference, Take } from "../tree/expression.js";
+import { type Expression, Invoke, ListLiteral, Load, Member, Receiver, Reference, Take } from "../tree/expression.js";
 import { Intrinsic, intrinsicString } from "../tree/intrinsic.js";
 import { Assign, Evaluate, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
@@ -38,16 +40,19 @@ export function followed(tree: Tree, value: ExpressionId): boolean {
     return is<Reference>(row) || is<Receiver>(row);
 }
 
+// A type whose values Mojo copies like numbers, so that it knows no move of them.
+function still(program: Program, type: TypeId): boolean { return plainType(program, type) || dispatched(program.types.kind(type)); }
+
 // `x^`, or the value out of a place that Mojo does not follow. The moves of a few types are not written.
 export function movedOut(link: mut<Link>, type: TypeId, place: ExpressionId): ExpressionId {
-    if (plainType(link.program, type)) return place;
+    if (still(link.program, type)) return place;
     return followed(link.tree, place) ? take(link.tree, place) : runtimeCall(link, runtimeTakefrom, place);
 }
 
 // An open expression goes on to what takes it over. If it got a name on the way, this is the last use of it.
 export function onward(link: mut<Link>, type: TypeId, value: ExpressionId): ExpressionId {
     const row = link.tree.expressions.at(value);
-    if (plainType(link.program, type) || !is<Reference>(row)) return value;
+    if (still(link.program, type) || !is<Reference>(row)) return value;
     return link.tree.bindings.at(row.binding).wanted === null ? take(link.tree, value) : value;
 }
 
@@ -63,6 +68,12 @@ export function whole(frame: mut<Frame>, source: Source, slot: SlotId): Expressi
     if (space !== null) return method0(frame.link.tree, space, "take");
     const variable = frame.variable(slot);
     return movedOut(frame.link, row.type, variable);
+}
+
+// What an operation only looks at, though the program gives it away. Its owner ends there by itself.
+export function seen(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
+    if (is<Id<Constant>>(value) || !source.slot(value).content.owned() || frame.space(value) !== null) return taken(frame, source, value);
+    return source.nested(value) ? frame.next() : frame.variable(value);
 }
 
 // What an operation takes over, or a loan that it gets.
@@ -125,7 +136,9 @@ function apart(frame: mut<Frame>, target: ExpressionId, value: ExpressionId, typ
     if (is<Intrinsic>(name) && frame.link.tree.types.at(type).inputs.count === 0 && name.name !== intrinsicString.name) return value;
     const variable = variableOf(frame.link.tree, target);
     const inside = variable !== null && reads(frame.link.tree, value, variable);
-    if (!inside && !frame.link.calls(value, runtimeJoin)) return value;
+    // A list that is written out gets its type only from a variable.
+    const list = variable === null && is<ListLiteral>(frame.link.tree.expressions.at(value));
+    if (!inside && !list && !frame.link.calls(value, runtimeJoin)) return value;
     const kept = frame.keep(value, type);
     return frame.link.tree.expressions.add(new Take(kept));
 }

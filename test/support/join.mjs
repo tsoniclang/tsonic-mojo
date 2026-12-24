@@ -2,7 +2,7 @@
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildMojo, limited, scratch } from "./build.mjs";
+import { buildMojo, limited, scratch, said } from "./build.mjs";
 import { write } from "./program.mjs";
 
 const { called } = await import(new URL("../test/cases/values.mjs", import.meta.resolve("@tsonic/host/build")));
@@ -147,7 +147,9 @@ function shown(union, name) {
 function writeCall({ files, exports }, folder, row, position) {
     const { module, symbol, fails } = exports.find(entry => entry.name === row.call);
     const { name, types, result } = signature(files, module, symbol), unions = unionsOf(files);
-    const inputs = (row.with ?? []).map((value, i) => given(value, types[i], "input_" + i, unions));
+    // A function that can start a task, or that reads what the loop keeps, has the loop as its first input.
+    const loop = types[0] === "Loop" ? [{ before: "var loop = Loop()", input: "loop", union: null }] : [], own = types.slice(loop.length);
+    const inputs = [...loop, ...(row.with ?? []).map((value, i) => given(value, own[i], "input_" + i, unions))];
     const union = unions.find(found => found.name === result), alias = "call_" + position, printer = union === undefined ? "show" : "show_" + position;
     const names = new Set([...inputs.map(input => input.union), union?.name].filter(Boolean));
     const run = alias + "(" + inputs.map(input => input.input).join(", ") + ")";
@@ -188,7 +190,7 @@ function valueOf(line) {
     return kind === "none" ? null : kind === "text" ? Buffer.from(rest.split(",").filter(Boolean).map(Number)).toString() : kind === "truth" ? rest === "1" : number(kind, rest);
 }
 
-const start = "from std.sys import argv\nfrom support import begin, show, thrown\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.place import lend\n";
+const start = "from std.memory import bitcast\nfrom std.sys import argv\nfrom support import begin, show, thrown\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.loop import Loop\nfrom tsonic_runtime.place import lend\n";
 
 // Builds the program with the calls of these cases. A case that Mojo refuses is taken out, with its first error, and the others are
 // built again.
@@ -202,7 +204,8 @@ function builtWithout(folder, rows, refused) {
             return buildMojo(join(folder, "main.mojo"), ["-I", folder]);
         } catch (failure) {
             const before = refused.size;
-            for (const [, i, text] of (failure.output ?? "").matchAll(/\/case_(\d+)(?:_types\.mojo|\/).*? (?:error|warning): (.*)/g)) if (!refused.has(Number(i))) refused.set(Number(i), "Mojo refuses it: " + text);
+            for (const [, i, text] of (failure.output ?? "").split("\n").filter(line => !said.test(line)).join("\n").matchAll(/\/case_(\d+)(?:_types\.mojo|\/).*? (?:error|warning): (.*)/g)) if (!refused.has(Number(i))) refused.set(Number(i), "Mojo refuses it: " + text);
+            if (process.env.TSONIC_ERRORS) console.log(failure.output);
             if (refused.size === before) throw failure;
         }
     }

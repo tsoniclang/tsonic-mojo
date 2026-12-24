@@ -1,8 +1,9 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
+import { Call } from "@core/call";
 import type { OperationRow } from "@core/operation";
-import { ArmStep, FieldStep, type Place, type PlaceId } from "@core/place";
+import { ArmStep, type Place, type PlaceId } from "@core/place";
 import { ByFlag, Either, type ReleaseList, type ReleaseListId, type ReleaseStep } from "@core/release";
 import type { Slot, SlotId } from "@core/slot";
 import { Move } from "@core/transfer";
@@ -18,12 +19,23 @@ export class Spaces {
     constructor(code: Verified, releasing: Releasing, object: SlotId | null) {
         this.marks = zeros(code.body.rows.slots.count());
         for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) this.release(code, releasing, new Id<ReleaseStep>(position));
+        let endless = false;
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
             const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
-            if (is<Move>(operation)) this.part(code.body.rows, releasing, operation.place);
+            if (is<Call>(operation) && !code.facts.operations.at(new Id<OperationRow>(position)).completes) endless = true;
+            if (is<Move>(operation)) this.part(code.body.rows, operation.place);
         }
+        if (endless) this.planned(code, releasing);
         // Mojo follows each field of the object that a constructor makes.
         if (object !== null) this.marks.replace(object.position, 0);
+    }
+
+    // Mojo wants to see the release of an owner also before a call that never ends.
+    private planned(this: mut<Spaces>, code: Verified, releasing: Releasing): void {
+        for (let position: uint32 = 0; position < code.body.rows.slots.count(); position += 1) {
+            const row = code.body.rows.slots.at(new Id<Slot>(position));
+            if (row.content.owned() && releasing.has(row.type)) this.marks.replace(position, 1);
+        }
     }
 
     // An owner that is there only on some ways, or one of which only parts are left.
@@ -51,19 +63,12 @@ export class Spaces {
         }
     }
 
-    // A part that is moved out. Mojo follows only the fields of a value that it releases by itself.
-    private part(this: mut<Spaces>, rows: BodyRows, releasing: Releasing, id: PlaceId): void {
+    // A part that is moved out. Mojo wants the whole of a variable back before it ends. A union is empty as a whole after its arm was
+    // moved out.
+    private part(this: mut<Spaces>, rows: BodyRows, id: PlaceId): void {
         const place = rows.places.at(id);
-        const root = place.root;
-        if (place.steps.count === 0 || !is<Id<Slot>>(root) || !rows.slots.at(root).content.owned()) return;
-        let known = !releasing.has(rows.slots.at(root).type);
-        for (let position: uint32 = 0; position < place.steps.count; position += 1) {
-            const last = position + 1 === place.steps.count;
-            const step = rows.steps.at(rows.pool.at(place.steps, position));
-            // The whole union is empty after its arm was moved out.
-            if (!is<FieldStep>(step) && !(last && position === 0 && isArm(rows, place))) known = false;
-        }
-        if (!known && !(place.steps.count === 1 && isArm(rows, place))) this.mark(rows, id);
+        if (place.steps.count === 0 || (place.steps.count === 1 && isArm(rows, place))) return;
+        this.mark(rows, id);
     }
 
     private mark(this: mut<Spaces>, rows: BodyRows, id: PlaceId): void {

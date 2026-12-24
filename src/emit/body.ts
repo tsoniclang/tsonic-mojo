@@ -34,7 +34,7 @@ import { call } from "./call.js";
 import { closure } from "./closure.js";
 import { compute } from "./compute.js";
 import { repeat } from "./control.js";
-import { invoke0, reference, typeValue } from "./expression.js";
+import { invoke0, method1, reference, typeValue } from "./expression.js";
 import { canFail, fails } from "./fault.js";
 import { Frame, heldValue, holding } from "./frame.js";
 import { Jumps } from "./jump.js";
@@ -133,6 +133,7 @@ class Writer {
 
     root(this: mut<Writer>): void {
         this.scopes.flags.name(this.frame);
+        this.housed();
         const block = this.source.code.body.root;
         this.scope(rootScope(), block);
         this.scopes.close(this.frame);
@@ -165,6 +166,21 @@ class Writer {
             const slot = new Id<Slot>(link - 1);
             if (this.plan.spaces.has(slot)) this.space(slot);
             else declare(this.frame, this.source, slot, null);
+        }
+    }
+
+    // An input that is there only on some ways, or of which parts are moved out, goes into a `Space`.
+    private housed(this: mut<Writer>): void {
+        const rows = this.source.code.body.inputs;
+        for (let position: uint32 = 0; position < rows.count; position += 1) {
+            const slot = this.source.code.body.rows.pool.at(rows, position);
+            if (!this.plan.spaces.has(slot)) continue;
+            const given = whole(this.frame, this.source, slot);
+            this.space(slot);
+            const space = this.frame.space(slot);
+            if (space === null) throw new Error("A slot without its space");
+            const filled = method1(this.frame.link.tree, space, "fill", given);
+            this.frame.statement(new Evaluate(filled, true));
         }
     }
 
@@ -323,8 +339,13 @@ class Writer {
     private protect(this: mut<Writer>, protect: Protect): void {
         const inside = this.statements(protect.body);
         const body = this.frame.link.tree.block(inside);
-        const handler = protect.handler;
+        // Mojo refuses a handler that nothing reaches.
+        const handler = fails(this.source.code, protect.body) ? protect.handler : null;
         const finalizer = protect.finalizer;
+        if (handler === null && finalizer === null) {
+            for (let position: uint32 = 0; position < inside.count(); position += 1) this.frame.include(inside.at(position));
+            return;
+        }
         let caught: Handler | null = null;
         if (handler !== null) {
             const binding = this.frame.link.tree.bindings.add(new Binding(this.source.wanted(handler.error)));
