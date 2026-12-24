@@ -25,7 +25,7 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
-**The next step.** All shared cases with calls run and give their results, except one, which needs `new RegExp`. Left of slice 8 are programs of its own for tasks. Then come slice 10, slice 11 and the rules G1 to G7.
+**The next step.** All shared cases with calls run and give their results, except one, which needs `new RegExp`. Next come slice 10, slice 11 and the rules G1 to G7.
 
 ## 2. Open files
 
@@ -56,12 +56,12 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 | --- | --- | --- |
 | 1 | Numbers, truth values, texts with `+` and templates, functions, branches, loops, failures, modules, constants of these, external functions. **Done.** | |
 | 2 | The shared compiler of today, options of a user, refusals with a place. **Done.** | |
-| 3 | Loans in local variables, results and fields. **Written**; loans of unions and the rules G1 to G7 are open. | the programs of [part 3](design/lld/03-loans-and-releases.md#11-tests) for loans |
-| 4 | Classes, records, releases with flags, constructors, copies, errors. Errors, flags and releases are written, the structs are open. | the order of releases is the one that the shared programs state, and no block is left |
-| 5 | Unions, absence, fixed arrays, destructuring, constants of them | the shared cases about them |
-| 6 | Lists, slices, positions, floats as text, maps and sets, loops over all of these | the shared cases about them, and the cost against programs by hand |
-| 7 | Function values, interface values, `Shared`, `Weak`, `Atomic`, `Mutex` | a program with threads from a native file runs under both checkers |
-| 8 | Tasks, sequences, async generators, `for await`, `Pending`, the entry that waits | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests) |
+| 3 | Loans in local variables, results and fields. **Done**, except the rules G1 to G7. | the programs of [part 3](design/lld/03-loans-and-releases.md#11-tests) for loans |
+| 4 | Classes, records, releases with flags, constructors, copies, errors. **Done.** | the order of releases is the one that the shared programs state, and no block is left |
+| 5 | Unions, absence, fixed arrays, destructuring, constants of them. **Done.** | the shared cases about them |
+| 6 | Lists, slices, positions, floats as text, maps and sets, loops over all of these. **Done.** | the shared cases about them, and the cost against programs by hand |
+| 7 | Function values, interface values, `Shared`, `Weak`, `Atomic`, `Mutex`. **Done.** | a program with threads from a native file runs under both checkers |
+| 8 | Tasks, sequences, async generators, `for await`, `Pending`, the entry that waits. **Done**; the runtime test for two waits on one descriptor and closed pipes covers what the page lists only in part. | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests) |
 | 9 | The engine for patterns. **Done**, except `new RegExp`, which waits for slice 11. | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns |
 | 10 | The reader of packages, native files, `Unknown`. Command, options and manifest are there. | `tsonic-mojo build` builds a program that uses `std` and a small package from pixi |
 | 11 | The compiler compiles itself with this backend; the native command | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) |

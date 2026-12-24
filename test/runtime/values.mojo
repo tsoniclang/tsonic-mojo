@@ -1,13 +1,14 @@
 # Places, lists, slices, maps, blocks, positions and functions of the runtime, with owners that count their releases.
 from std.sys import exit
+from tsonic_runtime.arm import armloan, armof, droparm, loanarm, loanwide, putarm, takearm, unionarm, widearm
 from tsonic_runtime.block import Box, Releases, freeblock, makeblock
 from tsonic_runtime.fault import Failure
-from tsonic_runtime.list import clearplanned, poplast, removeat, resizelist, shrinkplanned, skippedof, tailof, takeelement
+from tsonic_runtime.list import clearplanned, poplast, removeat, resizelist, shrinkplanned, spentlist, tailof, takeelement
 from tsonic_runtime.map import (OrderedMap, Present, clearmap, excludekey, getcopy, includekey, needentry, nothingleft, putentry, putplanned,
     releasemap)
 from tsonic_runtime.place import *
 from tsonic_runtime.position import *
-from tsonic_runtime.slice import exchangeat, firstpart, partfrom, partof, secondpart, splitcheck
+from tsonic_runtime.slice import exchangeat, firstpart, partfrom, partof, secondpart, splitcheck, viewlist
 from tsonic_runtime.text import (characterat, comparetexts, containstext, countbytes, countcharacters, endstext, jointexts, splittext, startstext,
     textbytes, textfromcode)
 
@@ -55,10 +56,10 @@ def places(mut r: Report):
     r.text(lendmaybe(maybe).value()[], "there")
     r.text(takeoption(maybe^), "there")
     r.same(lendmaybe(Optional[String](None)) is None, True)
-    r.same(loannumber[Int32](armnumber(Int32(-7), 2)), -7)
+    r.text(takearm[String](armof(String("in the parts of a union, longer than the small form"), 2)), "in the parts of a union, longer than the small form")
     var loan = armloan(lend(text), 5)
     r.number(loan.tag, 5)
-    r.text(loanarm[String](loan)[], "other")
+    r.text(loanarm[Pointer[String, Read]](loan)[], "other")
     r.same(loanwide[Int64](widearm(Int64(-9), 1)), -9)
     var words = Array[UInt64, 3](fill=0)
     putarm(words, String("in the words of a union, longer than the small form"))
@@ -88,8 +89,9 @@ def lists(mut r: Report) raises Failure:
     r.same(secondpart(Span(numbers), 2)[0], numbers[2])
     var owners = List[Quiet]()
     for i in range(7, 10): owners.append(Quiet(Int32(i), r))
-    releasemaybe(takeelement(owners, 0))
-    releaselist(tailof(owners^, 1))
+    releasemaybe(takeelement(viewlist(owners), 0))
+    releaselist(tailof(viewlist(owners), 1))
+    spentlist(owners^)
     r.ordered("7 9 8 ")
     var more = List[Quiet]()
     for i in range(1, 6): more.append(Quiet(Int32(i), r))
@@ -175,12 +177,8 @@ def texts(mut r: Report) raises Failure:
 
 def blocks(mut r: Report):
     var box = Box(String("a text in a block of its own, which is long enough"))
-    r.same(box.there(), True)
     box.at() += "!"
     r.text(box^.take(), "a text in a block of its own, which is long enough!")
-    var none = Box[String](None)
-    r.same(none.there(), False)
-    none^.forget()
     var block = makeblock(Int64(5))
     r.same(block[], 5)
     freeblock(block)

@@ -2,6 +2,8 @@
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 static long made, open_blocks;
 
@@ -22,6 +24,11 @@ void KGEN_CompilerRT_AlignedFree(void *block) {
 
 long tsonic_blocks_made(void) { return made; }
 long tsonic_blocks_open(void) { return open_blocks; }
+
+// The last line of the error output, if it is asked for.
+__attribute__((destructor)) static void report(void) {
+    if (getenv("TSONIC_BLOCKS")) fprintf(stderr, "blocks %ld\n", open_blocks);
+}
 
 // The optimizer does not know that this is the same number.
 long tsonic_unknown(long value) { return value; }

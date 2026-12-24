@@ -11,6 +11,7 @@ The tests run after a piece of work is written, not after each change.
 | `architecture/rules.ts` | the order of the folders and the reading of the list in [part 1](01-output.md#1-directory-structure) | the disk |
 | `support/build` | `mojo build` with the limits of section 7 | |
 | `support/program` | compiles the sources of a folder and writes the output | `mojo build` |
+| `support/natives` | the functions of the native files in `programs`, as the reader of descriptions gives them | the reader |
 | `support/join` | many cases as one program | |
 | `support/turns` | the change of the runtime for the shared cases: a body that waits always goes on in a later turn | |
 | `support/patterns` | patterns, texts and what Node finds, for `runtime/pattern.mojo` | |

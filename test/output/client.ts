@@ -4,8 +4,9 @@ import { move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { rowAt, rowCount } from "@platform/list";
 import { MojoFile } from "../../src/project/files.js";
+import { MojoExport } from "../../src/project/manifest.js";
 import { buildOptions } from "../../src/project/options.js";
-import { startModule } from "../../src/project/start.js";
+import { Entrance, startModule } from "../../src/project/start.js";
 import { printModule } from "../../src/printer/module.js";
 import { RuntimeFiles } from "../../src/runtime/files.js";
 import { Binding } from "../../src/tree/binding.js";
@@ -194,7 +195,7 @@ export function structItem(builder: mut<Builder>, name: uint32): void {
     const run = builder.tree.fields.run(builder.fields);
     builder.fields.clear();
     const methods = builder.tree.methods.run(new IdList<Method>());
-    builder.tree.items.add(new StructItem(binding(name), new StructForm(false, false, copyNever, null), run, methods));
+    builder.tree.items.add(new StructItem(binding(name), new StructForm(false, false, copyNever, null, null), run, methods));
 }
 // The error is a binding, because every error of the output is a type of the runtime.
 export function functionItem(builder: mut<Builder>, name: uint32, result: string | null, error: uint32 | null, body: uint32): void {
@@ -217,7 +218,8 @@ class Start {
 
     constructor(module: string, name: string, fails: boolean) {
         this.runtime = new RuntimeFiles();
-        this.file = startModule(this.runtime, module, name, fails);
+        const main = new MojoExport("main", module, name, fails);
+        this.file = startModule(this.runtime, new Entrance(main, false, false, false, "main.ts:1:1"));
     }
 }
 

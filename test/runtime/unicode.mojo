@@ -28,8 +28,8 @@ def main():
     var spaces = 0
     var letters = 0
     var greek = 0
-    var upper = propertyset(0, "Lu")
-    var script = propertyset(2, "Greek")
+    var upper = propertyset(0, "Lu").value()
+    var script = propertyset(2, "Greek").value()
     for number in range(0x110000):
         var code = UInt32(number)
         spaces += Int(whitespace(code))

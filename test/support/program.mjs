@@ -20,7 +20,8 @@ export function write(folder, path, content) {
 export function compileFolder(source, { library = false, functions = [] } = {}) {
     const files = readdirSync(source), out = scratch("program");
     const modules = files.filter(file => file.endsWith(".ts")).map(file => {
-        const module = file.slice(0, -3), named = functions.filter(row => row.module === module), text = readFileSync(join(source, file), "utf8");
+        const module = file.slice(0, -3), text = readFileSync(join(source, file), "utf8");
+        const named = functions.filter(row => row.module === module && text.includes("declare function " + row.name + "("));
         return { instance: "app", module, logical: file, path: file, bytes: Buffer.from(text), text, ...named.length > 0 && { named } };
     });
     const result = api.checkSource(build(api, { modules, roots: [["app", "main"]], library, maps: [], limits }));

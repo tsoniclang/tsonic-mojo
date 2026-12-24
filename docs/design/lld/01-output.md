@@ -218,6 +218,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
         join.mjs              many cases as one program
+        natives.mjs           the functions of the native files in `programs`
         patterns.mjs          the list for the engine of patterns
         turns.mjs             the runtime for the shared cases
         program.mjs           compiles the sources of a folder and writes the output
