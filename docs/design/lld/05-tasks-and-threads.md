@@ -344,12 +344,11 @@ The signature of the entry says whether it gives a task, not the form of its bod
 | Proof | Group |
 | --- | --- |
 | the text of a frame, a wait, the way back into two loops and a branch | output |
-| the example of section 3; 1,000,000 awaits of ended tasks without a growing stack and without an entry; a chain of tasks that end after each other | programs |
-| every state of the table in section 6, each with and without an error in the cleanup | programs |
-| the rounds of P17 and P22 with the final loop: a sender that goes away, a late delivery, a slot that is used again, the end of the loop against a delivery; also with the thread checker | runtime, programs |
-| the thread of entry, of each step, of the close and of the release, for a task, a generator and an async generator; two loops on two threads; a value across a wait that may not change its thread | programs |
-| an entry of each kind: ends at once, fails before it returns, fails later, fails while it closes, is woken by a timer from sleep, loses its last sender, waits for something that nothing can end | programs |
-| an exported function with the loop as an input, called from Mojo | programs |
-| two waits for one descriptor, a closed pipe, a regular file, 1,000 times in random order, work that fails, work that runs when the loop ends, a handler that cancels itself, a state used from two modules | runtime |
-| an async generator whose item arrives while the function around it waits: one item for each request | programs |
+| results, errors, order and closing of tasks, generators and async generators | cases: `concurrency`, `loops`, `failure` of the shared compiler |
+| 1,000,000 awaits of ended tasks without a growing stack; 1,000 tasks inside each other; a result from a library, an error from it, and a sender that goes away | programs: `tasks` |
+| every state of the table in section 6 that a program can reach, with and without an error in the cleanup | programs: `closing` |
+| an item that nobody took, with frames written by hand | runtime: `frame` |
+| an entry that fails before it waits, fails later, fails and closes a task that fails too, waits for something that nothing can end | programs: `early`, `latefault`, `closing`, `stuck` |
+| an exported function with the loop as an input, called from Mojo, with one loop on each of two threads; with both checkers | programs: `loops` |
+| a sender that goes away, two waits for one descriptor, a closed pipe, a number of a descriptor that is used again, a regular file, 200 results of threads, work that fails, work that is closed while it runs, work that runs when the loop ends, a handler that fails or cancels itself, a state | runtime: `loop` |
 | items of a sequence, five nested awaits | cost |

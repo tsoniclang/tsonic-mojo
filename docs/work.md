@@ -47,7 +47,7 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 | 8 | Tasks, sequences, async generators, `for await`, `Pending`, the entry that waits. **Done**. | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests) |
 | 9 | The engine for patterns. **Done.** | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns |
 | 10 | The reader of packages, native files, `Unknown`, the command. **Done.** | `tsonic-mojo build` builds a program that uses `std` and a small package from pixi |
-| 11 | The compiler compiles itself with this backend; the native command. The output is equal. Open: the test of the finished command, the places that still refuse something, and the complete run. | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) |
+| 11 | The compiler compiles itself with this backend; the native command. The output is equal. Open: the complete run. | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) |
 
 ## 4. The shared compiler
 
