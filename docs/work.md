@@ -25,7 +25,7 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
-**The state.** All slices are done. The compiler compiles itself with this backend, its output is that of the compiler on Node, and all tests passed together on 2026-12-25. What comes next are the libraries `globals-mojo` and `node-mojo` ([section 7](#7-points-for-every-target)).
+**The state.** All slices are done. The compiler compiles itself with this backend, its output is that of the compiler on Node, and all tests passed together on 2026-12-25 in a fresh clone beside the commits that the README names. What comes next are the libraries `globals-mojo` and `node-mojo` ([section 7](#7-points-for-every-target)).
 
 ## 2. Open files
 
