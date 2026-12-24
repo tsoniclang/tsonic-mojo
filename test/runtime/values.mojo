@@ -1,4 +1,5 @@
 # Places, lists, slices, maps, blocks, positions and functions of the runtime, with owners that count their releases.
+from std.memory import ArcPointer
 from std.sys import exit
 from tsonic_runtime.arm import armloan, armof, droparm, loanarm, loanwide, putarm, takearm, unionarm, widearm
 from tsonic_runtime.block import Box, Releases, freeblock, makeblock
@@ -11,6 +12,8 @@ from tsonic_runtime.position import *
 from tsonic_runtime.slice import exchangeat, firstpart, partfrom, partof, secondpart, splitcheck, viewlist
 from tsonic_runtime.text import (characterat, comparetexts, containstext, countbytes, countcharacters, endstext, jointexts, splittext, startstext,
     textbytes, textfromcode)
+from tsonic_runtime.unknown import absentvalue, handlevalue, numbervalue, unknownabsent, unknownnumber, unknowntext
+
 
 struct Report:
     var checks: Int
@@ -175,6 +178,34 @@ def texts(mut r: Report) raises Failure:
     r.text(textfromcode(0x1F600).value(), "😀")
     r.same(textfromcode(0xD800) is None, True)
 
+struct Handle(Movable):
+    """Counts how often it ends."""
+    var ends: ArcPointer[Int]
+
+    def __init__(out self, ends: ArcPointer[Int]):
+        self.ends = ends
+
+    def __deinit__(deinit self):
+        self.ends[] += 1
+
+
+def unknowns(mut r: Report):
+    var ends = ArcPointer(0)
+    if True:
+        var first = handlevalue(Handle(ends))
+        var second = first
+        var third = second
+        r.same(ends[], 0)
+        r.same(not unknownabsent(third), True)
+        r.same(unknowntext(third) is None, True)
+        _ = first^
+        r.same(ends[], 0)
+    r.same(ends[], 1)
+    r.same(unknownabsent(absentvalue()), True)
+    r.same(unknownnumber[DType.int32](numbervalue(Int64(7))).value(), 7)
+    r.same(unknownnumber[DType.int8](numbervalue(Int64(700))) is None, True)
+
+
 def blocks(mut r: Report):
     var box = Box(String("a text in a block of its own, which is long enough"))
     box.at() += "!"
@@ -186,7 +217,7 @@ def blocks(mut r: Report):
 def main():
     var r = Report()
     try:
-        places(r); lists(r); maps(r); positions(r); texts(r); blocks(r)
+        places(r); lists(r); maps(r); positions(r); texts(r); unknowns(r); blocks(r)
     except failure:
         print("failed", failure.text, failure.place)
         r.wrong += 1

@@ -29,7 +29,7 @@ export class Declarations {
         for (let position = slots; position > 0; position -= 1) {
             const slot = new Id<Slot>(position - 1);
             const spot = plan.variables.at(slot);
-            if (spot === null || !plan.variables.declared(source, slot)) continue;
+            if (spot === null || source.empty(slot) || !plan.variables.declared(source, slot)) continue;
             if (plan.homes.field(slot) || (plan.variables.begins(slot) && !plan.homes.stored(slot))) continue;
             const operation = levels.at(spot);
             this.next.replace(slot.position, this.first.at(operation.position));
