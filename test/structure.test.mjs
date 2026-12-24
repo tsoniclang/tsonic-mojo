@@ -8,7 +8,7 @@ import { listing, rules } from "./architecture/rules.ts";
 const shared = name => import(new URL("../test/architecture/" + name, import.meta.resolve("@tsonic/host/build")));
 const [{ checkStructure, inspect }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
 
-const folders = ["src", "libraries", "compiler", "scripts", "command", "test"];
+const folders = ["src", "libraries", "compiler", "platform", "scripts", "command", "test"];
 
 async function filesOf(folder) {
     if (!existsSync(folder)) return [];
@@ -79,8 +79,8 @@ test("the tables of Unicode are the ones that the script writes", async () => {
 test("only the owners of loans make them, and no output casts one", async () => {
     const lending = [];
     for (const path of (await filesOf("src/emit")).filter(path => path.endsWith(".ts"))) {
-        if (/runtime(Lend|Lendmut|Lendstate)\(|runtimeCall\([^;]*runtimeLend(mut|state)?,|\? runtimeLendmut/.test(await readFile(path, "utf8"))) lending.push(path);
+        if (/runtimeLend(mut|state)?\b/.test(await readFile(path, "utf8"))) lending.push(path);
     }
-    assert.deepEqual(lending.sort(), ["call", "constant", "frame", "operand", "place", "shared"].map(name => `src/emit/${name}.ts`));
+    assert.deepEqual(lending.sort(), ["call", "constant", "frame", "operand", "shared"].map(name => `src/emit/${name}.ts`));
     assert.doesNotMatch(await readFile("src/tree/intrinsic.ts", "utf8"), /cast|Untracked/);
 });

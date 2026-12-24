@@ -163,7 +163,11 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         options.ts            the options that `mojo build` has to get
         start.ts              `start.mojo`
     libraries/                reading Mojo packages, beside src
+      bytes.ts                an input of the compiler. `platform/bytes.ts` has the code for Mojo.
+      bytes.mjs               the same function on Node
+      bytes.rules.json        the statements about it
       describe.ts             the answer to the shared compiler
+      digest.mojo             SHA-256 for `tool.mojo`
       document.ts             what `mojo doc` gives, as rows
       find.ts                 from a name to a package on the disk
       forms.ts                the form of a type of Mojo in Tsonic
@@ -185,14 +189,22 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       choice.ts               one of two values
       core.ts                 failures of the compiler itself
       format.ts               numbers as text
+      format.mojo             its native file
+      format.rules.json       the statements about it
       ieee.ts                 the bits of a float
+      ieee.mojo               its native file
+      ieee.rules.json         the statements about it
       input.ts                the bytes of a file
       list.ts                 a list with rows
       names.ts                numbers for texts
       strings.ts              units and characters of a text
+      strings.mojo            its native file
+      strings.rules.json      the statements about it
       unicode.ts              building a text
       utf8.ts                 a text from bytes
       wide.ts                 whole numbers of any size
+      wide.mojo               its native file
+      wide.rules.json         the statements about it
       words.ts                a hash of two words
     scripts/                  building with the released compiler
       build.mjs               builds `dist`

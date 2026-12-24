@@ -31,7 +31,6 @@ The files of `src` are written in the language that the released compiler knows:
 
 | File | Slice | Left to write | Waits for |
 | --- | ---: | --- | --- |
-| `libraries/tool.mojo` | 11 | the platform for the finished command | slice 10 |
 
 `src/emit/pattern.ts` refuses `new RegExp` until slice 11 has the platform in Mojo, with which `scripts/pattern-reader.mjs` can translate the reader of the shared compiler. `node test/support/cases.mjs` shows how many cases wait for each.
 
