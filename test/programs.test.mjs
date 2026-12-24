@@ -35,7 +35,7 @@ for (const [name, code, checkers] of programs) for (const options of [["-O0"], o
 test("an output without the options of the build is refused", () => {
     const output = compileFolder("test/programs/fault", { functions });
     assert.deepEqual([...output.manifest.options], production);
-    assert.throws(() => buildMojo(join(output.folder, "start.mojo"), ["-I", output.folder]), /Build with the options/);
+    assert.throws(() => buildMojo(join(output.folder, "start.mojo"), ["-I", output.folder]), /Build with the command/);
 });
 
 test("a function without a link is refused at its first use", () => {

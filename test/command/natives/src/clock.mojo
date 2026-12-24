@@ -89,4 +89,5 @@ def reset(mut meter: Meter):
 
 
 def counted(mut counts: Counts, mut meter: Meter, label: String):
-    meter.sum += count(counts, label)
+    counts.of[label] = counts.of.get(label, 0) + 1
+    meter.sum += counts.of.get(label, 0)

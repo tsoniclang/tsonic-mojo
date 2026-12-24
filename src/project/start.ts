@@ -99,7 +99,7 @@ export function startModule(files: mut<RuntimeFiles>, entrance: Entrance): MojoF
     // The entry can have any name, but `main` has to be the function of this module.
     const program = link(tree, entrance.main.module, entrance.main.symbol, "program");
     let statements = new IdList<Statement>();
-    statements.append(tree.addStatement(new Requirement(defined, buildFlag, "Build with the options that `tsonic-mojo options` prints")));
+    statements.append(tree.addStatement(new Requirement(defined, buildFlag, "Build with the command that `tsonic-mojo build` prints")));
     let loop: Id<Binding> | null = null;
     if (entrance.looped || entrance.waits) {
         loop = tree.bindings.add(new Binding("loop"));

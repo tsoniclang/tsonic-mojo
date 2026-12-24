@@ -143,7 +143,7 @@ test("the start module calls the program and needs the options", () => {
     const good = start(false, "def run():\n    print(\"good\")\n");
     assert.deepEqual(good.runtime, []);
     assert.deepEqual(runMojo(good.path, options), { code: 0, out: "good\n", errors: "" });
-    assert.throws(() => buildMojo(good.path, ["-I", folder]), /Build with the options/);
+    assert.throws(() => buildMojo(good.path, ["-I", folder]), /Build with the command/);
     const bad = start(true, "from tsonic_runtime.fault import Failure\n\n\ndef run() raises Failure:\n    raise Failure(\"broken\", \"main.ts:3:9\")\n");
     assert.deepEqual(bad.runtime, ["fault"]);
     limited("ln", ["-s", join(process.cwd(), "dist/mojo/tsonic_runtime"), join(folder, "tsonic_runtime")]);

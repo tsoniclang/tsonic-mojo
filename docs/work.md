@@ -14,14 +14,14 @@ What is open, in which order it is written, and how it is checked. The design do
 | `npm run build` | type-checks `src` and writes `dist` |
 | `node test/support/cases.mjs` | compiles all shared cases without Mojo and says why one has no output |
 | `node test/support/cases.mjs lists/parts` | prints the output of the cases whose names begin so |
-| `node --test test/cases.test.mjs` | runs every shared case that is emitted with Mojo and compares the results |
+| `node --test test/cases.test.mjs` | runs every shared case with a call with Mojo and compares the results, and builds the outputs of all other accepted cases |
 | `node --test test/runtime.test.mjs` | each file of the runtime, optimized and with the address checker. `--test-name-pattern=text` takes one of them. |
 | `node --test test/command.test.mjs` | type-checks and builds `command` and `libraries` with `tsonic-js`, and builds a package with the result |
-| `TSONIC_SELF=<folder of node-mojo> node --test test/self.test.mjs` | builds the finished command, lets it compile itself and compares the output |
+| `TSONIC_SELF=1 node --test test/self.test.mjs` | builds the finished command, lets it compile itself and compares the output |
 | `node scripts/unicode.mjs` | writes `src/runtime/unicode.mojo` |
 | `npm test` | everything |
 
-`TSONIC_MOJO` names the program `mojo` if it is not in the path. `node_modules/@tsonic` has links to the checkouts `host` (the shared compiler), `javascript` (`tsonic-js`) and `node-js`.
+`TSONIC_MOJO` names the program `mojo` if it is not in the path. The [README](../README.md#requirements) names the repositories that have to be beside this one, with their commits. `test/platform` has what the command itself needs of `node:` on Mojo; it is no library for programs.
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 

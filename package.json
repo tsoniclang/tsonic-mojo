@@ -22,6 +22,8 @@
     "test": "npm run build && node --test --test-concurrency=1 \"test/*.test.mjs\""
   },
   "devDependencies": {
-    "@tsonic/host": "file:../tsonic"
+    "@tsonic/host": "file:../tsonic",
+    "@tsonic/javascript": "file:../tsonic-js",
+    "@tsonic/node-js": "file:../node-js"
   }
 }

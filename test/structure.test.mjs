@@ -52,7 +52,7 @@ test("the files are the ones in the design", async () => {
 });
 
 test("every link of the designs leads somewhere", async () => {
-    const pages = (await filesOf("docs")).filter(path => path.endsWith(".md"));
+    const pages = ["README.md", ...(await filesOf("docs")).filter(path => path.endsWith(".md"))];
     const titles = new Map();
     for (const page of pages) titles.set(page, new Set([...(await readFile(page, "utf8")).matchAll(/^#+ (.*)$/gm)].map(([, title]) => anchor(title))));
     const wrong = [];

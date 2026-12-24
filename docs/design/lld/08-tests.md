@@ -14,6 +14,7 @@ The tests run after a piece of work is written, not after each change.
 | `support/natives` | the functions of the native files in `programs`, as the reader of descriptions gives them | the reader |
 | `support/command` | the command, built once, and packages that it builds | |
 | `support/environment` | a folder as pixi makes it, with Mojo and packages | pixi |
+| `support/emission` | every accepted case with its output, or why it has none | Mojo |
 | `support/join` | many cases as one program | |
 | `support/turns` | the change of the runtime for the shared cases: a body that waits always goes on in a later turn | |
 | `support/patterns` | patterns, texts and what Node finds, for `runtime/pattern.mojo` | |
@@ -30,14 +31,14 @@ The tests run after a piece of work is written, not after each change.
 | cases | the results of the shared cases | section 3 |
 | libraries | descriptions, calls, the list for Mojo's own library | small packages in the folder |
 | command | what the command writes and says | runs the command in packages |
-| self | the compiler that Mojo built compiles itself, and its output is that of the compiler on Node, byte for byte; it works without Node | [part 7](07-command.md#6-how-the-command-is-built). Only with `TSONIC_SELF`, because it takes 9 GB and many minutes. |
+| self | the compiler that Mojo built compiles itself, and its output is that of the compiler on Node, byte for byte; it works without Node | [part 7](07-command.md#6-how-the-command-is-built). The command needs `node:fs`, `node:path` and `node:process` on Mojo. `test/platform` has the few functions that it uses, so the test needs no library of another repository. Only with `TSONIC_SELF=1`, because it takes 9 GB and many minutes. |
 | cost | time and number of blocks against Mojo written by hand | section 6 |
 
 **What each kind of proof shows.** A test shows that a form works. That the design holds, and that a rule is checked in the right place, is shown by reading the source.
 
 ## 3. Shared cases
 
-- **Every accepted case has an output**, also without a call: a case in which something is only declared shows forms that no call needs. A case that exports two functions under one name is compiled once for each of them, because both together are refused ([part 1](01-output.md#3-exports-and-names)). A case with functions of a library gets links with invented names, since nobody builds it.
+- **Every accepted case has an output**, also without a call: a case in which something is only declared shows forms that no call needs. A case that exports two functions under one name is compiled once for each of them, because both together are refused ([part 1](01-output.md#8-selection)). A case with functions of a library gets links with invented names, since nobody builds it.
 - The cases of the shared compiler that have calls are compiled, and their results compared. All of them run twice: as a user builds them, and with `-O1` and the address checker. No call may leave a block of the heap behind.
 - A case that Mojo refuses is taken out of the program with its first error, and the others are built again. So one run shows every failure.
 - Many cases are joined into one program, because each build takes 3 s before it compiles anything (P13). Each case has its own folder of modules in it. Records and unions of each case are in a module of that folder.

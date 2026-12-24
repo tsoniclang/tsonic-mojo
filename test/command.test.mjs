@@ -51,7 +51,7 @@ for (const [title, path, change, wanted] of [
     ["a missing function", "src/clock.mojo", text => text.replace("def parse(", "def read(").replace("raises -> Int32", "raises -> Int32"), /has no parse/],
     ["an error that the rules exclude", "src/clock.mojo", text => text.replace("label: String) -> UInt32", "label: String) raises -> UInt32"), /has count, which raises/],
     ["a mistake in the file", "src/clock.mojo", text => text + "\nnonsense nonsense\n", /Mojo cannot read the native files of this package/],
-    ["a missing struct", "src/clock.mojo", text => text.replace("struct Meter", "struct Metre"), /has no struct Meter/],
+    ["a missing struct", "src/clock.mojo", text => text.replaceAll("Meter", "Metre"), /has no struct Meter/],
 ]) test("a native file with " + title, () => {
     const { code, errors } = run(placed("wrong " + title, "test/command/natives", [greeter], path, change), "build");
     assert.equal(code, 1, errors);

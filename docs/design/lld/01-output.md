@@ -235,7 +235,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       runtime/                tests in Mojo, one for each file of the runtime
       programs.test.mjs       whole programs
       programs/               one folder for each program: sources, expected output, order of releases
-      cases.test.mjs          the shared cases with calls
+      cases.test.mjs          the shared cases
       libraries.test.mjs
       libraries/              small Mojo packages, their descriptions; calls at the limits for `standard.ts`
       command.test.mjs        packages that the command builds
@@ -244,12 +244,14 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       cost/
         basics/               one group of functions, in Tsonic and by hand
         probes/               the programs of the measurements
+      platform/               the part of `node:` that the command uses, for `self.test.mjs`
       support/
         blocks.c              counts blocks of the heap
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
         command.mjs           the command, and packages that it builds
         environment.mjs       a folder as pixi makes it
+        emission.mjs          the output of every accepted case
         join.mjs              many cases as one program
         natives.mjs           the functions of the native files in `programs`
         patterns.mjs          the list for the engine of patterns
