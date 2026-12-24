@@ -1,12 +1,15 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
+import type { Body } from "@core/body";
 import { ClosureBuild } from "@core/build";
-import type { ClosureId } from "@core/key";
+import type { ClosureId, ClosureKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
+import type { Slot } from "@core/slot";
 import type { Verified } from "@core/verified";
-import { type borrow, is, type uint32 } from "@platform/core";
+import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { BodyList } from "@program/body-list";
 import type { Program } from "@program/program";
+import type { Releasing } from "@program/releasing";
 import { Stays } from "@program/stays";
 import type { TypeId } from "@types/type-rows";
 
@@ -30,6 +33,19 @@ export class Environments {
                 if (!is<ClosureBuild>(operation) || operation.captures.count === 0 || stays.inside(id)) continue;
                 this.blocks.replace(operation.body.position, 1);
                 this.owners.replace(code.body.rows.slots.at(operation.result).type.position, 1);
+            }
+        }
+    }
+
+    // An environment that contains something with a planned release is in a block too, so that only the release of the function
+    // value has to know about it.
+    planned(this: mut<Environments>, program: Program, releasing: Releasing): void {
+        for (let position: uint32 = 0; position < this.blocks.count(); position += 1) {
+            const id = new Id<ClosureKey>(position);
+            const body: borrow<Body> = program.rows.closures.at(id).code.body;
+            for (let capture: uint32 = 0; capture < body.captures.count; capture += 1) {
+                const slot = body.rows.slots.at(body.rows.pool.at<Slot>(body.captures, capture));
+                if (slot.content.owned() && releasing.has(slot.type)) this.blocks.replace(position, 1);
             }
         }
     }

@@ -25,17 +25,12 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
-**The next step.** Classes, records, unions, arrays, lists, slices and destructuring ran in small programs. Next are maps, texts and what else is open for slices 6 and 7, then the shared cases.
+**The next step.** The failures of the shared cases with Mojo are corrected by cause. Before `Shared`, `Atomic` and `Mutex` were written, 2,322 of the 2,539 cases with calls were emitted.
 
 ## 2. Open files
 
 | File | Slice | Left to write | Waits for |
 | --- | ---: | --- | --- |
-| `src/emit/closure.ts` | 7 | environments, function values, calls | `emit/struct` |
-| `src/emit/view.ts` | 7 | interface values and calls through them | `emit/struct` |
-| `src/emit/shared.ts` | 7 | everything except the text of an error and `lock` | `runtime/shared`, `runtime/mutex` |
-| `src/runtime/shared.mojo` | 7 | all functions |  |
-| `src/runtime/mutex.mojo` | 7 | `lockmutex`, `Guard` |  |
 | `src/emit/grant.ts` | 7 | the rules G1 to G7 | `emit/struct`, `emit/view` |
 | `src/emit/suspend.ts` | 8 | frames, `step`, waits, items | slices 4 to 7 |
 | `src/emit/resume.ts` | 8 | the way back to a point | `emit/suspend` |

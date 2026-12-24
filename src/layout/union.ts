@@ -1,10 +1,13 @@
 import type { uint32 } from "@platform/core";
 import type { Program } from "@program/program";
-import { type Kind, kindAbsence, kindBoolean, kindEntry, kindIndex, kindUnion } from "@types/domains";
+import { type Kind, kindAbsence, kindBoolean, kindCallable, kindEntry, kindIndex, kindInterface, kindUnion } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
 
 // Mojo gets the value itself of such a type, and nobody sees an address of it.
 export function scalar(kind: Kind): boolean { return kind.numeric() || kind.same(kindBoolean) || kind.same(kindIndex) || kind.same(kindEntry); }
+
+// A number that says which function or class it is, and its object. Mojo copies both, and the plan says who releases the object.
+export function dispatched(kind: Kind): boolean { return kind.same(kindCallable) || kind.same(kindInterface); }
 
 export function absence(program: Program, type: TypeId): boolean { return program.types.kind(type).same(kindAbsence); }
 

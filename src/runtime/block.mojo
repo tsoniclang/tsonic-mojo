@@ -2,6 +2,7 @@
 
 from std.memory.alloc import unsafe_alloc
 
+from .count import leaveblock
 from .fault import Failure
 from .place import Around, Read, forget, lend, takefrom
 
@@ -104,13 +105,26 @@ struct Releases(Movable):
         while len(self.entries) > 0:
             var entry = self.entries.pop()
             if entry.step == 0:
-                freeblock(entry.at)
+                self.free(entry)
                 continue
             self.at = entry.at
             self.step = entry.step
             self.part = entry.part
             return True
         return False
+
+    def free(self, entry: ReleaseEntry):
+        """The part says whether the block has owners that are counted: 1 for plain counts, 2 for atomic ones."""
+        if entry.part == 0:
+            freeblock(entry.at)
+        elif entry.part == 1:
+            leaveblock[False](entry.at.unsafe_bitcast[UInt32]())
+        else:
+            leaveblock[True](entry.at.unsafe_bitcast[UInt32]())
+
+    def leave[atomic: Bool](mut self, at: Address):
+        """The strong owners of this block give up their weak count, after what is added after this."""
+        self.entries.append(ReleaseEntry(at, 0, 2 if atomic else 1))
 
     def fail(mut self, var failure: Failure):
         """The rest is released all the same. The last error goes on."""
@@ -126,6 +140,17 @@ def stepbox[T: Movable](ref box: Box[T], mut releases: Releases, step: UInt32):
     """The value in the block, then the block."""
     releases.into(box.block.unsafe_bitcast[NoneType](), 0)
     releases.into(address(box.block[]), step)
+
+
+def stepblock(object: Pointer[NoneType, _], mut releases: Releases, step: UInt32):
+    """A block without the type of its object: with 0 it is freed, else the object is released next."""
+    releases.into(object.unsafe_mut_cast[True]().unsafe_origin_cast[MutUntrackedOrigin](), step)
+
+
+def stepobject(object: Pointer[NoneType, _], mut releases: Releases, step: UInt32):
+    """The object, then its block."""
+    stepblock(object, releases, 0)
+    stepblock(object, releases, step)
 
 
 @always_inline

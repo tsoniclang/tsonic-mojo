@@ -1,20 +1,20 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import { type Kind, kindArray, kindAsyncSequence, kindAtomic, kindCallable, kindGuard, kindInterface, kindList, kindMap, kindMutex, kindSequence,
-    kindSet, kindShared, kindSlice, kindTask, kindVoid, kindWeak } from "@types/domains";
+import { type Kind, kindArray, kindAsyncSequence, kindAtomic, kindBoolean, kindCallable, kindGuard, kindInterface, kindList, kindMap, kindMutex,
+    kindSequence, kindSet, kindShared, kindSlice, kindTask, kindVoid, kindWeak } from "@types/domains";
 import type { PassingMode, TypeId } from "@types/type-rows";
 import { ownStruct } from "../layout/class.js";
+import { loanForm, loanMaybe, loanUnion, loanValue, loanView, loanWide } from "../layout/loan.js";
 import { foreign } from "../layout/release.js";
-import { loanForm, loanFunction, loanInterface, loanMaybe, loanUnion, loanValue, loanView, loanWide } from "../layout/loan.js";
 import { typeName } from "../layout/shape.js";
 import { onlyArm } from "../layout/union.js";
-import { RuntimeName, runtimeAsyncSequence, runtimeBox, runtimeFailure, runtimeFunction, runtimeFunctionLoan, runtimeGuard, runtimeHead, runtimeLoop,
-    runtimeMutex, runtimeOrderedMap, runtimePresent, runtimeSequence, runtimeShared, runtimeSpace, runtimeUnionLoan, runtimeView, runtimeViewLoan, runtimeWeak, runtimeWhich,
-    runtimeWideLoan } from "../runtime/catalog.js";
-import { intrinsicArray, intrinsicChange, intrinsicList, intrinsicNoneType, intrinsicOptional, intrinsicPointer, intrinsicRead,
-    intrinsicSpan } from "../tree/intrinsic.js";
-import { type Convention, conventionChange, conventionOwn, conventionPlace, conventionRead, CountName, originChange, originRead, Outcome, Signature, SignatureInput, TruthName, Type, type TypeName } from "../tree/type.js";
+import { runtimeAsyncSequence, runtimeBox, runtimeGuard, runtimeLoop, runtimeMutex, RuntimeName, runtimeOrderedMap, runtimePresent,
+    runtimeSequence, runtimeShared, runtimeSpace, runtimeUnionLoan, runtimeWeak, runtimeWhich, runtimeWideLoan } from "../runtime/catalog.js";
+import { intrinsicArray, intrinsicChange, intrinsicList, intrinsicNoneType, intrinsicOptional, intrinsicPointer, intrinsicRead, intrinsicSpan,
+    intrinsicUInt8 } from "../tree/intrinsic.js";
+import { type Convention, conventionChange, conventionOwn, conventionPlace, conventionRead, CountName, originChange, originRead, SignatureInput,
+    TruthName, Type, type TypeName } from "../tree/type.js";
 import type { Link } from "./link.js";
 
 // The forms of a type of the program: what `Link` knows them by.
@@ -117,12 +117,7 @@ function made(link: mut<Link>, type: TypeId): Id<Type> {
 
 function container(link: mut<Link>, type: TypeId, kind: Kind): Id<Type> {
     if (kind.same(kindSlice)) return loanType(link, type, false);
-    if (kind.same(kindCallable)) {
-        const code = functionType(link, type);
-        const from = origin(link, false);
-        return runtime2(link, runtimeFunction, code, from);
-    }
-    if (kind.same(kindInterface)) return tableType(link, type, runtimeView);
+    if (kind.same(kindCallable) || kind.same(kindInterface)) return dispatchType(link, type);
     if (kind.same(kindTask)) {
         link.refuse("a task");
         return link.plain(intrinsicNoneType);
@@ -145,10 +140,12 @@ function container(link: mut<Link>, type: TypeId, kind: Kind): Id<Type> {
 
 function arrayType(link: mut<Link>, type: TypeId): Id<Type> {
     const element = link.program.types.argument(type, 0);
-    const inside = valueType(link, element);
     const size = link.program.types.size(link.program.types.extent(type));
     if (size === null) throw new Error("An array without a number of elements");
     const count = link.plain(new CountName(size));
+    // Mojo refuses a struct with an array of itself, also if the array has no element.
+    const itself = size === 0 && link.layout.releasing.group(type) !== null;
+    const inside = itself ? link.plain(intrinsicNoneType) : valueType(link, element);
     return typeOf2(link, intrinsicArray, inside, count);
 }
 
@@ -160,7 +157,10 @@ function resource(link: mut<Link>, payload: TypeId, kind: Kind, inside: Id<Type>
     }
     if (kind.same(kindAtomic)) {
         const atomic = link.library("std.atomic", "Atomic");
-        return typeOf1(link, atomic, inside);
+        // Mojo changes only numbers in one step.
+        const bits = link.program.types.kind(payload).same(kindBoolean);
+        const cell = bits ? link.plain(intrinsicUInt8) : inside;
+        return typeOf1(link, atomic, cell);
     }
     if (kind.same(kindMutex)) return runtime1(link, runtimeMutex, inside);
     if (kind.same(kindGuard)) {
@@ -172,12 +172,11 @@ function resource(link: mut<Link>, payload: TypeId, kind: Kind, inside: Id<Type>
     throw new Error("A type without a form in Mojo");
 }
 
-// An interface value or a loan of one. The table is a struct of its own for each interface.
-function tableType(link: mut<Link>, type: TypeId, name: RuntimeName): Id<Type> {
+// The struct of a function type or of an interface. A loan of a value has the same type.
+function dispatchType(link: mut<Link>, type: TypeId): Id<Type> {
     const binding = link.struct(type);
-    const table = link.plain(binding);
     const from = origin(link, false);
-    return runtime2(link, name, table, from);
+    return typeOf1(link, binding, from);
 }
 
 // The type of a loan everywhere except in an input.
@@ -192,12 +191,6 @@ export function loanType(link: mut<Link>, type: TypeId, change: boolean): Id<Typ
 function lent(link: mut<Link>, type: TypeId, change: boolean): Id<Type> {
     const form = loanForm(link.program, type, change);
     if (form.same(loanValue)) return valueType(link, type);
-    if (form.same(loanFunction)) {
-        const code = functionType(link, type);
-        const from = origin(link, false);
-        return runtime2(link, runtimeFunctionLoan, code, from);
-    }
-    if (form.same(loanInterface)) return tableType(link, type, runtimeViewLoan);
     const from = origin(link, change);
     if (form.same(loanView)) {
         const item = link.program.types.argument(type, 0);
@@ -230,39 +223,7 @@ export function inputForm(link: mut<Link>, type: TypeId, content: PassingMode): 
     return new SignatureInput(convention, valueType(link, type));
 }
 
-function appendInput(link: mut<Link>, inputs: mut<IdList<SignatureInput>>, input: SignatureInput): void {
-    inputs.append(link.tree.signatures.add(input));
-}
-
 export function loopInput(link: mut<Link>): SignatureInput { return new SignatureInput(conventionChange, link.runtimeType(runtimeLoop)); }
-
-// The type of the address of the code behind a function value: the environment, the loop, the inputs. It can always fail.
-export function functionType(link: mut<Link>, type: TypeId): Id<Type> {
-    const head = link.runtimeType(runtimeHead);
-    let inputs = new IdList<SignatureInput>();
-    const all = link.inside;
-    // The code has the wildcards, wherever the value is.
-    link.inside = false;
-    const from = link.plain(intrinsicRead);
-    const object = typeOf2(link, intrinsicPointer, head, from);
-    appendInput(link, inputs, new SignatureInput(conventionRead, object));
-    const loop = loopInput(link);
-    appendInput(link, inputs, loop);
-    for (let position: uint32 = 0; position < link.program.types.parameterCount(type); position += 1) {
-        const input = link.program.types.input(type, position);
-        const form = inputForm(link, input.type, input.access);
-        appendInput(link, inputs, form);
-    }
-    const access = link.program.types.resultBinding(type).access;
-    const given = link.program.types.resultType(type);
-    const owned = access.value();
-    const change = access.mutable();
-    const result = resultType(link, given, owned, change);
-    const error = link.runtimeType(runtimeFailure);
-    link.inside = all;
-    const run = link.tree.signatures.run(inputs);
-    return link.plain(new Signature(run, new Outcome(result, error)));
-}
 
 // Null for a function that gives nothing.
 export function resultType(link: mut<Link>, type: TypeId, owned: boolean, change: boolean): Id<Type> | null {

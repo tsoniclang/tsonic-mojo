@@ -1,30 +1,32 @@
 import { Graph } from "@base/graph";
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { Place } from "@core/place";
+import { CallableConstant, type Constant } from "@core/constant";
+import type { InstanceKey, ModuleConstantKey } from "@core/key";
 import type { Origin } from "@core/origin";
+import type { Place } from "@core/place";
 import type { Slot } from "@core/slot";
-import type { ModuleConstantKey } from "@core/key";
 import type { Verified } from "@core/verified";
-import { type borrow, Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { BodyList } from "@program/body-list";
 import type { Program } from "@program/program";
 import type { Reach } from "@program/reach";
 import type { ModuleId } from "@source/project";
-import { kindCallable, kindInterface, kindRecord, kindUnion } from "@types/domains";
+import { kindCallable, kindRecord, kindUnion } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { ownStruct } from "../layout/class.js";
+import { dispatched } from "../layout/union.js";
 import { concat, decimal } from "../platform/format.js";
 import type { TakenNames } from "./taken.js";
 
 // The module with the structs of records and unions, which belong to no module of the program.
 export const typesModule = "tsonic_types";
 
-// The struct of a type of the program: a class, a record or a union, or the table of an interface.
+// The struct of a type of the program: a class, a record, a union, a function type or an interface.
 export class StructName implements ImplicitlyCopyable {
     readonly type: TypeId;
-    // Null for a record and a union.
+    // Null for a record, a union and a function type.
     readonly module: ModuleId | null;
     readonly name: string;
 
@@ -70,6 +72,12 @@ function usedTypes(program: Program, reach: Reach, bodies: BodyList): Uint32Vect
     for (let position: uint32 = 0; position < reach.constants.count(); position += 1) {
         if (reach.constants.at(position) !== 0) used.replace(program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position)).type.position, 1);
     }
+    // The function that is called can be a constant.
+    for (let position: uint32 = 0; position < program.rows.constants.count(); position += 1) {
+        const constant = program.rows.constants.at(new Id<Constant>(position));
+        const target = is<CallableConstant>(constant) ? constant.target : null;
+        if (is<CallableConstant>(constant) && is<Id<InstanceKey>>(target) && reach.instances.at(target.position) !== 0) used.replace(constant.type.position, 1);
+    }
     partsOf(program).spread(used);
     return move(used);
 }
@@ -83,7 +91,7 @@ function declared(program: Program, type: TypeId): Origin | null {
 
 function wanted(program: Program, type: TypeId): string {
     const seen = program.rows.interfaceLayout(type);
-    return seen === null ? program.rows.className(type) : concat(seen.name, "_table");
+    return seen === null ? program.rows.className(type) : seen.name;
 }
 
 // The types that the output has a struct for, in the order of the program.
@@ -100,16 +108,21 @@ export class OutputStructs {
         this.used = usedTypes(program, reach, bodies);
         let records: uint32 = 0;
         let unions: uint32 = 0;
+        let callables: uint32 = 0;
         for (let position: uint32 = 0; position < this.used.count(); position += 1) {
             const type = new Id<TypeRow>(position);
             if (this.used.at(position) === 0 || program.types.open(type)) continue;
-            if (!program.types.kind(type).same(kindInterface) && !ownStruct(program, type)) continue;
+            const kind = program.types.kind(type);
+            if (!dispatched(kind) && !ownStruct(program, type)) continue;
             const origin = declared(program, type);
             if (origin !== null) {
                 const module = program.site(origin).module;
                 const name = names.free(module.position, wanted(program, type));
                 this.add(new StructName(type, module, name));
-            } else if (program.types.kind(type).same(kindRecord)) {
+            } else if (kind.same(kindCallable)) {
+                callables += 1;
+                this.add(new StructName(type, null, concat("Function_", decimal(callables))));
+            } else if (kind.same(kindRecord)) {
                 records += 1;
                 this.add(new StructName(type, null, concat("Record_", decimal(records))));
             } else {
@@ -126,7 +139,7 @@ export class OutputStructs {
         this.positions.replace(row.type.position, rowCount(this.rows));
     }
 
-    // Whether there is a record or a union.
+    // Whether there is one that belongs to no module.
     common(): boolean {
         for (let position: uint32 = 0; position < rowCount(this.rows); position += 1) if (this.row(position).module === null) return true;
         return false;

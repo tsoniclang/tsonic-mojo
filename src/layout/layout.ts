@@ -33,12 +33,14 @@ export class Layout {
 
     constructor(program: Program) {
         const bodies = new BodyList(program);
-        const environments = new Environments(program, bodies);
+        let environments = new Environments(program, bodies);
         const places = placesOf(program);
         this.contents = new TypeContents(program);
-        this.boxes = new Boxes(places);
-        const bits = new Bits(program, places);
-        const releasing = new Releasing(program, bodies, environments);
+        const boxes = new Boxes(places);
+        const bits = new Bits(program, places, boxes);
+        this.boxes = move(boxes);
+        const releasing = new Releasing(program, bodies, this.contents, environments);
+        environments.planned(program, releasing.owners);
         this.steps = new Steps(program, releasing);
         this.releasing = move(releasing);
         this.loans = new Loans(program, places);
@@ -58,5 +60,8 @@ export class Layout {
     // Whether a body has the loop of its thread as an input: it can start a task, calls code that it does not know, or reads a
     // constant that the loop keeps.
     looped(body: uint32): boolean { return this.tasks.body(body) || this.kept.body(body); }
+    // The same for a call of a value of this function type, and of a function that an interface asks for.
+    valueLooped(type: TypeId): boolean { return this.tasks.value(type) || this.kept.value(type); }
+    requirementLooped(type: TypeId, position: uint32): boolean { return this.tasks.requirement(type, position) || this.kept.requirement(type, position); }
     releaseLooped(type: TypeId): boolean { return this.tasks.release(type) || this.kept.release(type); }
 }

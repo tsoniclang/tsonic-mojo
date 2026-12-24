@@ -17,7 +17,7 @@ export function inUnion(link: mut<Link>, union: TypeId, parts: ExpressionId): Ex
     return invoke1(link.tree, callee, parts);
 }
 
-function noArm(link: mut<Link>): ExpressionId {
+export function noArm(link: mut<Link>): ExpressionId {
     const binding = link.runtime(runtimeNoarm);
     const callee = reference(link.tree, binding);
     return invoke0(link.tree, callee);

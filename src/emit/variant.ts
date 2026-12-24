@@ -5,8 +5,9 @@ import { ownedPassing, readPassing, type TypeId } from "@types/type-rows";
 import { loanForm, loanWide } from "../layout/loan.js";
 import { plainType } from "../layout/shape.js";
 import { absence, armTag, scalarUnion } from "../layout/union.js";
-import { runtimeArmloan, runtimeDroparm, runtimeFailure, runtimePartsof, runtimePutarm, runtimeTakefrom, runtimeUnionarm, runtimeUnionLoan,
-    runtimeUnionParts, runtimeUnionwords, runtimeWidearm, runtimeWideLoan, runtimeWordsin } from "../runtime/catalog.js";
+import { runtimeArmloan, runtimeDroparm, runtimeFailure, runtimeLoanarm, runtimeLoanwide, runtimePartsof, runtimePutarm, runtimeTakefrom,
+    runtimeUnionarm, runtimeUnionLoan, runtimeUnionParts, runtimeUnionwords, runtimeWidearm, runtimeWideLoan,
+    runtimeWordsin } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { receiver } from "../tree/expression.js";
 import { intrinsicAny, intrinsicArray, intrinsicRead, intrinsicSelf, intrinsicUInt32, intrinsicUInt64 } from "../tree/intrinsic.js";
@@ -16,8 +17,9 @@ import { Parameter, Routine } from "../tree/routine.js";
 import { Assign, Evaluate, If, Return, type Statement } from "../tree/statement.js";
 import { ComputedName, conventionEnd, conventionMake, conventionNamed, conventionRead, Outcome, Type } from "../tree/type.js";
 import { applied, applied2, runtimeCall, runtimeCall2 } from "./apply.js";
+import { noArm } from "./arm.js";
 import { ending } from "./ending.js";
-import { binary, type ExpressionId, integer, invoke1, invoke2, member, method0, reference, typeValue } from "./expression.js";
+import { binary, type ExpressionId, integer, invoke1, invoke2, load, member, method0, reference, typeValue } from "./expression.js";
 import { holding } from "./frame.js";
 import type { Link } from "./link.js";
 import { heldAs } from "./operand.js";
@@ -167,12 +169,49 @@ function copying(link: mut<Link>, type: TypeId): Method {
     return new Method("__init__", conventionMake, null, written);
 }
 
+// def __init__(out self, loan: UnionLoan[Read]): a copy of the arm that is lent.
+function copyingLoan(link: mut<Link>, type: TypeId): Method {
+    const wide = loanForm(link.program, type, false).same(loanWide);
+    const given = link.tree.bindings.add(new Binding("loan"));
+    const loan = reference(link.tree, given);
+    const from = link.plain(intrinsicRead);
+    const name = link.runtime(wide ? runtimeWideLoan : runtimeUnionLoan);
+    const form = typeOf1(link, name, from);
+    const count = wordCount(link, type);
+    const none = noArm(link);
+    const empty = applied(link, runtimeWordsin, count, none);
+    const words = own(link, "words");
+    const tag = own(link, "tag");
+    const number = member(link.tree, loan, "tag");
+    let statements = new IdList<Statement>();
+    add(link, statements, new Assign(words, empty));
+    add(link, statements, new Assign(tag, number));
+    for (let position: uint32 = 0; position < link.program.types.memberCount(type); position += 1) {
+        const arm = link.program.types.member(type, position);
+        if (absence(link.program, arm)) continue;
+        const inside = loanType(link, arm, false);
+        const held = applied(link, wide ? runtimeLoanwide : runtimeLoanarm, inside, loan);
+        // The program has tested that this arm is not there.
+        if (!link.program.copies(arm)) continue;
+        const pointer = !loanForm(link.program, arm, false).whole;
+        const place = pointer ? load(link.tree, held, false) : held;
+        const value = plainType(link.program, arm) ? place : method0(link.tree, place, "copy");
+        const store = runtimeCall2(link, runtimePutarm, words, value);
+        const row = onlyFor(link, arm, number, new Evaluate(store, true));
+        add(link, statements, row);
+    }
+    let inputs = new IdList<Parameter>();
+    inputs.append(link.tree.parameters.add(new Parameter(conventionRead, given, form)));
+    const written = routine(link, inputs, new Outcome(null, null), statements);
+    return new Method("__init__", conventionMake, null, written);
+}
+
 // def release(deinit self) or def __deinit__(deinit self): the end of the arm that is there.
 function endingArm(link: mut<Link>, type: TypeId, planned: boolean): Method {
     let statements = new IdList<Statement>();
     for (let position: uint32 = 0; position < link.program.types.memberCount(type); position += 1) {
         const arm = link.program.types.member(type, position);
-        if (plainType(link.program, arm)) continue;
+        if (plainType(link.program, arm) && !link.layout.releasing.has(arm)) continue;
         const words = own(link, "words");
         let end: Statement = new Evaluate(words, false);
         if (link.layout.releasing.has(arm)) {
@@ -211,6 +250,10 @@ export function writeUnion(link: mut<Link>, type: TypeId): void {
     methods.append(link.tree.methods.add(make));
     if (bits || copies) {
         const copy = copying(link, type);
+        methods.append(link.tree.methods.add(copy));
+    }
+    if (!bits) {
+        const copy = copyingLoan(link, type);
         methods.append(link.tree.methods.add(copy));
     }
     const open = opening(link, type);

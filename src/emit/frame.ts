@@ -213,12 +213,18 @@ export class Frame {
     }
 
     // Every open expression of this block that cannot be read late is computed before what comes next.
-    flush(this: mut<Frame>): void {
+    flush(this: mut<Frame>): void { this.compute(false); }
+
+    // Before a release, which ends a place that an open expression could still read.
+    settled(this: mut<Frame>): void { this.compute(true); }
+
+    private compute(this: mut<Frame>, all: boolean): void {
         const start = this.base();
         let rows = createList<Open>();
         for (let position = start; position < rowCount(this.open); position += 1) {
             const row = this.row(position);
-            appendRow(rows, row.late ? row : this.name(row));
+            const stays = row.late && (!all || literal(this.link.tree, row.value));
+            appendRow(rows, stays ? row : this.name(row));
         }
         this.truncate(start);
         for (let position: uint32 = 0; position < rowCount(rows); position += 1) {

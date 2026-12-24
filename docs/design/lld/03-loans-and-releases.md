@@ -41,7 +41,7 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 
 **Structs that contain loans.** Mojo refuses a wildcard in a field: "struct fields cannot expose AnyOrigin in their type". So such a struct has a parameter: `r` if it contains loans for reading, `m` if it contains loans for change, both if it has both. All its uses give the wildcards:
 
-    struct Env[r: ImmOrigin, m: MutOrigin]:
+    struct Env[origin_r: ImmOrigin, origin_m: MutOrigin]:
         var view: View[Self.r]
         var count: Pointer[Int32, Self.m]
 

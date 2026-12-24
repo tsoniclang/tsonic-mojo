@@ -39,7 +39,8 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         catalog.ts            the list of all functions and types of the runtime
         fault.mojo            the error of the language
         files.ts              the runtime files that the output uses
-        function.mojo         function values
+        count.mojo            the two counts of a block with several owners
+        object.mojo           objects whose type only a number says
         inbox.mojo            what arrives from other threads, and the lock
         list.mojo             what a list needs beside those of Mojo
         loop.mojo             the loop of a thread
@@ -61,7 +62,6 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         text.mojo             operations on texts
         unicode.mojo          tables of Unicode 17.0
         unknown.mojo          values of a library without a type
-        view.mojo             interface values
       layout/                 how values and loans are represented
         box.ts                types that contain themselves, and which arm of a union is in a block
         class.ts              the struct of a class or a record: fields, traits
@@ -78,10 +78,11 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         view.ts               the classes behind each interface
       selection/              what is emitted, into which file, under which name
         constructors.ts       which functions are constructors, and of which struct
-        diagnostic.ts         why a program cannot be emitted
         exports.ts            the functions that a caller of the output can use
         links.ts              external operations and what implements them
         modules.ts            which module becomes which file
+        callables.ts          the numbers of the functions in each function type and of the classes behind each interface
+        closures.ts           the names of the arrows and of their environments
         names.ts              the name of each function and constant in its module
         native.ts             native files and how the output names them
         options.ts            what the caller selects
@@ -95,12 +96,14 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         build.ts              classes, records, absence
         call.ts               calls: inputs, conventions, results
         closing.ts            closing a frame that waits
-        closure.ts            environments and function values
+        closure.ts            function values and calls of them
         compute.ts            arithmetic, comparisons and tests as an operation
         constant.ts           constants in place and of a module
         control.ts            branches and loops
         ending.ts             how one value ends: a call of its release
-        dispatch.ts           the functions that call what a function value or an interface value names (not written yet)
+        dispatch.ts           the structs of function types and interfaces, with their branches
+        environment.ts        the struct of what an arrow has captured, and its code
+        hidden.ts             the step of a function type or of an interface
         expression.ts         short names for making rows of the tree
         fault.ts              whether an operation can fail
         flags.ts              owners that are there only on some ways
@@ -286,7 +289,7 @@ One `Tree` for each output module: rows that refer to each other by position, li
 
 ## 6. Names
 
-- The spelling of the program stays. A reserved word is written in backticks. `union`, `enum` and `guard` are reserved since 1.3.0.
+- The spelling of the program stays. A reserved word is written in backticks. Only an input with the name of a convention (`read`, `imm`, `mut`, `out`, `deinit`) gets a `_` at its end, because Mojo refuses these words there also in backticks. `union`, `enum` and `guard` are reserved since 1.3.0.
 - A name that is taken gets a number: `value_1`. An overloaded function gets one after the first, because Mojo would otherwise choose again between them. A closed instance of a generic function is a function of its own: `first`, `first_1`.
 - `main` is taken in every module except the start file. Mojo sees the start of a program in it wherever it stands, and does not let it raise a `Failure`.
 - A name of the program can hide a name of Mojo's prelude, such as `List`. Then the printer imports the hidden name under a free one, only in this module.
@@ -313,9 +316,9 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `list` | append of copies and of moved elements, remove, resize, release of a list of planned elements, taking elements out for a pattern, an array with changes | `fault`, `place`, `slice` |
 | `slice` | arrays and lists as slices, the check of an index, checked part, split, exchange | `fault`, `place` |
 | `map` | `OrderedMap`, used by `Map` and `Set`, with its cursor | `list`, `fault` |
-| `view` | interface values and their loans, also with a count for a slice | `block`, `place`, `loop`, `fault` |
-| `function` | function values, the head of an environment, `known` and `knownmut` for the pointer in a function value or an interface value | `block`, `loop`, `fault` |
-| `shared` | `Shared`, `Weak`, with atomic or plain counts | `block` |
+| `object` | the object of a function value or an interface value: in the frame or in a block, and with its type again | `block`, `place`, `fault` |
+| `count` | the strong and the weak count at the beginning of a block, plain or atomic | |
+| `shared` | `Shared`, `Weak`, with atomic or plain counts | `block`, `count`, `place` |
 | `mutex` | lock, guard, the failure if the owner locks again | `fault` |
 | `inbox` | `Token`, the lock, what arrives from other threads | |
 | `poller` | the waits for descriptors with `epoll` | `inbox` |

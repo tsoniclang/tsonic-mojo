@@ -64,6 +64,24 @@ def show[D: DType](value: Scalar[D]):
         print(D, value, flush=True)
 
 
+def show(values: List[Bool]):
+    print("list", len(values), flush=True)
+    for value in values:
+        show(value)
+
+
+def show(values: List[String]):
+    print("list", len(values), flush=True)
+    for value in values:
+        show(value)
+
+
+def show[D: DType](values: List[Scalar[D]]):
+    print("list", len(values), flush=True)
+    for value in values:
+        show(value)
+
+
 def thrown(failure: Failure):
     show(failure.text)
     print("thrown", flush=True)
@@ -88,25 +106,59 @@ function literal(value, type) {
     throw new Error("An argument that is not written yet");
 }
 
-// The inputs and the result of a function, from the text of the output.
+// The inputs and the result of a function, from the text of the output. `read` and other words of Mojo are in backticks.
 function signature(files, module, symbol) {
     const file = files.find(row => row.path === module.replaceAll(".", "/") + ".mojo");
     const name = symbol.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const found = new RegExp("^def " + name + "\\((.*)\\)(?: raises \\w+)?(?: -> (.*))?:$", "m").exec(file.text);
+    const found = new RegExp("^def (`?" + name + "`?)\\((.*)\\)(?: raises \\w+)?(?: -> (.*))?:$", "m").exec(file.text);
     if (found === null) throw new Error("no function " + symbol + " in " + module);
-    const types = found[1] === "" ? [] : found[1].split(", ").map(input => input.slice(input.indexOf(": ") + 2));
-    return { types, result: found[2] ?? null };
+    const types = found[2] === "" ? [] : found[2].split(", ").map(input => input.slice(input.indexOf(": ") + 2));
+    return { name: found[1], types, result: found[3] ?? null };
+}
+
+// The arms of each union of an output, with their numbers.
+function unionsOf(files) {
+    const text = files.find(row => row.path === "tsonic_types.mojo")?.text ?? "";
+    return [...text.matchAll(/^struct (Union_\d+)[^]*?(?=^struct |^def |(?![^]))/gm)].map(([body, name]) => ({
+        name, arms: [...body.matchAll(/if self\.tag == (\d+):\n\s+return armloan.*unionarm\[(\w+)\]/g)].map(([, tag, type]) => ({ tag, type })),
+    }));
+}
+
+const typeOf = value => typeof value === "string" ? "String" : typeof value === "boolean" ? "Bool" : null;
+
+// The statements that a call needs before it, and its input.
+function given(value, type, name, unions) {
+    if (value === null || !/^(?:UnionLoan|Optional\[Pointer)/.test(type)) return { before: "", input: value === null && type.startsWith("UnionLoan") ? type + "(0, 0)" : literal(value, type), union: null };
+    const numeric = unions.flatMap(row => row.arms).find(arm => /^(?:U?Int|Float)\d+$/.test(arm.type))?.type;
+    const own = typeOf(value) ?? /Pointer\[(\w+)/.exec(type)?.[1] ?? numeric;
+    if (!type.startsWith("UnionLoan")) return { before: "var " + name + " = " + own + "(" + literal(value, own) + ")", input: "Optional(lend(" + name + "))", union: null };
+    const union = unions.find(row => row.arms.some(arm => arm.type === own));
+    if (union === undefined) throw new Error("An argument that is not written yet");
+    const { tag } = union.arms.find(arm => arm.type === own);
+    return { before: "var " + name + " = " + union.name + "(armof[" + own + "](" + literal(value, own) + ", " + tag + "))", input: name + ".lent()", union: union.name };
+}
+
+// Prints the arm that is there.
+function shown(union, name) {
+    const arms = union.arms.map(({ tag, type }) => "    if value.tag == " + tag + ":\n        return show(unionarm[" + type + "](value.words))\n");
+    return "\n\ndef " + name + "(value: " + union.name + "):\n" + arms.join("") + '    print("none", flush=True)\n';
 }
 
 function writeCall({ files, exports }, folder, row, position) {
     const { module, symbol, fails } = exports.find(entry => entry.name === row.call);
-    const { types, result } = signature(files, module, symbol);
-    const alias = "call_" + position, inputs = (row.with ?? []).map((value, i) => literal(value, types[i])).join(", ");
-    const run = result === null ? alias + "(" + inputs + ")" : "show(" + alias + "(" + inputs + "))";
-    const body = fails ? "    try:\n        " + run + "\n    except failure:\n        thrown(failure)\n" : "    " + run + "\n";
+    const { name, types, result } = signature(files, module, symbol), unions = unionsOf(files);
+    const inputs = (row.with ?? []).map((value, i) => given(value, types[i], "input_" + i, unions));
+    const union = unions.find(found => found.name === result), alias = "call_" + position, printer = union === undefined ? "show" : "show_" + position;
+    const names = new Set([...inputs.map(input => input.union), union?.name].filter(Boolean));
+    const run = alias + "(" + inputs.map(input => input.input).join(", ") + ")";
+    const lines = [...inputs.map(input => input.before).filter(Boolean), result === null ? run : printer + "(" + run + ")"];
+    const body = fails ? "    try:\n" + lines.map(line => "        " + line + "\n").join("") + "    except failure:\n        thrown(failure)\n" : lines.map(line => "    " + line + "\n").join("");
+    const renamed = [...names].reduce((text, used) => text.replaceAll(new RegExp("\\b" + used + "\\b", "g"), used + "_of_" + position), body);
     return {
-        head: "from " + module.replace("tsonic_program", folder) + " import " + symbol + " as " + alias + "\n",
-        body: "\n\ndef run_" + position + "():\n    begin(" + position + ")\n" + body, line: "    run_" + position + "()\n",
+        head: "from " + module.replace("tsonic_program", folder) + " import " + name + " as " + alias + "\n" +
+            [...names].map(used => "from " + folder + "_types import " + used + " as " + used + "_of_" + position + "\n").join(""),
+        body: (union === undefined ? "" : shown({ ...union, name: union.name + "_of_" + position }, printer)) + "\n\ndef run_" + position + "():\n    begin(" + position + ")\n" + renamed,
+        line: "    run_" + position + "()\n",
     };
 }
 
@@ -126,8 +178,14 @@ function number(kind, digits) {
 function resultOf(lines) {
     if (lines.length === 0) return called(() => undefined, [], value => value);
     const [kind, rest = ""] = lines[0].split(" ");
-    const value = kind === "none" ? null : kind === "text" ? Buffer.from(rest.split(",").filter(Boolean).map(Number)).toString() : kind === "truth" ? rest === "1" : number(kind, rest);
+    if (kind === "list") return called(() => lines.slice(1).map(valueOf), [], given => given);
+    const value = valueOf(lines[0]);
     return lines[1] === "thrown" ? { throws: value } : called(() => value, [], given => given);
+}
+
+function valueOf(line) {
+    const [kind, rest = ""] = line.split(" ");
+    return kind === "none" ? null : kind === "text" ? Buffer.from(rest.split(",").filter(Boolean).map(Number)).toString() : kind === "truth" ? rest === "1" : number(kind, rest);
 }
 
 // `outputs` are { files, exports, calls }. The answer has the results of the calls of each one.
@@ -136,12 +194,13 @@ export async function runJoined(outputs) {
     cpSync(runtime, join(folder, "tsonic_runtime"), { recursive: true, filter: path => !path.endsWith(".ts") });
     outputs.forEach((output, i) => {
         for (const file of output.files) {
-            if (file.path.startsWith("tsonic_program/")) write(folder, file.path.replace("tsonic_program", "case_" + i), file.text.replaceAll("tsonic_program.", "case_" + i + "."));
+            const own = file.path.startsWith("tsonic_program/") ? file.path.replace("tsonic_program", "case_" + i) : file.path === "tsonic_types.mojo" ? "case_" + i + "_types.mojo" : null;
+            if (own !== null) write(folder, own, file.text.replaceAll("tsonic_program.", "case_" + i + ".").replaceAll("from tsonic_types import", "from case_" + i + "_types import"));
         }
         for (const call of output.calls) rows.push({ i, ...writeCall(output, "case_" + i, call, rows.length) });
     });
     write(folder, "support.mojo", support);
-    write(folder, "main.mojo", "from std.memory import bitcast\nfrom support import begin, show, thrown\n" + rows.map(row => row.head).join("") + rows.map(row => row.body).join("") +
+    write(folder, "main.mojo", "from std.memory import bitcast\nfrom support import begin, show, thrown\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.place import lend\n" + rows.map(row => row.head).join("") + rows.map(row => row.body).join("") +
         "\n\ndef main():\n" + rows.map(row => row.line).join(""));
     const { code, out, errors } = limited(buildMojo(join(folder, "main.mojo"), ["-I", folder]), []);
     const found = out.split(/^call \d+\n/m).slice(1).map(part => part.split("\n").filter(Boolean));

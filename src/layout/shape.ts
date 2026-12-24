@@ -9,7 +9,7 @@ import { runtimeFailure, runtimeMatch, type RuntimeName, runtimePosition, runtim
 import { type Intrinsic, intrinsicBool, intrinsicFloat32, intrinsicFloat64, intrinsicInt16, intrinsicInt32, intrinsicInt64, intrinsicInt8,
     intrinsicNever, intrinsicNoneType, intrinsicString, intrinsicUInt16, intrinsicUInt32, intrinsicUInt64,
     intrinsicUInt8 } from "../tree/intrinsic.js";
-import { scalar, scalarUnion } from "./union.js";
+import { dispatched, scalar, scalarUnion } from "./union.js";
 
 export function numberType(domain: NumericDomain): Intrinsic {
     if (domain.same(domainInt32)) return intrinsicInt32;
@@ -46,5 +46,5 @@ export function typeName(program: Program, type: TypeId): Intrinsic | RuntimeNam
 // Whether a value of the type can be used again after it was moved. Then the text of the output shows no move.
 export function plainType(program: Program, type: TypeId): boolean {
     const kind = program.types.kind(type);
-    return scalar(kind) || kind.same(kindAbsence) || scalarUnion(program, type);
+    return scalar(kind) || dispatched(kind) || kind.same(kindAbsence) || scalarUnion(program, type);
 }

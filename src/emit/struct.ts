@@ -1,8 +1,7 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { InstanceId } from "@core/key";
-import { FieldPart } from "@core/layout";
-import { is, move, type mut, type uint32 } from "@platform/core";
+import { move, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { emptyField, fieldAt, fieldRun } from "../layout/class.js";
@@ -73,17 +72,30 @@ export function hooked(link: mut<Link>, hook: InstanceId, value: ExpressionId, l
     return invoke(link.tree, callee, inputs);
 }
 
-// def release(deinit self) raises Failure: the hook, then the planned fields in their order. Mojo releases the others at the end.
+// The loop of the thread as an input.
+export function loopParameter(link: mut<Link>, inputs: mut<IdList<Parameter>>): ExpressionId {
+    const binding = link.tree.bindings.add(new Binding("loop"));
+    const form = loopInput(link);
+    inputs.append(link.tree.parameters.add(new Parameter(form.convention, binding, form.type)));
+    return reference(link.tree, binding);
+}
+
+// The end of a field with a planned release.
+export function endField(link: mut<Link>, endings: mut<Endings>, name: string, type: TypeId, loop: ExpressionId | null): void {
+    const self = link.tree.expressions.add(receiver);
+    const place = member(link.tree, self, name);
+    const value = take(link.tree, place);
+    const statement = ending(link, type, value, loop);
+    const throws = link.layout.releasing.throws(type);
+    endings.add(link, statement, throws);
+}
+
+// def release(deinit self) raises Failure: the hook, then the planned fields, the last one first. Mojo releases the others at the end.
 function releasing(link: mut<Link>, type: TypeId): Method {
     let endings = new Endings();
     let inputs = new IdList<Parameter>();
     let loop: ExpressionId | null = null;
-    if (link.layout.releaseLooped(type)) {
-        const binding = link.tree.bindings.add(new Binding("loop"));
-        const form = loopInput(link);
-        inputs.append(link.tree.parameters.add(new Parameter(form.convention, binding, form.type)));
-        loop = reference(link.tree, binding);
-    }
+    if (link.layout.releaseLooped(type)) loop = loopParameter(link, inputs);
     const cleanup = link.program.rows.cleanup(type);
     const hook = cleanup === null ? null : cleanup.hook;
     if (hook !== null && link.names.reached(hook)) {
@@ -92,18 +104,11 @@ function releasing(link: mut<Link>, type: TypeId): Method {
         const throws = link.layout.releasing.hookThrows(type);
         endings.add(link, new Evaluate(call, true), throws);
     }
-    for (let position: uint32 = 0; cleanup !== null && position < cleanup.parts.count; position += 1) {
-        const part = link.program.rows.parts.at(link.program.rows.pool.at(cleanup.parts, position));
-        if (!is<FieldPart>(part)) continue;
-        const inside = part.type;
-        const at = part.position;
-        if (!link.layout.releasing.has(inside)) continue;
-        const self = link.tree.expressions.add(receiver);
-        const place = member(link.tree, self, fieldAt(link.program, type, at).name);
-        const value = take(link.tree, place);
-        const statement = ending(link, inside, value, loop);
-        const throws = link.layout.releasing.throws(inside);
-        endings.add(link, statement, throws);
+    for (let position = fieldRun(link.program, type).count; position > 0; position -= 1) {
+        const field = fieldAt(link.program, type, position - 1);
+        const inside = field.type;
+        if (!field.content.owned() || !link.layout.releasing.has(inside)) continue;
+        endField(link, endings, field.name, inside, loop);
     }
     const statements = endings.finish(link);
     const body = link.tree.block(statements);
@@ -130,7 +135,8 @@ function making(link: mut<Link>, program: Program, layout: Layout, id: InstanceI
 // The struct of a class or a record, with its constructors and its release.
 export function writeStruct(link: mut<Link>, program: Program, layout: Layout, type: TypeId): void {
     const binding = link.struct(type);
-    const copies = link.program.copies(type) ? copyWritten : copyNever;
+    // Mojo copies the constants of a module into static memory.
+    const copies = link.program.copies(type) || link.layout.bits.has(type) ? copyWritten : copyNever;
     const form = structForm(link, type, copies);
     const rows = fields(link, type);
     let methods = new IdList<Method>();

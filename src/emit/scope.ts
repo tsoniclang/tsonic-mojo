@@ -4,7 +4,7 @@ import { type EdgeWay, wayCompleted, wayFailed, wayLeft, wayReleased } from "@co
 import type { ScopeId } from "@core/marks";
 import type { OperationId } from "@core/operation";
 import type { ScopeExit } from "@core/release";
-import { type borrow, type mut, type uint32 } from "@platform/core";
+import type { borrow, mut, uint32 } from "@platform/core";
 import { type ExitId, failure } from "@program/exits";
 import type { Statement } from "../tree/statement.js";
 import { Flags } from "./flags.js";
@@ -104,7 +104,7 @@ export class Scopes {
 
     private finish(this: mut<Scopes>, frame: mut<Frame>, scope: ScopeId, last: OperationId, list: uint32): void {
         // The value that the scope gives is computed before.
-        frame.flush();
+        frame.settled();
         this.close(frame);
         if (this.plan.releases.throws(list)) {
             const signature = this.signature(last, wayReleased, scope);
@@ -131,7 +131,7 @@ export class Scopes {
             if (result !== null) late = this.plan.releases.of(result);
         }
         if (lists.count() === 0) return;
-        frame.flush();
+        frame.settled();
         this.close(frame);
         const statements = releaseLists(frame, this.source, new Lists(this.plan.releases, this.flags), lists);
         if (late === 0) return include(frame, statements);

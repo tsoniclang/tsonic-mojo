@@ -88,3 +88,8 @@ def report(failure: Failure):
     print("Error:", failure.text, file=stderr)
     print("    at", failure.place, file=stderr)
     exit(1)
+
+
+def unreached() -> Never:
+    """On a way that the program cannot take, where Mojo does not see that."""
+    abort("a defect of the compiler: a way that the program cannot take")

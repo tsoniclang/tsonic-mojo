@@ -8,11 +8,10 @@ import { kindArray, kindGuard, kindShared } from "@types/domains";
 import { ownedPassing, type PassingMode, readPassing, type TypeId } from "@types/type-rows";
 import { fieldAt } from "../layout/class.js";
 import { homeKept, homeStatic } from "../layout/constant.js";
-import { type LoanForm, loanForm, loanFunction, loanInterface, loanMaybe, loanPointer, loanUnion, loanValue, loanView,
-    loanWide } from "../layout/loan.js";
+import { loanForm, type LoanForm, loanMaybe, loanPointer, loanUnion, loanValue, loanView, loanWide } from "../layout/loan.js";
 import { armTag, onlyArm } from "../layout/union.js";
-import { runtimeFunctionLoan, runtimeLendmaybe, runtimeLendmaybebox, runtimeLoanarm, runtimeLoanwide, runtimeReadview, runtimeSharedvalue,
-    runtimeUnionarm, runtimeViewLoan } from "../runtime/catalog.js";
+import { runtimeLendmaybe, runtimeLendmaybebox, runtimeLoanarm, runtimeLoanwide, runtimeReadview, runtimeSharedvalue,
+    runtimeUnionarm } from "../runtime/catalog.js";
 import { Choice } from "../tree/expression.js";
 import { intrinsicInt } from "../tree/intrinsic.js";
 import { operatorEqual } from "../tree/operator.js";
@@ -184,8 +183,6 @@ export function lentSpot(link: mut<Link>, spot: Spot, access: PassingMode): Expr
 }
 
 function lent(link: mut<Link>, type: TypeId, form: LoanForm, value: ExpressionId): ExpressionId {
-    if (form.same(loanFunction)) return runtimeCall(link, runtimeFunctionLoan, value);
-    if (form.same(loanInterface)) return runtimeCall(link, runtimeViewLoan, value);
     if (form.same(loanMaybe)) {
         const arm = onlyArm(link.program, type);
         if (arm === null || !loanForm(link.program, arm, false).same(loanPointer)) return link.refuse("a loan of this value that can be missing");

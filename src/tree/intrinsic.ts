@@ -58,6 +58,8 @@ export const numberUInt8 = new NumberName("uint8");
 export const numberUInt16 = new NumberName("uint16");
 export const numberUInt32 = new NumberName("uint32");
 export const numberUInt64 = new NumberName("uint64");
+export const numberFloat32 = new NumberName("float32");
+export const numberFloat64 = new NumberName("float64");
 
 // Whether a binding with this name hides the one of Mojo.
 export function intrinsicName(name: string): boolean {

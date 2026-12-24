@@ -21,11 +21,13 @@ import type { Program } from "@program/program";
 import { kindNever } from "@types/domains";
 import { ownedPassing, type TypeId } from "@types/type-rows";
 import type { Layout } from "../layout/layout.js";
-import { runtimeFailure } from "../runtime/catalog.js";
+import { concat } from "../platform/format.js";
+import { runtimeFailure, runtimeUnreached } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { receiver } from "../tree/expression.js";
 import { Parameter, Routine } from "../tree/routine.js";
-import { Handler, If, jumpBreak, jumpContinue, Protect as Guarded, Raise, Return, type Statement, Variable } from "../tree/statement.js";
+import { Evaluate, Handler, If, jumpBreak, jumpContinue, Protect as Guarded, Raise, Return, type Statement,
+    Variable } from "../tree/statement.js";
 import { Outcome, type Type } from "../tree/type.js";
 import { build, complete, fieldValue } from "./build.js";
 import { call } from "./call.js";
@@ -38,7 +40,7 @@ import { Frame, heldValue, holding } from "./frame.js";
 import { Jumps } from "./jump.js";
 import type { Levels } from "./level.js";
 import type { Link } from "./link.js";
-import { declare, heldAs, operand, taken, whole } from "./operand.js";
+import { declare, heldAs, onward, operand, taken, whole } from "./operand.js";
 import { ended, merge, type Part } from "./part.js";
 import { takeApart } from "./parts.js";
 import { Plan } from "./plan.js";
@@ -73,6 +75,13 @@ class Declarations {
 
     before(operation: OperationId): uint32 { return this.first.at(operation.position); }
     after(slot: uint32): uint32 { return this.next.at(slot); }
+}
+
+// Mojo reads the names of its conventions as such in front of an input, also in backticks.
+function inputName(wanted: string | null): string | null {
+    if (wanted === null) return null;
+    const taken = wanted === "read" || wanted === "imm" || wanted === "mut" || wanted === "out" || wanted === "deinit";
+    return taken ? concat(wanted, "_") : wanted;
 }
 
 // Translates the operations of one body in their order.
@@ -114,7 +123,7 @@ class Writer {
         for (let position: uint32 = 0; position < rows.count; position += 1) {
             const id = this.source.code.body.rows.pool.at(rows, position);
             const slot = this.source.slot(id);
-            const binding = this.frame.link.tree.bindings.add(new Binding(this.source.wanted(id)));
+            const binding = this.frame.link.tree.bindings.add(new Binding(inputName(this.source.wanted(id))));
             const form = inputForm(this.frame.link, slot.type, slot.content);
             this.frame.bind(id, binding, heldValue);
             result.append(this.frame.link.tree.parameters.add(new Parameter(form.convention, binding, form.type)));
@@ -252,8 +261,17 @@ class Writer {
         this.frame.enter();
         this.scopes.flags.on(this.frame, id, way);
         this.block(block);
+        // Such a way cannot be taken, and Mojo does not see that.
+        if (this.completes(block) && !this.source.completes(id)) this.unreached();
         this.scopes.close(this.frame);
         return ended(this.frame);
+    }
+
+    private unreached(this: mut<Writer>): void {
+        const binding = this.frame.link.runtime(runtimeUnreached);
+        const callee = reference(this.frame.link.tree, binding);
+        const call = invoke0(this.frame.link.tree, callee);
+        this.frame.statement(new Evaluate(call, true));
     }
 
     private choose(this: mut<Writer>, id: OperationId, choose: Choose): void {
@@ -365,7 +383,8 @@ class Writer {
         const held = heldAs(this.frame.link, row.type, row.content);
         if (this.plan.variables.returned(result)) {
             const last = this.frame.pop();
-            const given = holding(this.frame.link, last.value, held);
+            const whole = row.content.owned() ? onward(this.frame.link, row.type, last.value) : last.value;
+            const given = holding(this.frame.link, whole, held);
             return this.frame.statement(new Return(given));
         }
         const kept = whole(this.frame, this.source, result);

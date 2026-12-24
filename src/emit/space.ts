@@ -71,12 +71,13 @@ export class Spaces {
         if (is<Id<Slot>>(root) && rows.slots.at(root).content.owned()) this.marks.replace(root.position, 1);
     }
 
-    // By step of the releases: one if its storage is a `Space`. Such a step empties it, also where the value needs no call.
-    kept(code: Verified): Uint32Vector {
+    // By step of the releases: one if the output writes it though the program has nothing to do there. Its storage is a `Space`, which
+    // it empties, or the type has a planned release without a hook, such as one that contains itself.
+    kept(code: Verified, releasing: Releasing): Uint32Vector {
         let marks = zeros(code.facts.releases.count());
         for (let position: uint32 = 0; position < marks.count(); position += 1) {
             const step = code.facts.releases.at(new Id<ReleaseStep>(position));
-            if (!is<Either>(step) && this.owns(code.body.rows, step.place)) marks.replace(position, 1);
+            if (!is<Either>(step) && (this.owns(code.body.rows, step.place) || releasing.has(step.type))) marks.replace(position, 1);
         }
         return move(marks);
     }

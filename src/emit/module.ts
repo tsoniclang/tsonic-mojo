@@ -3,12 +3,13 @@ import { TextConstant } from "@core/constant";
 import type { InstanceId, ModuleConstantId } from "@core/key";
 import { type borrow, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
+import type { Refusal } from "@program/refusal";
 import type { ModuleId } from "@source/project";
-import { kindInterface, kindUnion } from "@types/domains";
+import { kindUnion } from "@types/domains";
 import { homeKept } from "../layout/constant.js";
 import type { Layout } from "../layout/layout.js";
+import { dispatched } from "../layout/union.js";
 import type { RuntimeFiles } from "../runtime/files.js";
-import type { MojoDiagnostic } from "../selection/diagnostic.js";
 import type { OutputModule } from "../selection/modules.js";
 import type { OutputNames } from "../selection/names.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
@@ -17,6 +18,8 @@ import type { Parameter } from "../tree/routine.js";
 import { Tree } from "../tree/tree.js";
 import { instanceBody } from "./body.js";
 import { constantValue } from "./constant.js";
+import { writeDispatch } from "./dispatch.js";
+import { writeClosure } from "./environment.js";
 import { Link } from "./link.js";
 import { writeSteps } from "./step.js";
 import { writeStruct } from "./struct.js";
@@ -47,13 +50,15 @@ function writeStructs(link: mut<Link>, program: Program, layout: Layout, names: 
         const own = row.module;
         const here = own === null ? module === null : module !== null && own.same(module);
         const kind = link.program.types.kind(row.type);
-        if (!here || kind.same(kindInterface)) continue;
-        if (kind.same(kindUnion)) writeUnion(link, row.type);
+        if (!here || link.refused()) continue;
+        link.origin = null;
+        if (dispatched(kind)) writeDispatch(link, row.type);
+        else if (kind.same(kindUnion)) writeUnion(link, row.type);
         else writeStruct(link, program, layout, row.type);
     }
 }
 
-function finished(link: owned<Link>, runtime: mut<RuntimeFiles>): Tree | MojoDiagnostic {
+function finished(link: owned<Link>, runtime: mut<RuntimeFiles>): Tree | Refusal {
     const refusal = link.refusal;
     if (refusal !== null) return refusal;
     link.finish(runtime);
@@ -64,7 +69,7 @@ function finished(link: owned<Link>, runtime: mut<RuntimeFiles>): Tree | MojoDia
 }
 
 // Writes one output module, and adds the runtime files that it uses.
-export function emitModule(program: Program, layout: Layout, names: OutputNames, file: uint32, runtime: mut<RuntimeFiles>): Tree | MojoDiagnostic {
+export function emitModule(program: Program, layout: Layout, names: OutputNames, file: uint32, runtime: mut<RuntimeFiles>): Tree | Refusal {
     const module: borrow<OutputModule> = names.modules.at(file);
     let link = new Link(program, layout, names, module.module);
     writeStructs(link, program, layout, names, module.module);
@@ -74,11 +79,14 @@ export function emitModule(program: Program, layout: Layout, names: OutputNames,
     for (let position: uint32 = 0; position < module.functions.count(); position += 1) {
         if (!link.refused()) writeFunction(link, program, layout, module.functions.at(position));
     }
+    for (let position: uint32 = 0; position < module.closures.count(); position += 1) {
+        if (!link.refused()) writeClosure(link, program, layout, module.closures.at(position));
+    }
     return finished(move(link), runtime);
 }
 
 // Writes the module with what belongs to no module of the program: the structs of records and unions, and the releases by steps.
-export function emitTypes(program: Program, layout: Layout, names: OutputNames, runtime: mut<RuntimeFiles>): Tree | MojoDiagnostic {
+export function emitTypes(program: Program, layout: Layout, names: OutputNames, runtime: mut<RuntimeFiles>): Tree | Refusal {
     let link = new Link(program, layout, names, null);
     writeStructs(link, program, layout, names, null);
     if (!link.refused()) writeSteps(link);

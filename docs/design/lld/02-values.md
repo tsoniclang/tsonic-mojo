@@ -197,7 +197,9 @@ The specification allows a backend to leave out the check, or to store the offse
 
 **`Atomic`** is `Atomic[T]`. `load` and `store` are sequentially consistent, which is the default of Mojo. Only the counts of `Shared` use weaker orders. `Atomic` of Mojo asks for access for change in `store`, and in the language `a.store(v)` only reads `a`. The function `lendstate` of `runtime/place` gives this access, and it takes only an `Atomic` or a `Mutex` ([part 3](03-loans-and-releases.md#5-checks-of-loans), G2; P29).
 
-**`Mutex`.** One word with the number of the thread that has the lock, beside the value. Taking and giving costs 3.6 ns, and a second attempt of the same thread is noticed at once and gives the failure of the language (P15). A thread that has to wait tries for a short time and then sleeps. A guard is a planned value with a pointer to the mutex.
+**`Mutex`.** Beside the value there are the number of the thread that has the lock (`pthread_self`), a number that changes with each release for which somebody waits, and how many threads wait. A second attempt of the same thread is noticed at once and gives the failure of the language (P15). A thread that has to wait tries for a short time and then sleeps in `futex` until the second number changes. On a platform without `futex` it gives its turn away and tries again. A guard is a planned value with a pointer to the mutex. The lock itself owns nothing of the operating system, so Mojo releases a mutex if it can release the value.
+
+A truth value in an `Atomic` is a `UInt8`, because Mojo changes only numbers in one step.
 
 ## 10. Copies
 

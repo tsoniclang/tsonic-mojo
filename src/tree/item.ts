@@ -55,15 +55,21 @@ export class StructField implements ImplicitlyCopyable {
 class CopyForm implements ImplicitlyCopyable {
     // The trait of Mojo, or null if a value cannot be copied.
     readonly trait: string | null;
+    // For Mojo the bits are the whole value, so it neither copies nor releases anything else.
+    readonly bits: boolean;
 
-    constructor(trait: string | null) { this.trait = trait; }
+    constructor(trait: string | null, bits: boolean) {
+        this.trait = trait;
+        this.bits = bits;
+    }
 }
 
 export type { CopyForm };
 
-export const copyNever = new CopyForm(null);
-export const copyWritten = new CopyForm("Copyable");
-export const copySilent = new CopyForm("ImplicitlyCopyable");
+export const copyNever = new CopyForm(null, false);
+export const copyWritten = new CopyForm("Copyable", false);
+export const copySilent = new CopyForm("ImplicitlyCopyable", false);
+export const copyBits = new CopyForm("TrivialRegisterPassable", true);
 
 // What a planned release says in the head of a struct: Mojo refuses to release the values by itself.
 export class StructEnd implements ImplicitlyCopyable {

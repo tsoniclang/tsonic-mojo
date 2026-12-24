@@ -1,6 +1,6 @@
 import { move } from "@platform/core";
-import { Outline } from "@program/outline";
 import { Exits } from "@program/exits";
+import { Outline } from "@program/outline";
 import { Releases } from "@program/releases";
 import { Levels } from "./level.js";
 import { Literals } from "./literal.js";
@@ -24,7 +24,7 @@ export class Plan {
         const literals = new Literals(source, outline);
         const object = source.object;
         const spaces = new Spaces(source.code, source.layout.releasing, object);
-        const releases = new Releases(source.code, source.layout.releasing.owners, spaces.kept(source.code));
+        const releases = new Releases(source.code, source.layout.releasing.owners, spaces.kept(source.code, source.layout.releasing));
         this.variables = new Variables(source, outline, levels, releases, literals);
         this.exits = new Exits(source.code, source.program.types, source.layout.releasing.owners, releases, outline);
         this.literals = move(literals);

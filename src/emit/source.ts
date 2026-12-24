@@ -4,13 +4,16 @@ import type { Body, BodyRows } from "@core/body";
 import { resultOf } from "@core/inputs";
 import type { OperationId, OperationRow } from "@core/operation";
 import { FieldStep, type Place, type PlaceId, TargetStep } from "@core/place";
+import { Either, type ReleaseStep } from "@core/release";
 import { InputSlot, type Slot, type SlotId, SlotUse, temporarySlot } from "@core/slot";
-import { Borrow, Move, Pin } from "@core/transfer";
+import { Borrow, Copy, Move, Pin } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
 import { lateNesting, type Nesting } from "@program/nesting";
 import type { Program } from "@program/program";
+import { kindArray, kindList } from "@types/domains";
 import type { Layout } from "../layout/layout.js";
+import { plainType } from "../layout/shape.js";
 import { constructed } from "../selection/constructors.js";
 
 function temporary(rows: BodyRows, slot: SlotId): boolean {
@@ -48,11 +51,14 @@ export class Source {
         this.names = zeros(count);
         this.kept = zeros(count);
         this.pins = zeros(count);
+        for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) this.end(new Id<ReleaseStep>(position));
         const writes = resultCounts(code.body);
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
             const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
             // Mojo follows the rest of a value only in a variable.
             if (is<Move>(operation)) this.keep(operation.place);
+            if (is<Borrow>(operation)) this.stand(operation.place, false);
+            else if (is<Copy>(operation)) this.stand(operation.place, true);
             if (is<Pin>(operation)) this.pins.replace(operation.result.position, 1);
             else if (is<Borrow>(operation) && writes.at(operation.result.position) === 1) this.name(code.body.rows, operation);
         }
@@ -66,6 +72,25 @@ export class Source {
         if (!this.fixed(rows, operation.place, root)) return;
         this.names.replace(operation.result.position, operation.place.position + 1);
         if (temporary(rows, root)) this.kept.replace(root.position, 1);
+    }
+
+    // The owner of a loan needs a variable, and so does a list or an array of which an element is read: Mojo does not know the
+    // type of its literal there.
+    private stand(this: mut<Source>, id: PlaceId, copies: boolean): void {
+        const root = this.code.body.rows.places.at(id).root;
+        if (!is<Id<Slot>>(root)) return;
+        const row = this.slot(root);
+        if (!row.content.owned() || plainType(this.program, row.type)) return;
+        const kind = this.program.types.kind(row.type);
+        if (!copies || kind.same(kindArray) || kind.same(kindList)) this.kept.replace(root.position, 1);
+    }
+
+    // A planned release of a type without a hook. The nesting of the shared compiler does not see it.
+    private end(this: mut<Source>, id: Id<ReleaseStep>): void {
+        const step = this.code.facts.releases.at(id);
+        if (is<Either>(step) || !step.plain || !this.layout.releasing.has(step.type)) return;
+        const root = this.code.body.rows.places.at(step.place).root;
+        if (is<Id<Slot>>(root)) this.kept.replace(root.position, 1);
     }
 
     private keep(this: mut<Source>, id: PlaceId): void {

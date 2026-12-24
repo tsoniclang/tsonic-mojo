@@ -22,7 +22,7 @@ def lendmut[T: AnyType](ref place: T) -> Pointer[T, Change]:
 
 @always_inline
 def lendstate[T: AnyType](ref place: T) -> Pointer[T, Change]:
-    """Access for change to an `Atomic` or a `Mutex` behind a loan for reading. For no other type."""
+    """Access for change behind a loan for reading: to an `Atomic`, and to the parts of a `Mutex`. For nothing else."""
     return Pointer(to=place).unsafe_mut_cast[True]().unsafe_origin_cast[Change]()
 
 
@@ -44,6 +44,14 @@ def lendmaybe[T: Movable](ref place: Optional[T]) -> Optional[Pointer[T, Read]]:
     if place is None:
         return None
     return lend(place.unsafe_value())
+
+
+@always_inline
+def copymaybe[T: Copyable](loan: Optional[Pointer[T, Read]]) -> Optional[T]:
+    """The value behind a loan of `T | null`."""
+    if loan is None:
+        return None
+    return loan.unsafe_value()[].copy()
 
 
 @always_inline

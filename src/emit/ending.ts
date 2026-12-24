@@ -2,15 +2,15 @@ import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
 import { move, type mut, type uint32 } from "@platform/core";
-import { kindArray, kindCallable, kindGuard, kindInterface, kindList, kindMap, kindShared, kindWeak, steps } from "@types/domains";
+import { kindArray, kindGuard, kindList, kindMap, kindMutex, kindShared, steps } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
 import { ownStruct } from "../layout/class.js";
 import { foreign } from "../layout/release.js";
 import { insideOf } from "../layout/step.js";
-import { onlyArm } from "../layout/union.js";
+import { dispatched, onlyArm } from "../layout/union.js";
 import { concat, decimal } from "../platform/format.js";
-import { runtimeDropshared, runtimeDropweak, runtimeFailure, type RuntimeName, runtimeReleasearray, runtimeReleaselist, runtimeReleasemap,
-    runtimeReleasemaybe, runtimeReleaseshared } from "../runtime/catalog.js";
+import { runtimeFailure, type RuntimeName, runtimeReleasearray, runtimeReleaselist, runtimeReleasemap, runtimeReleasemaybe,
+    runtimeReleaseshared } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { intrinsicOptional } from "../tree/intrinsic.js";
 import { absent } from "../tree/literal.js";
@@ -27,7 +27,8 @@ export function stepRelease(number: uint32): string { return concat("release_", 
 // Whether a value of the type has a function `release` without inputs, as the containers of the runtime call it.
 export function planned(link: Link, type: TypeId): boolean {
     if (!link.layout.releasing.has(type) || link.layout.releaseLooped(type) || link.layout.steps.at(type) !== null) return false;
-    return ownStruct(link.program, type) || link.program.types.kind(type).same(kindGuard);
+    const kind = link.program.types.kind(type);
+    return ownStruct(link.program, type) || dispatched(kind) || kind.same(kindGuard);
 }
 
 function container(link: Link, type: TypeId): RuntimeName | null {
@@ -50,14 +51,18 @@ export function released(link: mut<Link>, type: TypeId, value: ExpressionId, loo
         return invoke1(link.tree, callee, value);
     }
     const kind = link.program.types.kind(type);
-    if (ownStruct(link.program, type) || kind.same(kindGuard)) {
+    if (ownStruct(link.program, type) || dispatched(kind) || kind.same(kindGuard)) {
         return loop !== null && looped ? method1(link.tree, value, "release", loop) : method0(link.tree, value, "release");
     }
-    if (kind.same(kindCallable) || kind.same(kindInterface) || steps(kind)) {
+    if (steps(kind)) {
         if (loop === null) return link.refuse("a release that needs the loop");
-        return method1(link.tree, value, steps(kind) ? "close" : "release", loop);
+        return method1(link.tree, value, "close", loop);
     }
-    if (kind.same(kindWeak)) return runtimeCall(link, runtimeDropweak, value);
+    if (kind.same(kindMutex)) {
+        const inside = link.program.types.argument(type, 0);
+        const held = method0(link.tree, value, "take");
+        return released(link, inside, held, loop);
+    }
     const inside = insideOf(link.program, type);
     return inside === null ? link.refuse("the release of this value") : containerRelease(link, type, inside, value);
 }
@@ -66,7 +71,6 @@ export function released(link: mut<Link>, type: TypeId, value: ExpressionId, loo
 export function containerRelease(link: mut<Link>, type: TypeId, inside: TypeId, value: ExpressionId): ExpressionId {
     const name = container(link, type);
     if (name === null) return link.refuse("the release of this value");
-    if (link.program.types.kind(type).same(kindShared) && !link.layout.releasing.has(inside)) return runtimeCall(link, runtimeDropshared, value);
     return planned(link, inside) ? runtimeCall(link, name, value) : link.refuse("a release in a container that needs the loop");
 }
 

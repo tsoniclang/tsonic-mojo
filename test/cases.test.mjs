@@ -9,8 +9,7 @@ const load = name => import(new URL("../test/cases/" + name, import.meta.resolve
 const [{ compiler }, { calledCases, runCalls }] = await Promise.all(["current.mjs", "runner.mjs"].map(load));
 
 // What docs/work.md still adds. The list is empty when the last file is done.
-const later = text => text.startsWith("MOJO_UNSUPPORTED ");
-const expected = (await readFile(new URL("./pending.txt", import.meta.url), "utf8")).split(/\r?\n/).filter(Boolean);
+const pending = (await readFile(new URL("./pending.txt", import.meta.url), "utf8")).split(/\r?\n/).filter(Boolean);
 
 function emit(program, root, names) {
     const options = api.createOptions(), wanted = new Set(names);
@@ -21,9 +20,8 @@ function emit(program, root, names) {
 
 test("the output of every shared case gives the results of its calls", async context => {
     const runAll = rows => runJoined(rows.map(({ output, calls }) => ({ ...output, calls })));
-    const { ran, wrong, waiting } = await runCalls(compiler(api, emit), await calledCases(), { runAll, later });
-    context.diagnostic(ran + " cases ran, " + waiting.length + " wait for a file that is not finished");
+    const { ran, wrong } = await runCalls(compiler(api, emit), await calledCases(), { runAll, pending });
+    context.diagnostic(ran + " cases ran, " + pending.length + " wait for a file that is not finished");
     assert.deepEqual(wrong, []);
-    assert.deepEqual(waiting.sort(), expected);
     assert.ok(ran > 0);
 });

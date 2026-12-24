@@ -6,7 +6,7 @@ import { kindArray, kindGuard, kindList, kindMap, kindShared } from "@types/doma
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { ownStruct } from "./class.js";
 import type { Releasing } from "./release.js";
-import { onlyArm } from "./union.js";
+import { dispatched, onlyArm } from "./union.js";
 
 // The type of the values in a container that the runtime releases one by one, or null.
 export function insideOf(program: Program, type: TypeId): TypeId | null {
@@ -56,5 +56,6 @@ export class Steps {
 
 // Whether a value has a function `release`.
 function called(program: Program, releasing: Releasing, type: TypeId): boolean {
-    return releasing.group(type) === null && (ownStruct(program, type) || program.types.kind(type).same(kindGuard));
+    const kind = program.types.kind(type);
+    return releasing.group(type) === null && (ownStruct(program, type) || dispatched(kind) || kind.same(kindGuard));
 }

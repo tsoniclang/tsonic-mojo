@@ -1,10 +1,14 @@
+import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { Error, move, type mut, type owned, type uint32 } from "@platform/core";
+import { Error, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import { Binding } from "../tree/binding.js";
+import { AbsentLiteral } from "../tree/literal.js";
 import { Assign, type Statement, Variable } from "../tree/statement.js";
+import type { Type } from "../tree/type.js";
 import { branch, choice } from "./control.js";
-import { type ExpressionId, reference } from "./expression.js";
+import { type ExpressionId, invoke1, reference, typeValue } from "./expression.js";
 import { behind, type Frame, holding, literal, Open } from "./frame.js";
+import type { Link } from "./link.js";
 import { typedAs } from "./number.js";
 
 // A block that is complete: its statements, the value that a branch ends with, and how many expressions are inside each other
@@ -52,6 +56,13 @@ export function merge(frame: mut<Frame>, test: ExpressionId, before: uint32, yes
     goOn(frame, move(yes));
 }
 
+// Mojo does not find the type of `x if test else None`.
+function missing(link: mut<Link>, type: Id<Type>, value: ExpressionId): ExpressionId {
+    if (!is<AbsentLiteral>(link.tree.expressions.at(value))) return value;
+    const callee = typeValue(link.tree, type);
+    return invoke1(link.tree, callee, value);
+}
+
 // The value of a branch with statements gets a variable.
 function join(frame: mut<Frame>, test: ExpressionId, yes: owned<Part>, no: owned<Part>): void {
     const first = yes.value;
@@ -62,8 +73,10 @@ function join(frame: mut<Frame>, test: ExpressionId, yes: owned<Part>, no: owned
     if (yes.statements.count() === 0 && no.statements.count() === 0) {
         const both = literal(frame.link.tree, left) && literal(frame.link.tree, right);
         const typed = both ? typedAs(frame.link, first.type, left) : left;
-        const value = choice(frame.link.tree, test, typed, right);
-        const place = behind(frame.link.tree, value, first.held);
+        const value = missing(frame.link, first.type, typed);
+        const other = missing(frame.link, first.type, right);
+        const result = choice(frame.link.tree, test, value, other);
+        const place = behind(frame.link.tree, result, first.held);
         return frame.push(new Open(place, first.type, first.held, false));
     }
     const binding = frame.link.tree.bindings.add(new Binding(null));

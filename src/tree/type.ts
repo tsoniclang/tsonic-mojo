@@ -32,8 +32,8 @@ class OriginName implements ImplicitlyCopyable {
 
 export type { OriginName };
 
-export const originRead = new OriginName("r", "ImmOrigin");
-export const originChange = new OriginName("m", "MutOrigin");
+export const originRead = new OriginName("origin_r", "ImmOrigin");
+export const originChange = new OriginName("origin_m", "MutOrigin");
 
 // A function that is computed from types when the program is built, such as the number of words of a union.
 export class ComputedName implements ImplicitlyCopyable {

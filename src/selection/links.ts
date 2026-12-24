@@ -7,8 +7,8 @@ import type { Origin } from "@core/origin";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { Error, type ImplicitlyCopyable, move, type mut, type owned, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
+import { Refusal, siteOf } from "@program/refusal";
 import { concat } from "../platform/format.js";
-import { codeLink, MojoDiagnostic, siteOf } from "./diagnostic.js";
 
 // The function of Mojo behind a function without a body. `module` is a path of names with points between them.
 export class FunctionLink implements ImplicitlyCopyable {
@@ -68,16 +68,16 @@ export class FunctionLinks {
 }
 
 // Finds the link of each function in `used`. `origins` has the first use of each.
-export function selectLinks(program: Program, used: IdList<ExternalKey>, origins: List<Origin>, supplied: SuppliedLinks): FunctionLinks | MojoDiagnostic {
+export function selectLinks(program: Program, used: IdList<ExternalKey>, origins: List<Origin>, supplied: SuppliedLinks): FunctionLinks | Refusal {
     const repeated = supplied.repeated();
-    if (repeated !== null) return new MojoDiagnostic(codeLink, concat("Two links for ", repeated), null);
+    if (repeated !== null) return new Refusal("MOJO_LINK", concat("Two links for ", repeated), null);
     let rows = createList<FunctionLink>();
     let positions = zeros(program.rows.externals.count());
     for (let position: uint32 = 0; position < used.count(); position += 1) {
         const id: Id<ExternalKey> = used.at(position);
         const rules = program.rows.externals.at(id).rules.id;
         const link = supplied.find(rules);
-        if (link === null) return new MojoDiagnostic(codeLink, concat("No link for ", rules), siteOf(program, rowAt(origins, position)));
+        if (link === null) return new Refusal("MOJO_LINK", concat("No link for ", rules), siteOf(program, rowAt(origins, position)));
         appendRow(rows, link);
         positions.replace(id.position, position + 1);
     }

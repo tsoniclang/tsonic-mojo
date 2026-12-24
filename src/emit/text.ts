@@ -13,12 +13,13 @@ import { builtAfter, builtAt16, builtByteCount, builtCharacterCount, builtCode, 
     builtOffset16, builtParse, builtPrevious, builtReplaceAll, builtSlice, builtSplit, builtStart, builtStartsWith, builtToBytes, builtTrim,
     builtUnits, builtUpper, builtWidth } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
+import { onlyArm } from "../layout/union.js";
 import { runtimeAfterpart, runtimeCharacterat, runtimeCharacterwidth, runtimeCodeatplace, runtimeComparetexts, runtimeContainstext,
     runtimeCountbytes, runtimeCountcharacters, runtimeDigits, runtimeEndstext, runtimeFindlastplace, runtimeFindplace, runtimeFindplacefrom,
     runtimeJoin, runtimeJointexts, runtimeLowertext, type RuntimeName, runtimeNextplace, runtimeOffset16, runtimeParsenumber, runtimePiece,
     runtimePlace16, runtimePreviousplace, runtimeReplaceevery, runtimeSlicefrom, runtimeSliceto, runtimeSplittext, runtimeStartstext,
     runtimeTextbytes, runtimeTextend, runtimeTextfrombytes, runtimeTextfromcode, runtimeTextof32, runtimeTextof64, runtimeTextstart,
-    runtimeTextunits, runtimeTrimtext, runtimeTruth, runtimeUppertext } from "../runtime/catalog.js";
+    runtimeTrimtext, runtimeTruth, runtimeUppertext } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { operatorEqual } from "../tree/operator.js";
 import { applied, runtimeCall, runtimeCall2 } from "./apply.js";
@@ -82,11 +83,14 @@ function joinList(frame: mut<Frame>, source: Source, operation: Call): Expressio
 }
 
 // `parsenumber[DType.int32](text)`, with the number type of the result.
-function parse(frame: mut<Frame>, source: Source, target: BuiltInTarget, operation: Call): ExpressionId {
-    const domain = numeric(source.program.types.kind(target.type));
+function parse(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
+    const text = input(frame, source, operation, 0);
+    const result = operation.result;
+    if (result === null) return text;
+    const number = onlyArm(source.program, source.slot(result).type);
+    const domain = number === null ? null : numeric(source.program.types.kind(number));
     if (domain === null) throw new Error("Expected a number type");
     const type = frame.link.plain(numberKind(domain));
-    const text = input(frame, source, operation, 0);
     return applied(frame.link, runtimeParsenumber, type, text);
 }
 
@@ -100,7 +104,7 @@ function runtimeOf(operation: BuiltIn): RuntimeName | null {
     if (operation.same(builtEndsWith)) return runtimeEndstext;
     if (operation.same(builtSplit)) return runtimeSplittext;
     if (operation.same(builtReplaceAll)) return runtimeReplaceevery;
-    if (operation.same(builtUnits)) return runtimeTextunits;
+    if (operation.same(builtUnits)) return runtimeCountbytes;
     if (operation.same(builtTrim)) return runtimeTrimtext;
     if (operation.same(builtUpper)) return runtimeUppertext;
     if (operation.same(builtLower)) return runtimeLowertext;
@@ -121,7 +125,7 @@ function runtimeOf(operation: BuiltIn): RuntimeName | null {
 
 function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, target: BuiltInTarget): ExpressionId {
     const built = target.operation;
-    if (built.same(builtParse)) return parse(frame, source, target, operation);
+    if (built.same(builtParse)) return parse(frame, source, operation);
     const name = runtimeOf(built);
     if (name !== null) return plainCall(frame, source, id, operation, name);
     if (built.same(builtFromBytes)) {

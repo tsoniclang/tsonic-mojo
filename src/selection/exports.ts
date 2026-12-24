@@ -2,24 +2,24 @@ import { appendRow, createList, type List } from "@platform/list";
 import { is, move, type mut, type uint32 } from "@platform/core";
 import { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
+import { Refusal, siteOf } from "@program/refusal";
 import { concat } from "../platform/format.js";
-import { codeExport, MojoDiagnostic, siteOf } from "./diagnostic.js";
 import type { MojoOptions } from "./options.js";
 import { TakenNames } from "./taken.js";
 
-function refuse(message: string): MojoDiagnostic { return new MojoDiagnostic(codeExport, message, null); }
+function refuse(message: string): Refusal { return new Refusal("MOJO_EXPORT", message, null); }
 
-function add(program: Program, rows: mut<List<Entry>>, names: mut<TakenNames>, row: Entry): MojoDiagnostic | null {
+function add(program: Program, rows: mut<List<Entry>>, names: mut<TakenNames>, row: Entry): Refusal | null {
     if (!names.take(row.root.position, row.name)) {
         const origin = program.rows.instances.at(row.instance).origin;
-        return new MojoDiagnostic(codeExport, concat("Several selected functions are exported as ", row.name), siteOf(program, origin));
+        return new Refusal("MOJO_EXPORT", concat("Several selected functions are exported as ", row.name), siteOf(program, origin));
     }
     appendRow(rows, row);
     return null;
 }
 
 // The functions that the caller can use: `main` of an application, or what was selected from the roots of a library.
-export function selectExports(program: Program, options: MojoOptions): List<Entry> | MojoDiagnostic {
+export function selectExports(program: Program, options: MojoOptions): List<Entry> | Refusal {
     let rows = createList<Entry>();
     const count = options.entries.count();
     const main = program.main;
@@ -35,7 +35,7 @@ export function selectExports(program: Program, options: MojoOptions): List<Entr
         const choice = options.entries.at(position);
         if (choice.position >= program.rows.entries.count()) return refuse("The entry belongs to another program");
         const refused = add(program, rows, names, program.rows.entries.at(choice));
-        if (is<MojoDiagnostic>(refused)) return refused;
+        if (is<Refusal>(refused)) return refused;
     }
     return move(rows);
 }

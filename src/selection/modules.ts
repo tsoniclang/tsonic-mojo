@@ -2,10 +2,10 @@ import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { InstanceKey, ModuleConstantKey } from "@core/key";
+import type { ClosureKey, InstanceKey, ModuleConstantKey } from "@core/key";
+import { type borrow, Error, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, editRow, type List, rowAt, rowCount } from "@platform/list";
 import { findUnits, sliceUnits, unitLength } from "@platform/strings";
-import { type borrow, Error, move, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import type { Reach } from "@program/reach";
 import type { ModuleId, ModuleKey } from "@source/project";
@@ -22,12 +22,14 @@ export class OutputModule {
     readonly path: string;
     functions: IdList<InstanceKey>;
     constants: IdList<ModuleConstantKey>;
+    closures: IdList<ClosureKey>;
 
     constructor(module: ModuleId, path: string) {
         this.module = module;
         this.path = path;
         this.functions = new IdList<InstanceKey>();
         this.constants = new IdList<ModuleConstantKey>();
+        this.closures = new IdList<ClosureKey>();
     }
 }
 
@@ -52,6 +54,8 @@ function exchanged(text: string, old: string, other: string): string {
 // `src/a.b.ts` of the package `@x/y` is `tsonic_program.@x.y.src.a_b`. A point can only separate names, and the names are
 // written in backticks, which they cannot contain.
 function pathOf(packageInstance: string, module: string): string {
+    // The declarations of the language itself.
+    if (module === "") return concat(folder, ".library");
     const length = unitLength(module);
     const source = length > 3 && part(module, length - 3, length) === ".ts" ? part(module, 0, length - 3) : module;
     const plain = exchanged(exchanged(concat(concat(packageInstance, "/"), source), ".", "_"), "`", "_");
@@ -100,6 +104,12 @@ export class OutputModules {
             if (constructors.type(id) !== null) continue;
             const file = this.position(program.rows.instances.at(id).module);
             editRow(this.rows, file).functions.append(id);
+        }
+        for (let position: uint32 = 0; position < reach.bodies.count(); position += 1) {
+            const body = reach.bodies.at(position);
+            if (body < reach.instances.count()) continue;
+            const file = this.position(reach.homes.at(position));
+            editRow(this.rows, file).closures.append(new Id<ClosureKey>(body - reach.instances.count()));
         }
         for (let position: uint32 = 0; position < reach.constants.count(); position += 1) {
             if (reach.constants.at(position) === 0) continue;

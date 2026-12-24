@@ -3,18 +3,19 @@ import { IdList } from "@base/id-list";
 import type { Convert } from "@core/compute";
 import { domainFloat32, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8,
     type NumericDomain } from "@names/standard";
+import { Error, is, type mut } from "@platform/core";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opDivide, opMultiply, opNegate, opPositive, opPower, opRemainder,
     opShiftLeft, opShiftRight, opShiftRightUnsigned, opSubtract, shift } from "@syntax/operators";
 import { floating } from "@types/domains";
 import { modeChecked, NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess,
     relationLessEqual } from "@types/operators";
-import { Error, is, type mut } from "@platform/core";
 import { numberType } from "../layout/shape.js";
 import { runtimeDivide, runtimeDivideChecked, runtimeLeft, runtimeLeftChecked, runtimeMinus, runtimeModulo, type RuntimeName, runtimeNarrow,
     runtimeNegative, runtimePlus, runtimeQuotient, runtimeRemainder, runtimeRemainder32, runtimeRemainder64, runtimeRight, runtimeTimes,
     runtimeWhole } from "../runtime/catalog.js";
 import { type Expression, Specialize } from "../tree/expression.js";
-import { type Intrinsic, numberInt16, numberInt32, numberInt64, numberInt8, numberUInt16, numberUInt32, numberUInt64, numberUInt8, type NumberName } from "../tree/intrinsic.js";
+import { Intrinsic, numberFloat32, numberFloat64, numberInt16, numberInt32, numberInt64, numberInt8, type NumberName, numberUInt16,
+    numberUInt32, numberUInt64, numberUInt8 } from "../tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral } from "../tree/literal.js";
 import { type BinaryOperator, operatorAdd, operatorBitAnd, operatorBitOr, operatorBitXor, operatorComplement, operatorDivide, operatorEqual,
     operatorFloorDivide, operatorGreater, operatorGreaterEqual, operatorLess, operatorLessEqual, operatorModulo, operatorMultiply,
@@ -35,7 +36,9 @@ export function numberKind(domain: NumericDomain): NumberName {
     if (domain.same(domainInt64)) return numberInt64;
     if (domain.same(domainUInt8)) return numberUInt8;
     if (domain.same(domainUInt16)) return numberUInt16;
-    return domain.same(domainUInt32) ? numberUInt32 : numberUInt64;
+    if (domain.same(domainUInt32)) return numberUInt32;
+    if (domain.same(domainUInt64)) return numberUInt64;
+    return domain.same(domainFloat32) ? numberFloat32 : numberFloat64;
 }
 
 export function relation(relation: Relation): BinaryOperator {

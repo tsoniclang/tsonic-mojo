@@ -1,21 +1,22 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
+import { Uint32Vector } from "@base/uint32-vector";
 import { BuiltInTarget, type Call, OpenTarget, SlotTarget, ValueTarget } from "@core/call";
 import type { InstanceId, InstanceKey } from "@core/key";
 import type { OperationId } from "@core/operation";
-import { Error, is, type mut, type uint32 } from "@platform/core";
+import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { builtError, builtRegExp, builtUnknown, familyList, familyMap, familyPlace, familyText } from "@types/operations";
-import { runtimeExchangeplace, runtimeFailure } from "../runtime/catalog.js";
-import type { Expression } from "../tree/expression.js";
-import { runtimeCall2 } from "./apply.js";
+import { runtimeExchangeplace, runtimeFailure, runtimeLendmut } from "../runtime/catalog.js";
+import { type Expression, Reference } from "../tree/expression.js";
+import { runtimeCall, runtimeCall2 } from "./apply.js";
 import { valueCall } from "./closure.js";
-import { type ExpressionId, invoke, invoke0, reference, typeValue } from "./expression.js";
+import { type ExpressionId, invoke, invoke0, load, reference, typeValue } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { libraryCall } from "./library.js";
 import type { Link } from "./link.js";
 import { listCall } from "./list.js";
 import { mapCall } from "./map.js";
-import { finish, input, passed } from "./operand.js";
+import { finish, input, passed, variableOf } from "./operand.js";
 import { patternCall } from "./pattern.js";
 import { resourceCall } from "./shared.js";
 import type { Source } from "./source.js";
@@ -44,6 +45,28 @@ function calledInstance(link: mut<Link>, id: InstanceId): ExpressionId {
     return typeValue(link.tree, type);
 }
 
+// Mojo refuses two parts of one variable as inputs if one of them is changed. The shared compiler has proved that they are apart.
+function apart(link: mut<Link>, inputs: IdList<Expression>, changes: Uint32Vector): IdList<Expression> {
+    let result = new IdList<Expression>();
+    for (let position: uint32 = 0; position < inputs.count(); position += 1) {
+        const input = inputs.at(position);
+        const whole = changes.at(position) === 0 || is<Reference>(link.tree.expressions.at(input));
+        const variable = whole ? null : variableOf(link.tree, input);
+        let twice = false;
+        for (let other: uint32 = 0; variable !== null && other < inputs.count(); other += 1) {
+            const beside = other === position ? null : variableOf(link.tree, inputs.at(other));
+            if (beside !== null && beside.same(variable)) twice = true;
+        }
+        if (!twice) {
+            result.append(input);
+            continue;
+        }
+        const pointer = runtimeCall(link, runtimeLendmut, input);
+        result.append(load(link.tree, pointer, true));
+    }
+    return move(result);
+}
+
 // f(a, b), or f(loop, a, b) if the function can start a task or call something that does.
 function direct(frame: mut<Frame>, source: Source, operation: Call, id: Id<InstanceKey>): ExpressionId {
     const object = frame.link.names.constructors.type(id);
@@ -55,13 +78,18 @@ function direct(frame: mut<Frame>, source: Source, operation: Call, id: Id<Insta
         if (loop === null) throw new Error("A function without the loop calls one that needs it");
         inputs.append(loop);
     }
+    // By input: one if the function changes it.
+    let changes = new Uint32Vector(0xffff_ffff);
+    for (let hidden: uint32 = 0; hidden < inputs.count(); hidden += 1) changes.append(0);
     const rows = source.program.rows.instances.at(id).signature.inputs;
     for (let position: uint32 = 0; position < operation.inputs.count; position += 1) {
         const value = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
         const row = source.program.rows.inputs.at(source.program.rows.pool.at(rows, position));
         inputs.append(passed(frame, source, value, row.type, row.content));
+        changes.append(row.content.mutable() ? 1 : 0);
     }
-    return invoke(frame.link.tree, callee, inputs);
+    const given = apart(frame.link, inputs, changes);
+    return invoke(frame.link.tree, callee, given);
 }
 
 // Failure(text, place)

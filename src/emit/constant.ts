@@ -1,7 +1,8 @@
-import type { Id } from "@base/id";
+import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, FilledConstant, PatternConstant, ScalarConstant,
     TextConstant } from "@core/constant";
+import type { InstanceKey } from "@core/key";
 import type { Run } from "@core/run";
 import { domainFloat32, NumericDomain } from "@names/standard";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
@@ -21,6 +22,7 @@ import { operatorNegate } from "../tree/operator.js";
 import type { Type } from "../tree/type.js";
 import { newObject, runtimeCall, runtimeCalls } from "./apply.js";
 import { widenValue } from "./arm.js";
+import { plainFunction } from "./closure.js";
 import { type ExpressionId, integer, invoke0, list, load, named, reference, text, truth, typeValue, unary } from "./expression.js";
 import type { Link } from "./link.js";
 import { signed } from "./number.js";
@@ -67,7 +69,12 @@ export function constantValue(link: mut<Link>, program: Program, id: ConstantId)
     if (is<AbsentConstant>(constant)) return link.tree.expressions.add(absent);
     if (is<AggregateConstant>(constant)) return aggregate(link, program, constant);
     if (is<FilledConstant>(constant)) return filled(link, program, constant);
-    if (is<CallableConstant>(constant)) return link.refuse("a function as a constant");
+    if (is<CallableConstant>(constant)) {
+        const target = constant.target;
+        if (!is<Id<InstanceKey>>(target)) return link.refuse("a function of a library as a value");
+        const number = link.names.callables.constant(id);
+        return plainFunction(link, constant.type, number);
+    }
     if (is<PatternConstant>(constant)) return link.refuse("a pattern");
     throw new Error("A body of an instance has a constant of a template");
 }

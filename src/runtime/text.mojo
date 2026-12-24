@@ -298,11 +298,6 @@ def replaceevery(text: String, part: String, other: String, place: StaticString)
     return text.replace(part, other)
 
 
-def textunits(text: String) -> Span[UInt8, ImmUnsafeAnyOrigin]:
-    """The bytes of the text, without a copy."""
-    return text.as_bytes().unsafe_origin_cast[ImmUnsafeAnyOrigin]()
-
-
 def textbytes(text: String) -> List[UInt8]:
     var data = List[UInt8](capacity=text.byte_length())
     data.extend(text.as_bytes())

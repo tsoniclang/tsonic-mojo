@@ -15,7 +15,6 @@ export const rules: Rules = {
     choices: new Map([
         ["BinaryOperator", "tree/operator.ts"], ["UnaryOperator", "tree/operator.ts"], ["Intrinsic", "tree/intrinsic.ts"], ["NumberName", "tree/intrinsic.ts"],
         ["Convention", "tree/type.ts"], ["Jump", "tree/statement.ts"], ["RuntimeFile", "runtime/catalog.ts"],
-        ["TargetCode", "selection/diagnostic.ts"],
     ]),
 };
 

@@ -11,7 +11,8 @@ import { loanForm } from "../layout/loan.js";
 import { plainType } from "../layout/shape.js";
 import { runtimeJoin, runtimeLend, type RuntimeName, runtimeTakefrom } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
-import { type Expression, Load, Member, Receiver, Reference, Take } from "../tree/expression.js";
+import { type Expression, Invoke, Load, Member, Receiver, Reference, Take } from "../tree/expression.js";
+import { Intrinsic, intrinsicString } from "../tree/intrinsic.js";
 import { Assign, Evaluate, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import type { Type } from "../tree/type.js";
@@ -93,16 +94,45 @@ export function passed(frame: mut<Frame>, source: Source, value: Taken, type: Ty
     return load(frame.link.tree, pointer, false);
 }
 
-// The parts of a text are loans in objects of their own. Mojo does not let such a call write a text that a part may read.
-function apart(frame: mut<Frame>, value: ExpressionId, type: Id<Type>): ExpressionId {
-    if (!frame.link.calls(value, runtimeJoin)) return value;
-    const variable = frame.keep(value, type);
-    return frame.link.tree.expressions.add(new Take(variable));
+// The variable that a place is a part of, or null.
+export function variableOf(tree: Tree, value: ExpressionId): Id<Binding> | null {
+    let row: Expression = tree.expressions.at(value);
+    while (!is<Reference>(row)) {
+        if (is<Member>(row)) row = tree.expressions.at(row.value);
+        else if (is<Invoke>(row) && is<Member>(tree.expressions.at(row.callee))) row = tree.expressions.at(row.callee);
+        else return null;
+    }
+    return row.binding;
+}
+
+// Whether a call gets a part of the variable.
+function reads(tree: Tree, value: ExpressionId, variable: Id<Binding>): boolean {
+    const row = tree.expressions.at(value);
+    if (!is<Invoke>(row)) return false;
+    for (let position: uint32 = 0; position < row.inputs.count; position += 1) {
+        const input = tree.expressions.item(row.inputs, position);
+        const part = variableOf(tree, input);
+        if (part !== null && part.same(variable)) return true;
+        if (reads(tree, input, variable)) return true;
+    }
+    return false;
+}
+
+// Mojo makes the result of a call in its place, and refuses that if the call reads something there. The parts of a text are loans
+// in objects of their own, which it does not follow.
+function apart(frame: mut<Frame>, target: ExpressionId, value: ExpressionId, type: Id<Type>): ExpressionId {
+    const name = frame.link.tree.types.at(type).name;
+    if (is<Intrinsic>(name) && frame.link.tree.types.at(type).inputs.count === 0 && name.name !== intrinsicString.name) return value;
+    const variable = variableOf(frame.link.tree, target);
+    const inside = variable !== null && reads(frame.link.tree, value, variable);
+    if (!inside && !frame.link.calls(value, runtimeJoin)) return value;
+    const kept = frame.keep(value, type);
+    return frame.link.tree.expressions.add(new Take(kept));
 }
 
 // Stores a value in a place that has one.
 export function assign(frame: mut<Frame>, target: ExpressionId, value: ExpressionId, type: Id<Type>): void {
-    const given = apart(frame, value, type);
+    const given = apart(frame, target, value, type);
     frame.statement(new Assign(target, given));
 }
 

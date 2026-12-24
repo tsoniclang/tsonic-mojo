@@ -137,32 +137,29 @@ Only `emit/source` asks this, once for each body. Whether an address, a copy or 
 
 ## 6. Function values
 
-A number and a pointer: which function it is, and its environment.
+A number and a pointer: which function it is, and its environment. Each function type of the output has a struct:
 
-    struct Function[r: ImmOrigin](Movable, not Deinitable):
+    struct Function_3[origin_r: ImmOrigin](ImplicitlyCopyable):
         var code: UInt32
-        var object: Pointer[NoneType, Self.r]      # the environment
+        var object: Pointer[NoneType, Self.origin_r]      # the environment
 
-**A call** goes through one function for each function type. It calls the function with the number directly:
-
-    def call_3(value: FunctionLoan[Read], mut loop: Loop, n: Int32) raises Failure -> Int32:
-        if value.code == 5:
-            return total_closure(known[Env_5](value.object), n)
-        else:
+        def call(self, n: Int32) raises Failure -> Int32:
+            if self.code == 0:
+                return total_closure(known[Captures[Read]](self.object), n)
             return plus(n)
 
 - **Why a number.** Mojo 1.3.0 refuses a function whose address is needed to build the function itself, on any way through other functions (P31). A recursive function that makes a closure around a call of itself is such a circle. Direct calls in a circle are allowed, and the whole program is known when it is translated. The optimizer makes a table of jumps from many branches and can inline them. A call through a number took 2.7 ns with five branches, and one through an address 2.3 ns (P31).
-- Every `ClosureBuild` and every function of the program that is used as a value has a number, which `selection/names` gives. A declared function needs no adapter: its branch calls it with the inputs that it has.
-- `emit/dispatch` writes these functions into the module `tsonic_types`. A branch exists for each number whose type is this function type. The function can raise, and has the loop as an input, if one of its branches needs it.
-- **A loan for reading** of a function value is a struct of its own with the same two fields. It is copied as bits, never released, and needs no address of the value. `mut<F>` is a pointer to the variable, because another function can be stored there.
-- **Environment in the frame**: a struct in a local variable, no block. Two things must hold: the closure does not outlive the function that makes it, and no second environment of the same place is alive when it is made. The second fails in a loop that keeps its closures:
+- `selection/callables` gives the numbers. In each function type they begin with 0 and belong to every `ClosureBuild` and every function of the program that is used as a value of this type. A declared function needs no adapter: its branch calls it with the inputs that it has.
+- `emit/dispatch` writes the structs into the module `tsonic_types`. `call` has the loop as an input if `Reached.value` says so, and gives it to the branches whose function needs it. It can always raise, because the shared compiler treats each such call so.
+- **A loan for reading** is the same two fields, copied as bits. So the struct is `ImplicitlyCopyable`, and the value and its loan have one type. The plan of releases says who ends it. `mut<F>` is a pointer to the variable, because another function can be stored there.
+- **Environment in the frame**: a struct in a local variable, no block. Three things must hold: the closure does not outlive the function that makes it, no second environment of the same place is alive when it is made, and nothing in it has a planned release. The second fails in a loop that keeps its closures:
 
       for (const k of keys) list.add(move((): int32 => k));      // as many environments as rounds
 
 - **Environment in a block** otherwise. It has one owner, and the plan says when it is released.
-- `Stays.inside` of `Program` says which of the two it is. "In a block" is always correct.
-- **The release** of a function value is one function for each function type, with a branch for each number whose environment has something to release or is in a block.
-- The struct of an environment has a field for each capture: a value, or a pointer with the `use` of its `ClosureBuild`.
+- `Stays.inside` of `Program` answers the first two. "In a block" is always correct.
+- **The release** is the method `release` of the struct, which exists if the type has a planned release. It has a branch for each environment in a block: `takeobject[Captures[Read]](self.object)` gives the struct and frees the block, and the planned captures are released, the last one first.
+- **The environment** is a struct in the module of its closure, with a field for each capture: a value, or a loan as in a field of a class. The code of the closure is a function beside it, which gets a pointer to the environment before its other inputs. Without captures there is neither the struct nor this input.
 - A function value that is stored in a field, a list or a map is the same two fields.
 
 By hand one would write a parameter `[F: def(Int32) -> Int32]`, which costs nothing at run time and makes a copy of the function for each closure. A program that wants this uses an interface as a bound of a type parameter.
@@ -171,20 +168,25 @@ Closures of Mojo are not used for this. Their type is different for each closure
 
 ## 7. Interface values
 
-A number and a pointer: which class it is, and the object.
+A number and a pointer: which class it is, and the object. Each interface that is used as a type has a struct in its module:
 
-    struct View[r: ImmOrigin](Movable, not Deinitable):
-        var kind: UInt32
-        var object: Pointer[NoneType, Self.r]
+    struct Shape[origin_r: ImmOrigin](ImplicitlyCopyable):
+        var code: UInt32
+        var object: Pointer[NoneType, Self.origin_r]
 
-- **A call** goes through one function for each function that an interface asks for, `Shape_draw(value, …)`. It has a branch for each delivery to this interface, with a direct call of the function of the class. The reasons are those of [section 6](#6-function-values). `emit/dispatch` writes them, and one for the release.
-- If the value owns its object, the object is in a block, and the release ends object and block. This struct is `not Deinitable`.
-- **A loan for reading** is a struct of its own with the same two fields. Its object is the place that is lent, and it is copied as bits and never released. From an owned value it is made by reading both fields. So nothing is stored for a loan, and it can leave the function, also as an arm of a union:
+        def call_0(self) raises Failure -> Int32:
+            if self.code == 0:
+                return area(known[Circle](self.object)[])
+            return area_1(known[Square](self.object)[])
+
+- **A call** is a method for each function that the interface asks for, with a branch for each delivery to this interface and a direct call of the function of the class. The reasons are those of [section 6](#6-function-values). `emit/dispatch` writes them, and `release`. `Reached.requirement` says whether a method has the loop as an input.
+- If the value owns its object, the object is in a block, and `release` ends object and block.
+- **A loan for reading** has the same type and fields. Its object is the place that is lent. From an owned value it is a copy of the fields. So nothing is stored for a loan, and it can leave the function, also as an arm of a union:
 
       function either(a: Tile): borrow<Shape | Dot, a> { return a; }
 
 - `mut<Shape>` is a pointer to the variable with the owned value, because another class can be stored there.
-- **From a slice.** A slice as `Indexed<T>` has no object that a pointer could name, because a loan of it is the view itself. If `delivery` has a slice for an interface type, the loans of this type have a third word, the count.
+- **From a slice.** A slice as `Indexed<T>` has no object that a pointer could name, because a loan of it is the view itself. If `delivery` has a slice for an interface type, the struct has a third field, the count.
 - A branch gives the object the access of the receiver.
 - An interface as a bound of a type parameter needs none of this: the instance is closed and calls the function directly.
 - Traits of Mojo are not used, because a trait has no value that hides its type.

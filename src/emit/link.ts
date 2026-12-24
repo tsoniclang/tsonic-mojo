@@ -3,18 +3,18 @@ import { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { ConstantId } from "@core/constant";
-import type { ExternalId, InstanceId, ModuleConstantId } from "@core/key";
+import type { ClosureId, ExternalId, InstanceId, ModuleConstantId } from "@core/key";
 import type { Origin } from "@core/origin";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
+import { type Refusal, siteOf, unsupported } from "@program/refusal";
 import type { ModuleId } from "@source/project";
 import type { TypeId } from "@types/type-rows";
 import type { Layout } from "../layout/layout.js";
 import { concat, decimal } from "../platform/format.js";
 import type { RuntimeFile, RuntimeName } from "../runtime/catalog.js";
 import { type RuntimeFiles, runtimeModule } from "../runtime/files.js";
-import { codeUnsupported, MojoDiagnostic, siteOf } from "../selection/diagnostic.js";
 import type { OutputNames } from "../selection/names.js";
 import { typesModule } from "../selection/structs.js";
 import { Binding } from "../tree/binding.js";
@@ -40,7 +40,7 @@ export class Link {
     // Whether the types belong to a struct, whose fields cannot name a wildcard.
     inside: boolean;
     // The first thing of the program that this target does not have.
-    refusal: MojoDiagnostic | null;
+    refusal: Refusal | null;
     // Null for the module with the records and unions.
     private readonly module: ModuleId | null;
     private imports: List<Import>;
@@ -53,9 +53,11 @@ export class Link {
     private constants: Uint32Vector;
     private values: Uint32Vector;
     private externals: Uint32Vector;
+    private closures: Uint32Vector;
+    private environments: Uint32Vector;
     // By type of the program and by form: one more than the type of the output, or zero.
     private types: Uint32Vector;
-    // By type of the program: one more than the binding of its struct, or of the table of an interface.
+    // By type of the program: one more than the binding of its struct.
     private structs: Uint32Vector;
     private libraryNames: TextIndex;
     private libraryBindings: IdList<Binding>;
@@ -79,6 +81,8 @@ export class Link {
         this.constants = zeros(program.rows.moduleConstants.count());
         this.values = zeros(program.rows.constants.count());
         this.externals = zeros(program.rows.externals.count());
+        this.closures = zeros(program.rows.closures.count());
+        this.environments = zeros(program.rows.closures.count());
         this.types = zeros(program.types.count() * typeForms);
         this.structs = zeros(program.types.count());
         this.libraryNames = new TextIndex(0xffff_fff0);
@@ -128,6 +132,25 @@ export class Link {
         const name = this.names.instance(id);
         const binding = this.own(module, name);
         this.instances.replace(id.position, binding.position + 1);
+        return binding;
+    }
+
+    // The function with the code of an arrow, and the struct of what it has captured.
+    closure(this: mut<Link>, id: ClosureId): Id<Binding> {
+        const known = this.closures.at(id.position);
+        if (known !== 0) return new Id<Binding>(known - 1);
+        const row = this.names.closures.at(id);
+        const binding = this.own(row.module, row.name);
+        this.closures.replace(id.position, binding.position + 1);
+        return binding;
+    }
+
+    environment(this: mut<Link>, id: ClosureId): Id<Binding> {
+        const known = this.environments.at(id.position);
+        if (known !== 0) return new Id<Binding>(known - 1);
+        const row = this.names.closures.at(id);
+        const binding = this.own(row.module, row.environment);
+        this.environments.replace(id.position, binding.position + 1);
         return binding;
     }
 
@@ -184,7 +207,7 @@ export class Link {
         return this.libraryBindings.at(position);
     }
 
-    // The struct of a class, a record or a union, or of the table of an interface.
+    // The struct of a type of the program.
     struct(this: mut<Link>, type: TypeId): Id<Binding> {
         const known = this.structs.at(type.position);
         if (known !== 0) return new Id<Binding>(known - 1);
@@ -229,7 +252,7 @@ export class Link {
         if (this.refusal === null) {
             const origin = this.origin;
             const site = origin === null ? null : siteOf(this.program, origin);
-            this.refusal = new MojoDiagnostic(codeUnsupported, concat("This target does not have it yet: ", what), site);
+            this.refusal = unsupported("MOJO", what, site);
         }
         return this.tree.expressions.add(absent);
     }
@@ -238,9 +261,10 @@ export class Link {
 
     // Where something is in the source, as a failure names it: `main.ts:3:9`.
     place(this: mut<Link>, origin: Origin): Id<Expression> {
-        const site = siteOf(this.program, origin);
-        const line = concat(concat(site.path, ":"), decimal(site.line));
-        return this.tree.expressions.add(new TextLiteral(concat(concat(line, ":"), decimal(site.column))));
+        const site = this.program.site(origin);
+        const position = this.program.position(site.module, site.start);
+        const line = concat(concat(this.program.rows.modules.at(site.module).path, ":"), decimal(position.line + 1));
+        return this.tree.expressions.add(new TextLiteral(concat(concat(line, ":"), decimal(position.column + 1))));
     }
 
     // The whole module: imports first, then everything else in the order in which it was added.

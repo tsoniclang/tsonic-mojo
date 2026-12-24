@@ -28,7 +28,7 @@ export function structHead(text: mut<TypePrinter>, form: StructForm): void {
         text.out.text(", ");
         text.intrinsic(copies);
     }
-    if (end !== null) {
+    if (end !== null && !form.copies.bits) {
         text.out.text(", not ");
         text.intrinsic("Deinitable");
         text.out.text(" else \"a defect of the compiler: a value that is not released\"");

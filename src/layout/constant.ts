@@ -7,6 +7,7 @@ import { type ImplicitlyCopyable, is, move, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import { kindArray, kindUnion } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
+import type { Boxes } from "./box.js";
 import { fieldAt, ownStruct } from "./class.js";
 import { plainType } from "./shape.js";
 import { onlyArm } from "./union.js";
@@ -32,11 +33,11 @@ export const homeKept = new ConstantHome("kept");
 export class Bits {
     private others: Uint32Vector;
 
-    constructor(program: Program, places: Graph) {
+    constructor(program: Program, places: Graph, boxes: Boxes) {
         this.others = zeros(program.types.count());
         for (let position: uint32 = 0; position < program.types.count(); position += 1) {
             const type = new Id<TypeRow>(position);
-            if (!program.types.open(type) && !simple(program, type)) this.others.replace(position, 1);
+            if (!program.types.open(type) && !simple(program, boxes, type)) this.others.replace(position, 1);
         }
         places.spread(this.others);
     }
@@ -63,10 +64,13 @@ export class Bits {
 }
 
 // A number, a union of numbers, or a type that only has parts in place.
-function simple(program: Program, type: TypeId): boolean {
+function simple(program: Program, boxes: Boxes, type: TypeId): boolean {
     const kind = program.types.kind(type);
     if (plainType(program, type) || kind.same(kindArray)) return true;
-    if (kind.same(kindUnion)) return onlyArm(program, type) !== null;
+    if (kind.same(kindUnion)) {
+        const arm = onlyArm(program, type);
+        return arm !== null && !boxes.has(arm);
+    }
     if (!ownStruct(program, type)) return false;
     const fields = program.rows.fieldsOf(type);
     // A type that no value of the running program has.

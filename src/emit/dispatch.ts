@@ -1,0 +1,288 @@
+import { Id } from "@base/id";
+import { IdList } from "@base/id-list";
+import { Uint32Vector } from "@base/uint32-vector";
+import type { ClosureId, ClosureKey, DeliveryId, DeliveryKey, InstanceId, InstanceKey } from "@core/key";
+import type { CallSignature } from "@core/signature";
+import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
+import { rowAt, rowCount } from "@platform/list";
+import type { Program } from "@program/program";
+import { kindNever } from "@types/domains";
+import type { PassingMode, TypeId } from "@types/type-rows";
+import { plainType } from "../layout/shape.js";
+import { memberName, releaseName } from "../layout/view.js";
+import { runtimeFailure, runtimeKnown, runtimeTakeobject } from "../runtime/catalog.js";
+import type { Callable } from "../selection/callables.js";
+import { Binding } from "../tree/binding.js";
+import { type Expression, receiver } from "../tree/expression.js";
+import { intrinsicNoneType, intrinsicUInt32 } from "../tree/intrinsic.js";
+import { copyBits, Method, StructField, StructItem } from "../tree/item.js";
+import { operatorEqual } from "../tree/operator.js";
+import { Parameter, Routine } from "../tree/routine.js";
+import { Evaluate, If, Return, type Statement } from "../tree/statement.js";
+import { type Convention, conventionEnd, conventionRead, Outcome, type Type } from "../tree/type.js";
+import { applied } from "./apply.js";
+import { ending } from "./ending.js";
+import { endsLooped, endsPlanned, environmentType } from "./environment.js";
+import { binary, type ExpressionId, integer, invoke, load, member, method0, method1, reference, take } from "./expression.js";
+import type { Link } from "./link.js";
+import { loopParameter, structForm } from "./struct.js";
+import { inputForm, pointerTo, resultType, valueType } from "./typing.js";
+
+
+export const codeName = "code";
+export const objectName = "object";
+
+// The signature of a function that an interface asks for: the one of the first class behind it, or null if there is none.
+export function requirement(link: Link, type: TypeId, position: uint32): CallSignature | null {
+    const rows = link.names.callables.of(type);
+    if (rowCount(rows) === 0) return null;
+    const target = rowAt(rows, 0).target;
+    if (!is<Id<DeliveryKey>>(target)) throw new Error("Expected a class behind an interface");
+    const functions = link.program.rows.deliveries.at(target).functions;
+    return link.program.rows.instances.at(link.program.rows.pool.at(functions, position)).signature;
+}
+
+// One function with a branch for each number. It has the inputs that the program gives, without the object.
+class Dispatch {
+    link: mut<Link>;
+    private parameters: IdList<Parameter>;
+    private names: IdList<Binding>;
+    // By input: one if it is moved on.
+    private owned: Uint32Vector;
+    loop: ExpressionId | null;
+    private statements: IdList<Statement>;
+
+    constructor(link: mut<Link>) {
+        this.link = link;
+        this.parameters = new IdList<Parameter>();
+        this.names = new IdList<Binding>();
+        this.owned = new Uint32Vector(0xffff_ffff);
+        this.loop = null;
+        this.statements = new IdList<Statement>();
+    }
+
+    takesLoop(this: mut<Dispatch>): void { this.loop = loopParameter(this.link, this.parameters); }
+
+    takes(this: mut<Dispatch>, type: TypeId, content: PassingMode): void {
+        const binding = this.link.tree.bindings.add(new Binding(null));
+        const form = inputForm(this.link, type, content);
+        this.parameters.append(this.link.tree.parameters.add(new Parameter(form.convention, binding, form.type)));
+        this.names.append(binding);
+        this.owned.append(content.owned() && !plainType(this.link.program, type) ? 1 : 0);
+    }
+
+    // The inputs of the function, for one that takes this many of them.
+    passes(this: mut<Dispatch>, inputs: mut<IdList<Expression>>, count: uint32): void {
+        for (let position: uint32 = 0; position < count && position < this.names.count(); position += 1) {
+            const name = reference(this.link.tree, this.names.at(position));
+            inputs.append(this.owned.at(position) === 0 ? name : take(this.link.tree, name));
+        }
+    }
+
+    // self.code or self.object
+    part(this: mut<Dispatch>, name: string): ExpressionId {
+        const self = this.link.tree.expressions.add(receiver);
+        return member(this.link.tree, self, name);
+    }
+
+    // if self.code == 2: …
+    branch(this: mut<Dispatch>, number: uint32, tested: boolean, inside: IdList<Statement>): void {
+        if (!tested) {
+            for (let position: uint32 = 0; position < inside.count(); position += 1) this.statements.append(inside.at(position));
+            return;
+        }
+        const code = this.part(codeName);
+        const wanted = integer(this.link.tree, number);
+        const test = binary(this.link.tree, operatorEqual, code, wanted);
+        const yes = this.link.tree.block(inside);
+        this.statements.append(this.link.tree.addStatement(new If(test, yes, null)));
+    }
+
+    // One call, and the end of the function.
+    calls(this: mut<Dispatch>, row: Callable, last: boolean, callee: ExpressionId, inputs: IdList<Expression>, gives: boolean): void {
+        const value = invoke(this.link.tree, callee, inputs);
+        let inside = new IdList<Statement>();
+        if (gives) inside.append(this.link.tree.addStatement(new Return(value)));
+        else {
+            inside.append(this.link.tree.addStatement(new Evaluate(value, true)));
+            if (!last) inside.append(this.link.tree.addStatement(new Return(null)));
+        }
+        this.branch(row.number, !last, inside);
+    }
+
+    // The function, with what follows if no branch was taken.
+    finish(this: mut<Dispatch>, name: string, self: Convention, result: Id<Type> | null, throws: boolean): Method {
+        const error = throws ? this.link.runtimeType(runtimeFailure) : null;
+        const parameters = this.link.tree.parameters.run(this.parameters);
+        const body = this.link.tree.block(this.statements);
+        return new Method(name, self, null, new Routine(parameters, new Outcome(result, error), body));
+    }
+}
+
+function giveLoop(dispatch: Dispatch, inputs: mut<IdList<Expression>>, looped: boolean): void {
+    if (!looped) return;
+    const loop = dispatch.loop;
+    if (loop === null) throw new Error("A function that needs the loop behind a type without it");
+    inputs.append(loop);
+}
+
+// Null for a function that gives nothing or never ends.
+function givenType(link: mut<Link>, type: TypeId, owned: boolean, change: boolean): Id<Type> | null {
+    if (link.program.types.kind(type).same(kindNever)) return null;
+    return resultType(link, type, owned, change);
+}
+
+// def call(self, …) raises Failure -> R
+function calling(link: mut<Link>, type: TypeId): Method {
+    const access = link.program.types.resultBinding(type).access;
+    const given = link.program.types.resultType(type);
+    const owned = access.value();
+    const change = access.mutable();
+    const result = givenType(link, given, owned, change);
+    const inputs = link.program.types.parameterCount(type);
+    const rows = link.names.callables.of(type);
+    let dispatch = new Dispatch(link);
+    if (dispatch.link.layout.valueLooped(type)) dispatch.takesLoop();
+    for (let position: uint32 = 0; position < inputs; position += 1) {
+        const input = dispatch.link.program.types.input(type, position);
+        dispatch.takes(input.type, input.access);
+    }
+    for (let position: uint32 = 0; position < rowCount(rows); position += 1) {
+        const row = rowAt(rows, position);
+        const target = row.target;
+        let inputs = new IdList<Expression>();
+        let callee: Id<Binding> | null = null;
+        if (is<Id<ClosureKey>>(target)) {
+            const program: borrow<Program> = dispatch.link.program;
+            const captures = program.rows.closures.at(target).code.body.captures.count;
+            const count = program.rows.closures.at(target).code.body.inputs.count;
+            if (captures !== 0) {
+                const object = dispatch.part(objectName);
+                const form = environmentType(dispatch.link, target);
+                inputs.append(applied(dispatch.link, runtimeKnown, form, object));
+            }
+            giveLoop(dispatch, inputs, dispatch.link.layout.looped(dispatch.link.layout.bodies.closure(target)));
+            dispatch.passes(inputs, count);
+            callee = dispatch.link.closure(target);
+        } else if (is<Id<InstanceKey>>(target)) {
+            giveLoop(dispatch, inputs, dispatch.link.layout.looped(dispatch.link.layout.bodies.instance(target)));
+            const count = dispatch.link.program.rows.instances.at(target).signature.inputs.count;
+            dispatch.passes(inputs, count);
+            callee = dispatch.link.instance(target);
+        }
+        if (callee === null) throw new Error("Expected a function");
+        const name = reference(dispatch.link.tree, callee);
+        dispatch.calls(row, position + 1 === rowCount(rows), name, inputs, result !== null);
+    }
+    return dispatch.finish("call", conventionRead, result, true);
+}
+
+// The object of an interface value as the receiver of a function.
+function received(dispatch: mut<Dispatch>, concrete: TypeId, owned: boolean): ExpressionId {
+    const object = dispatch.part(objectName);
+    const form = valueType(dispatch.link, concrete);
+    const place = applied(dispatch.link, owned ? runtimeTakeobject : runtimeKnown, form, object);
+    return owned ? place : load(dispatch.link.tree, place, true);
+}
+
+// def call_0(self, …) raises Failure -> R
+function requiring(link: mut<Link>, type: TypeId, position: uint32, signature: CallSignature): Method {
+    const result = givenType(link, signature.result, signature.content.owned(), signature.content.mutable());
+    const rows = link.names.callables.of(type);
+    let dispatch = new Dispatch(link);
+    if (dispatch.link.layout.requirementLooped(type, position)) dispatch.takesLoop();
+    for (let input: uint32 = 1; input < signature.inputs.count; input += 1) {
+        const row = dispatch.link.program.rows.inputs.at(dispatch.link.program.rows.pool.at(signature.inputs, input));
+        const form = row.type;
+        const content = row.content;
+        dispatch.takes(form, content);
+    }
+    for (let index: uint32 = 0; index < rowCount(rows); index += 1) {
+        const row = rowAt(rows, index);
+        const target = row.target;
+        if (!is<Id<DeliveryKey>>(target)) throw new Error("Expected a class behind an interface");
+        const delivery = dispatch.link.program.rows.deliveries.at(target);
+        const id = dispatch.link.program.rows.pool.at(delivery.functions, position);
+        const own = dispatch.link.program.rows.instances.at(id).signature;
+        const first = dispatch.link.program.rows.inputs.at(dispatch.link.program.rows.pool.at(own.inputs, 0));
+        let inputs = new IdList<Expression>();
+        giveLoop(dispatch, inputs, dispatch.link.layout.looped(dispatch.link.layout.bodies.instance(id)));
+        const taken = first.content.owned();
+        const concrete = delivery.concrete;
+        inputs.append(received(dispatch, concrete, taken));
+        dispatch.passes(inputs, own.inputs.count - 1);
+        const callee = dispatch.link.instance(id);
+        const name = reference(dispatch.link.tree, callee);
+        dispatch.calls(row, index + 1 === rowCount(rows), name, inputs, result !== null);
+    }
+    return dispatch.finish(memberName(position), conventionRead, result, true);
+}
+
+// The end of an environment or of an object in its block, or null if there is no block.
+function endOf(dispatch: mut<Dispatch>, target: ClosureId | InstanceId | DeliveryId): Statement | null {
+    if (is<Id<ClosureKey>>(target)) {
+        if (!dispatch.link.layout.environments.block(target)) return null;
+        const form = environmentType(dispatch.link, target);
+        const object = dispatch.part(objectName);
+        const value = applied(dispatch.link, runtimeTakeobject, form, object);
+        if (!endsPlanned(dispatch.link, target)) return new Evaluate(value, false);
+        const loop = dispatch.loop;
+        if (loop === null || !endsLooped(dispatch.link, target)) return new Evaluate(method0(dispatch.link.tree, value, releaseName), true);
+        return new Evaluate(method1(dispatch.link.tree, value, releaseName, loop), true);
+    }
+    if (!is<Id<DeliveryKey>>(target) || !dispatch.link.names.callables.owns(target)) return null;
+    const concrete = dispatch.link.program.rows.deliveries.at(target).concrete;
+    const value = received(dispatch, concrete, true);
+    return ending(dispatch.link, concrete, value, dispatch.loop);
+}
+
+// def release(deinit self): the end of what the value owns.
+function releasing(link: mut<Link>, type: TypeId): Method {
+    const throws = link.layout.releasing.throws(type);
+    const rows = link.names.callables.of(type);
+    let dispatch = new Dispatch(link);
+    if (dispatch.link.layout.releaseLooped(type)) dispatch.takesLoop();
+    for (let position: uint32 = 0; position < rowCount(rows); position += 1) {
+        const row = rowAt(rows, position);
+        const statement = endOf(dispatch, row.target);
+        if (statement === null) continue;
+        let inside = new IdList<Statement>();
+        inside.append(dispatch.link.tree.addStatement(statement));
+        dispatch.branch(row.number, true, inside);
+    }
+    return dispatch.finish(releaseName, conventionEnd, null, throws);
+}
+
+// The struct of a function type or of an interface: a number that says which function or class it is, and its object.
+export function writeDispatch(link: mut<Link>, type: TypeId): void {
+    const seen = link.program.rows.interfaceLayout(type);
+    const binding = link.struct(type);
+    let fields = new IdList<StructField>();
+    const code = link.plain(intrinsicUInt32);
+    fields.append(link.tree.fields.add(new StructField(codeName, code)));
+    link.inside = true;
+    const nothing = link.plain(intrinsicNoneType);
+    const pointer = pointerTo(link, nothing, false);
+    link.inside = false;
+    fields.append(link.tree.fields.add(new StructField(objectName, pointer)));
+    let methods = new IdList<Method>();
+    const used = rowCount(link.names.callables.of(type)) !== 0;
+    if (used && seen === null) {
+        const method = calling(link, type);
+        methods.append(link.tree.methods.add(method));
+    }
+    for (let position: uint32 = 0; used && seen !== null && position < seen.requirements.count; position += 1) {
+        const signature = requirement(link, type, position);
+        if (signature === null) continue;
+        const method = requiring(link, type, position, signature);
+        methods.append(link.tree.methods.add(method));
+    }
+    if (link.layout.releasing.has(type)) {
+        const method = releasing(link, type);
+        methods.append(link.tree.methods.add(method));
+    }
+    const form = structForm(link, type, copyBits);
+    const all = link.tree.fields.run(fields);
+    const functions = link.tree.methods.run(methods);
+    link.item(new StructItem(binding, form, all, functions));
+}

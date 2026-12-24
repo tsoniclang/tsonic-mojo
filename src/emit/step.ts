@@ -2,15 +2,16 @@ import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { kindArray, kindList } from "@types/domains";
+import { kindArray, kindList, kindMutex, kindShared } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { fieldAt, fieldRun } from "../layout/class.js";
 import { plainType } from "../layout/shape.js";
 import { insideOf } from "../layout/step.js";
-import { absence, onlyArm, tagged } from "../layout/union.js";
+import { dispatched, onlyArm, tagged } from "../layout/union.js";
 import { concat, decimal } from "../platform/format.js";
 import { runtimeAddress, runtimeDroparm, runtimeFailure, runtimeForget, type RuntimeName, runtimePlaceat, runtimeReleases, runtimeSteparray,
-    runtimeStepbox, runtimeSteplist, runtimeStepmaybe, runtimeStepmaybebox, runtimeTakefrom, runtimeUnionarm } from "../runtime/catalog.js";
+    runtimeStepbox, runtimeSteplist, runtimeStepmaybe, runtimeStepmaybebox, runtimeStepshared, runtimeTakefrom,
+    runtimeUnionarm } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
 import type { Expression } from "../tree/expression.js";
@@ -23,6 +24,7 @@ import { applied, runtimeCall } from "./apply.js";
 import { containerRelease, ending, stepRelease } from "./ending.js";
 import { binary, type ExpressionId, integer, invoke, invoke1, invoke2, member, method0, method1, reference, take,
     typeValue } from "./expression.js";
+import { hidden } from "./hidden.js";
 import type { Link } from "./link.js";
 import { hooked } from "./struct.js";
 import { armType, valueType } from "./typing.js";
@@ -40,7 +42,7 @@ function add(link: mut<Link>, statements: mut<IdList<Statement>>, statement: Sta
 function call(link: mut<Link>, statements: mut<IdList<Statement>>, value: ExpressionId): void { add(link, statements, new Evaluate(value, true)); }
 
 // The step of one type: `releases` in it, and the value whose step it is.
-class Step {
+export class Step {
     link: mut<Link>;
     readonly releases: Id<Binding>;
     readonly type: TypeId;
@@ -60,6 +62,8 @@ class Step {
         const form = valueType(this.link, this.type);
         return applied(this.link, runtimePlaceat, form, at);
     }
+
+    call(this: mut<Step>, statements: mut<IdList<Statement>>, value: ExpressionId): void { call(this.link, statements, value); }
 
     // The end of a part in this place: the next entry of the list, or a call.
     end(this: mut<Step>, statements: mut<IdList<Statement>>, type: TypeId, place: ExpressionId): void {
@@ -179,7 +183,7 @@ function arms(step: mut<Step>): IdList<Statement> {
     let result = new IdList<Statement>();
     for (let position: uint32 = 0; position < step.link.program.types.memberCount(step.type); position += 1) {
         const arm = step.link.program.types.member(step.type, position);
-        if (absence(step.link.program, arm) || plainType(step.link.program, arm)) continue;
+        if (plainType(step.link.program, arm) && !step.link.layout.releasing.has(arm)) continue;
         const union = step.place();
         const words = member(step.link.tree, union, "words");
         const inside = armType(step.link, arm);
@@ -200,8 +204,20 @@ function arms(step: mut<Step>): IdList<Statement> {
     return move(result);
 }
 
+// What a lock protects.
+function locked(step: mut<Step>): IdList<Statement> {
+    let result = new IdList<Statement>();
+    const place = step.place();
+    const inside = member(step.link.tree, place, "value");
+    const type = step.link.program.types.argument(step.type, 0);
+    step.end(result, type, inside);
+    return move(result);
+}
+
 // What the step of this type does.
 function content(step: mut<Step>): IdList<Statement> {
+    if (step.link.program.types.kind(step.type).same(kindMutex)) return locked(step);
+    if (dispatched(step.link.program.types.kind(step.type))) return hidden(step);
     if (tagged(step.link.program, step.type)) return arms(step);
     const inside = insideOf(step.link.program, step.type);
     if (inside === null) {
@@ -222,7 +238,8 @@ function content(step: mut<Step>): IdList<Statement> {
         step.each(result, boxed ? runtimeStepmaybebox : runtimeStepmaybe, place, inside);
     } else if (kind.same(kindList)) step.each(result, runtimeSteplist, place, inside);
     else if (kind.same(kindArray)) step.each(result, runtimeSteparray, place, inside);
-    else step.link.refuse("a map or a Shared in a release by steps");
+    else if (kind.same(kindShared)) step.each(result, runtimeStepshared, place, inside);
+    else step.link.refuse("a map in a release by steps");
     return move(result);
 }
 

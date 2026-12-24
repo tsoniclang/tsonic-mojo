@@ -1,22 +1,20 @@
-// Structure only: everything except the text of an error and `lock` is a stub.
-// Owns: the calls for `Shared`, `Weak`, `Atomic`, `Mutex` and the text of an error.
-// Not here: how they count (`runtime/shared`, `runtime/mutex`), the value inside as a place (`emit/place`, `payload`), their releases
-// (`emit/release`), making an error (`emit/call`).
-// Design: LLD 02 section 9, LLD 05 section 10. Follow src/emit/shared.ts and src/emit/lock.ts of tsonic-js, which are one file here. Different
-// in Mojo: the counts are plain if `layout/thread` says that no other thread has an owner.
-// Steps: 1. the functions of `runtime/shared`, with `Shared` and `Weak` as `Copyable`, so that `emit/transfer` can copy them; 2. `share`,
-// `weaken`, `upgrade`; 3. `runtime/mutex`, `mutex`; 4. `atomic`, `load`, `store`.
-// Proved by: ownership/shared*, concurrency/*, test/programs with the thread checker.
+// The operations of `Shared`, `Weak`, `Atomic` and `Mutex`, and the text of an error.
 import { BuiltInTarget, type Call } from "@core/call";
 import type { OperationId } from "@core/operation";
 import { Error, is, type mut } from "@platform/core";
-import { builtAtomic, builtErrorText, type BuiltIn, builtLoad, builtLock, builtMutex, builtShared, builtStore, builtUpgrade, builtWeaken }
-    from "@types/operations";
-import { runtimeLockmutex, type RuntimeName } from "../runtime/catalog.js";
-import { type ExpressionId, member } from "./expression.js";
+import { kindBoolean } from "@types/domains";
+import { builtAtomic, builtErrorText, type BuiltIn, builtLoad, builtLock, builtMutex, builtShared, builtStore, builtUpgrade,
+    builtWeaken } from "@types/operations";
+import type { TypeId } from "@types/type-rows";
+import { runtimeLendstate, runtimeLockmutex, type RuntimeName, runtimeUpgradeweak, runtimeWeakof } from "../runtime/catalog.js";
+import { intrinsicUInt8 } from "../tree/intrinsic.js";
+import { operatorNotEqual } from "../tree/operator.js";
+import { runtimeCall } from "./apply.js";
+import { binary, type ExpressionId, integer, invoke1, load, member, method0, method1, typeValue } from "./expression.js";
 import type { Frame } from "./frame.js";
-import { finish, input, plainCall } from "./operand.js";
+import { finish, input, inputType, plainCall } from "./operand.js";
 import type { Source } from "./source.js";
+import { valueType } from "./typing.js";
 import type { Variables } from "./variable.js";
 
 // failure.text
@@ -25,57 +23,73 @@ function errorText(frame: mut<Frame>, source: Source, operation: Call): Expressi
     return member(frame.link.tree, error, "text");
 }
 
-// `Shared[P, atomic](value)`; `atomic` is `layout.threads.atomic(payload)`.
-function share(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("shared.share");
+// Shared[P, atomic](value), or Mutex[P](value): the type of the result with the value.
+function made(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
+    const value = input(frame, source, operation, 0);
+    const result = operation.result;
+    if (result === null) return value;
+    const type = valueType(frame.link, source.slot(result).type);
+    const callee = typeValue(frame.link.tree, type);
+    return invoke1(frame.link.tree, callee, value);
 }
 
-// `Atomic[D](value)` of Mojo in a block that owners share; a truth value is a `UInt8`.
-function atomic(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("shared.atomic");
+function truths(source: Source, payload: TypeId): boolean { return source.program.types.kind(payload).same(kindBoolean); }
+
+// The number for a truth value, which is what Mojo changes in one step.
+function asNumber(frame: mut<Frame>, value: ExpressionId): ExpressionId {
+    const type = frame.link.plain(intrinsicUInt8);
+    const callee = typeValue(frame.link.tree, type);
+    return invoke1(frame.link.tree, callee, value);
 }
 
-// `Mutex[P](value)`.
-function mutex(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("shared.mutex");
+// Atomic[Int32](value)
+function atomic(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
+    const value = input(frame, source, operation, 0);
+    const result = operation.result;
+    if (result === null) return value;
+    const type = source.slot(result).type;
+    const given = truths(source, source.program.types.argument(type, 0)) ? asNumber(frame, value) : value;
+    const form = valueType(frame.link, type);
+    const callee = typeValue(frame.link.tree, form);
+    return invoke1(frame.link.tree, callee, given);
 }
 
-// `x.load()`.
-function load(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("shared.load");
+// x.load(), or x.load() != 0 for a truth value
+function loaded(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
+    const payload = source.program.types.argument(inputType(source, operation, 0), 0);
+    const place = input(frame, source, operation, 0);
+    const value = method0(frame.link.tree, place, "load");
+    if (!truths(source, payload)) return value;
+    const zero = integer(frame.link.tree, 0);
+    return binary(frame.link.tree, operatorNotEqual, value, zero);
 }
 
-// `x.store(value)`.
-function store(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("shared.store");
-}
-
-// `weakof(x)`.
-function weaken(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("shared.weaken");
-}
-
-// `upgradeweak(x)`, an `Optional`.
-function upgrade(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
-    return frame.link.refuse("shared.upgrade");
+// lendstate(x)[].store(value): the program has a loan for reading, and Mojo asks for one for change.
+function stored(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
+    const payload = source.program.types.argument(inputType(source, operation, 0), 0);
+    const place = input(frame, source, operation, 0);
+    const value = input(frame, source, operation, 1);
+    const given = truths(source, payload) ? asNumber(frame, value) : value;
+    const pointer = runtimeCall(frame.link, runtimeLendstate, place);
+    const target = load(frame.link.tree, pointer, true);
+    return method1(frame.link.tree, target, "store", given);
 }
 
 // The operations that are one call of the runtime with the same inputs.
 function runtimeOf(operation: BuiltIn): RuntimeName | null {
-    return operation.same(builtLock) ? runtimeLockmutex : null;
+    if (operation.same(builtLock)) return runtimeLockmutex;
+    if (operation.same(builtWeaken)) return runtimeWeakof;
+    return operation.same(builtUpgrade) ? runtimeUpgradeweak : null;
 }
 
 function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
     const name = runtimeOf(built);
     if (name !== null) return plainCall(frame, source, id, operation, name);
     if (built.same(builtErrorText)) return errorText(frame, source, operation);
-    if (built.same(builtShared)) return share(frame, source, id, operation);
-    if (built.same(builtAtomic)) return atomic(frame, source, id, operation);
-    if (built.same(builtMutex)) return mutex(frame, source, id, operation);
-    if (built.same(builtLoad)) return load(frame, source, id, operation);
-    if (built.same(builtStore)) return store(frame, source, id, operation);
-    if (built.same(builtWeaken)) return weaken(frame, source, id, operation);
-    if (built.same(builtUpgrade)) return upgrade(frame, source, id, operation);
+    if (built.same(builtShared) || built.same(builtMutex)) return made(frame, source, operation);
+    if (built.same(builtAtomic)) return atomic(frame, source, operation);
+    if (built.same(builtLoad)) return loaded(frame, source, operation);
+    if (built.same(builtStore)) return stored(frame, source, operation);
     throw new Error("An operation that does not belong here");
 }
 

@@ -3,12 +3,12 @@ import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import { Reach } from "@program/reach";
 import { is, move, type owned, type uint32 } from "@platform/core";
+import { Refusal } from "@program/refusal";
 import { canFail } from "../emit/fault.js";
 import { emitModule, emitTypes } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";
 import { RuntimeFiles } from "../runtime/files.js";
-import { MojoDiagnostic } from "../selection/diagnostic.js";
 import { selectExports } from "../selection/exports.js";
 import { selectLinks } from "../selection/links.js";
 import { filePath } from "../selection/modules.js";
@@ -36,15 +36,15 @@ export class MojoProject {
 // One of the two is null.
 export class MojoEmission {
     readonly project: MojoProject | null;
-    readonly diagnostic: MojoDiagnostic | null;
+    readonly diagnostic: Refusal | null;
 
-    constructor(project: owned<MojoProject | null>, diagnostic: MojoDiagnostic | null) {
+    constructor(project: owned<MojoProject | null>, diagnostic: Refusal | null) {
         this.project = move(project);
         this.diagnostic = diagnostic;
     }
 }
 
-function refused(diagnostic: MojoDiagnostic): MojoEmission { return new MojoEmission(null, diagnostic); }
+function refused(diagnostic: Refusal): MojoEmission { return new MojoEmission(null, diagnostic); }
 
 function describe(program: Program, names: OutputNames, entries: List<Entry>): List<MojoExport> {
     let result = createList<MojoExport>();
@@ -59,22 +59,22 @@ function describe(program: Program, names: OutputNames, entries: List<Entry>): L
 
 export function emitProject(program: Program, options: MojoOptions): MojoEmission {
     const entries = selectExports(program, options);
-    if (is<MojoDiagnostic>(entries)) return refused(entries);
+    if (is<Refusal>(entries)) return refused(entries);
     const reach = new Reach(program, entries);
     const functions = selectLinks(program, reach.externals, reach.origins, options.links);
-    if (is<MojoDiagnostic>(functions)) return refused(functions);
+    if (is<Refusal>(functions)) return refused(functions);
     const layout = new Layout(program);
     const names = new OutputNames(program, reach, layout.bodies, move(functions));
     let runtime = new RuntimeFiles();
     let files = createList<MojoFile>();
     for (let file: uint32 = 0; file < names.modules.count(); file += 1) {
         const tree = emitModule(program, layout, names, file, runtime);
-        if (is<MojoDiagnostic>(tree)) return refused(tree);
+        if (is<Refusal>(tree)) return refused(tree);
         appendRow(files, new MojoFile(filePath(names.modules.at(file).path), printModule(tree)));
     }
     if (names.structs.common() || layout.steps.any()) {
         const types = emitTypes(program, layout, names, runtime);
-        if (is<MojoDiagnostic>(types)) return refused(types);
+        if (is<Refusal>(types)) return refused(types);
         appendRow(files, new MojoFile(filePath(typesModule), printModule(types)));
     }
     const exports = describe(program, names, entries);

@@ -5,7 +5,8 @@ import { move, type uint32 } from "@platform/core";
 import type { BodyList } from "@program/body-list";
 import type { Program } from "@program/program";
 import { Releasing as Owners } from "@program/releasing";
-import { kindGuard, kindInterface, kindMutex, produces } from "@types/domains";
+import type { TypeContents } from "@program/type-contents";
+import { kindGuard, kindInterface, produces } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import type { Environments } from "./environment.js";
 
@@ -22,7 +23,7 @@ function countedTypes(program: Program, environments: Environments): Uint32Vecto
         const type = new Id<TypeRow>(position);
         if (program.types.open(type)) continue;
         const kind = program.types.kind(type);
-        if (kind.same(kindGuard) || kind.same(kindMutex) || kind.same(kindInterface) || produces(kind) || environments.owned(type)) own.replace(position, 1);
+        if (kind.same(kindGuard) || kind.same(kindInterface) || produces(kind) || environments.owned(type)) own.replace(position, 1);
     }
     for (let position: uint32 = 0; position < program.rows.classes.count(); position += 1) {
         const layout = program.rows.classes.at(new Id<ClassLayout>(position));
@@ -36,13 +37,16 @@ export class Releasing {
     // What the choice of the releases in the shared compiler asks.
     readonly owners: Owners;
 
-    constructor(program: Program, bodies: BodyList, environments: Environments) {
+    constructor(program: Program, bodies: BodyList, contents: TypeContents, environments: Environments) {
         let own = countedTypes(program, environments);
-        // Types that can own themselves are planned too, because the destructors of Mojo would call each other.
+        // Types that can own themselves are planned too, because the destructors of Mojo would call each other, and so is what owns them.
         const first = new Owners(program, bodies, own);
+        let deep = zeros(program.types.count());
         for (let position: uint32 = 0; position < program.types.count(); position += 1) {
-            if (first.group(new Id<TypeRow>(position)) !== null) own.replace(position, 1);
+            if (first.group(new Id<TypeRow>(position)) !== null) deep.replace(position, 1);
         }
+        contents.owned().spread(deep);
+        for (let position: uint32 = 0; position < deep.count(); position += 1) if (deep.at(position) !== 0) own.replace(position, 1);
         this.owners = new Owners(program, bodies, own);
     }
 

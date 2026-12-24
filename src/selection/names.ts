@@ -1,15 +1,17 @@
 import { Id } from "@base/id";
 import type { Instance } from "@core/function";
 import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
-import { appendRow, createList, type List, rowAt } from "@platform/list";
 import { type borrow, Error, move, type owned, type uint32 } from "@platform/core";
+import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { BodyList } from "@program/body-list";
 import type { ModuleConstant } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { Reach } from "@program/reach";
 import { concat } from "../platform/format.js";
-import type { FunctionLinks } from "./links.js";
+import { Callables } from "./callables.js";
+import { ClosureNames } from "./closures.js";
 import { Constructors } from "./constructors.js";
+import type { FunctionLinks } from "./links.js";
 import { OutputModules } from "./modules.js";
 import { OutputStructs } from "./structs.js";
 import { TakenNames } from "./taken.js";
@@ -21,6 +23,8 @@ export class OutputNames {
     readonly functions: FunctionLinks;
     readonly structs: OutputStructs;
     readonly constructors: Constructors;
+    readonly closures: ClosureNames;
+    readonly callables: Callables;
     // By instance and by module constant. Null if the output does not have it.
     private instances: List<string | null>;
     private constants: List<string | null>;
@@ -46,6 +50,8 @@ export class OutputNames {
             const wanted = constantName(program, row);
             appendRow<string | null>(this.constants, reach.constants.at(position) === 0 ? null : names.free(row.module.position, wanted));
         }
+        this.closures = new ClosureNames(program, reach, bodies, names);
+        this.callables = new Callables(program, reach, bodies);
         this.structs = move(structs);
         this.constructors = move(constructors);
     }
