@@ -26,7 +26,7 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 | `boolean` | `Bool` | the same |
 | `Index<N>` | `UInt32` | the same |
 | `string` | `String`: UTF-8, 24 bytes in place, long texts shared with an atomic count | the same |
-| `Position` | a struct with a `String` and an `Int`; the `Int` alone where `Program` says that the text is known | an `Int` |
+| `Position` | a struct with a `String` and an `Int` | an `Int` |
 | class, also with `@reference`; record | a struct in place | the same |
 | `T[N]` | `Array[T, N]` in place | the same |
 | `T[]` | `List[T]` | the same |
@@ -36,12 +36,16 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 | other unions | a struct with words and a tag | `Variant` |
 | function | two pointers: environment and code | a parameter with a closure type, or the same |
 | interface | two pointers: object and table | a trait as a parameter, or the same |
-| loan as an input | a reference | the same |
-| loan in a value or as a result | `Pointer[T, wildcard]` | `Pointer[T, origin]` |
+| `null` alone | `NoneType`. A slot of this type has no variable. | the same |
+| `void`, `never` as a result | no result. A call that gives `never` ends its block. | the same |
+| loan for reading of a number, a truth value, or a union of only these | the value | the same |
+| loan for reading of another union | the union of the loans of its arms ([part 3](03-loans-and-releases.md#4-loans-of-unions)) | a reference |
+| any other loan as an input | a reference | the same |
+| any other loan in a value or as a result | `Pointer[T, wildcard]` | `Pointer[T, origin]` |
 | `Shared<T>`, `Weak<T>` | a pointer to a block with two counts and the value | `ArcPointer[T]` |
 | `Atomic<T>` | `Atomic[T]` | the same |
 | `Mutex<T>`, guard | the thread that has the lock beside the value; a pointer to it | the same |
-| `Task<T>`, `Sequence<T>`, `AsyncSequence<T>` | a frame in place, or a pointer to its block | an iterator struct |
+| `Task<T>`, `Sequence<T>`, `AsyncSequence<T>` | a frame in place, or a pointer to its block. The frame of a `Task<void>` has no field for a result. | an iterator struct |
 | `RegExp`, `Match` | structs of the runtime ([part 4](04-functions.md#13-regular-expressions)) | |
 | `Error` | `Failure`: text, place in the source | `Error` |
 | `Unknown` | a struct of the runtime with a tag | |
@@ -69,10 +73,11 @@ There is one struct or function for each closed instance, and no parameters of M
         var words: Array[UInt64, 3]      # the largest arm, aligned to 8 bytes
         var tag: UInt32
 
-- **The tag** is 0 for absence and otherwise the position of the arm, counted from 1. So `A | B` and `A | B | null` have one struct, and a loan of the first is a loan of the second without a change.
+- **The tag** is 0 for absence and otherwise the position of the arm, counted from 1. So `A | B` and `A | B | null` have one struct.
 - The tag is a `UInt32` for every union. The words are aligned to 8 bytes, so a smaller number would save nothing.
 - The runtime has functions for a pointer to an arm, for taking the arm out, and for giving up the storage.
-- `Widen` between two unions copies the words and maps the tag. If the form is the same, it is nothing.
+- `Widen` of an owned value moves the words and maps the tag. If the form is the same, it is nothing. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-of-unions).
+- A union of only numbers and truth values has the trait `ImplicitlyCopyable`, because its bits are the whole value.
 - **A test** is `x is not None` or a comparison of the tag. A test with several arms, such as `has<{ name: string }>(x)`, compares the tag with each of them, or with the first and the last if they follow each other.
 
 | Other form | Why it is not used |
@@ -87,16 +92,15 @@ There is one struct or function for each closed instance, and no parameters of M
 - Only an arm for which `program.copies(arm)` says yes has a path in the copy function. A class with a loan for change has none. A tag that reaches no path is an internal error before anything of the arm is read. The source is never used instead.
 - For a permitted arm the active payload is read by its own type, an independent value is made, and the tag is written after that. Loans for reading stay loans, also a loan of a list. Owned fields are copied by their own operations, and `Shared` gets one more owner. The words of an owned value are never copied as bits if its copy needs a function.
 - For an `Optional` the test comes first, and absence touches no payload.
-- A copy function does not give the struct the trait `Copyable`.
 
 ## 5. Fixed arrays
 
 `T[N]` is `Array[T, N]` in place, as the language says. A very large array in a local variable can exhaust the stack. The form does not change for that, because the language promises the place, and the handbook says that a list is the form for large data.
 
-- `ArrayBuild` is a list of its elements, `ArrayFill` is `Array[T, N](fill=…)`.
+- `ArrayBuild` is a list of its elements. `ArrayFill` is `Array[T, N](fill=…)` for numbers and truth values, else `Array[T, N](fill_with=…)` with a function that makes the zero value. `fill` needs elements that can be copied, and those of `(A | null)[3]` cannot (P30).
 - An array of planned owners is `MaybeUninit` storage that is released element by element, the last one first (P9).
 - An index of the type `Index<N>` needs no check.
-- `length` is a constant, and `exchange(i, j)` checks both positions and swaps the two places.
+- `length` is a constant, and `exchange(i, j)` is that of [section 6](#6-lists-and-slices).
 
 ## 6. Lists and slices
 
@@ -108,7 +112,7 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | `add`, `reserve` | `append`, `reserve` |
 | `pop` | `None` if it is empty, else `pop()` |
 | `remove(i)` | the check, then `pop(i)`, which moves the later elements down |
-| `exchange(i, j)` | both checks, then `swap_elements` for a list and `swap` of the two places for a slice |
+| `exchange(i, j)` | both checks, then `swap_elements` for a list. For an array and a slice `swap` of the two places if `i` and `j` differ: `swap` has two inputs for change, which must not be the same place. |
 | `replace` of a place | `replace` of the runtime: takes the value and writes the new one. No loan is stored for it. |
 | `clear`, smaller `resize` | elements without a planned release: `clear`, `shrink`. Else the runtime, from the last element to the first. If a release fails, the others still run. |
 | larger `resize` | copies of the third input with the copy function of the type |
@@ -129,10 +133,24 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | `join`, `+` and templates (`Join`) | `join` of the runtime: it measures all parts, takes one block and writes them. Numbers are written into the block without a text of their own. |
 | `trim`, `upper`, `lower` | the runtime with the tables of `unicode`: the 25 characters of White_Space, which include U+0085 and not U+FEFF, and the full default case conversion of Unicode 17.0 with the final sigma |
 | `split`, `toBytes`, `fromBytes`, `fromCode`, `parse` | the runtime. `fromBytes` gives `null` for bytes that are no UTF-8. |
+| `isEmpty`, `byteCount` | the count of bytes that `String` has |
+| `characterCount` | one pass that counts the bytes that begin a character |
+| `slice(p)`, `slice(p, q)` | the checks of the positions, then a new `String` of these bytes |
 
 `lower` of Mojo makes `ασ` of `ΑΣ`, where Unicode has `ας`, and `strip` leaves white space outside ASCII (P4). So these three are functions of the runtime.
 
-**`Position`** has the text and the offset in bytes. A position of an unequal text fails with the fault of the language. The comparison of the texts is first one of the pointer and the count, and only if they differ one of the bytes. Where `Program` says that the text is known, the position is the offset alone. `offset16` and `at16` count from the beginning of the text.
+**`Position`** has the text and the offset in bytes. A position of an unequal text fails with the fault of the language. The comparison of the texts is first one of the pointer and the count, and only if they differ one of the bytes.
+
+| Operation | Form, all in `runtime/position` |
+| --- | --- |
+| `start`, `end` | the text with the offset 0 or its count of bytes |
+| `find`, `findLast` | the search in the bytes; the position or `None` |
+| `after(b)` | comparison of the bytes at the offset; the position behind them or `None` |
+| `next`, `previous` | the offset moves by the bytes of one character; `None` at the end or the start |
+| `code` | the character at the offset, or `None` at the end |
+| `offset16`, `at16` | a count from the beginning of the text |
+
+The specification allows a backend to leave out the check, or to store the offset alone, where the compiler knows the text. `Program` has no such answer yet ([work.md](../../work.md#3-wishes-for-the-shared-compiler), S12), and the check always stands.
 
 **Numbers as text.** Integers are those of Mojo. A float has the shortest digits that give the same number again, in the notation of [part 18 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/18-text-and-maps.md): `1e+21`, `100000000000000000000`, `1e-7`, `100`. Mojo finds the same digits and writes them as `1e+21`, `1e+20`, `1e-07`, `100.0` (P4). `number_text` takes the digits and writes the notation itself.
 
@@ -142,10 +160,11 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 
 - `Find` is one search and gives the position of the entry or none. The step to the value uses the position, so there is no second search.
 - A key that is removed leaves a gap. The gaps are closed when more than half of the entries are gaps, at the next change and never in a loop.
-- A replaced value is released first, and then the new one is stored. `clear` releases from the last to the first and keeps the memory.
+- `replace`, and `remove` of a map, give the old value by a move, or `None`. `add` and `remove` of a set say whether the key is new or was there. `reserve` asks for room in the list and in the table.
+- For `set` a replaced value is released first, and then the new one is stored. `clear` releases from the last to the first and keeps the memory.
 - Keys are texts, whole numbers and truth values, as part 18 says.
 
-`Dict` of Mojo keeps the order as well, also after removals (P9). It is not used for two reasons: part 18 requires that gaps are closed, which `Dict` does not do; and its `[k] = v` and `clear` need values that Mojo can release by itself, which excludes planned owners.
+`Dict` of Mojo keeps the order as well, also after removals (P9). It is not used because part 18 requires that gaps are closed, which `Dict` does not do.
 
 | 100,000 texts as keys, ns for each entry (P9) | `Dict` | own |
 | --- | ---: | ---: |
@@ -159,9 +178,9 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 
 **`Shared` and `Weak`.** One block: strong count, weak count, value. The step to zero comes first and closes `upgrade`: it adds an owner only if the count is not zero, in one step with the test. Then the cleanup of the value begins, once. An `upgrade` from inside this cleanup gives `null`. All strong owners together hold one weak count, which is given up after the cleanup. So the block lives through it, also if the last explicit `Weak` is inside the value and goes away there. This ran with an upgrade on another thread (P23).
 
-`ArcPointer` of Mojo is not used: its counts are always atomic, which costs 3.3 ns for each step up and down (P10), and it needs a value that Mojo can release by itself. Our counts are atomic unless `Program` proves for the whole program that no owner of this block leaves its thread. That a type is not `Sendable` is no such proof.
+`ArcPointer` of Mojo is not used, for two reasons. `ArcPointer.deinit_with(f)` releases a value that Mojo does not release by itself, but `f` cannot raise, and a release of the language can fail. And its counts are always atomic, which costs 3.3 ns for each step up and down (P10). Our counts are atomic unless `Program` proves for the whole program that no owner of this block leaves its thread. That a type is not `Sendable` is no such proof.
 
-**`Atomic`** is `Atomic[T]`. `load` and `store` are sequentially consistent, which is the default of Mojo. Only the counts of `Shared` use weaker orders.
+**`Atomic`** is `Atomic[T]`. `load` and `store` are sequentially consistent, which is the default of Mojo. Only the counts of `Shared` use weaker orders. `Atomic` of Mojo asks for access for change in `store`, and in the language `a.store(v)` only reads `a`. The function `lendstate` of `runtime/place` gives this access, and it takes only an `Atomic` or a `Mutex` ([part 3](03-loans-and-releases.md#5-checks-of-loans), G2; P29).
 
 **`Mutex`.** One word with the number of the thread that has the lock, beside the value. Taking and giving costs 3.6 ns, and a second attempt of the same thread is noticed at once and gives the failure of the language (P15). A thread that has to wait tries for a short time and then sleeps. A guard is a planned value with a pointer to the mutex.
 
@@ -175,15 +194,23 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | texts, `Shared`, `Weak`, `RegExp`, `Unknown` | the copy of Mojo or of the runtime, which counts |
 | class, record, union | a function `copied` of the struct, field by field |
 
-No struct of a program has the trait `Copyable`. So Mojo never copies without an operation in core, and refuses an output that would.
+A struct for which `copies` says yes has the trait `Copyable`, and its constructor for a copy calls `copied`. In Mojo this trait allows only the written copy, `x.copy()`, and not a silent one (P30). So a function of a library with `T: Copyable` takes the types that the language lets it copy, and no others. `ImplicitlyCopyable` is given only to loans for reading and to unions of numbers. So Mojo never copies without an operation in core, and refuses an output that would (P30).
 
 ## 11. Constants
 
-- A number, a truth value and a text are written in place.
-- An array, a class, a record or a union is a `comptime` value of its module. A constant array is put into static memory once with `global_constant`, and a loan of it is a pointer to there.
-- A filled array whose elements are mostly equal is written as `fill` with the changes.
+| Constant | Where it is | Loan of it |
+| --- | --- | --- |
+| number, truth value, `null` | written in place | the value |
+| text | written in place, which makes no block (P10) | in a name before the call. If the loan can leave the function (`LoanFlow`), the text is a constant of the last row. |
+| array, class, record, union that has only numbers inside | a `comptime` value of the module, in static memory through `global_constant` | a pointer to there (P28) |
+| every other one: with a text or a list inside, or a list itself | in a block that the loop of the thread keeps | a pointer to there (P28) |
+
+- `global_constant` takes only types whose copy is one of the bits, so no `String` and no `List` (P28).
+- **The last row.** Mojo has no variables outside of functions. The [loop](05-tasks-and-threads.md#5-the-loop-of-a-thread) has a place for each of these constants. `loop.constant(k, make)` makes the value at the first use and gives a loan of it, and the end of the loop releases it. So a table of texts is made once, and a loan of a row can leave the function that found it. A function that reaches such a constant gets the loop as an input.
+- If the constant is taken and not lent, a new value is made in place.
+- A filled array whose elements are mostly equal is written as `fill` with the changes, computed by a function at compile time.
 - A constant of the source has its written name.
-- A function as a constant, also one made by `code`, is a function value with an empty environment.
+- A function as a constant, also one made by `code`, is a function value with the empty environment ([part 4](04-functions.md#6-function-values)).
 - A pattern is in [part 4](04-functions.md#13-regular-expressions).
 
 ## 12. Sizes
@@ -199,5 +226,7 @@ No struct of a program has the trait `Copyable`. So Mojo never copies without an
 | each file of the runtime at its limits, with and without the address checker | runtime |
 | the form of each row of section 2, and which field gets the pointer in classes that contain each other | layout |
 | Copy a union after a class with a list was excluded, then after a class with a loan for change and a counter. There is no path for the excluded arm. Copy a class with a loan of a list and a counter at 0, and raise the counter of the copy: both see the list, and `100 * original.count + copied.count` is 1. Then through a wider union, and with a `Shared` whose owners are counted. | programs |
+| each row of section 11 lent, returned from a function and used after it; two uses of a table are one value | programs |
+| `exchange` with equal and different positions for an array, a list and a slice | runtime |
 | texts, positions and maps against the tables of part 18 | cases |
 | access to lists, maps, `Shared` against programs by hand | cost |

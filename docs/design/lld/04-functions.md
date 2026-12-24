@@ -31,9 +31,9 @@ Every operation of core has a row. An operation without a rule here is an intern
 
 | Operation | Output | File | Section |
 | --- | --- | --- | --- |
-| `Move` | `x^`, or `take(place)` | transfer | [3.6](03-loans-and-releases.md#6-moves-stores-and-exchange) |
+| `Move` | `x^`, `x` for a number, or `take(place)` | transfer | [3.6](03-loans-and-releases.md#6-moves-stores-and-exchange) |
 | `Copy` | `x` if the bits are enough, else the copy of the type | transfer | [2.10](02-values.md#10-copies) |
-| `Borrow` | the place, or `lend(place)`, `lendmut(place)` | transfer | [3.3](03-loans-and-releases.md#3-which-form-a-loan-gets) |
+| `Borrow` | the place, `lend(place)`, `lendmut(place)`, the value of a number, or the loan of a union | transfer | [3.3](03-loans-and-releases.md#3-which-form-a-loan-gets) |
 | `Write` | `x = v`, with the release of the old value | transfer | [3.6](03-loans-and-releases.md#6-moves-stores-and-exchange) |
 | `Pin`, `Unpin` | nothing | body | |
 | `Arithmetic`, `Unary` | the operator, or a function of the runtime | number | 12 |
@@ -42,18 +42,18 @@ Every operation of core has a row. An operation without a rule here is an intern
 | `Convert` | `T(x)`, with a check in place if it can fail | number | 12 |
 | `OpenCompute`, `Quoted` | internal error: a published program has none | compute | 3 |
 | `Bound` | `if i >= n: raise bounds(…)` | compute | 11 |
-| `Find` | one search in the map; with `fails` the failure, with `misses` a loan that can be missing | map | [2.8](02-values.md#8-maps-and-sets), [3.4](03-loans-and-releases.md#4-loans-that-can-be-missing) |
+| `Find` | one search in the map; with `fails` the failure, with `misses` a loan that can be missing | map | [2.8](02-values.md#8-maps-and-sets), [3.4](03-loans-and-releases.md#4-loans-of-unions) |
 | `Test` | `x is not None`, or a comparison of the tag | union | [2.4](02-values.md#4-absence-and-unions) |
 | `Begin`, `Complete` | the fields are assigned one by one | build | [2.3](02-values.md#3-classes-and-records) |
-| `ArrayBuild`, `ArrayFill` | a list in brackets, `Array[T, N](fill=…)`, or a `List` | array | [2.5](02-values.md#5-fixed-arrays) |
+| `ArrayBuild`, `ArrayFill` | a list in brackets, `Array[T, N]` with `fill` or `fill_with`, or a `List` | array | [2.5](02-values.md#5-fixed-arrays) |
 | `Unpack`, `UnpackList`, `Split` | the parts into their slots | parts | 10 |
 | `ClosureBuild` | an environment and a function value | closure | 6 |
 | `InterfaceBuild` | an object pointer and a table | view | 7 |
-| `Widen` | nothing if the form is the same, else a new union with the mapped tag | union | [2.4](02-values.md#4-absence-and-unions) |
+| `Widen` | nothing if the form is the same. Else for a value a new union with the mapped tag, and for a loan the same word with the mapped tag. | union | [2.4](02-values.md#4-absence-and-unions), [3.4](03-loans-and-releases.md#4-loans-of-unions) |
 | `Join` | `join` of the runtime | text | [2.7](02-values.md#7-text-and-positions) |
 | `Call` of a function of the program | `f(a, b)`; the receiver is the first input | call | 5 |
-| `Call` of a function value | `f.code(f.object, a)`, or the known function | closure | 6 |
-| `Call` through an interface | `x.table[].draw(x.object, a)` | view | 7 |
+| `Call` of a function value | `f.code(f.object, loop, a)`, or the known function | closure | 6 |
+| `Call` through an interface | `x.table[].draw(x.object, loop, a)` | view | 7 |
 | `Call` of an external function | the link with its conversions | library | [6.7](06-libraries.md#7-links-and-calls) |
 | `Call` of an operation of the language | the rows of part 2 for its type; patterns in 13 | list, map, text, shared, unknown, pattern | |
 | `Start`, `Await`, `Yield`, `Advance` | a step of a frame | suspend, resume, iterate | [part 5](05-tasks-and-threads.md) |
@@ -108,16 +108,16 @@ Only `emit/source` asks this, once for each body. Whether an address, a copy or 
 | Input | Declared | At the call |
 | --- | --- | --- |
 | read | `x: T` | the place, or a value |
-| read, small, and a loan of it can stay | `ref[ImmUnsafeAnyOrigin] x: T` ([part 3](03-loans-and-releases.md#3-which-form-a-loan-gets)) | `lend(place)[]` |
+| read, a union with an arm that is no number | the loan of the union: `x: Optional[Pointer[V, wildcard]]`, `x: Loan_1[wildcard]` ([part 3](03-loans-and-releases.md#4-loans-of-unions)) | the loan, made from the place or passed on |
+| read, a type of a library | `ref[ImmUnsafeAnyOrigin] x: T` ([part 3](03-loans-and-releases.md#3-which-form-a-loan-gets)) | `lend(place)[]` |
 | `mut<T>` | `mut x: T` | the place, `at[i]` for an element with the base taken once, `p[]` for a stored loan for change |
-| `owned<T>` | `var x: T` | `x^`, or a new value |
+| `owned<T>` | `var x: T` | `x^`, `x` for a number, or a new value |
 | `Slice<T>`, `mut<Slice<T>>` | `x: Span[T, wildcard]` | a part, or the whole |
-| `borrow<V \| null>` | `x: Optional[Pointer[V, wildcard]]` | [part 3](03-loans-and-releases.md#4-loans-that-can-be-missing) |
 
 - The physical order of the inputs is that of `Call.inputs`. The receiver is at position 0. Only an origin counts it separately.
-- A result that is a loan is a `Pointer` with the access that the signature states.
+- A result that is a loan has the form of [part 3](03-loans-and-releases.md#3-which-form-a-loan-gets): a `Pointer` with the access that the signature states, the loan of a union, a view, or the value of a number.
 - **Overlap.** Mojo may assume that a `mut` input overlaps with no other input. The shared compiler has proved this for every call, and G4 keeps the proof.
-- A function that can start a task gets the loop as its first input ([part 5](05-tasks-and-threads.md#5-the-loop-of-a-thread)).
+- A function that can start a task, or that reaches a constant which the loop keeps, gets the loop as its first input ([part 5](05-tasks-and-threads.md#5-the-loop-of-a-thread)).
 - Mojo decides about inlining. No attribute is written.
 - **A known target.** If `ValueTarget.known` names the function behind a value, the call is written directly with the environment as its first input.
 
@@ -125,12 +125,26 @@ Only `emit/source` asks this, once for each body. Whether an address, a copy or 
 
 Two pointers: the environment, and a function that gets the environment as its first input.
 
-- A function of the program as a value has an empty environment.
-- **Environment in the frame**, if the closure does not outlive its function: a struct in a local variable, no block.
-- **Environment in a block** otherwise. The block begins with the function that releases it. It has one owner, and the plan says when it is released.
-- `Program` says which of the two it is. Yes, it can outlive, is always correct.
+    struct Function[r: ImmOrigin](Movable, not Deinitable):
+        var object: Pointer[Head, Self.r]      # the environment
+        var code: def(Pointer[Head, wildcard], mut Loop, Int32) raises Failure thin -> Int32
+
+- **Every environment begins with a `Head`**: the function that releases it, or none. So a release finds in the value whether there is something to do. All values of one function type have the same form, wherever their environments are (P27).
+- **Environment in the frame**: a struct in a local variable, no block, and a `Head` without a function. Two things must hold: the closure does not outlive the function that makes it, and no second environment of the same place is alive when it is made. The second fails in a loop that keeps its closures:
+
+      for (const k of keys) list.add(move((): int32 => k));      // as many environments as rounds
+
+- **Environment in a block** otherwise. Its `Head` has the function that releases captures and block. It has one owner, and the plan says when it is released.
+- `Program` says which of the two it is. "In a block" is always correct.
+- **A function of the program as a value** has the empty environment, a constant `Head` in static memory. Its code is an adapter, because the declared function has neither an environment nor the loop as an input, and perhaps no `raises`:
+
+      def plus_value(object: Pointer[Head, wildcard], mut loop: Loop, n: Int32) raises Failure -> Int32:
+          return plus(n)
+
+  There is one adapter for each function that is used as a value. It stands after the function in the same module, `selection/names` gives it its name, and `emit/closure` writes it.
+- Every code pointer takes the loop and can raise, because a caller does not know what is behind it.
 - The struct of an environment has a field for each capture: a value, or a pointer with the `use` of its `ClosureBuild`.
-- A function value that is stored in a field, a list or a map is the same two pointers, and owns its block.
+- A function value that is stored in a field, a list or a map is the same two pointers.
 - A call costs 1.1 ns, and 0.2 ns if Mojo can inline the function that takes the closure (P8).
 
 By hand one would write a parameter `[F: def(Int32) -> Int32]`, which costs nothing at run time and makes a copy of the function for each closure. A program that wants this uses an interface as a bound of a type parameter.
@@ -141,9 +155,10 @@ Closures of Mojo are not used for this. Their type is different for each closure
 
 Two pointers: the object, and a table of functions that exists once for each class and interface, in static memory (P9).
 
-    value.table[].draw(value.object, 3)
+    value.table[].draw(value.object, loop, 3)
 
-- If the value owns its object, the object is in a block, and `release` in the table releases object and block. If it has a loan, the pointer goes to the place and nothing is released.
+- If the value owns its object, the object is in a block, and `release` in the table releases object and block. If it has a loan, the pointer goes to the place, and the value has a second table of the same class and interface, whose `release` does nothing. So here too the value says what there is to release.
+- **From a slice.** A slice as `Indexed<T>` has no object that a pointer could name, because a loan of it is the view itself. If `delivery` has a slice for an interface type, the values of this type have a third word, the count, and each function of their tables gets it after the object. An array and a list do not use it. So no view is stored anywhere, and the value can leave the function as far as the loan can.
 - A function in a table takes the object as an address without a type and gives it the access of its receiver.
 - An interface as a bound of a type parameter needs none of this: the instance is closed and calls the function directly.
 - Traits of Mojo are not used, because a trait has no value that hides its type.
@@ -199,7 +214,7 @@ This ran with the address checker for the end, `break` and an error, with items 
 | --- | --- |
 | `Unpack` | one move out of each field into its slot, in the order of the layout. The struct is given up after it, and no hook runs. |
 | `UnpackList` of an array | the same for the elements that have a name. Those without one go to the slot that the operation names. |
-| `UnpackList` of a list | `count` first. An element that has a name is moved out into an `Optional`, which is `None` if the position is missing. The rest stays in the list: the runtime moves its elements to the front once and gives the list on as `tail`, with its block. |
+| `UnpackList` of a list | `count` first. An element that has a name is moved out into an `Optional`, which is `None` if the position is missing. For `others.tail` the runtime moves the elements from `width` on to the front once and gives the list on with its block. For `others.skipped` the elements in gaps, and without a tail those from `width` on, are moved in their order: into the list itself if there is no tail, else into a second list. |
 | `Split` | the check, then two `Span` with the same base and access |
 | `SharedStep` in a place | a branch on the tag ([part 2](02-values.md#4-absence-and-unions)) |
 | `Test` with several arms | [part 2](02-values.md#4-absence-and-unions) |
@@ -306,6 +321,8 @@ After an empty match `findAll`, `replaceAll` and `split` go on by one character.
 | all checks of numbers at the limits of each type, with `-O0` and `-O3` | runtime |
 | calls, function values, loops, divisions against Mojo written by hand | cost |
 | the engine against a list of patterns, texts, matches and groups, also random ones. The list is made with a version of Node that has Unicode 17.0, and by hand from the edition where the two differ. The shared cases of `patterns` run with the others. | runtime |
+| a declared function that cannot fail as a value; closures made in a loop and called after it; one function type with an environment in the frame, one in a block and a declared function, each released; an interface value from an array, a list and a slice, also returned | programs |
+| `UnpackList` with and without a tail and with gaps, of owners with a hook | programs |
 | a pattern in its own callback, a callback that fails and the next use, two loops over `findAll` in turns | programs |
 
 **Example.**

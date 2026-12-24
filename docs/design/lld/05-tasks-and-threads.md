@@ -120,18 +120,20 @@ Each thread that runs async code has one `Loop`. When nothing can go on, the thr
 
     struct Loop:   places: slot -> { turn, frame, step }     the tasks that wait for something outside
                    inbox:  outcomes in the order in which they arrive, with one lock
+                   constants: the values that are made at their first use
     struct Token:  slot, turn
 
 - **An entry** in the inbox is a token with a result, an error, or only a sign. The loop takes all entries out in one step of the lock, and handles them in the order in which they arrived.
 - **A token** names one wait of one task. It is not an address. `turn` of the slot goes up when a wait begins, when its outcome is delivered, and when the task ends or is closed. A token is good only while its `turn` is the one of the slot. So a wait gets exactly one outcome. A second wake for it, a wake for an earlier wait of the same live task, and a wake after a close find another number and do nothing, also if the slot has a new task by then (P22).
-- **One step for each outcome.** `frame` and `step` in the place lead to the innermost frame that waits. If it ends, they are set to the frame around it, or to the task that waits for this one. So going on does not begin at the outermost frame each time.
+- **One step for each outcome.** `frame` and `step` in the place lead to the innermost frame that waits. If it ends, they are set to the frame around it, or to the task that waits for this one. So going on does not begin at the outermost frame each time. The frame around it then asks again, as with `rows.step(loop)` in [section 8](#8-async-sequences). If the inner frame has an answer that nobody has taken, which is an item, the end or an error, its `step` gives this answer and does not go on to the next one.
 - **A sender on the same thread**, such as a library that calls back during a call, puts its entry into the inbox like every other. No task goes on inside a call of the program.
-- **The loop is an input.** Mojo has no variables outside of functions. A function that can start a task gets the loop as a hidden first input. `Program` says which functions these are. Every function value and every slot of an interface takes the loop, because a caller does not know what is behind it.
+- **The loop is an input.** Mojo has no variables outside of functions. A function gets the loop as a hidden first input if it can start a task, also in a release, or if it reaches a constant that the loop keeps ([part 2](02-values.md#11-constants)), both also through what it calls. `Program` says which functions these are. Every function value, every slot of an interface and the release behind both take the loop, because a caller does not know what is behind them.
+- **An exported function** that needs the loop has it as a visible first input: `def load(mut loop: Loop, name: String)`. Code of Mojo makes a `Loop` for its thread and passes it. So such a function cannot be called without one.
 - **Sleeping.** The test for an empty inbox and the start of the sleep are one step under the lock, with a mutex and a condition of the operating system, `pthread_cond_wait` on Linux and macOS. Mojo's library has no lock with a condition. 1,000 results from new threads that wake a thread took 21.2 µs each, with the start of the thread (P15).
 
 **When the loop may sleep.** The inbox has a set of the registrations that are alive, by their tokens. A registration is made before a timer or a sender can leave the call. Copies of a sender share it. The first delivery removes it and adds its entry in the same step of the lock. Closing the wait or losing the last sender takes it back once. Both wake the owner. If work is left but no entry, no registration and no disposal that is still owed, nothing can bring the outcome, and the loop reports it as an error of the program ([section 11](#11-an-entry-that-waits)).
 
-**The end.** The loop closes the inbox and takes everything out, in one step. The values are released after the lock is given back, because a release can run code of the program.
+**The end.** The loop closes the inbox and takes everything out, in one step. The values are released after the lock is given back, because a release can run code of the program. The constants are released last.
 
 ## 6. Closing
 
@@ -203,7 +205,6 @@ The language starts no thread. A native file or a library does, with what Mojo o
 - **A task stays on its thread**, from its first statement to its release, and so do both kinds of sequence. Going on, closing, taking an item and releasing a result happen on the thread of the loop.
 - **What may go to another thread** is decided by the shared compiler (`Sendable`, `Shareable`). It refuses `Task`, `Sequence` and `AsyncSequence` in every place. Mojo has no such traits, so nothing is written for them, and there is no second check here. To do work on another thread, a program sends the inputs and starts the task there.
 - So a frame needs no lock and no atomic count.
-- An exported async function needs a loop on the thread of its caller. If there is none, the call ends with an error that says so, before anything of the body runs.
 
 ## 11. An entry that waits
 
@@ -215,7 +216,7 @@ The signature of the entry says whether it gives a task, not the form of its bod
 
 | `main` | Start |
 | --- | --- |
-| `main(): void` | calls it. Every task that it started has ended or was closed when it returns. The loop runs only if a library has registered work. |
+| `main(): void` | calls it, with a loop if it needs one. Every task that it started has ended or was closed when it returns. The loop runs only if a library has registered work. |
 | `main(): Task<void>` | makes the loop, calls it once, runs the loop until the task has ended, takes its outcome once |
 
     create the loop
@@ -243,5 +244,6 @@ The signature of the entry says whether it gives a task, not the form of its bod
 | the rounds of P17 and P22 with the final loop: a second sender, a late delivery, a slot that is used again, the end of the loop against a delivery; also with the thread checker | runtime, programs |
 | the thread of entry, of each step, of the close and of the release, for a task, a generator and an async generator; two loops on two threads; a value across a wait that may not change its thread | programs |
 | an entry of each kind: ends at once, fails before it returns, fails later, fails while it closes, is woken by a timer from sleep, loses its last sender, waits for something that nothing can end | programs |
-| an exported async function without a loop fails before its body | programs |
+| an exported function with the loop as an input, called from Mojo | programs |
+| an async generator whose item arrives while the function around it waits: one item for each request | programs |
 | items of a sequence, five nested awaits | cost |

@@ -23,7 +23,7 @@ How the target reads Mojo packages and describes them to the shared compiler, an
 
 - A name such as `std.math` or `acme.text` is what Mojo itself writes after `from`. The package is looked for in the folders that the environment of pixi gives to `mojo build`, in their order. No other folder is searched.
 - **Identity:** the name, the version from the lock file of pixi, and the content.
-- **One version for each name.** With two versions of `acme` in the folders, Mojo takes the first one without a message (P16). So if two Tsonic packages need different versions of a Mojo library, the program is refused with MOJO_LINK.
+- **One version for each name.** With two versions of `acme` in the folders, Mojo takes the first one without a message (P16). So if two Tsonic packages need different versions of a Mojo library, the program is refused with MOJO_LINK by `selection/links`, which compares the package, the version and the content of all links.
 - If no package has the name, the answer names the folders that were searched.
 
 ## 3. Reading
@@ -52,16 +52,17 @@ What it does not have, and what follows:
 
 | Mojo | Tsonic |
 | --- | --- |
-| `Int`, `UInt` | `int64`, `uint64` on the platforms that Mojo has |
+| `Int`, `UInt` | `int64`, `uint64`, as an input for reading, an owned input or a result. They are other types than `Int64` and `UInt64`, so the value is converted, which costs nothing. Behind `mut` and inside another type, such as `List[Int]`, there is no conversion, and the function is left out. |
 | `Int8` … `UInt64`, `Float32`, `Float64`, `Bool` | the same types |
-| `String`, `StringSpan` | `string`. The text is passed without a copy, because both sides use `String`. |
-| `Optional[T]` | `T \| null` |
+| `String` | `string`, without a copy |
+| `StringSpan` | `string` as an input for reading: a view of our text. As a result the text is copied at once, so nothing is lent. |
+| `Optional[T]` | `T \| null`. As an input for reading only if `T` is a number or a truth value, else as `owned<T \| null>`: our loan of such a union has no `Optional` in memory that could be lent. |
 | `List[T]`, `Span[T, o]`, `Array[T, N]` | `T[]`, `Slice<T>`, `T[N]`, without a copy |
 | input without a word, `mut`, `var`, `deinit self` | read, `mut<T>`, `owned<T>`, `owned<T>` |
 | `ref` with open mutability | two overloads |
 | `out` | the result |
 | `ref[a] T` as a result | `borrow<T, a>` or `mut<T, a>`; a copy for a number |
-| parameter `T: A & B` | `T extends …` if every bound has a form |
+| parameter `T: A & B`, `where conforms_to(T, A)` | `T extends …` if every bound has a form. `Copyable` is `Copyable` of the language ([part 2](02-values.md#10-copies)). `Movable` and `Deinitable` are not written in the declaration. |
 | parameter `N: Int` | `N extends comptime<int64>` |
 | inferred parameter | not written by the caller |
 | default value | an overload without this input |
@@ -73,7 +74,9 @@ What it does not have, and what follows:
 | `enum` | a class with constants, or a union of one class for each case if it has data |
 | `DType`, `SIMD` with more than one element, a condition without a form, a type that cannot be moved, `async` | left out |
 
-**No conversion copies.** Both sides have the same types, so an input is lent or moved and no code of a library runs for it.
+**Conversions.** Apart from `Int`, `UInt` and `StringSpan` both sides have the same types, so an input is lent or moved, and no code of a library runs for it.
+
+**The type for a parameter.** A bound of Mojo can ask for more than the declaration in Tsonic says. For each closed call `selection/links` compares the traits that the parameter needs with those of the type: `Copyable` with `Program.copies`, `Deinitable` with the groups of [part 3](03-loans-and-releases.md#7-releases), because a planned type does not have it. A type that lacks one is MOJO_LINK at the call, in `check` as in `build`.
 
 **Categories.**
 
@@ -161,19 +164,19 @@ A link has the package, the module, the owner, the name, the parameters that hav
 
 This chose correctly between four overloads, also where one of them is generic (P16). It costs nothing after optimization. For a method and for a function with parameters, the parameters are written, `each[T=String, N=3]`, and the inputs get their exact type. If two overloads of the library would still fit equally, `libraries/links` finds this from the full list of overloads, and the function is left out.
 
-**Access.** A link states for each input whether it is for reading or for change. Only `weaken` may stand between the program and the library, never the other direction (rule G2). An input for reading of which a loan is returned gets the place and not a value, because Mojo passes small types by value ([part 3](03-loans-and-releases.md#3-which-form-a-loan-gets)).
+**Access.** A link states for each input whether it is for reading or for change. Only `weaken` may stand between the program and the library, never the other direction (rule G2). The result of a function that lends a number is read at once ([part 3](03-loans-and-releases.md#3-which-form-a-loan-gets)).
 
 **A function as an input** is a closure of Mojo that calls our function value:
 
     var called = value.bare()
-    def step(n: Int) {var called}:
-        called.call(n)
+    def step(n: Int) {var called, mut loop}:
+        called.call(loop, Int64(n))
     each(items, step)
     keep(value)
 
 - Mojo 1.3.0 warns if a closure captures a value whose type has a wildcard, because it does not keep the value behind it alive. A closure without the last line read a text that was already destroyed, and the address checker said nothing (P25).
-- So the closure captures a copy of the two pointers with an untracked origin, and `keep(value)` after the call uses the function value once more. The environment and everything that it refers to then live until the call has ended. This ran with the address checker, without a warning (P25).
-- If the function may be kept by the library, it owns its environment. Then the environment is a block that the closure owns, with a destructor that releases it.
+- So the closure captures a copy of the two pointers of the function value with an untracked origin, and `keep(value)` after the call uses the function value once more. The environment and everything that it refers to then live until the call has ended. This ran with the address checker, without a warning (P25).
+- If the function may be kept by the library, it owns its environment. Then the environment is a block that the closure owns, with a destructor that releases it, and the closure has a pointer to the loop, which ends after everything else on its thread.
 
 **Errors** are in [part 4](04-functions.md#11-errors).
 
@@ -181,7 +184,7 @@ This chose correctly between four overloads, also where one of them is generic (
 
 `render.mojo` beside `render.ts` implements its external declarations.
 
-- The command runs `mojo doc` for this file and compares each declaration with the function: name, conventions, types, `raises`. A difference, a missing file or a missing function is MOJO_LINK at the declaration.
+- The command runs `mojo doc` for this file in `describe`, together with that of the packages. The backend compares each declaration with the function: name, conventions, types, `raises`. A difference, a missing file or a missing function is MOJO_LINK at the declaration.
 - The rules of the author are in `render.rules.json`, as part 14 of the specification says.
 - The file uses ordinary types of Mojo, those of [section 5](#5-forms). It can import the runtime for one purpose, to give a result later: `Pending` for the result and `Sender` for the other thread ([part 5](05-tasks-and-threads.md#9-results-from-other-threads)).
 - `mojo build` compiles it in place, through the link to its folder ([part 1](01-output.md#9-files-of-a-build)).
@@ -218,7 +221,7 @@ The functions are those of the [guide](https://github.com/tsoniclang/tsonic/blob
 
 **Example.** `import { each } from "shapes"` with the function
 
-    def each[T: Copyable, //, N: Int](items: List[T], mut count: Int, var last: T) where conforms_to(T, Deinitable)
+    def each[T: Copyable, //, N: Int](items: List[T], mut count: Int64, var last: T) where conforms_to(T, Deinitable)
 
 gives
 
@@ -227,7 +230,7 @@ gives
     facts  fails no; thread program; count writes replace; items, count escape no; last keeps yes;
            requires a text, because nobody has stated that the call needs nothing
 
-and the call `each<string, 3>(names, n, "c")`, inside of `unsafe`, becomes `each[T=String, N=3](names, n, String("c"))`.
+and the call `each<string, 3>(names, n, "c")`, inside of `unsafe`, becomes `each[T=String, N=3](names, n, String("c"))`. `each<Point, 3>` is accepted for a class `Point` that implements `Copyable`, and refused with MOJO_LINK if `Point` has a hook, because Mojo cannot release it by itself. With `mut count: Int` the function would be left out.
 
 ## 12. Tests
 
@@ -238,4 +241,6 @@ and the call `each<string, 3>(names, n, "c")`, inside of `unsafe`, becomes `each
 | two versions of a package, a package without the function, another content than described | libraries |
 | a function of the program as an input: called during the call, kept, with a text as a capture, with a failure | libraries, with the address checker |
 | a native file with a wrong convention, type or `raises`, and one that gives its result later | programs |
+| a parameter with `Copyable` and `Deinitable`, called with a number, a text, a class with a copy, one without, and one with a hook | libraries |
+| `Int` as an input, a result, behind `mut` and in a list; a `StringSpan` as a result; `Optional` as an input | libraries |
 | the shared compiler accepts every declaration that the reader makes for the package `std` | libraries |

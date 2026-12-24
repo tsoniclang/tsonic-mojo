@@ -66,7 +66,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         release.ts            which types Mojo releases by itself (not written yet)
         suspended.ts          whether the frame of a task or a sequence lies in place or in a block (not written yet)
         type.ts               the type of Mojo for a closed type
-        union.ts              tag, size and arms of a union (not written yet)
+        union.ts              tag, size and arms of a union and of its loan (not written yet)
         view.ts               the tables of interface values (not written yet)
       selection/              what is emitted, into which file, under which name
         diagnostic.ts         why a program cannot be emitted
@@ -217,10 +217,11 @@ An answer that is the same for every backend is given by the shared compiler. No
 | which temporaries can be written at their use, and which operations are left out | `lateNesting`, `spares` | `emit/source` |
 | what lives across a suspension | `live` | `emit/suspend` |
 | from where a loan can come and what is done through it | `LoanFlow` | `layout/loan` |
-| the sources and the last use of a loan in one body | `LoanSources` | `emit/grant` |
 | functions behind an interface | `delivery`, `interfaceLayout` | `layout/view` |
 | external operations | `externals` with ids | `selection/links` |
 | what an export needs | `Reach` | `selection/modules` |
+| the function that starts the program, the functions for callers outside | `main`, `entries` | `selection/exports`, `project/start` |
+| constants of a module and their names, every constant value | `moduleConstants`, `constants` | `selection/names`, `emit/constant` |
 | places in the source | `site`, `position` | `selection/diagnostic`, `emit/failure` |
 
 The answers of the table "Answers that the next backends need" in [part 0 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md#answers-that-the-next-backends-need) come from there as well. Which piece of work waits for which of them is in [work.md](../../work.md#3-wishes-for-the-shared-compiler).
@@ -250,7 +251,7 @@ One `Tree` for each output module: rows that refer to each other by position, li
           var x: Int32
           var y: Int32
 
-  The decorator is fixed syntax in Mojo 1.3.0. It is printed literally, and a function with the same name can stand beside it. `Movable` is a name of the prelude, so it is imported under another name where the module hides it. `Copyable` is never added ([part 2](02-values.md#10-copies)).
+  The decorator is fixed syntax in Mojo 1.3.0. It is printed literally, and a function with the same name can stand beside it. `Movable` is a name of the prelude, so it is imported under another name where the module hides it. `Copyable` is added if the language can copy the type ([part 2](02-values.md#10-copies)).
 - The module pass declares all bindings before the first import is written, so a type can be used before its definition.
 - **Warnings.** The output adds none of its own: a result that is not used is written `_ = …`. Mojo also warns about three things that the source itself says: a value that is stored and never read, a constant condition, and an operand behind one. The output keeps them, because it is a translation and not an optimizer. The tests refuse every other warning.
 - **Depth.** Mojo takes expressions nested 1000 deep. `emit` gives a part a name at depth 100.
@@ -263,7 +264,7 @@ One `Tree` for each output module: rows that refer to each other by position, li
 - A name of the program can hide a name of Mojo's prelude, such as `List`. Then the printer imports the hidden name under a free one, only in this module.
 - **Between modules.** Mojo has no name for an export that differs from the name of the function. So `selection/names` gives every function and constant of a module its name before any module is written. The printer gives the definition exactly this name and moves everything else out of its way.
 - **A function without a name in the source**, such as one made by `code`, gets the name of the function that contains it, with a number.
-- **Records and unions** have no name in the source. They are structs of `tsonic_types.mojo` ([section 9](#9-files-of-a-build)): `Record_1`, `Union_1`, numbered in the order of `types()`. A comment above each struct has its type as the source writes it.
+- **Records and unions** have no name in the source. They are structs of `tsonic_types.mojo` ([section 9](#9-files-of-a-build)): `Record_1`, `Union_1`, numbered in the order of `types()`. `Loan_1` is the loan for reading of `Union_1`. A comment above each struct has its type as the source writes it.
 - **The module of the language**, which has `Indexed` and has an empty path in `Program`, becomes `tsonic_program/tsonic_language.mojo`.
 
 ## 7. Runtime
@@ -279,18 +280,19 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `failure`, `number_text`, `unicode` |
 | `position` | `Position` and its functions | `text`, `failure` |
 | `block` | `Box`: a block with one owner; make, take, free | |
-| `place` | `lend`, `lendmut`, `base`, `basemut`, `weaken`: the only functions that make a loan. `take` and `replace` for a place that Mojo does not follow. | |
+| `place` | `lend`, `lendmut`, `base`, `basemut`, `weaken`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `take` and `replace` for a place that Mojo does not follow. | |
 | `list` | remove, resize, release of a list of planned elements, taking elements out for a pattern | `failure`, `place` |
 | `slice` | checked part, split, exchange | `failure` |
 | `map` | `OrderedMap`, used by `Map` and `Set`, with its cursor | `list`, `failure` |
-| `function` | function values, the head of an environment in a block | `block` |
+| `function` | function values, the head of an environment, `known` and `knownmut` for the pointer in a function value or an interface value | `block`, `loop`, `failure` |
 | `shared` | `Shared`, `Weak`, with atomic or plain counts | `block` |
 | `mutex` | lock, guard, the failure if the owner locks again | `failure` |
-| `loop` | `Loop`, `Token`, the inbox, `Sender` for native code | `block` |
+| `loop` | `Loop`, `Token`, the inbox, the constants that are made once, `Sender` for native code | `block` |
 | `task` | `Task` in a block, `Pending` | `loop`, `failure` |
 | `sequence` | `Sequence` and `AsyncSequence` in a block | `loop`, `failure` |
 | `unknown` | `Unknown` and its questions | `number_text` |
 | `pattern`, `pattern_steps`, `pattern_search` | [part 4](04-functions.md#13-regular-expressions) | `text`, `position`, `unicode`, `list`, `failure`, `sequence` |
+| `pattern_reader` | the reader of patterns of the shared compiler, translated by this backend into `dist`. It is no file of `src`. Only `new RegExp` needs it. | `text`, `list`, `failure` |
 
 - A file knows no type of a program. Functions that depend on a type get it as a parameter.
 - Not in the runtime: files, output, time, starting a thread. A program gets them from a library.
@@ -310,7 +312,7 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 
 - **What is emitted** is what `Reach` finds from the exports. A function that nobody needs has no link and no text.
 - **An application** exports only `main`. Everything about its start is in [part 5](05-tasks-and-threads.md#11-an-entry-that-waits).
-- **A library as output** is a package of Mojo: the exported functions are in `tsonic_program/<package>/__init__.mojo` under their names. Their inputs have the types of [part 2](02-values.md).
+- **A library as output** is a package of Mojo: the exported functions are in `tsonic_program/<package>/__init__.mojo` under their names. Their inputs have the types of [part 2](02-values.md) and the loans of [part 3](03-loans-and-releases.md#3-which-form-a-loan-gets).
 - **Files for a target** (`name.mojo.ts`), private modules (`internal`), ambient modules and installed Tsonic packages are finished in the shared compiler and its command. `Program` has only the module that is in force. The key of a module says which file it came from, and `site` gives that file for a message. The path of the output has the logical name, without `.mojo`.
 - **A link** has the module, the name, the parameters that have to be written, the native type of each input, and a conversion for each input and the result ([part 6](06-libraries.md#7-links-and-calls)).
 

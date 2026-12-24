@@ -29,7 +29,7 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 
 ## 3. New packages
 
-`tsonic-mojo new` writes `tsonic.json`, `src/main.ts` or `src/index.ts`, and `pixi.toml` with the channels of Mojo and the pinned version. The shared command decides which of them are written and leaves files alone that exist.
+`tsonic-mojo new` writes `tsonic.json`, `src/main.ts` or `src/index.ts`, `pixi.toml` with the channels of Mojo and the pinned version, and the settings for an editor: a `tsconfig.json` with `"moduleSuffixes": [".mojo", ""]`, so that the editor opens the files of this target ([part 13, section 4](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md)). The shared command decides which of them are written and leaves files alone that exist.
 
 ## 4. Check and build
 
@@ -37,12 +37,12 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 | --- | --- |
 | `name`, `program`, `ending` | `mojo`, `tsonic-mojo` with its version, `.mojo` |
 | `configure` | the fields of section 2 |
-| `installed` | the packages in the lock file of pixi, with their folders |
-| `describe` | runs `mojo --version` and `mojo doc` once, for the packages that something is imported from |
-| `emit` | links, native files, the backend, the files of the output |
+| `installed` | the direct dependencies of the package that asks, with their versions and folders. For the package of the command these are the names in `pixi.toml`, for an installed one those that its row in the lock file of pixi depends on. |
+| `describe` | runs `mojo --version` once, and `mojo doc` once for each package that something is imported from and for each native file. No other function starts a tool. |
+| `emit` | links, the comparison of the native files with their declarations, the backend, the files of the output |
 | `created` | the files of section 3 |
 
-- **`check`** ends after the findings. It writes nothing.
+- **`check`** does the same as `build`, also `emit`, and looks at the place of the output. It writes nothing. So both find the same.
 - **`build`** writes the folder of [part 1](01-output.md#9-files-of-a-build), with a link to the native files of each package (`output.link`), and never starts `mojo build` (rule B1).
 - **The next step.** The target gives the whole line for `mojo build` with `output.next`, and the command prints it. There is no command that prints only the options.
 
@@ -79,7 +79,9 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 | Proof | Group |
 | --- | --- |
 | packages that `check` and `build` accept and refuse; the files, the messages, the exit code; the printed line builds the program | command |
-| `new` in an empty folder, and in one with a `pixi.toml` | command |
+| `new` in an empty folder, and in one with a `pixi.toml` or a `tsconfig.json` | command |
+| an installed package imports a package that only the application depends on: refused | command |
+| every finding of `build` comes from `check` too, such as a function that is missing in a native file | command |
 | another version of Mojo is refused | command |
 | The finished command is installed in a new folder in which `node` and `npm` cannot be found. It builds a program that uses `std` and a small package from pixi, and the program gives the expected output. That the compiler can compile itself does not show this. | command |
 | the compiler that Mojo built gives the same output as the one on Node | command |

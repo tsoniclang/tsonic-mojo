@@ -59,12 +59,15 @@ The [tests](lld/08-tests.md) are part 8.
 | releases that a program can see | a struct with `not Deinitable` and the printed plan of `Program` | Mojo releases after the last use and not at the end of the scope, which would be too early (P1) | [3](lld/03-loans-and-releases.md#7-releases) |
 | all other values | released by Mojo | nobody can see when | [3](lld/03-loans-and-releases.md#7-releases) |
 | a loan as an input | a reference: `x: T`, `mut x: T` | native | [3](lld/03-loans-and-releases.md#3-which-form-a-loan-gets) |
-| a loan in a variable, a field, a capture, a result | a `Pointer` with a wildcard origin, one for reading and one for change | exact origins refuse programs that are proved, such as `swap(row[i], row[j])`. The machine code is the same (P8). | [3](lld/03-loans-and-releases.md#2-the-forms-of-a-loan) |
+| a loan for reading of a number | the value | nobody can change the place meanwhile, and a number has no address that a program can see | [3](lld/03-loans-and-releases.md#3-which-form-a-loan-gets) |
+| a loan for reading of a union | the union of the loans of its arms: a tag and a pointer to the arm, `Optional[Pointer[V]]` for `V \| null` | A loan of `A` becomes one of `A \| B` without a copy, so the object keeps its address (P26). | [3](lld/03-loans-and-releases.md#4-loans-of-unions) |
+| any other loan in a variable, a field, a capture, a result | a `Pointer` with a wildcard origin, one for reading and one for change | exact origins refuse programs that are proved, such as `swap(row[i], row[j])`. The machine code is the same (P8). | [3](lld/03-loans-and-releases.md#2-the-forms-of-a-loan) |
 | absence | `Optional` | native | [2](lld/02-values.md#4-absence-and-unions) |
 | errors | `raises Failure` | a typed error of Mojo | [4](lld/04-functions.md#11-errors) |
 | `await` of a task that has ended | the body goes on at once | native, and faster than a queue: 25 to 44 ns against 50 ns for five nested functions (P17) | [5](lld/05-tasks-and-threads.md#4-await) |
 | frames | in the frame of the caller if nobody can tell the difference, else in a block | five nested ones in one frame need no block (P17) | [5](lld/05-tasks-and-threads.md#3-where-a-frame-lies) |
-| constant arrays and patterns | `comptime` values in static memory | native | [2](lld/02-values.md#11-constants) |
+| constants made of numbers, and patterns | `comptime` values in static memory | native | [2](lld/02-values.md#11-constants) |
+| constants with texts or lists | made once, kept by the loop of the thread | Mojo puts only values without a pointer into static memory (P28) | [2](lld/02-values.md#11-constants) |
 | the runtime | source that is copied | a compiled package works only with one version of Mojo | [1](lld/01-output.md#7-runtime) |
 
 **Forms of our own**
@@ -75,10 +78,10 @@ The [tests](lld/08-tests.md) are part 8.
 | floats as text | `String(x)` | Part 18 of the specification, section 1, fixes the notation. Mojo writes `1e-07` and `100.0` (P4). |
 | `trim`, `upper`, `lower` | the methods of `String` | Part 18 of the specification, section 1: Unicode 17.0 and White_Space. Mojo gives `ασ` for `ΑΣ` and leaves U+00A0 (P4). |
 | division, conversion of floats, `%` of floats | `//`, `Int32(x)`, `%` | VALUES.md fixes them. Mojo rounds down and gives arbitrary numbers for NaN (P4). |
-| `OrderedMap` | `Dict` | Part 18, section 3: gaps are closed. `Dict` also needs values that Mojo can release by itself. |
+| `OrderedMap` | `Dict` | Part 18, section 3: gaps are closed. |
 | unions with a tag | `Variant`, `union` | `Variant` has no test for several arms, and its tag cannot be mapped to a wider union. An arm that cannot be copied cannot be moved out of a `union` (P9), whose layout Mojo calls unstable. |
 | `Box` | `OwnedPointer` | `Optional` of it takes 16 bytes and not 8 (P9) |
-| `Shared`, `Weak` | `ArcPointer` | It cannot own a value with a planned release, and always counts atomically: 3.3 ns for each step up and down (P10). |
+| `Shared`, `Weak` | `ArcPointer` | It cannot release a value whose release can fail, and always counts atomically: 3.3 ns for each step up and down (P10). |
 | function and interface values | closures and traits of Mojo | A closure has a type of its own, so two cannot be stored in one field. A trait has no value that hides its type. |
 | tasks, sequences, the loop | coroutines of Mojo | Their types are private since 1.1.0, and `__async` and `__await` are marked unstable since 1.2.0. Part 9 of the specification, section 6, needs a loop for each thread. |
 | engine for patterns | none exists | Part 19 of the specification fixes what matches. The library of Mojo has no engine. |
@@ -93,12 +96,13 @@ These differences are not reported by Mojo. Each has one owner here and tests of
 | **`a * b + c` is rounded once** by default (P5). VALUES.md says that each operation rounds. | `--fp-mode contract=off`, and the output does not compile without our options | `project/options`, `project/start` |
 | **Memory can be freed while a loan is alive**, if its origin is untracked (P2). | Loans have the wildcard origin, which keeps every value alive while the loan is used. Untracked origins are allowed only inside the runtime and in closures for a library. | `layout/loan` |
 | **Loans with a wildcard are not checked**: neither overlap nor a move of the owner (P18). | rules G1 to G7 before printing | `emit/grant` |
-| **Numbers and pointers are passed by value** also where a loan of them is returned (P18). | such an input is declared with `ref` | `layout/loan` |
+| **Small types are passed by value**, also where a pointer to the input is returned (P18). | A loan of a number is its value, and one of a union is a value too. An input of a type of a library is declared with `ref`. | `layout/loan` |
+| **`store` of an `Atomic` asks for access for change**, which the language does not (P29). | one function of the runtime, only for `Atomic` and `Mutex` | `runtime/place` |
 | **A closure does not keep alive what is behind a wildcard**, and a library function then reads destroyed memory (P25). Mojo warns. | the function value is used once more after the call | `emit/library` |
 | **Division rounds down**, `%` follows it, and a float that does not fit gives an arbitrary integer (P4). | functions in the runtime, checks in place | `emit/number` |
 | **Checks of containers go away** with the option `ASSERT=none` of the user (P20). | the checks of the language are our own | `emit/compute` |
-| **Two versions of a package**: the first one is taken without a message (P16). | the program is refused | `libraries/find` |
-| **There are no variables outside of functions.** | the loop is a hidden input, and constants are `comptime` | `emit/call`, `emit/constant` |
+| **Two versions of a package**: the first one is taken without a message (P16). | the program is refused | `selection/links` |
+| **There are no variables outside of functions.** | the loop is a hidden input, and constants are `comptime` or kept by the loop | `emit/call`, `emit/constant` |
 
 ## 5. Limits and refusals
 
@@ -106,7 +110,7 @@ What the backend cannot translate ends with a code, a message and the place in t
 
 | Code | When | Owner |
 | --- | --- | --- |
-| MOJO_LINK | an external operation has no link or two, its package has changed, a native file does not have the declared function, or two versions of a package are needed | `selection/links` |
+| MOJO_LINK | an external operation has no link or two, its package has changed, a native file does not have the declared function, two versions of a package are needed, or a type lacks a trait that a parameter of a library needs | `selection/links` |
 | MOJO_EXPORT | the selected functions are none, or two have one name in one module | `selection/exports` |
 | MOJO_LIMIT | a type is larger than Mojo allows. No such limit is known today. | `layout` |
 | MOJO_VERSION | the installed Mojo is not the pinned one, or there is none | `command/target` |
