@@ -87,6 +87,8 @@ export function holding(link: mut<Link>, value: ExpressionId, held: Held): Expre
 // The statements of one body while it is written, and its open expressions.
 export class Frame {
     link: mut<Link>;
+    // The loop of the thread, or null if the function does not have it.
+    loop: ExpressionId | null;
     // The operation that is translated.
     current: OperationId;
     // By slot: one more than the expression that stands for it, or zero.
@@ -108,6 +110,7 @@ export class Frame {
 
     constructor(link: mut<Link>, slots: uint32) {
         this.link = link;
+        this.loop = null;
         this.current = new Id<OperationRow>(0);
         this.variables = zeros(slots);
         this.spaces = zeros(slots);

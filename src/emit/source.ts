@@ -20,6 +20,7 @@ function temporary(rows: BodyRows, slot: SlotId): boolean {
 // The body that is translated, with the answers about its slots. Nothing here changes.
 export class Source {
     readonly program: borrow<Program, program>;
+    readonly layout: borrow<Layout, layout>;
     readonly code: borrow<Verified, code>;
     private readonly nesting: Nesting;
     // One more than the place that a loan only names, or zero.
@@ -32,6 +33,7 @@ export class Source {
     constructor(program: Program, layout: Layout, code: Verified) {
         const count = code.body.rows.slots.count();
         this.program = program;
+        this.layout = layout;
         this.code = code;
         this.nesting = lateNesting(layout.contents, code);
         this.names = zeros(count);

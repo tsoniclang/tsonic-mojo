@@ -5,12 +5,13 @@ import { Leave, ReturnExit } from "@core/control";
 import { Inputs, resultOf } from "@core/inputs";
 import type { OperationId, OperationRow } from "@core/operation";
 import { ElementStep, type PlaceId } from "@core/place";
-import { type Continuation } from "@core/release";
+import { type Continuation, Either, type ScopeExit } from "@core/release";
 import { isResult, type Slot, type SlotId, SlotUse } from "@core/slot";
 import { Write } from "@core/transfer";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
 import { type Outline, Spot } from "@program/outline";
 import type { Levels } from "./level.js";
+import type { Releases } from "./releases.js";
 import type { Source } from "./source.js";
 
 // Finds for every slot whether it has a variable, and where that is declared: in the innermost block that contains every
@@ -26,7 +27,7 @@ export class Variables {
     // One for a result slot of which every write is followed by the return.
     private direct: Uint32Vector;
 
-    constructor(source: Source, outline: Outline, levels: Levels) {
+    constructor(source: Source, outline: Outline, levels: Levels, releases: Releases) {
         const rows: borrow<BodyRows> = source.code.body.rows;
         const count = rows.slots.count();
         this.blocks = zeros(count);
@@ -36,6 +37,7 @@ export class Variables {
         this.reads = zeros(count);
         this.direct = zeros(count);
         this.operations(source, levels);
+        for (let position: uint32 = 0; position < source.code.facts.exits.count(); position += 1) this.exit(source, levels, releases, new Id<ScopeExit>(position));
         for (let position: uint32 = 0; position < count; position += 1) if (this.first(source, levels, position)) this.starts.replace(position, 1);
         this.results(source, outline);
     }
@@ -55,6 +57,24 @@ export class Variables {
             const place = source.place(operation.place);
             const root = place.root;
             if (is<Id<Slot>>(root) && place.steps.count === 0) this.write(levels, root, id);
+        }
+    }
+
+    // The releases on a way out use their owners after the operation.
+    private exit(this: mut<Variables>, source: Source, levels: Levels, releases: Releases, id: Id<ScopeExit>): void {
+        const exit = source.code.facts.exits.at(id);
+        const spot = levels.operation(exit.edge.operation);
+        this.list(source, levels, releases, releases.of(exit.releases), spot);
+        this.list(source, levels, releases, releases.of(source.code.facts.operations.at(exit.edge.operation).previous), spot);
+    }
+
+    private list(this: mut<Variables>, source: Source, levels: Levels, releases: Releases, first: uint32, spot: Spot): void {
+        for (let list = first; list !== 0; list = releases.rest(list)) {
+            const step = source.code.facts.releases.at(releases.first(list));
+            if (is<Either>(step)) {
+                this.list(source, levels, releases, releases.of(step.first), spot);
+                this.list(source, levels, releases, releases.of(step.second), spot);
+            } else this.place(source, levels, step.place, spot);
         }
     }
 
