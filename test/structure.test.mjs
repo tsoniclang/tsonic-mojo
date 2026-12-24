@@ -39,7 +39,7 @@ test("the rules refuse a later folder and a stage of the frontend that a program
 });
 
 test("the files are the ones in the design", async () => {
-    const { written, planned, open } = listing(await readFile("docs/design/output.md", "utf8"));
+    const { written, planned, open } = listing(await readFile("docs/design/lld/01-output.md", "utf8"));
     const files = (await Promise.all(folders.map(filesOf))).flat();
     const listed = new Set(written);
     assert.deepEqual(files.filter(file => !listed.has(file) && !open.some(folder => file.startsWith(folder))), [], "not in the design, or still marked as not written");

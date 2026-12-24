@@ -1,0 +1,359 @@
+# 1. Output
+
+From `Program` to the files that `mojo build` reads: `src/tree`, `src/printer`, `src/runtime`, `src/selection` and `src/project`. The form of values is in [part 2](02-values.md), the translation of functions in [part 4](04-functions.md).
+
+## 1. Directory structure
+
+This is the complete list. `test/structure.test.mjs` compares it with the disk in both directions. A planned file has the mark at the end of its line, and the commit that adds the file takes the mark away. A folder without files in this list can contain any.
+
+    src/
+      index.ts                what a caller of the backend can use
+      tree/                   Mojo as data
+        binding.ts            bindings: a wanted name, or none
+        block.ts              the statements of a block
+        expression.ts         expressions
+        intrinsic.ts          names of Mojo and its library that generated code uses
+        item.ts               items of a module: import, struct, function, constant
+        literal.ts            numbers, texts, truth values
+        operator.ts           operators
+        precedence.ts         binding strength
+        routine.ts            inputs with their conventions, result, error, body
+        rows.ts               rows of one type with lists of them
+        run.ts                a list in the pool of one row type
+        statement.ts          statements
+        tree.ts               one output module
+        type.ts               types of Mojo with their arguments and origins
+      printer/                the only place that produces text
+        code.ts               expressions, statements and functions
+        module.ts             imports and items
+        names.ts              the final name of each binding
+        numbers.ts            numeric literals
+        strength.ts           where parentheses are needed
+        types.ts              types (not written yet)
+        words.ts              reserved words, identifiers in backticks, quoting
+        writer.ts             the growing text with its indentation
+      runtime/                modules that a program gets if it uses them
+        block.mojo            a block with one owner (not written yet)
+        catalog.ts            the list of all functions and types of the runtime
+        failure.mojo          the error of the language
+        files.ts              the runtime files that the output uses
+        function.mojo         function values (not written yet)
+        list.mojo             what a list needs beside those of Mojo (not written yet)
+        loop.mojo             the loop of a thread (not written yet)
+        map.mojo              the map in the order of its keys (not written yet)
+        mutex.mojo            lock and guard (not written yet)
+        number.mojo           division, conversions, checked arithmetic
+        number_text.mojo      numbers as text, and back (not written yet)
+        pattern.mojo          `RegExp`, `Match` and their operations (not written yet)
+        pattern_search.mojo   the search of a pattern in a text (not written yet)
+        pattern_steps.mojo    from the text of a pattern to its steps (not written yet)
+        place.mojo            the functions that make a loan (not written yet)
+        position.mojo         places in a text (not written yet)
+        sequence.mojo         sequences in a block (not written yet)
+        shared.mojo           `Shared` and `Weak` (not written yet)
+        slice.mojo            parts of a list (not written yet)
+        task.mojo             tasks in a block, results from native code (not written yet)
+        text.mojo             operations on texts
+        unicode.mojo          tables of Unicode 17.0 (not written yet)
+        unknown.mojo          values of a library without a type (not written yet)
+      layout/                 how values and loans are represented
+        box.ts                classes that contain themselves, and where the pointer is (not written yet)
+        class.ts              the struct of a class or a record: fields, traits (not written yet)
+        counts.ts             whether the owners of a `Shared` are counted atomically (not written yet)
+        environment.ts        the environment of each closure: in the frame or in a block (not written yet)
+        layout.ts             the answers of all files
+        loan.ts               the form of each loan, and which types contain one (not written yet)
+        release.ts            which types Mojo releases by itself (not written yet)
+        suspended.ts          whether the frame of a task or a sequence lies in place or in a block (not written yet)
+        type.ts               the type of Mojo for a closed type
+        union.ts              tag, size and arms of a union (not written yet)
+        view.ts               the tables of interface values (not written yet)
+      selection/              what is emitted, into which file, under which name
+        diagnostic.ts         why a program cannot be emitted
+        exports.ts            the functions that a caller of the output can use
+        links.ts              external operations and what implements them
+        modules.ts            which module becomes which file
+        names.ts              the name of each function and constant in its module
+        native.ts             native files and how the output names them (not written yet)
+        options.ts            what the caller selects
+        taken.ts              the names that are taken in several places
+      emit/                   from operations to the tree
+        array.ts              fixed arrays from their elements (not written yet)
+        body.ts               one body, operation by operation
+        build.ts              classes, records, absence (not written yet)
+        call.ts               calls: inputs, conventions, results
+        closing.ts            closing a frame that waits (not written yet)
+        closure.ts            environments and function values (not written yet)
+        compute.ts            arithmetic, comparisons and tests as an operation
+        constant.ts           constants in place and of a module
+        control.ts            branches and loops
+        expression.ts         short names for making rows of the tree
+        failure.ts            whether an operation can fail
+        flags.ts              owners that are there only on some ways (not written yet)
+        frame.ts              the state of one body: names, open expressions, statements
+        grant.ts              checks the rules for loans in a finished body (not written yet)
+        iterate.ts            the step of a loop over a value (not written yet)
+        level.ts              the blocks of the output, and the innermost one around two operations
+        library.ts            calls of a Mojo library with their conversions (not written yet)
+        link.ts               names from other modules, and the imports they need
+        list.ts               operations of lists and slices (not written yet)
+        map.ts                operations of maps and sets (not written yet)
+        module.ts             one output module
+        number.ts             arithmetic, comparison, conversion and their checks
+        operand.ts            an operand at its use, or a name before
+        parts.ts              taking a record, an array or a list apart (not written yet)
+        pattern.ts            operations of patterns (not written yet)
+        place.ts              a place as an expression of Mojo
+        protect.ts            written `try`, `catch`, `finally` (not written yet)
+        release.ts            lists of releases, the release function of a type (not written yet)
+        resume.ts             the way back to a point of suspension (not written yet)
+        shared.ts             `Shared`, `Weak`, `Atomic`, `Mutex` (not written yet)
+        source.ts             the body that is translated, with the answers about its slots
+        struct.ts             the struct of a class, a record or a union with its functions (not written yet)
+        suspend.ts            the frame of a task or a sequence (not written yet)
+        text.ts               texts from parts, operations on texts
+        transfer.ts           moves, copies, loans, stores
+        union.ts              tests of an arm, a value in a wider union (not written yet)
+        unknown.ts            operations of `Unknown` (not written yet)
+        variable.ts           where the variable of each slot is declared
+        view.ts               interface values (not written yet)
+      project/                from modules to files
+        emission.ts           the order of the steps, and the result
+        files.ts              a generated file, a link to a folder
+        manifest.ts           the data of `manifest.json` (not written yet)
+        options.ts            the options that `mojo build` has to get
+        start.ts              `start.mojo`
+    libraries/                reading Mojo packages, beside src
+      describe.ts             the answer to the shared compiler (not written yet)
+      document.ts             what `mojo doc` gives, as rows (not written yet)
+      find.ts                 from a name to a package on the disk (not written yet)
+      forms.ts                the form of a type of Mojo in Tsonic (not written yet)
+      homes.ts                the module and the id of each declaration (not written yet)
+      links.ts                the exact function behind each description (not written yet)
+      signatures.ts           the text of a type, an origin and a condition as a tree (not written yet)
+      standard.ts             functions of Mojo's own library that need nothing, each with its source (not written yet)
+      tool.ts                 what the reader needs from the computer: run `mojo doc`, read a file (not written yet)
+      tool.mjs                the same functions on Node, only for building (not written yet)
+      tool.mojo               the same functions in the finished command (not written yet)
+      tool.rules.json         the statements about them (not written yet)
+    compiler/
+      target.d.ts             the declarations of what `src/index.ts` exports, for a caller in JavaScript
+    scripts/                  building with the released compiler
+      build.mjs               builds `dist`
+      target-sources.mjs      the modules of `src`, and the four functions on text that have no body
+      target.mjs              what the build of the shared compiler has to know about this package
+      unicode.mjs             writes `unicode.mojo` from the tables of the shared compiler (not written yet)
+    command/
+      create.ts               the files of `new` (not written yet)
+      describe.ts             the answers of the reader as calls of the shared command (not written yet)
+      links.ts                the links of the reader as calls of the backend (not written yet)
+      main.ts                 `tsonic-mojo`: makes the target and runs the shared command (not written yet)
+      manifest.ts             the text of `manifest.json` (not written yet)
+      settings.ts             the fields of `mojo` in `tsonic.json` (not written yet)
+      target.ts               the class that implements `Target` (not written yet)
+    test/
+      architecture/
+        rules.ts              the rules of sections 1 and 2 for the shared architecture test
+      structure.test.mjs
+      output.test.mjs         the text of small bodies
+      output/
+      layout.test.mjs         the form of each type (not written yet)
+      runtime.test.mjs        builds and runs the tests of the runtime
+      runtime/                tests in Mojo, one for each file of the runtime
+      programs.test.mjs       whole programs
+      programs/               one folder for each program: sources, expected output, order of releases
+      cases.test.mjs          the shared cases with calls
+      pending.txt             sorted names of shared programs that need what is not built
+      libraries.test.mjs      (not written yet)
+      libraries/              small Mojo packages, their descriptions; calls at the limits for `standard.ts`
+      command.test.mjs        packages that the command builds (not written yet)
+      command/
+      cost.test.mjs           ours against Mojo written by hand
+      cost/
+      support/
+        blocks.c              counts blocks of the heap
+        build.mjs             `mojo build` with limits for memory, time and processes
+        join.mjs              many cases as one program
+        program.mjs           compiles the sources of a folder and writes the output
+
+No authored file is longer than 600 lines, and 500 is preferred. A file is split by its subjects and not at a number of lines. `unicode.mojo` is generated and has its data in few long rows.
+
+## 2. Imports
+
+The folders have one order: tree, runtime, printer, layout, selection, emit, project. A folder imports only from earlier ones, and no file imports in a circle.
+
+| Folder | Reads of the shared compiler |
+| --- | --- |
+| `tree`, `printer` | `base`, `platform` |
+| `runtime` | `base` |
+| `layout`, `selection`, `emit`, `project` | `Program` and what its rows refer to |
+| `libraries` | `base`, `platform` |
+| `command` | the shared command, `src/index.ts`, `libraries` |
+
+- `tree` and `printer` do not know Tsonic.
+- `libraries` imports nothing from `src`, and `src` nothing from it. `command` is the only place that knows both.
+- No file of `src` contains the name of a library or compares a name of the program with a text.
+- Every name of Mojo or its library stands in `tree/intrinsic` or in the runtime. So a new version of Mojo is one place to change.
+
+The order of the folders is that of what one may use. The steps of a build run in another order, which is in [section 9](#9-files-of-a-build).
+
+## 3. What is read from Program
+
+An answer that is the same for every backend is given by the shared compiler. No file here repeats one.
+
+| Question | Answer in Program | Read by |
+| --- | --- | --- |
+| functions, closures, their inputs, results, slots | `instances`, `closure`, signatures | `emit/body`, `emit/source` |
+| operations and blocks, in their order | core, `written`, `Outline` | `emit` |
+| one number for each body and slot | `BodyList`, `SlotSpace` | `layout/loan`, `emit/grant` |
+| fields of a class or a record, arms of a union, elements | `classLayout`, `recordLayout`, types | `layout` |
+| which loans, functions and interface values a type contains; types that contain themselves | `TypeContents`, `group` | `layout/loan`, `layout/box` |
+| whether a value can be copied | `copies` | `layout/release`, `emit/union` |
+| what a release does | `cleanup` | `layout/release`, `emit/release` |
+| when what is released | `exits`, `replaced`, `continuations`, `flags` | `emit/release`, `emit/flags` |
+| what can fail, and what ends | `fails`, `completes` | `emit/failure`, `emit/control` |
+| which temporaries can be written at their use, and which operations are left out | `lateNesting`, `spares` | `emit/source` |
+| what lives across a suspension | `live` | `emit/suspend` |
+| from where a loan can come and what is done through it | `LoanFlow` | `layout/loan` |
+| the sources and the last use of a loan in one body | `LoanSources` | `emit/grant` |
+| functions behind an interface | `delivery`, `interfaceLayout` | `layout/view` |
+| external operations | `externals` with ids | `selection/links` |
+| what an export needs | `Reach` | `selection/modules` |
+| places in the source | `site`, `position` | `selection/diagnostic`, `emit/failure` |
+
+The answers of the table "Answers that the next backends need" in [part 0 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md#answers-that-the-next-backends-need) come from there as well. Which piece of work waits for which of them is in [work.md](../../work.md#3-wishes-for-the-shared-compiler).
+
+## 4. Tree
+
+One `Tree` for each output module: rows that refer to each other by position, lists in a pool. `emit` creates bindings with the name that the program has, or none. It never makes a name.
+
+| Kind | Rows |
+| --- | --- |
+| expression | reference, intrinsic, literal, member, element, call with type arguments, unary, binary, choice (`a if c else b`), move (`x^`), list |
+| statement | evaluate, discard (`_ =`), declare (`var x: T`, `var x: T = …`), assign, return, raise, if, while, break, continue, try with one `except`, the check of a name given with `-D` |
+| type | name with arguments, function type, origin parameter, wildcard |
+| item | import, struct with parameters, traits, fields and functions, function, `comptime` constant |
+
+**A struct** is `StructItem(binding, fields)` with a run of `StructField(name, type)` in `Tree.fields`. The run follows the order of the fields also if other rows come between them in the pool. The name of a field is that of the member and takes no name of the module. The emitter supplies one byte for a class without fields ([part 2](02-values.md#3-classes-and-records)), so an empty run is an internal error. The other parts of a struct are rows of their own: origin parameters, traits, `not Deinitable`, functions.
+
+## 5. Printer
+
+- Indentation of four spaces, one statement on a line, parentheses only where they are needed. `mojo format` is not run: it would add a tool to step 1 and changes nothing in the meaning.
+- **A comparison inside another one always has parentheses.** `a < b < c` compares twice in Mojo.
+- **A literal has no type of its own** and is exact without a limit, so `emit` gives one of two literals a type: `Int32(1) + 2`.
+- **A struct without planned releases** is printed with `@fieldwise_init` and the trait `Movable`:
+
+      @fieldwise_init
+      struct Point(Movable):
+          var x: Int32
+          var y: Int32
+
+  The decorator is fixed syntax in Mojo 1.3.0. It is printed literally, and a function with the same name can stand beside it. `Movable` is a name of the prelude, so it is imported under another name where the module hides it. `Copyable` is never added ([part 2](02-values.md#10-copies)).
+- The module pass declares all bindings before the first import is written, so a type can be used before its definition.
+- **Warnings.** The output adds none of its own: a result that is not used is written `_ = …`. Mojo also warns about three things that the source itself says: a value that is stored and never read, a constant condition, and an operand behind one. The output keeps them, because it is a translation and not an optimizer. The tests refuse every other warning.
+- **Depth.** Mojo takes expressions nested 1000 deep. `emit` gives a part a name at depth 100.
+
+## 6. Names
+
+- The spelling of the program stays. A reserved word is written in backticks. `union`, `enum` and `guard` are reserved since 1.3.0.
+- A name that is taken gets a number: `value_1`. An overloaded function gets one after the first, because Mojo would otherwise choose again between them. A closed instance of a generic function is a function of its own: `first`, `first_1`.
+- `main` is taken in every module except the start file. Mojo sees the start of a program in it wherever it stands, and does not let it raise a `Failure`.
+- A name of the program can hide a name of Mojo's prelude, such as `List`. Then the printer imports the hidden name under a free one, only in this module.
+- **Between modules.** Mojo has no name for an export that differs from the name of the function. So `selection/names` gives every function and constant of a module its name before any module is written. The printer gives the definition exactly this name and moves everything else out of its way.
+- **A function without a name in the source**, such as one made by `code`, gets the name of the function that contains it, with a number.
+- **Records and unions** have no name in the source. They are structs of `tsonic_types.mojo` ([section 9](#9-files-of-a-build)): `Record_1`, `Union_1`, numbered in the order of `types()`. A comment above each struct has its type as the source writes it.
+- **The module of the language**, which has `Indexed` and has an empty path in `Program`, becomes `tsonic_program/tsonic_language.mojo`.
+
+## 7. Runtime
+
+The runtime is copied as source, not compiled in advance. A compiled package works only with the exact version of the compiler that made it, and the files that are used add little to the compile time. `runtime/catalog` lists every function and type with its file, and which files that file needs. `runtime/files` collects what an output uses. So a program without maps does not contain `map.mojo`.
+
+| File | Owns | Needs |
+| --- | --- | --- |
+| `failure` | `Failure`: text, place in the source; the functions that raise the failures of the language | |
+| `number` | division and remainder toward zero, remainder of floats, conversions with a check, checked arithmetic, shifts | `failure` |
+| `number_text` | text of each number type, `parse` | |
+| `unicode` | tables of Unicode 17.0: white space, case, properties | |
+| `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `failure`, `number_text`, `unicode` |
+| `position` | `Position` and its functions | `text`, `failure` |
+| `block` | `Box`: a block with one owner; make, take, free | |
+| `place` | `lend`, `lendmut`, `base`, `basemut`, `weaken`: the only functions that make a loan. `take` and `replace` for a place that Mojo does not follow. | |
+| `list` | remove, resize, release of a list of planned elements, taking elements out for a pattern | `failure`, `place` |
+| `slice` | checked part, split, exchange | `failure` |
+| `map` | `OrderedMap`, used by `Map` and `Set`, with its cursor | `list`, `failure` |
+| `function` | function values, the head of an environment in a block | `block` |
+| `shared` | `Shared`, `Weak`, with atomic or plain counts | `block` |
+| `mutex` | lock, guard, the failure if the owner locks again | `failure` |
+| `loop` | `Loop`, `Token`, the inbox, `Sender` for native code | `block` |
+| `task` | `Task` in a block, `Pending` | `loop`, `failure` |
+| `sequence` | `Sequence` and `AsyncSequence` in a block | `loop`, `failure` |
+| `unknown` | `Unknown` and its questions | `number_text` |
+| `pattern`, `pattern_steps`, `pattern_search` | [part 4](04-functions.md#13-regular-expressions) | `text`, `position`, `unicode`, `list`, `failure`, `sequence` |
+
+- A file knows no type of a program. Functions that depend on a type get it as a parameter.
+- Not in the runtime: files, output, time, starting a thread. A program gets them from a library.
+- Storage that can be empty is `MaybeUninit` of Mojo. There is no type of our own for it.
+
+## 8. Selection
+
+| File | Owns | Excludes |
+| --- | --- | --- |
+| `options` | what the caller selects: an application or a library, exports, links | whether it is valid |
+| `diagnostic` | the codes and texts of what this target refuses, with the place | |
+| `exports` | the functions that a caller of the output can use | |
+| `links` | exactly one link for each external operation that is reached, with the same package, content and form | calling it |
+| `native` | the folder and the module of each native file | its contents |
+| `modules` | the path of each output module, and what is defined in it | names inside |
+| `names`, `taken` | the name of each function and constant in its module | names inside a function |
+
+- **What is emitted** is what `Reach` finds from the exports. A function that nobody needs has no link and no text.
+- **An application** exports only `main`. Everything about its start is in [part 5](05-tasks-and-threads.md#11-an-entry-that-waits).
+- **A library as output** is a package of Mojo: the exported functions are in `tsonic_program/<package>/__init__.mojo` under their names. Their inputs have the types of [part 2](02-values.md).
+- **Files for a target** (`name.mojo.ts`), private modules (`internal`), ambient modules and installed Tsonic packages are finished in the shared compiler and its command. `Program` has only the module that is in force. The key of a module says which file it came from, and `site` gives that file for a message. The path of the output has the logical name, without `.mojo`.
+- **A link** has the module, the name, the parameters that have to be written, the native type of each input, and a conversion for each input and the result ([part 6](06-libraries.md#7-links-and-calls)).
+
+The codes are in [section 5 of the HLD](../HLD.md#5-limits-and-refusals).
+
+## 9. Files of a build
+
+    options -> exports -> reach -> links -> modules, names -> layout -> emit, grant, printer -> start, manifest
+
+Every step before `emit` is finished for the whole program first. If one of them finds something, nothing is emitted.
+
+    out/mojo/
+      .tsonic                         the marker of the shared command
+      start.mojo                      the loop, main, the text of an error that nobody caught, exit code
+      manifest.json                   version of Mojo, options, files, exports, links
+      tsonic_types.mojo               records and unions, only if there are any
+      tsonic_program/<package>/<path>.mojo     one file for each module of the program
+      tsonic_runtime/<file>.mojo      only the files that are used
+      tsonic_native/<package>         a link to the folder with the native files of that package
+
+- **`start.mojo`** is not part of a package. If it were, Mojo would have the module twice (P7).
+- **`tsonic_types.mojo`.** A closed record or union is one type in the whole program, so it has one struct in a place that every module can import. It imports the classes that it contains from their modules. Mojo allows modules that import each other in a circle, also for types that refer to each other (P7).
+- **Native files** are compiled in place and not copied (rule B2 in [part 13 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md#8-building)). The import is `from tsonic_native.app.views.render import paint`. The link to the folder gives every package a name of its own. With `-I src` alone, the folders `views` of two packages would be the same module. A folder that is no identifier, such as `my-views`, is written in backticks (P7).
+- The names begin with `tsonic_` so that they cannot hide a library.
+
+**Options.** `mojo build` needs three options from us, and one of them decides about correct results:
+
+    mojo build -I out/mojo --fp-mode contract=off -D TSONIC_BUILD out/mojo/start.mojo -o app
+
+| Option | Reason |
+| --- | --- |
+| `-I out/mojo` | the folder of the modules |
+| `--fp-mode contract=off` | [VALUES.md](https://github.com/tsoniclang/tsonic/blob/main/spec/current/VALUES.md) says that each operation of floats rounds once and that nothing is contracted. By default Mojo rounds `a * b + c` once (P5). |
+| `-D TSONIC_BUILD` | `main` of `start.mojo` begins with `comptime assert is_defined["TSONIC_BUILD"](), "…"`. So a build without our options ends with a message (P5). |
+
+The command prints this whole line after a build ([part 7](07-command.md#4-check-and-build)), and `manifest.json` has the options. Everything else, such as the level of optimization, belongs to the user. Mojo finds the libraries of the program as in every other project, through pixi.
+
+## 10. Tests
+
+| Proof | Group |
+| --- | --- |
+| the list of section 1, the imports of section 2, the length of files | structure |
+| the text of each row of the tree; a struct with a reserved word as a field, beside functions called `Movable` and `fieldwise_init`; two runs of fields in one module; a type before its definition; an empty run is refused | output |
+| two packages with folders of one name, a folder that is no identifier, modules in a circle | programs |
+| a build without our options is refused, and one with them gives the results of VALUES.md | programs |
+| a record and a union that three modules use | programs |
+
+[Part 8](08-tests.md) describes the groups.
