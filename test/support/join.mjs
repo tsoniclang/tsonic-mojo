@@ -27,6 +27,27 @@ def show(value: Bool):
     print("truth", 1 if value else 0, flush=True)
 
 
+def show(value: Optional[Bool]):
+    if value:
+        show(value.value())
+    else:
+        print("none", flush=True)
+
+
+def show(value: Optional[String]):
+    if value:
+        show(value.value())
+    else:
+        print("none", flush=True)
+
+
+def show[D: DType](value: Optional[Scalar[D]]):
+    if value:
+        show(value.value())
+    else:
+        print("none", flush=True)
+
+
 def show(value: String):
     var line = String("text ")
     for byte in value.as_bytes():
@@ -54,6 +75,7 @@ function text(value) {
 
 // A literal of the type that the function wants.
 function literal(value, type) {
+    if (value === null) return "None";
     if (typeof value === "string") return text(value);
     if (typeof value === "boolean") return value ? "True" : "False";
     if (typeof value === "number") return type + "(" + value + ")";
@@ -104,7 +126,7 @@ function number(kind, digits) {
 function resultOf(lines) {
     if (lines.length === 0) return called(() => undefined, [], value => value);
     const [kind, rest = ""] = lines[0].split(" ");
-    const value = kind === "text" ? Buffer.from(rest.split(",").filter(Boolean).map(Number)).toString() : kind === "truth" ? rest === "1" : number(kind, rest);
+    const value = kind === "none" ? null : kind === "text" ? Buffer.from(rest.split(",").filter(Boolean).map(Number)).toString() : kind === "truth" ? rest === "1" : number(kind, rest);
     return lines[1] === "thrown" ? { throws: value } : called(() => value, [], given => given);
 }
 

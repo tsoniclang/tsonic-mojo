@@ -21,7 +21,7 @@ export function limited(command, args, options = {}) {
 }
 
 // What the source itself can say: a value that is stored and never read, a constant condition, and an operand behind one.
-const said = /assignment to '.*' was never used|condition always evaluates to|expression of '.*' is dead/;
+const said = /constant value on (left|right) side of|unreachable code after|assignment to '.*' was never used|condition always evaluates to|expression of '.*' is dead/;
 
 // Builds a program and gives its path. Every other warning fails.
 export function buildMojo(source, options = []) {

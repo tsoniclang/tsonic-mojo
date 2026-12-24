@@ -1,7 +1,7 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
-import { type borrow, is, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import type { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
 import { Binary, Choice, type Expression, Invoke, ListLiteral, Load, Member, Named, Receiver, Reference, Specialize, Take, TypeValue,
@@ -182,6 +182,7 @@ export class Code {
 
     // `@fieldwise_init` makes the constructor of a struct that has none.
     structure(this: mut<Code>, item: StructItem): void {
+        if (item.fields.count === 0) throw new Error("A class without fields has one byte");
         let made = false;
         for (let position: uint32 = 0; position < item.methods.count; position += 1) if (this.method(item, position).name === "__init__") made = true;
         if (!made) {

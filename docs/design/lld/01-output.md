@@ -56,7 +56,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         sequence.mojo         sequences in a block
         shared.mojo           `Shared` and `Weak`
         slice.mojo            parts of a list
-        task.mojo             results from native code, tasks in a block (the tasks are not written yet)
+        task.mojo             results from native code, tasks in a block
         text.mojo             operations on texts
         unicode.mojo          tables of Unicode 17.0
         unknown.mojo          values of a library without a type
@@ -151,9 +151,10 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       target.d.ts             the declarations of what `src/index.ts` exports, for a caller in JavaScript
     scripts/                  building with the released compiler
       build.mjs               builds `dist`
+      command-package.mjs     the command, `libraries`, `src` and the shared compiler as one package of Tsonic
       target-sources.mjs      the modules of `src`, and the four functions on text that have no body
       target.mjs              what the build of the shared compiler has to know about this package
-      unicode.mjs             writes `unicode.mojo` from the tables of the shared compiler (not written yet)
+      unicode.mjs             writes `unicode.mojo` from the tables of the shared compiler
     command/
       create.ts               the files of `new`
       describe.ts             the answers of the reader as calls of the shared command
@@ -168,16 +169,16 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       structure.test.mjs
       output.test.mjs         the text of small bodies
       output/
-      layout.test.mjs         the form of each type (not written yet)
+      layout.test.mjs         the form of each type
       runtime.test.mjs        builds and runs the tests of the runtime
       runtime/                tests in Mojo, one for each file of the runtime
       programs.test.mjs       whole programs
       programs/               one folder for each program: sources, expected output, order of releases
       cases.test.mjs          the shared cases with calls
       pending.txt             sorted names of shared programs that need what is not built
-      libraries.test.mjs      (not written yet)
+      libraries.test.mjs
       libraries/              small Mojo packages, their descriptions; calls at the limits for `standard.ts`
-      command.test.mjs        packages that the command builds (not written yet)
+      command.test.mjs        packages that the command builds
       command/
       cost.test.mjs           ours against Mojo written by hand
       cost/
@@ -185,6 +186,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         probes/               the programs of the measurements
       support/
         blocks.c              counts blocks of the heap
+        cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
         join.mjs              many cases as one program
         program.mjs           compiles the sources of a folder and writes the output
@@ -239,7 +241,7 @@ An answer that is the same for every backend is given by the shared compiler. No
 | constants of a module and their names, every constant value | `moduleConstants`, `constants` | `selection/names`, `emit/constant` |
 | places in the source | `site`, `position` | `selection/diagnostic`, `emit/fault` |
 
-`Releasing`, `Stays`, `Frames`, `Callers` and `SharedOwners` are described in part 24 of the specification. Which piece of work waits for which of them is in [work.md](../../work.md#3-wishes-for-the-shared-compiler).
+`Releasing`, `Stays`, `Frames`, `Callers` and `SharedOwners` are described in part 24 of the specification. Which piece of work waits for which of them is in [work.md](../../work.md#4-wishes-for-the-shared-compiler).
 
 ## 4. Tree
 

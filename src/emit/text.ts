@@ -93,7 +93,7 @@ function units(frame: mut<Frame>, source: Source, id: OperationId, operation: Ca
     return frame.link.refuse("text.units");
 }
 
-// The operations that are one call of the runtime with the same inputs. The second function says which of them can fail.
+// The operations that are one call of the runtime with the same inputs.
 function runtimeOf(operation: BuiltIn): RuntimeName | null {
     if (operation.same(builtByteCount)) return runtimeCountbytes;
     if (operation.same(builtCharacterCount)) return runtimeCountcharacters;
@@ -121,17 +121,13 @@ function runtimeOf(operation: BuiltIn): RuntimeName | null {
     return operation.same(builtWidth) ? runtimeCharacterwidth : null;
 }
 
-function placed(operation: BuiltIn): boolean {
-    return operation.same(builtSplit) || operation.same(builtOffset16);
-}
-
 function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
     const name = runtimeOf(built);
-    if (name !== null) return plainCall(frame, source, id, operation, name, placed(built));
+    if (name !== null) return plainCall(frame, source, id, operation, name);
     if (built.same(builtIsEmpty)) return isEmpty(frame, source, operation);
     // With a position where the search begins, and with one or two ends of the part.
-    if (built.same(builtFind)) return plainCall(frame, source, id, operation, operation.inputs.count === 2 ? runtimeFindplace : runtimeFindplacefrom, operation.inputs.count !== 2);
-    if (built.same(builtSlice)) return plainCall(frame, source, id, operation, operation.inputs.count === 2 ? runtimeSlicefrom : runtimeSliceto, true);
+    if (built.same(builtFind)) return plainCall(frame, source, id, operation, operation.inputs.count === 2 ? runtimeFindplace : runtimeFindplacefrom);
+    if (built.same(builtSlice)) return plainCall(frame, source, id, operation, operation.inputs.count === 2 ? runtimeSlicefrom : runtimeSliceto);
     if (built.same(builtJoin)) return joinList(frame, source, id, operation);
     if (built.same(builtParse)) return parse(frame, source, id, operation);
     if (built.same(builtUnits)) return units(frame, source, id, operation);
@@ -143,5 +139,5 @@ export function textCall(frame: mut<Frame>, source: Source, variables: Variables
     const target = operation.target;
     if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
     const value = valueOf(frame, source, id, operation, target.operation);
-    finish(frame, source, variables, id, operation, value);
+    finish(frame, source, variables, id, value);
 }

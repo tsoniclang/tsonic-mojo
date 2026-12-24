@@ -14,9 +14,7 @@ import { RuntimeName, runtimeAsyncSequence, runtimeFailure, runtimeFunction, run
     runtimeWideLoan } from "../runtime/catalog.js";
 import { intrinsicArray, intrinsicChange, intrinsicList, intrinsicNoneType, intrinsicOptional, intrinsicPointer, intrinsicRead,
     intrinsicSpan } from "../tree/intrinsic.js";
-import { Outcome } from "../tree/routine.js";
-import { type Convention, conventionChange, conventionOwn, conventionPlace, conventionRead, CountName, originChange, originRead, Signature,
-    SignatureInput, TruthName, Type, type TypeName } from "../tree/type.js";
+import { type Convention, conventionChange, conventionOwn, conventionPlace, conventionRead, CountName, originChange, originRead, Outcome, Signature, SignatureInput, TruthName, Type, type TypeName } from "../tree/type.js";
 import type { Link } from "./link.js";
 
 // The forms of a type of the program: what `Link` knows them by.

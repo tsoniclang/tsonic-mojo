@@ -25,7 +25,7 @@ function rewrite(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     return frame.link.refuse("pattern.rewrite");
 }
 
-// The operations that are one call of the runtime with the same inputs. The second function says which of them can fail.
+// The operations that are one call of the runtime with the same inputs.
 function runtimeOf(operation: BuiltIn): RuntimeName | null {
     if (operation.same(builtRegExp)) return runtimeBuildpattern;
     if (operation.same(builtTest)) return runtimeTestpattern;
@@ -45,13 +45,9 @@ function runtimeOf(operation: BuiltIn): RuntimeName | null {
     return operation.same(builtNamedEnd) ? runtimeNamedend : null;
 }
 
-function placed(operation: BuiltIn): boolean {
-    return operation.same(builtRegExp) || operation.same(builtMatch) || operation.same(builtGroup) || operation.same(builtGroupStart) || operation.same(builtGroupEnd) || operation.same(builtNamed) || operation.same(builtNamedStart) || operation.same(builtNamedEnd);
-}
-
 function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
     const name = runtimeOf(built);
-    if (name !== null) return plainCall(frame, source, id, operation, name, placed(built));
+    if (name !== null) return plainCall(frame, source, id, operation, name);
     if (built.same(builtRewrite) || built.same(builtRewriteAll)) return rewrite(frame, source, id, operation);
     throw new Error("An operation that does not belong here");
 }
@@ -61,5 +57,5 @@ export function patternCall(frame: mut<Frame>, source: Source, variables: Variab
     const target = operation.target;
     if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
     const value = valueOf(frame, source, id, operation, target.operation);
-    finish(frame, source, variables, id, operation, value);
+    finish(frame, source, variables, id, value);
 }

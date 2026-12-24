@@ -54,5 +54,5 @@ export function unknownCall(frame: mut<Frame>, source: Source, variables: Variab
     const target = operation.target;
     if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
     const value = valueOf(frame, source, id, operation, target.operation);
-    finish(frame, source, variables, id, operation, value);
+    finish(frame, source, variables, id, value);
 }

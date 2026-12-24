@@ -18,12 +18,12 @@ import { type BinaryOperator, type UnaryOperator, operatorAdd, operatorAnd, oper
     operatorDivide, operatorEqual, operatorFloorDivide, operatorGreater, operatorGreaterEqual, operatorLess, operatorLessEqual, operatorModulo,
     operatorMultiply, operatorNegate, operatorNot, operatorNotEqual, operatorOr, operatorShiftLeft, operatorShiftRight,
     operatorSubtract } from "../../src/tree/operator.js";
-import { Outcome, Parameter, Routine } from "../../src/tree/routine.js";
+import { Parameter, Routine } from "../../src/tree/routine.js";
 import { Rows } from "../../src/tree/rows.js";
 import type { Run } from "../../src/tree/run.js";
 import { Assign, Evaluate, If, jumpBreak, jumpContinue, Handler, Protect, Raise, Return, Variable, While, type Statement } from "../../src/tree/statement.js";
 import { Tree } from "../../src/tree/tree.js";
-import { type Convention, conventionChange, conventionOwn, conventionRead, Type } from "../../src/tree/type.js";
+import { type Convention, conventionChange, conventionOwn, conventionRead, Outcome, Type } from "../../src/tree/type.js";
 
 // Builds a tree from plain numbers and texts, so that the tests can generate any tree.
 // A list is gathered first and taken by the next row that needs it.

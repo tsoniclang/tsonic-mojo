@@ -4,7 +4,7 @@ import type { Constant, ConstantId } from "@core/constant";
 import type { Call } from "@core/call";
 import type { OperationId } from "@core/operation";
 import type { Operand, Taken } from "@core/place";
-import type { Slot, SlotId } from "@core/slot";
+import type { SlotId } from "@core/slot";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import type { PassingMode, TypeId } from "@types/type-rows";
@@ -118,7 +118,9 @@ function store(frame: mut<Frame>, slot: SlotId, value: ExpressionId, held: Held,
 }
 
 // Puts the result of a call where it belongs. Nothing goes on after a function that never returns.
-export function finish(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call, value: ExpressionId): void {
+export function finish(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, value: ExpressionId): void {
+    const operation = source.code.body.rows.operations.at(id).operation;
+    if (!is<Call>(operation)) throw new Error("Expected a call");
     const result = operation.result;
     if (result === null || !source.completes(id)) return frame.statement(new Evaluate(value, true));
     // A function gives the pointer of a loan, and everything else uses the place behind it.
@@ -134,11 +136,11 @@ export function input(frame: mut<Frame>, source: Source, operation: Call, positi
     return taken(frame, source, value);
 }
 
-// A call of a function of the runtime that takes the inputs in their order. With `placed` the last one says where a failure was.
-export function plainCall(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, name: RuntimeName, placed: boolean): ExpressionId {
+// A call of a function of the runtime that takes the inputs in their order, and the place in the source if it can fail.
+export function plainCall(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, name: RuntimeName): ExpressionId {
     let inputs = new IdList<Expression>();
     for (let position: uint32 = 0; position < operation.inputs.count; position += 1) inputs.append(input(frame, source, operation, position));
-    if (placed) inputs.append(frame.link.place(source.code.body.rows.operations.at(id).origin));
+    if (name.placed) inputs.append(frame.link.place(source.code.body.rows.operations.at(id).origin));
     const binding = frame.link.runtime(name);
     const callee = reference(frame.link.tree, binding);
     return invoke(frame.link.tree, callee, inputs);

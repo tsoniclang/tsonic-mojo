@@ -95,7 +95,7 @@ export function listCall(frame: mut<Frame>, source: Source, variables: Variables
     const target = operation.target;
     if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
     const value = valueOf(frame, source, id, operation, target.operation);
-    finish(frame, source, variables, id, operation, value);
+    finish(frame, source, variables, id, value);
 }
 
 // if i >= UInt32(len(xs)): raise bounds(place). It is a statement before the place is used, and gives the index as its result.

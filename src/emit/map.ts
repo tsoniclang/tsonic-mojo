@@ -56,7 +56,7 @@ function found(frame: mut<Frame>, source: Source, id: OperationId, operation: Ca
     return frame.link.refuse("map.found");
 }
 
-// The operations that are one call of the runtime with the same inputs. The second function says which of them can fail.
+// The operations that are one call of the runtime with the same inputs.
 function runtimeOf(operation: BuiltIn): RuntimeName | null {
     if (operation.same(builtGet)) return runtimeGetcopy;
     if (operation.same(builtInclude)) return runtimeIncludekey;
@@ -65,7 +65,7 @@ function runtimeOf(operation: BuiltIn): RuntimeName | null {
 
 function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
     const name = runtimeOf(built);
-    if (name !== null) return plainCall(frame, source, id, operation, name, false);
+    if (name !== null) return plainCall(frame, source, id, operation, name);
     if (built.same(builtTake)) return onMap(frame, source, operation, "take");
     if (built.same(builtFirst)) return onMap(frame, source, operation, "first");
     if (built.same(builtFollowing)) return onMap(frame, source, operation, "following");
@@ -83,7 +83,7 @@ export function mapCall(frame: mut<Frame>, source: Source, variables: Variables,
     const target = operation.target;
     if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
     const value = valueOf(frame, source, id, operation, target.operation);
-    finish(frame, source, variables, id, operation, value);
+    finish(frame, source, variables, id, value);
 }
 
 // m.find(k), and needentry(m.find(k), place) if a missing key is a failure.

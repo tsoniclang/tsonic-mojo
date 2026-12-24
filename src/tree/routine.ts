@@ -3,7 +3,7 @@ import type { ImplicitlyCopyable } from "@platform/core";
 import type { Binding } from "./binding.js";
 import type { Block } from "./block.js";
 import type { Run } from "./run.js";
-import type { Convention, Type } from "./type.js";
+import type { Convention, Outcome, Type } from "./type.js";
 
 export class Parameter implements ImplicitlyCopyable {
     readonly convention: Convention;
@@ -14,17 +14,6 @@ export class Parameter implements ImplicitlyCopyable {
         this.convention = convention;
         this.binding = binding;
         this.type = type;
-    }
-}
-
-// What a function gives: a value or nothing, and the type of the error if it can fail.
-export class Outcome implements ImplicitlyCopyable {
-    readonly value: Id<Type> | null;
-    readonly error: Id<Type> | null;
-
-    constructor(value: Id<Type> | null, error: Id<Type> | null) {
-        this.value = value;
-        this.error = error;
     }
 }
 

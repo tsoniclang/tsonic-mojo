@@ -145,7 +145,7 @@ test("the start module calls the program and needs the options", () => {
     assert.deepEqual(runMojo(good.path, options), { code: 0, out: "good\n", errors: "" });
     assert.throws(() => buildMojo(good.path, ["-I", folder]), /Build with the options/);
     const bad = start(true, "from tsonic_runtime.fault import Failure\n\n\ndef run() raises Failure:\n    raise Failure(\"broken\", \"main.ts:3:9\")\n");
-    assert.deepEqual(bad.runtime, ["failure"]);
+    assert.deepEqual(bad.runtime, ["fault"]);
     limited("ln", ["-s", join(process.cwd(), "src/runtime"), join(folder, "tsonic_runtime")]);
     assert.deepEqual(runMojo(bad.path, options), { code: 1, out: "", errors: "Error: broken\n    at main.ts:3:9\n" });
 });
@@ -231,7 +231,7 @@ test("a struct without fields is rejected", () => {
         const empty = api.nameBinding(b, "Empty");
         api.structItem(b, empty);
         api.print(b);
-    }, /A class without fields has no ordinary declaration/);
+    }, /A class without fields has one byte/);
 });
 
 test("Mojo constructs and reads printed struct values", () => {

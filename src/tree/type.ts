@@ -2,7 +2,6 @@ import type { Id } from "@base/id";
 import type { ImplicitlyCopyable, uint32 } from "@platform/core";
 import type { Binding } from "./binding.js";
 import type { Intrinsic, NumberName } from "./intrinsic.js";
-import type { Outcome } from "./routine.js";
 import type { Run } from "./run.js";
 
 // A number as an input of a type, such as the count of an array.
@@ -51,6 +50,17 @@ export class SignatureInput implements ImplicitlyCopyable {
     constructor(convention: Convention, type: Id<Type>) {
         this.convention = convention;
         this.type = type;
+    }
+}
+
+// What a function gives: a value or nothing, and the type of the error if it can fail.
+export class Outcome implements ImplicitlyCopyable {
+    readonly value: Id<Type> | null;
+    readonly error: Id<Type> | null;
+
+    constructor(value: Id<Type> | null, error: Id<Type> | null) {
+        this.value = value;
+        this.error = error;
     }
 }
 

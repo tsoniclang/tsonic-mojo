@@ -55,11 +55,13 @@ function exchange(frame: mut<Frame>, source: Source, operation: Call): Expressio
     return runtimeCall2(frame.link, runtimeExchangeplace, place, next);
 }
 
-function builtIn(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call, target: BuiltInTarget): void {
+function builtIn(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
+    const target = operation.target;
+    if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
     const family = target.operation.family;
     if (target.operation.same(builtError)) {
         const error = failure(frame, source, operation, id);
-        return finish(frame, source, variables, id, operation, error);
+        return finish(frame, source, variables, id, error);
     }
     if (family.same(familyList)) return listCall(frame, source, variables, id, operation);
     if (family.same(familyMap)) return mapCall(frame, source, variables, id, operation);
@@ -68,18 +70,18 @@ function builtIn(frame: mut<Frame>, source: Source, variables: Variables, id: Op
     if (family.same(builtUnknown.family)) return unknownCall(frame, source, variables, id, operation);
     if (!family.same(familyPlace)) return resourceCall(frame, source, variables, id, operation);
     const value = exchange(frame, source, operation);
-    finish(frame, source, variables, id, operation, value);
+    finish(frame, source, variables, id, value);
 }
 
 export function call(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
     const target = operation.target;
     if (is<OpenTarget>(target)) throw new Error("A body of an instance has a call of a template");
-    if (is<BuiltInTarget>(target)) return builtIn(frame, source, variables, id, operation, target);
+    if (is<BuiltInTarget>(target)) return builtIn(frame, source, variables, id, operation);
     if (is<SlotTarget>(target)) return viewCall(frame, source, variables, id, operation);
     if (is<ValueTarget>(target)) return valueCall(frame, source, variables, id, operation);
     if (is<Id<InstanceKey>>(target)) {
         const value = direct(frame, source, operation, target);
-        return finish(frame, source, variables, id, operation, value);
+        return finish(frame, source, variables, id, value);
     }
-    libraryCall(frame, source, variables, id, operation, target);
+    libraryCall(frame, source, variables, id, operation);
 }

@@ -136,26 +136,21 @@ Only Linux x64 is tested. ARM and macOS were never tried.
 
 ## 6. State
 
-The other parts describe the finished backend. This table says what is built and tested. At the last test, with the shared compiler at `fee1b9a18`, 252 of its cases with calls ran, and 412 waited. Code that is written and not tested yet is listed in [work.md](../work.md#1-slices). The design describes the language of the specification with what the tsonic branches `forms`, `generics` and `native-needs` add to it.
+The other parts describe the finished backend. [work.md](../work.md) says what is open. The design describes the language of the specification with what the tsonic branches `forms`, `generics` and `native-needs` add to it.
 
-| Part of the specification | Built | Not built |
+| Part of the specification | Built and tested | Open |
 | --- | --- | --- |
-| numbers, truth values ([VALUES](https://github.com/tsoniclang/tsonic/blob/main/spec/current/VALUES.md)) | all operations with their checks | |
-| functions, branches, loops ([2](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/02-functions.md)) | calls, results, several modules, order of reading | loans in local variables: a loan for change becomes a copy today, see [work.md](../work.md#2-corrections-of-the-code) |
-| ownership ([3](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/03-ownership.md)) | loans as inputs | releases, flags, loans in fields, results and captures, the rules G1 to G7 |
-| classes ([1](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/01-source-to-signatures.md)) | a struct in the tree and the printer; nothing makes one | everything else |
-| unions, absence ([4](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/04-unions.md)) | | everything |
-| closures, interfaces ([6](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/06-closures.md)) | | everything |
-| constants ([7](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/07-evaluation.md)) | numbers, truth values, texts | arrays, classes, records, functions, patterns |
-| errors ([8](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/08-failure.md)) | failures of the language, an uncaught error with its place | `throw`, `try`, `catch`, `finally` |
-| tasks, threads ([9](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/09-concurrency.md)), sequences ([15](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/15-iteration-and-async.md)) | | everything |
-| modules ([13](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md)) | output modules, names, links of external functions, exports | links to native folders, the manifest, files for a target through the command |
-| descriptions ([14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)) | | the reader. Owners, views and `protocol` are missing in the shared compiler as well. |
-| arrays, lists, slices ([17](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/17-arrays.md)) | | everything |
-| text, maps ([18](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/18-text-and-maps.md)) | `+` and templates with texts, whole numbers and truth values; comparison | floats as text, all methods, positions, maps, sets |
-| patterns ([19](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/19-regular-expressions.md)) | | everything |
-| records, destructuring ([20](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/20-records-and-patterns.md)) | | everything |
-| command ([21](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md)) | | everything |
-| `ast`, `code` ([22](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/22-ast.md), [23](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/23-code.md)) | | functions without a name and a place in a source |
-
-Codes: only MOJO_LINK and MOJO_EXPORT exist. The other refusals are errors without a code and a place.
+| numbers, truth values | all operations with their checks | `**` |
+| functions, branches, loops | calls, results, several modules, order of reading, `switch` | labels |
+| ownership | loans of numbers, texts and fields as inputs, results and variables | releases and flags are written and wait for the structs; the rules G1 to G7 |
+| classes, records, destructuring | | structs, objects, parts |
+| unions, absence | absence | unions with a tag |
+| closures, interfaces | | everything |
+| constants | numbers, truth values, texts | arrays, classes, records, functions, patterns |
+| errors | failures of the language, `throw`, `try`, `catch`, `finally`, an uncaught error with its place | |
+| tasks, threads, sequences | the loop, `Pending`, the pool of threads in the runtime | everything that the compiler writes |
+| modules, command | output modules, names, exports, manifest, settings, `new`, `check`, `build` | native files, packages of pixi |
+| descriptions | | the reader |
+| arrays, lists, slices, maps, sets | the runtime | the calls |
+| text | `+` and templates, comparison, searching, parts, positions in the runtime | floats as text, upper and lower case, replacing |
+| patterns | the tables of Unicode | the engine |
