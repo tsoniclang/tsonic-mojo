@@ -50,6 +50,7 @@ const patternMatchesFile = new RuntimeFile("pattern_matches");
 
 export const runtimeFailure = new RuntimeName(faultFile, "Failure", true, false);
 export const runtimeBounds = new RuntimeName(faultFile, "bounds", true, true);
+export const runtimeNoclass = new RuntimeName(faultFile, "noclass", true, false);
 export const runtimeReport = new RuntimeName(faultFile, "report", true, false);
 export const runtimeUnreached = new RuntimeName(faultFile, "unreached", true, false);
 

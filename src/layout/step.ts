@@ -1,6 +1,9 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { uint32 } from "@platform/core";
+import type { Body } from "@core/body";
+import type { ClosureKey } from "@core/key";
+import type { Slot } from "@core/slot";
+import type { borrow, mut, uint32 } from "@platform/core";
 import type { Reached } from "@program/callers";
 import type { Program } from "@program/program";
 import { kindArray, kindGuard, kindList, kindMap, kindShared } from "@types/domains";
@@ -40,6 +43,7 @@ export class Steps {
                 marks.replace(inside.position, 1);
             }
         }
+        while (beside(program, releasing, marks)) {}
         for (let position: uint32 = 0; position < marks.count(); position += 1) {
             if (marks.at(position) === 0) continue;
             this.last += 1;
@@ -54,6 +58,27 @@ export class Steps {
     }
 
     any(): boolean { return this.last !== 0; }
+}
+
+// Marks the planned captures beside one that is marked: a call would come before the steps of the captures in front of it. Gives
+// whether there was one.
+function beside(program: Program, releasing: Releasing, marks: mut<Uint32Vector>): boolean {
+    let found = false;
+    for (let position: uint32 = 0; position < program.rows.closures.count(); position += 1) {
+        const body: borrow<Body> = program.rows.closures.at(new Id<ClosureKey>(position)).code.body;
+        let some = false;
+        for (let place: uint32 = 0; place < body.captures.count; place += 1) {
+            const slot = body.rows.slots.at(body.rows.pool.at<Slot>(body.captures, place));
+            some = some || (slot.content.owned() && marks.at(slot.type.position) !== 0);
+        }
+        for (let place: uint32 = 0; some && place < body.captures.count; place += 1) {
+            const slot = body.rows.slots.at(body.rows.pool.at<Slot>(body.captures, place));
+            if (!slot.content.owned() || !releasing.has(slot.type) || marks.at(slot.type.position) !== 0) continue;
+            marks.replace(slot.type.position, 1);
+            found = true;
+        }
+    }
+    return found;
 }
 
 // Whether a value has a function `release`.

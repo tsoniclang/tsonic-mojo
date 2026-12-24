@@ -83,6 +83,11 @@ def wrongarm() -> Never:
     abort("A defect of the compiler: a union without this arm")
 
 
+def noclass[T: AnyType]() -> T:
+    """The result of a call through an interface that no class of the program has. No value has such a type, so nothing makes this call."""
+    abort("A defect of the compiler: a value of an interface without a class")
+
+
 def report(failure: Failure):
     """The end of a program whose error nobody caught."""
     print("Error:", failure.text, file=stderr)

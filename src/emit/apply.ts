@@ -20,6 +20,17 @@ export function applied(link: mut<Link>, name: RuntimeName, type: Id<Type>, inpu
     return invoke1(link.tree, callee, input);
 }
 
+// name[T]()
+export function appliedTo(link: mut<Link>, name: RuntimeName, type: Id<Type>): ExpressionId {
+    const binding = link.runtime(name);
+    let types = new IdList<Type>();
+    types.append(type);
+    const run = link.tree.types.run(types);
+    const callee = link.tree.expressions.add(new Specialize(binding, run));
+    const inputs = new IdList<Expression>();
+    return invoke(link.tree, callee, inputs);
+}
+
 // name[T](first, second)
 export function applied2(link: mut<Link>, name: RuntimeName, type: Id<Type>, first: ExpressionId, second: ExpressionId): ExpressionId {
     const binding = link.runtime(name);

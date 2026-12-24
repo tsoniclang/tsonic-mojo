@@ -1,7 +1,7 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { ClosureId, ClosureKey, DeliveryKey } from "@core/key";
-import { is, move, type mut, type uint32 } from "@platform/core";
+import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { rowAt, rowCount } from "@platform/list";
 import type { TypeId } from "@types/type-rows";
 import { plainType } from "../layout/shape.js";
@@ -62,8 +62,7 @@ function environment(step: mut<Step>, statements: mut<IdList<Statement>>, id: Cl
         const type = slot.type;
         if (!slot.content.owned() || plainType(step.link.program, type) && !step.link.layout.releasing.has(type)) continue;
         const numbered = step.link.layout.steps.at(type) !== null;
-        // A call would come before the steps of the captures in front of it.
-        if (!numbered && stepped && step.link.layout.releasing.has(type)) step.link.refuse("an environment with releases of two kinds");
+        if (!numbered && stepped && step.link.layout.releasing.has(type)) throw new Error("Expected steps for each planned capture");
         if (numbered) stepped = true;
         const from = part(step, objectName);
         const pointer = applied(step.link, runtimeKnown, form, from);

@@ -9,9 +9,10 @@ import { Error, is, type mut, type uint32 } from "@platform/core";
 import { kindInterface, kindSlice } from "@types/domains";
 import { readPassing } from "@types/type-rows";
 import { memberName } from "../layout/view.js";
-import { runtimeNewobject, runtimeObjectof, runtimeViewobject } from "../runtime/catalog.js";
+import { runtimeNewobject, runtimeNoclass, runtimeObjectof, runtimeViewobject } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
-import { runtimeCall } from "./apply.js";
+import { intrinsicNoneType } from "../tree/intrinsic.js";
+import { appliedTo, runtimeCall } from "./apply.js";
 import { giveLoop } from "./closure.js";
 import { requirement, valueOf } from "./dispatch.js";
 import { integer, invoke, member, typeValue } from "./expression.js";
@@ -59,8 +60,7 @@ export function view(frame: mut<Frame>, source: Source, variables: Variables, op
     const row = source.program.rows.deliveries.at(operation.delivery);
     const kind = source.program.types.kind(row.concrete);
     if (kind.same(kindInterface)) {
-        frame.link.refuse("an interface value as a value of another interface");
-        return;
+        throw new Error("Expected a value of a class behind the interface");
     }
     if (source.layout.views.counts(type)) return viewWithCount(frame, source, variables, operation, row);
     const own = operation.access.owned();
@@ -85,7 +85,12 @@ export function viewCall(frame: mut<Frame>, source: Source, variables: Variables
     const type = inputType(source, operation, 0);
     const signature = requirement(frame.link, type, target.position);
     if (signature === null) {
-        frame.link.refuse("a call through an interface without a class");
+        // No value has this type.
+        const result = operation.result;
+        const row = result === null ? null : source.slot(result);
+        const form = row === null ? frame.link.plain(intrinsicNoneType) : contentType(frame.link, row.type, row.content);
+        const never = appliedTo(frame.link, runtimeNoclass, form);
+        finish(frame, source, variables, id, never);
         return;
     }
     const value = input(frame, source, operation, 0);
