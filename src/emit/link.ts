@@ -9,28 +9,40 @@ import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
 import type { TypeId } from "@types/type-rows";
-import { typeName } from "../layout/shape.js";
+import type { Layout } from "../layout/layout.js";
 import { concat, decimal } from "../platform/format.js";
 import type { RuntimeName } from "../runtime/catalog.js";
 import { type RuntimeFiles, runtimeModule } from "../runtime/files.js";
-import { siteOf } from "../selection/diagnostic.js";
+import { codeUnsupported, MojoDiagnostic, siteOf } from "../selection/diagnostic.js";
 import type { OutputNames } from "../selection/names.js";
+import { typesModule } from "../selection/structs.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, Invoke, Reference } from "../tree/expression.js";
-import type { Intrinsic, NumberName } from "../tree/intrinsic.js";
 import { Import, type Item } from "../tree/item.js";
-import { TextLiteral } from "../tree/literal.js";
+import { absent, TextLiteral } from "../tree/literal.js";
 import type { Run } from "../tree/run.js";
 import { Tree } from "../tree/tree.js";
-import { Type } from "../tree/type.js";
+import { Type, type TypeName } from "../tree/type.js";
 import type { RuntimeFile } from "../runtime/catalog.js";
+
+// How many forms a type of the program can have in the output: a value, a loan for reading and one for change, each inside and
+// outside of a struct.
+const typeForms: uint32 = 6;
 
 // One output module while it is written: its tree, and a binding for everything that a body refers to.
 export class Link {
     tree: Tree;
     readonly program: borrow<Program, program>;
+    readonly layout: borrow<Layout, layout>;
     readonly names: borrow<OutputNames, names>;
-    private readonly module: ModuleId;
+    // What is written now, for a refusal.
+    origin: Origin | null;
+    // Whether the types belong to a struct, whose fields cannot name a wildcard.
+    inside: boolean;
+    // The first thing of the program that this target does not have.
+    refusal: MojoDiagnostic | null;
+    // Null for the module with the records and unions.
+    private readonly module: ModuleId | null;
     private imports: List<Import>;
     private items: List<Item>;
     private runtimeNames: TextIndex;
@@ -40,13 +52,21 @@ export class Link {
     private instances: Uint32Vector;
     private constants: Uint32Vector;
     private externals: Uint32Vector;
-    // By type of the program: one more than the type of the output, or zero.
+    // By type of the program and by form: one more than the type of the output, or zero.
     private types: Uint32Vector;
+    // By type of the program: one more than the binding of its struct, or of the table of an interface.
+    private structs: Uint32Vector;
+    private libraryNames: TextIndex;
+    private libraryBindings: IdList<Binding>;
     private readonly nothing: Run<Type>;
 
-    constructor(program: Program, names: OutputNames, module: ModuleId) {
+    constructor(program: Program, layout: Layout, names: OutputNames, module: ModuleId | null) {
         this.tree = new Tree();
         this.program = program;
+        this.layout = layout;
+        this.origin = null;
+        this.inside = false;
+        this.refusal = null;
         this.names = names;
         this.module = module;
         this.imports = createList<Import>();
@@ -57,7 +77,10 @@ export class Link {
         this.instances = zeros(program.rows.instances.count());
         this.constants = zeros(program.rows.moduleConstants.count());
         this.externals = zeros(program.rows.externals.count());
-        this.types = zeros(program.types.count());
+        this.types = zeros(program.types.count() * typeForms);
+        this.structs = zeros(program.types.count());
+        this.libraryNames = new TextIndex(0xffff_fff0);
+        this.libraryBindings = new IdList<Binding>();
         this.nothing = this.tree.types.run(new IdList<Type>());
     }
 
@@ -71,6 +94,7 @@ export class Link {
 
     // A function, a type or a constant of the runtime.
     runtime(this: mut<Link>, needed: RuntimeName): Id<Binding> {
+        if (!needed.written) this.refuse(needed.name);
         const position = this.runtimeNames.intern(needed.name);
         if (position === null) throw new Error("Too many names of the runtime");
         if (position < this.runtimeBindings.count()) return this.runtimeBindings.at(position);
@@ -90,7 +114,7 @@ export class Link {
 
     // The own binding of a module for something of this or another module.
     private own(this: mut<Link>, module: ModuleId, name: string): Id<Binding> {
-        if (module.same(this.module)) return this.tree.bindings.add(new Binding(name));
+        if (this.module !== null && module.same(this.module)) return this.tree.bindings.add(new Binding(name));
         const path = this.names.modules.path(module);
         return this.use(path, name, name);
     }
@@ -126,22 +150,60 @@ export class Link {
         return binding;
     }
 
-    // A type without parts.
-    plain(this: mut<Link>, name: Intrinsic | NumberName): Id<Type> { return this.tree.types.add(new Type(name, this.nothing)); }
-
-    type(this: mut<Link>, id: TypeId): Id<Type> {
-        const known = this.types.at(id.position);
-        if (known !== 0) return new Id<Type>(known - 1);
-        const name = typeName(this.program, id);
-        const type = is<Intrinsic>(name) ? this.plain(name) : this.runtimeType(name);
-        this.types.replace(id.position, type.position + 1);
-        return type;
+    // Something of Mojo's own library.
+    library(this: mut<Link>, module: string, name: string): Id<Binding> {
+        const position = this.libraryNames.intern(concat(concat(module, "."), name));
+        if (position === null) throw new Error("Too many names of a library");
+        if (position < this.libraryBindings.count()) return this.libraryBindings.at(position);
+        const binding = this.use(module, name, name);
+        this.libraryBindings.append(binding);
+        return binding;
     }
+
+    // The struct of a class, a record or a union, or of the table of an interface.
+    struct(this: mut<Link>, type: TypeId): Id<Binding> {
+        const known = this.structs.at(type.position);
+        if (known !== 0) return new Id<Binding>(known - 1);
+        const row = this.names.structs.at(type);
+        const binding = this.where(row.module, row.name);
+        this.structs.replace(type.position, binding.position + 1);
+        return binding;
+    }
+
+    private where(this: mut<Link>, module: ModuleId | null, name: string): Id<Binding> {
+        if (module !== null) return this.own(module, name);
+        return this.module === null ? this.tree.bindings.add(new Binding(name)) : this.use(typesModule, name, name);
+    }
+
+    // A type without parts.
+    plain(this: mut<Link>, name: TypeName): Id<Type> { return this.tree.types.add(new Type(name, this.nothing)); }
+
+    // The type of the output for a type of the program in one of its forms, or null if it was not made yet.
+    knownType(id: TypeId, form: uint32): Id<Type> | null {
+        const known = this.types.at(this.spot(id, form));
+        return known === 0 ? null : new Id<Type>(known - 1);
+    }
+
+    setType(this: mut<Link>, id: TypeId, form: uint32, type: Id<Type>): void { this.types.replace(this.spot(id, form), type.position + 1); }
+
+    private spot(id: TypeId, form: uint32): uint32 { return id.position * typeForms + form + (this.inside ? 3 : 0); }
 
     runtimeType(this: mut<Link>, name: RuntimeName): Id<Type> {
         const binding = this.runtime(name);
-        return this.tree.types.add(new Type(binding, this.nothing));
+        return this.plain(binding);
     }
+
+    // The program needs something that is not written yet. The result stands for it, because nothing of the output is used.
+    refuse(this: mut<Link>, what: string): Id<Expression> {
+        if (this.refusal === null) {
+            const origin = this.origin;
+            const site = origin === null ? null : siteOf(this.program, origin);
+            this.refusal = new MojoDiagnostic(codeUnsupported, concat("This target does not have it yet: ", what), site);
+        }
+        return this.tree.expressions.add(absent);
+    }
+
+    refused(): boolean { return this.refusal !== null; }
 
     // Where something is in the source, as a failure names it: `main.ts:3:9`.
     place(this: mut<Link>, origin: Origin): Id<Expression> {

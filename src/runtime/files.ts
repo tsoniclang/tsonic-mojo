@@ -1,5 +1,6 @@
 import { TextIndex } from "@base/text-index";
-import type { mut, uint32 } from "@platform/core";
+import { Error, type mut, type uint32 } from "@platform/core";
+import { findUnits, sliceUnits, unitLength } from "@platform/strings";
 import { concat } from "../platform/format.js";
 import type { RuntimeFile } from "./catalog.js";
 
@@ -12,9 +13,17 @@ export class RuntimeFiles {
     constructor() { this.names = new TextIndex(0xffff_ffff); }
 
     use(this: mut<RuntimeFiles>, file: RuntimeFile): void {
+        if (this.names.lookup(file.name) !== null) return;
         this.names.intern(file.name);
-        const needs = file.needs;
-        if (needs !== null) this.names.intern(needs);
+        let start: uint32 = 0;
+        while (start < unitLength(file.needs)) {
+            const found = findUnits(file.needs, " ", start);
+            const end = found === null ? unitLength(file.needs) : found;
+            const name = sliceUnits(file.needs, start, end);
+            if (name === null) throw new Error("Split a character of a name");
+            this.names.intern(name);
+            start = end + 1;
+        }
     }
 
     count(): uint32 { return this.names.count(); }

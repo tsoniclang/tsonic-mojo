@@ -37,3 +37,13 @@ export class FloatLiteral implements ImplicitlyCopyable {
         this.single = single;
     }
 }
+
+class AbsentLiteral implements ImplicitlyCopyable {
+    readonly text: string;
+
+    constructor(text: string) { this.text = text; }
+}
+
+export type { AbsentLiteral };
+
+export const absent = new AbsentLiteral("None");

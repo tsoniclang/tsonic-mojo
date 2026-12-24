@@ -32,6 +32,20 @@ export const intrinsicString = new Intrinsic("String");
 export const intrinsicStaticString = new Intrinsic("StaticString");
 export const intrinsicNever = new Intrinsic("Never");
 
+// Names of Mojo's library that every module has.
+export const intrinsicOptional = new Intrinsic("Optional");
+export const intrinsicList = new Intrinsic("List");
+export const intrinsicArray = new Intrinsic("Array");
+export const intrinsicSpan = new Intrinsic("Span");
+export const intrinsicPointer = new Intrinsic("Pointer");
+export const intrinsicNoneType = new Intrinsic("NoneType");
+export const intrinsicLen = new Intrinsic("len");
+export const intrinsicInt = new Intrinsic("Int");
+// The wildcards for loans, and the origin of static memory.
+export const intrinsicRead = new Intrinsic("ImmUnsafeAnyOrigin");
+export const intrinsicChange = new Intrinsic("MutUnsafeAnyOrigin");
+export const intrinsicStatic = new Intrinsic("ImmStaticOrigin");
+
 export const numberInt8 = new NumberName("int8");
 export const numberInt16 = new NumberName("int16");
 export const numberInt32 = new NumberName("int32");
@@ -46,5 +60,8 @@ export function intrinsicName(name: string): boolean {
     return name === "Bool" || name === "Int8" || name === "Int16" || name === "Int32" || name === "Int64" || name === "UInt8"
         || name === "UInt16" || name === "UInt32" || name === "UInt64" || name === "Float32" || name === "Float64"
         || name === "String" || name === "StaticString" || name === "Never" || name === "DType"
-        || name === "Movable";
+        || name === "Optional" || name === "List" || name === "Array" || name === "Span" || name === "Pointer" || name === "NoneType"
+        || name === "len" || name === "Int" || name === "ImmUnsafeAnyOrigin" || name === "MutUnsafeAnyOrigin" || name === "ImmStaticOrigin"
+        || name === "ImmOrigin" || name === "MutOrigin" || name === "Movable" || name === "Copyable" || name === "ImplicitlyCopyable"
+        || name === "Deinitable";
 }

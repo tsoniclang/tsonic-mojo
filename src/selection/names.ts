@@ -5,8 +5,10 @@ import { appendRow, createList, type List, rowAt } from "@platform/list";
 import { type borrow, Error, move, type owned, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import type { Reach } from "@program/reach";
+import type { BodyList } from "@program/body-list";
 import type { FunctionLinks } from "./links.js";
 import type { OutputModules } from "./modules.js";
+import { OutputStructs } from "./structs.js";
 import { TakenNames } from "./taken.js";
 
 // The name of each function and constant in its module. They are fixed before the first module is written, because a module
@@ -14,11 +16,12 @@ import { TakenNames } from "./taken.js";
 export class OutputNames {
     readonly modules: OutputModules;
     readonly functions: FunctionLinks;
+    readonly structs: OutputStructs;
     // By instance and by module constant. Null if the output does not have it.
     private instances: List<string | null>;
     private constants: List<string | null>;
 
-    constructor(program: Program, reach: Reach, modules: owned<OutputModules>, functions: owned<FunctionLinks>) {
+    constructor(program: Program, reach: Reach, bodies: BodyList, modules: owned<OutputModules>, functions: owned<FunctionLinks>) {
         this.modules = move(modules);
         this.functions = move(functions);
         this.instances = createList<string | null>();
@@ -26,18 +29,27 @@ export class OutputNames {
         let names = new TakenNames();
         // In every module of Mojo `main` is the start of a program, and it cannot raise an error of our type.
         for (let position: uint32 = 0; position < program.rows.modules.count(); position += 1) names.take(position, "main");
+        // A class keeps its name before a function gets it.
+        this.structs = new OutputStructs(program, reach, bodies, names);
         for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
             const row: borrow<Instance> = program.rows.instances.at(new Id<InstanceKey>(position));
             appendRow<string | null>(this.instances, reach.instances.at(position) === 0 ? null : names.free(row.module.position, row.name));
         }
         for (let position: uint32 = 0; position < program.rows.moduleConstants.count(); position += 1) {
             const row = program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position));
-            appendRow<string | null>(this.constants, reach.constants.at(position) === 0 ? null : names.free(row.module.position, row.name));
+            appendRow<string | null>(this.constants, reach.constants.at(position) === 0 ? null : names.free(row.module.position, constantName(program, row)));
         }
     }
 
     instance(id: InstanceId): string { return known(rowAt(this.instances, id.position)); }
     constant(id: ModuleConstantId): string { return known(rowAt(this.constants, id.position)); }
+}
+
+// `Math.PI` is `Math_PI`.
+function constantName(program: Program, row: ModuleConstant): string {
+    const owner = row.owner;
+    if (owner === null) return row.name;
+    return concat(concat(program.rows.nameOfDeclaration(owner), "_"), row.name);
 }
 
 function known(name: string | null): string {

@@ -10,7 +10,8 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 | `layout/class` | fields of a class or a record in their order, traits, the byte of a class without fields | functions of the struct |
 | `layout/union` | when a union is `Optional`, when it has a tag; the tag of each arm; the number of words | tests as code |
 | `layout/box` | classes and frames that contain themselves, and at which field the pointer is | |
-| `layout/counts` | atomic or plain counts for each `Shared` | whether a value may go to another thread |
+| `layout/thread` | atomic or plain counts for each `Shared` | whether a value may go to another thread |
+| `layout/constant` | where a constant is: in place, in static memory, or kept by the loop | its text |
 | `layout/layout` | the answers of all files of the folder | |
 | `emit/struct` | the struct of a class, a record or a union with its functions | layouts |
 | `emit/build`, `emit/array`, `emit/constant` | making objects, arrays and constants | |
@@ -39,7 +40,7 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 | `null` alone | `NoneType`. A slot of this type has no variable. | the same |
 | `void`, `never` as a result | no result. A call that gives `never` ends its block. | the same |
 | loan for reading of a number, a truth value, or a union of only these | the value | the same |
-| loan for reading of another union | the union of the loans of its arms ([part 3](03-loans-and-releases.md#4-loans-of-unions)) | a reference |
+| loan for reading of another union | the union of the loans of its arms ([part 3](03-loans-and-releases.md#4-loans-that-can-be-missing)) | a reference |
 | any other loan as an input | a reference | the same |
 | any other loan in a value or as a result | `Pointer[T, wildcard]` | `Pointer[T, origin]` |
 | `Shared<T>`, `Weak<T>` | a pointer to a block with two counts and the value | `ArcPointer[T]` |
@@ -62,7 +63,7 @@ There is one struct or function for each closed instance, and no parameters of M
 - **Construction.** A constructor of the program is an `__init__` of the struct, and its body assigns `self.x` one by one. Mojo follows which are filled, also if the constructor fails between two of them (P9). Outside of `__init__` Mojo refuses a struct whose fields are filled one by one. In core this happens only for a written record and for an object without a constructor, and there nothing stands between the writes. So `Begin`, its writes and `Complete` become one call of the constructor that takes every field by name: `Point(x=1, y=2)`.
 - **Several constructors.** Each is an instance with its own number. Mojo chooses an `__init__` by the types and the names of its inputs, and two of ours can have equal inputs in Mojo: two enums, or a loan and a copy of a number. So the first one is `__init__(out self, …)`, and every further one gets a first input that only names it: `__init__(out self, _: Which[1], …)`, called as `Point(Which[1](), …)`. `Which` has no fields and costs nothing. Two methods or static functions with one name are functions of the module with a number in their name, like every other pair of functions.
 
-**A class that contains itself** is possible only through a `@reference` class, as in `class Node { next: Node | null }`. The field that closes the circle is a pointer to a block with one owner, called `Box`. `layout/box` goes through the types in their order and puts the pointer at the first field that leads back (`TypeContents.group`, which is about storage). No other field has one. By hand it would be `OwnedPointer`, with the same block. `Optional` does not know that the pointer of a `Box` is never empty and would take 16 bytes (P9). So `Node | null` is a box whose pointer can be empty, with 8 bytes.
+**A class that contains itself** is possible only through a `@reference` class, as in `class Node { next: Node | null }`. The field that closes the circle is a pointer to a block with one owner, called `Box`. `layout/box` finds the classes that would contain themselves in place, through fields, records, unions and arrays, and puts the pointer at every field of such a class that leads back. No other field has one. By hand it would be `OwnedPointer`, with the same block. `Optional` does not know that the pointer of a `Box` is never empty and would take 16 bytes (P9). So `Node | null` is a box whose pointer can be empty, with 8 bytes.
 
 ## 4. Absence and unions
 
@@ -77,7 +78,7 @@ There is one struct or function for each closed instance, and no parameters of M
 - **The tag** is 0 for absence. Otherwise it is a number that belongs to the type of the arm in the whole program, so it stays the same when a value goes into a wider union. `A | B` and `A | B | null` have one struct.
 - The tag is a `UInt32` for every union. The words are aligned to 8 bytes, so a smaller number would save nothing.
 - The runtime has functions for a pointer to an arm, for taking the arm out, and for giving up the storage.
-- `Widen` of an owned value moves the words and the tag into the struct of the destination, and from `T | null` it writes the tag of `T` or 0. After a test the destination can have fewer arms, also only `T | null`. If the form is the same, it is nothing. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-of-unions).
+- `Widen` of an owned value moves the words and the tag into the struct of the destination, and from `T | null` it writes the tag of `T` or 0. After a test the destination can have fewer arms, also only `T | null`. If the form is the same, it is nothing. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-that-can-be-missing).
 - A union of only numbers and truth values has the trait `ImplicitlyCopyable`, because its bits are the whole value.
 - **A test** is `x is not None` or a comparison of the tag. A test with several arms, such as `has<{ name: string }>(x)`, compares the tag with each of them, or with the first and the last if they follow each other.
 
@@ -218,28 +219,13 @@ A struct for which `copies` says yes has the trait `Copyable`, and its construct
 - A function as a constant, also one made by `code`, is a function value with the empty environment ([part 4](04-functions.md#6-function-values)).
 - A pattern is in [part 4](04-functions.md#13-regular-expressions).
 
-## 12. Generic code
-
-`Program` has closed instances only. What each part of the language for generic code is here:
-
-| Part | In Mojo |
-| --- | --- |
-| instance of a function, a class, a record | a function or a struct of its own ([section 2](#2-the-form-of-each-type)), named with a number ([part 1](01-output.md#6-names)) |
-| input that is copied before the call (`T` with `ImplicitlyCopyable`) | a `Copy` of core. For numbers it is nothing. If `Verified.spare` names it, the call gets the place itself. |
-| default of a type parameter, types that follow from a claim | nothing. The instance has the types that were found. |
-| `...xs` as a list of types | nothing. The instance has one input for each. |
-| union as a bound, `typefn` with an entry for each arm or each type of numbers | nothing. The instance has the arm or the type that was chosen, and the operation of this type. |
-| higher kinds, `F<_>` | nothing. `F<int32>` is closed in each instance, and is the struct of that type. |
-| several constructors, methods or static functions with one name | [section 3](#3-classes-and-records) |
-| `ast`, `code` | functions like others ([part 4](04-functions.md#3-instances)) |
-
-## 13. Sizes
+## 12. Sizes
 
 - `Int` of Mojo has the width of the platform. Counts of the language are `uint32`. The specification names no error for a list or a text with more elements, and no check is made for it.
 - `layout/union` computes the number of words with `size_of` of Mojo as a `comptime` value, so no size is computed twice.
 - A value has no limit in Mojo that we know of. If `mojo build` has one, the target refuses the type with MOJO_LIMIT at its first use. None is known today.
 
-## 14. Tests
+## 13. Tests
 
 | Proof | Group |
 | --- | --- |

@@ -2,11 +2,13 @@ import { Error } from "@platform/core";
 import type { Program } from "@program/program";
 import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64,
     domainUInt8, type NumericDomain } from "@names/standard";
-import { kindBoolean, kindError, kindIndex, kindNever, kindString, numeric } from "@types/domains";
+import { kindAbsence, kindBoolean, kindError, kindIndex, kindMatch, kindNever, kindPosition, kindRegExp, kindString, kindUnknown, kindVoid,
+    numeric } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
-import { type RuntimeName, runtimeFailure } from "../runtime/catalog.js";
+import { runtimeFailure, runtimeMatch, type RuntimeName, runtimePosition, runtimeRegExp, runtimeUnknown } from "../runtime/catalog.js";
 import { type Intrinsic, intrinsicBool, intrinsicFloat32, intrinsicFloat64, intrinsicInt16, intrinsicInt32, intrinsicInt64, intrinsicInt8,
-    intrinsicNever, intrinsicString, intrinsicUInt16, intrinsicUInt32, intrinsicUInt64, intrinsicUInt8 } from "../tree/intrinsic.js";
+    intrinsicNever, intrinsicNoneType, intrinsicString, intrinsicUInt16, intrinsicUInt32, intrinsicUInt64, intrinsicUInt8 } from "../tree/intrinsic.js";
+import { scalar, scalarUnion } from "./union.js";
 
 export function numberType(domain: NumericDomain): Intrinsic {
     if (domain.same(domainInt32)) return intrinsicInt32;
@@ -22,8 +24,8 @@ export function numberType(domain: NumericDomain): Intrinsic {
     throw new Error("Unknown number");
 }
 
-// The name of a type without parts: one of Mojo or one of the runtime.
-export function typeName(program: Program, type: TypeId): Intrinsic | RuntimeName {
+// The name of a type without parts: one of Mojo or one of the runtime. Null for a type that consists of others.
+export function typeName(program: Program, type: TypeId): Intrinsic | RuntimeName | null {
     const kind = program.types.kind(type);
     const domain = numeric(kind);
     if (domain !== null) return numberType(domain);
@@ -32,11 +34,15 @@ export function typeName(program: Program, type: TypeId): Intrinsic | RuntimeNam
     if (kind.same(kindIndex)) return intrinsicUInt32;
     if (kind.same(kindError)) return runtimeFailure;
     if (kind.same(kindNever)) return intrinsicNever;
-    throw new Error("A type that is not written yet");
+    if (kind.same(kindPosition)) return runtimePosition;
+    if (kind.same(kindRegExp)) return runtimeRegExp;
+    if (kind.same(kindMatch)) return runtimeMatch;
+    if (kind.same(kindUnknown)) return runtimeUnknown;
+    return kind.same(kindAbsence) || kind.same(kindVoid) ? intrinsicNoneType : null;
 }
 
 // Whether a value of the type can be used again after it was moved. Then the text of the output shows no move.
 export function plainType(program: Program, type: TypeId): boolean {
     const kind = program.types.kind(type);
-    return kind.numeric() || kind.same(kindBoolean) || kind.same(kindIndex);
+    return scalar(kind) || kind.same(kindAbsence) || scalarUnion(program, type);
 }

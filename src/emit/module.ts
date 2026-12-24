@@ -37,7 +37,7 @@ function writeConstant(link: mut<Link>, program: Program, id: ModuleConstantId):
 // Writes one output module, and adds the runtime files that it uses.
 export function emitModule(program: Program, layout: Layout, names: OutputNames, file: uint32, runtime: mut<RuntimeFiles>): Tree {
     const module: borrow<OutputModule> = names.modules.at(file);
-    let link = new Link(program, names, module.module);
+    let link = new Link(program, layout, names, module.module);
     for (let position: uint32 = 0; position < module.constants.count(); position += 1) writeConstant(link, program, module.constants.at(position));
     for (let position: uint32 = 0; position < module.functions.count(); position += 1) writeFunction(link, program, layout, module.functions.at(position));
     link.finish(runtime);

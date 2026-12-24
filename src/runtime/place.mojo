@@ -116,6 +116,14 @@ def exchangeplace[T: Movable](ref place: T, var value: T) -> T:
 
 
 @always_inline
+def takeoption[T: Movable](var value: Optional[T]) -> T:
+    """The value in an optional that has one. The optional ends."""
+    var inside = value.unsafe_take()
+    value^.deinit_assert_empty()
+    return inside^
+
+
+@always_inline
 def forget[T: Movable](var value: T):
     """The end of a value whose parts are gone already."""
     MaybeUninit(value^).unsafe_forget()
@@ -205,3 +213,28 @@ def releasearray[T: Planned, count: Int](var value: Array[T, count]) raises T.Er
     forget(value^)
     if pending:
         raise pending.unsafe_take()
+
+
+struct WideLoan[r: ImmOrigin](ImplicitlyCopyable):
+    """The loan for reading of a union with an arm whose loan needs more than one word."""
+
+    var words: Array[UInt64, 3]
+    var tag: UInt32
+
+    def __init__(out self, tag: UInt32):
+        self.words = Array[UInt64, 3](fill=0)
+        self.tag = tag
+
+
+@always_inline
+def widearm[T: ImplicitlyCopyable & Deinitable](loan: T, tag: UInt32) -> WideLoan[Read]:
+    """The loan of an arm as the loan of the union."""
+    var result = WideLoan[Read](tag)
+    Pointer(to=result.words).unsafe_bitcast[T]().unsafe_write(loan)
+    return result
+
+
+@always_inline
+def loanwide[T: ImplicitlyCopyable & Deinitable](loan: WideLoan[Read]) -> T:
+    """The loan of the arm that is there."""
+    return Pointer(to=loan.words).unsafe_bitcast[T]()[]

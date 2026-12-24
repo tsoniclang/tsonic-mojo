@@ -1,0 +1,89 @@
+import type { Id } from "@base/id";
+import { type borrow, is, type mut, type uint32 } from "@platform/core";
+import { decimal } from "../platform/format.js";
+import type { Binding } from "../tree/binding.js";
+import { Intrinsic, NumberName } from "../tree/intrinsic.js";
+import type { Run } from "../tree/run.js";
+import type { Tree } from "../tree/tree.js";
+import { ComputedName, type Convention, conventionPlace, CountName, OriginName, Signature, TruthName, type Type } from "../tree/type.js";
+import { Names } from "./names.js";
+import { identifier } from "./words.js";
+import { Writer } from "./writer.js";
+
+// The text of a module while it grows, with the names in it. Types are printed here.
+export class TypePrinter {
+    readonly tree: borrow<Tree>;
+    names: Names;
+    out: Writer;
+
+    constructor(tree: Tree) {
+        this.tree = tree;
+        this.names = new Names(tree.bindings);
+        this.out = new Writer();
+    }
+
+    name(this: mut<TypePrinter>, binding: Id<Binding>): void { identifier(this.out, this.names.of(binding)); }
+    intrinsic(this: mut<TypePrinter>, name: string): void { this.out.text(this.names.intrinsic(name)); }
+
+    type(this: mut<TypePrinter>, id: Id<Type>): void {
+        const row = this.tree.types.at(id);
+        const name = row.name;
+        if (is<Id<Binding>>(name)) this.name(name);
+        else if (is<ComputedName>(name)) this.name(name.callee);
+        else if (is<Signature>(name)) this.signature(name);
+        else if (is<CountName>(name)) this.out.text(decimal(name.value));
+        else if (is<TruthName>(name)) this.out.text(name.value ? "True" : "False");
+        else if (is<Intrinsic>(name)) this.intrinsic(name.name);
+        else this.word(name);
+        if (row.inputs.count !== 0) this.types(row.inputs);
+        if (is<ComputedName>(name)) this.out.text("()");
+    }
+
+    private word(this: mut<TypePrinter>, name: NumberName | OriginName): void {
+        if (is<NumberName>(name)) this.intrinsic("DType");
+        else this.out.text("Self");
+        this.out.text(".");
+        this.out.text(is<NumberName>(name) ? name.name : name.name);
+    }
+
+    types(this: mut<TypePrinter>, inputs: Run<Type>): void {
+        this.out.text("[");
+        for (let position: uint32 = 0; position < inputs.count; position += 1) {
+            if (position !== 0) this.out.text(", ");
+            const input = this.tree.types.item(inputs, position);
+            this.type(input);
+        }
+        this.out.text("]");
+    }
+
+    convention(this: mut<TypePrinter>, convention: Convention): void {
+        this.out.text(convention.text);
+        if (!convention.same(conventionPlace)) return;
+        this.out.text("[");
+        this.intrinsic("ImmUnsafeAnyOrigin");
+        this.out.text("] ");
+    }
+
+    // def(Int32, mut String) raises Failure thin -> Int32
+    private signature(this: mut<TypePrinter>, row: Signature): void {
+        this.out.text("def(");
+        for (let position: uint32 = 0; position < row.parameters.count; position += 1) {
+            if (position !== 0) this.out.text(", ");
+            const input = this.tree.signatures.at(this.tree.signatures.item(row.parameters, position));
+            this.convention(input.convention);
+            this.type(input.type);
+        }
+        this.out.text(")");
+        this.raises(row.outcome.error);
+        this.out.text(" thin -> ");
+        const value = row.outcome.value;
+        if (value === null) this.out.text("None");
+        else this.type(value);
+    }
+
+    raises(this: mut<TypePrinter>, error: Id<Type> | null): void {
+        if (error === null) return;
+        this.out.text(" raises ");
+        this.type(error);
+    }
+}

@@ -5,28 +5,49 @@ import type { OperationId, OperationRow } from "@core/operation";
 import type { SlotId } from "@core/slot";
 import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
+import { runtimeLend, runtimeLendmut } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { type Statement, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import type { Type } from "../tree/type.js";
-import { type ExpressionId, reference } from "./expression.js";
+import { type Expression, Load } from "../tree/expression.js";
+import { type ExpressionId, invoke1, load, method0, reference } from "./expression.js";
 import type { Link } from "./link.js";
 
 // How many expressions can be inside each other. A deeper one gets a name.
 const highest: uint32 = 100;
 
-// An expression that no statement has used yet.
+// What a slot holds.
+class Held implements ImplicitlyCopyable {
+    readonly label: string;
+
+    constructor(label: string) { this.label = label; }
+    same(other: Held): boolean { return this.label === other.label; }
+}
+
+export type { Held };
+
+// The value itself, or a loan that says everything.
+export const heldValue = new Held("value");
+// A pointer for reading, or for change.
+export const heldRead = new Held("read");
+export const heldChange = new Held("change");
+
+// An expression that no statement has used yet. A loan that is a pointer is open as the place behind it, such as `p[]`.
 export class Open implements ImplicitlyCopyable {
     readonly value: ExpressionId;
+    // The type of a variable for it.
     readonly type: Id<Type>;
+    readonly held: Held;
     // It means the same at its use as here: a constant, or a place that nothing changes until then.
     readonly late: boolean;
 
-    constructor(value: ExpressionId, type: Id<Type>, late: boolean) {
+    constructor(value: ExpressionId, type: Id<Type>, held: Held, late: boolean) {
         this.value = value;
         this.type = type;
+        this.held = held;
         this.late = late;
     }
 }
@@ -47,13 +68,31 @@ export function literal(tree: Tree, value: ExpressionId): boolean {
     return is<IntegerLiteral>(row) || is<FloatLiteral>(row) || is<TextLiteral>(row) || is<TruthLiteral>(row);
 }
 
+// The place behind a name with a pointer, or the name.
+function behind(tree: mut<Tree>, name: ExpressionId, held: Held): ExpressionId {
+    return held.same(heldValue) ? name : load(tree, name, held.same(heldChange));
+}
+
+// What a variable holds for an open expression: `lend(place)`, or the pointer if the place is one behind a pointer.
+export function holding(link: mut<Link>, value: ExpressionId, held: Held): ExpressionId {
+    if (held.same(heldValue)) return value;
+    const change = held.same(heldChange);
+    const row = link.tree.expressions.at(value);
+    if (is<Load>(row) && row.change === change) return row.pointer;
+    const name = link.runtime(change ? runtimeLendmut : runtimeLend);
+    const callee = reference(link.tree, name);
+    return invoke1(link.tree, callee, value);
+}
+
 // The statements of one body while it is written, and its open expressions.
 export class Frame {
     link: mut<Link>;
     // The operation that is translated.
     current: OperationId;
-    // By slot: one more than the binding of its variable, or zero.
+    // By slot: one more than the expression that stands for it, or zero.
     private variables: Uint32Vector;
+    // By slot: one more than the binding of its `Space`, or zero.
+    private spaces: Uint32Vector;
     private statements: IdList<Statement>;
     // Where the statements and the open expressions of each open block begin.
     private starts: Uint32Vector;
@@ -71,6 +110,7 @@ export class Frame {
         this.link = link;
         this.current = new Id<OperationRow>(0);
         this.variables = zeros(slots);
+        this.spaces = zeros(slots);
         this.statements = new IdList<Statement>();
         this.starts = new Uint32Vector(0xffff_ffff);
         this.bases = new Uint32Vector(0xffff_ffff);
@@ -82,18 +122,39 @@ export class Frame {
         this.late = true;
     }
 
-    // The variable of a slot.
-    bind(this: mut<Frame>, slot: SlotId, binding: Id<Binding>): void { this.variables.replace(slot.position, binding.position + 1); }
+    // What stands for a slot: its variable, the place behind the pointer in it, or a field of an environment.
+    settle(this: mut<Frame>, slot: SlotId, value: ExpressionId): void { this.variables.replace(slot.position, value.position + 1); }
 
-    variable(this: mut<Frame>, slot: SlotId): ExpressionId {
-        const binding = this.variables.at(slot.position);
-        if (binding === 0) throw new Error("A slot without a variable");
-        return reference(this.link.tree, new Id<Binding>(binding - 1));
+    // Gives a slot a variable that holds this.
+    bind(this: mut<Frame>, slot: SlotId, binding: Id<Binding>, held: Held): void {
+        const name = reference(this.link.tree, binding);
+        const value = behind(this.link.tree, name, held);
+        this.settle(slot, value);
+    }
+
+    // A slot in a `Space` that is empty on some ways.
+    bindSpace(this: mut<Frame>, slot: SlotId, binding: Id<Binding>): void {
+        this.spaces.replace(slot.position, binding.position + 1);
+        const name = reference(this.link.tree, binding);
+        const place = method0(this.link.tree, name, "at");
+        this.settle(slot, place);
+    }
+
+    // The `Space` of a slot, or null.
+    space(this: mut<Frame>, slot: SlotId): ExpressionId | null {
+        const binding = this.spaces.at(slot.position);
+        return binding === 0 ? null : reference(this.link.tree, new Id<Binding>(binding - 1));
+    }
+
+    variable(slot: SlotId): ExpressionId {
+        const value = this.variables.at(slot.position);
+        if (value === 0) throw new Error("A slot without a variable");
+        return new Id<Expression>(value - 1);
     }
 
     // Adds the result of the current operation, for a later one that takes it.
     push(this: mut<Frame>, value: Open): void {
-        if (literal(this.link.tree, value.value)) return this.add(new Open(value.value, value.type, true), 0);
+        if (literal(this.link.tree, value.value)) return this.add(new Open(value.value, value.type, value.held, true), 0);
         const height = this.height + 1;
         if (height <= highest) return this.add(value, height);
         this.flush();
@@ -163,13 +224,33 @@ export class Frame {
 
     private name(this: mut<Frame>, value: Open): Open {
         const binding = this.link.tree.bindings.add(new Binding(null));
-        this.append(new Variable(binding, value.type, value.value));
-        return new Open(reference(this.link.tree, binding), value.type, true);
+        const stored = holding(this.link, value.value, value.held);
+        this.append(new Variable(binding, value.type, stored));
+        const name = reference(this.link.tree, binding);
+        return new Open(behind(this.link.tree, name, value.held), value.type, value.held, true);
     }
 
     private append(this: mut<Frame>, statement: Statement): void {
         const id = this.link.tree.addStatement(statement);
         this.statements.append(id);
+    }
+
+    // Gives an expression a name, so that it can be used more than once.
+    keep(this: mut<Frame>, value: ExpressionId, type: Id<Type>): ExpressionId {
+        this.flush();
+        const binding = this.link.tree.bindings.add(new Binding(null));
+        this.append(new Variable(binding, type, value));
+        return reference(this.link.tree, binding);
+    }
+
+    // How many statements there are, and the statements from there on, which go into a block of their own.
+    written(): uint32 { return this.statements.count(); }
+
+    cut(this: mut<Frame>, start: uint32): IdList<Statement> {
+        let inside = new IdList<Statement>();
+        for (let position = start; position < this.statements.count(); position += 1) inside.append(this.statements.at(position));
+        this.statements.truncate(start);
+        return move(inside);
     }
 
     statement(this: mut<Frame>, statement: Statement): void {
@@ -190,18 +271,16 @@ export class Frame {
     }
 
     leave(this: mut<Frame>): IdList<Statement> {
-        if (this.pending() !== 0) throw new Error("A value that nothing uses");
+        if (this.pending() !== 0 && !this.link.refused()) throw new Error("A value that nothing uses");
+        this.truncate(this.base());
         this.bases.pop();
         const start = this.starts.pop();
-        let inside = new IdList<Statement>();
-        for (let position = start; position < this.statements.count(); position += 1) inside.append(this.statements.at(position));
-        this.statements.truncate(start);
-        return move(inside);
+        return this.cut(start);
     }
 
     // The statements of a body that is complete.
     finish(this: mut<Frame>): Block {
-        if (this.starts.count() !== 0 || rowCount(this.open) !== 0) throw new Error("The body is not complete");
+        if (!this.link.refused() && (this.starts.count() !== 0 || rowCount(this.open) !== 0)) throw new Error("The body is not complete");
         return this.link.tree.block(this.statements);
     }
 }

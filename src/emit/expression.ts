@@ -1,11 +1,12 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import type { mut } from "@platform/core";
+import type { mut, uint32 } from "@platform/core";
 import type { Binding } from "../tree/binding.js";
-import { Binary, type Expression, Invoke, Reference, Unary } from "../tree/expression.js";
-import { TextLiteral, TruthLiteral } from "../tree/literal.js";
+import { Binary, type Expression, Invoke, Load, Member, Named, Reference, Take, TypeValue, Unary } from "../tree/expression.js";
+import { IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import type { BinaryOperator, UnaryOperator } from "../tree/operator.js";
 import type { Tree } from "../tree/tree.js";
+import type { Type } from "../tree/type.js";
 
 export type ExpressionId = Id<Expression>;
 
@@ -37,4 +38,35 @@ export function invoke2(tree: mut<Tree>, callee: ExpressionId, first: Expression
     inputs.append(first);
     inputs.append(second);
     return invoke(tree, callee, inputs);
+}
+
+export function invoke0(tree: mut<Tree>, callee: ExpressionId): ExpressionId {
+    const inputs = new IdList<Expression>();
+    return invoke(tree, callee, inputs);
+}
+
+export function invoke3(tree: mut<Tree>, callee: ExpressionId, first: ExpressionId, second: ExpressionId, third: ExpressionId): ExpressionId {
+    let inputs = new IdList<Expression>();
+    inputs.append(first);
+    inputs.append(second);
+    inputs.append(third);
+    return invoke(tree, callee, inputs);
+}
+
+export function integer(tree: mut<Tree>, value: uint32): ExpressionId { return tree.expressions.add(new IntegerLiteral(0, value, false)); }
+export function member(tree: mut<Tree>, value: ExpressionId, name: string): ExpressionId { return tree.expressions.add(new Member(value, name)); }
+export function load(tree: mut<Tree>, pointer: ExpressionId, change: boolean): ExpressionId { return tree.expressions.add(new Load(pointer, change)); }
+export function take(tree: mut<Tree>, place: ExpressionId): ExpressionId { return tree.expressions.add(new Take(place)); }
+export function named(tree: mut<Tree>, name: string, value: ExpressionId): ExpressionId { return tree.expressions.add(new Named(name, value)); }
+export function typeValue(tree: mut<Tree>, type: Id<Type>): ExpressionId { return tree.expressions.add(new TypeValue(type)); }
+
+// `value.name()`
+export function method0(tree: mut<Tree>, value: ExpressionId, name: string): ExpressionId {
+    const callee = member(tree, value, name);
+    return invoke0(tree, callee);
+}
+
+export function method1(tree: mut<Tree>, value: ExpressionId, name: string, input: ExpressionId): ExpressionId {
+    const callee = member(tree, value, name);
+    return invoke1(tree, callee, input);
 }

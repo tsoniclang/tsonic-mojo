@@ -6,21 +6,20 @@ How a verified body becomes a function of Mojo: `src/emit` without the bodies th
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| `emit/body` | one body: its operations in their order | |
+| `emit/body` | one body: its operations in their order, `Protect`, `Leave` | |
+| `emit/part` | a complete block with the value that it ends with | |
 | `emit/source` | the body and the answers about its slots: written at its use, only the name of a place, or a variable | |
 | `emit/level`, `emit/variable` | the blocks of the output, and the place where the variable of a slot is declared | |
 | `emit/frame` | names of slots, open expressions, statements written so far | |
+| `emit/typing` | the type of Mojo for a value, a loan, an input and a function value. JavaScript has no types, so `tsonic-js` has no such file. | |
 | `emit/operand` | an operand as an expression, and where a result goes | how a place is written |
 | `emit/compute`, `emit/number` | arithmetic, comparison, conversion, their checks | places |
 | `emit/call` | conventions of the inputs, the result | which function: `Program` |
 | `emit/closure`, `layout/environment` | environments and function values | the captures, which are in `Program` |
 | `emit/view`, `layout/view` | interface values and their tables | the functions in them |
-| `emit/control` | the text of branches and loops | releases |
-| `emit/leave` | loops with their ways out, `Leave` | |
-| `emit/iterate` | how a loop over a value goes on | |
+| `emit/control` | the text of branches and loops, and the ways out of loops that are not the innermost | releases |
 | `emit/parts` | `Unpack`, `UnpackList`, `Split` | |
 | `emit/fault` | whether an operation can fail, and the place of a failure | written `try` |
-| `emit/protect` | `Protect` | |
 | `emit/pattern`, `runtime/pattern`, `pattern_steps`, `pattern_search` | patterns | the grammar of a pattern |
 | `emit/module`, `emit/link` | what a module contains and imports | names, which the printer chooses |
 
@@ -43,26 +42,26 @@ Every operation of core has a row. An operation without a rule here is an intern
 | `Convert` | `T(x)`, with a check in place if it can fail | number | 12 |
 | `OpenCompute`, `Quoted` | internal error: a published program has none | compute | 3 |
 | `Bound` | `if i >= n: raise bounds(…)` | compute | 11 |
-| `Find` | one search in the map; with `fails` the failure, with `misses` a loan that can be missing | map | [2.8](02-values.md#8-maps-and-sets), [3.4](03-loans-and-releases.md#4-loans-of-unions) |
+| `Find` | one search in the map; with `fails` the failure, with `misses` a loan that can be missing | map | [2.8](02-values.md#8-maps-and-sets), [3.4](03-loans-and-releases.md#4-loans-that-can-be-missing) |
 | `Test` | `x is not None`, or a comparison of the tag | union | [2.4](02-values.md#4-absence-and-unions) |
 | `Begin`, `Complete` | in a constructor nothing: its writes assign `self.x`. Else one call that takes every field by name. | build | [2.3](02-values.md#3-classes-and-records) |
 | `ArrayBuild`, `ArrayFill` | a list in brackets, `Array[T, N]` with `fill` or `fill_with`, or a `List` | array | [2.5](02-values.md#5-fixed-arrays) |
 | `Unpack`, `UnpackList`, `Split` | the parts into their slots | parts | 10 |
 | `ClosureBuild` | an environment and a function value | closure | 6 |
 | `InterfaceBuild` | an object pointer and a table | view | 7 |
-| `Widen` | nothing if the form is the same. Else for a value the wider struct with the same tag, and for a loan the same word with its tag. | union | [2.4](02-values.md#4-absence-and-unions), [3.4](03-loans-and-releases.md#4-loans-of-unions) |
+| `Widen` | nothing if the form is the same. Else for a value the wider struct with the same tag, and for a loan the same word with its tag. | union | [2.4](02-values.md#4-absence-and-unions), [3.4](03-loans-and-releases.md#4-loans-that-can-be-missing) |
 | `Join` | `join` of the runtime | text | [2.7](02-values.md#7-text-and-positions) |
 | `Call` of a function of the program | `f(a, b)`; the receiver is the first input | call | 5 |
 | `Call` of a function value | `f.code(f.object, loop, a)`, or the known function | closure | 6 |
 | `Call` through an interface | `x.table[].draw(x.object, loop, a)` | view | 7 |
 | `Call` of an external function | the link with its conversions | library | [6.7](06-libraries.md#7-links-and-calls) |
 | `Call` of an operation of the language | the rows of part 2 for its type; patterns in 13 | list, map, text, shared, unknown, pattern | |
-| `Start`, `Await`, `Yield`, `Advance` | a step of a frame | suspend, resume, iterate | [part 5](05-tasks-and-threads.md) |
+| `Start`, `Await`, `Yield`, `Advance` | a step of a frame | suspend, resume | [part 5](05-tasks-and-threads.md) |
 | `Scope` | nothing; its slots are declared inside | control | 8 |
 | `Choose` | `if`, `elif`, `else`, or a choice | control | 8 |
 | `Loop` | `while` | control | 8 |
-| `Protect` | `try`, `except`, `finally` | protect | 11 |
-| `Leave` | `return`, `break`, `continue`, `raise` | control | 8 |
+| `Protect` | `try`, `except`, `finally` | body | 11 |
+| `Leave` | `return`, `break`, `continue`, `raise` | body, scope | 8 |
 
 An operation that `spares` names has no output.
 
@@ -73,6 +72,19 @@ An operation that `spares` names has no output.
 - **`ast` never reaches a backend.** `Quoted` exists only in a body that the compiler runs. The check of a finished program refuses it before.
 - A slot can be without a name. Then the binding has none either, and the printer makes one.
 - An arrow with fewer inputs than its type has all inputs in core. The ones that are left out are declared without a name of the program.
+
+**Generic code.** `Program` has closed instances only. What each part of the language for generic code is here:
+
+| Part | In Mojo |
+| --- | --- |
+| instance of a function, a class, a record | a function or a struct of its own ([part 2](02-values.md#2-the-form-of-each-type)), named with a number ([part 1](01-output.md#6-names)) |
+| input that is copied before the call (`T` with `ImplicitlyCopyable`) | a `Copy` of core. For numbers it is nothing. If `Verified.spare` names it, the call gets the place itself. |
+| default of a type parameter, types that follow from a claim | nothing. The instance has the types that were found. |
+| `...xs` as a list of types | nothing. The instance has one input for each. |
+| union as a bound, `typefn` with an entry for each arm or each type of numbers | nothing. The instance has the arm or the type that was chosen, and the operation of this type. |
+| higher kinds, `F<_>` | nothing. `F<int32>` is closed in each instance, and is the struct of that type. |
+| several constructors, methods or static functions with one name | [part 2](02-values.md#3-classes-and-records) |
+| `ast`, `code` | functions like others  |
 
 ## 4. Order of reading
 
@@ -109,7 +121,7 @@ Only `emit/source` asks this, once for each body. Whether an address, a copy or 
 | Input | Declared | At the call |
 | --- | --- | --- |
 | read | `x: T` | the place, or a value |
-| read, a union with an arm that is no number | the loan of the union: `x: Optional[Pointer[V, wildcard]]`, `x: UnionLoan[wildcard]` ([part 3](03-loans-and-releases.md#4-loans-of-unions)) | the loan, made from the place or passed on |
+| read, a union with an arm that is no number | the loan of the union: `x: Optional[Pointer[V, wildcard]]`, `x: UnionLoan[wildcard]` ([part 3](03-loans-and-releases.md#4-loans-that-can-be-missing)) | the loan, made from the place or passed on |
 | read, a type of a library | `ref[ImmUnsafeAnyOrigin] x: T` ([part 3](03-loans-and-releases.md#3-which-form-a-loan-gets)) | `lend(place)[]` |
 | `mut<T>` | `mut x: T` | the place, `at[i]` for an element with the base taken once, `p[]` for a stored loan for change |
 | `owned<T>` | `var x: T` | `x^`, `x` for a number, or a new value |

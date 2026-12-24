@@ -1,14 +1,55 @@
+import { zeros } from "@base/uint32-vector";
+import { move, type uint32 } from "@platform/core";
 import { BodyList } from "@program/body-list";
+import { Callers, type Reached } from "@program/callers";
 import type { Program } from "@program/program";
 import { TypeContents } from "@program/type-contents";
+import type { TypeId } from "@types/type-rows";
+import { Boxes, placesOf } from "./box.js";
+import { keptConstants } from "./constant.js";
+import { Environments } from "./environment.js";
+import { Loans } from "./loan.js";
+import { Releasing } from "./release.js";
+import { Suspended } from "./suspended.js";
+import { Threads } from "./thread.js";
+import { Views } from "./view.js";
 
-// What is known about a whole program before a module is written.
+// How a program is represented in Mojo. It is computed once, before any body is emitted.
 export class Layout {
     readonly bodies: BodyList;
     readonly contents: TypeContents;
+    readonly boxes: Boxes;
+    readonly environments: Environments;
+    readonly releasing: Releasing;
+    readonly loans: Loans;
+    readonly views: Views;
+    readonly threads: Threads;
+    readonly suspended: Suspended;
+    private readonly tasks: Reached;
+    private readonly kept: Reached;
 
     constructor(program: Program) {
-        this.bodies = new BodyList(program);
+        const bodies = new BodyList(program);
+        const environments = new Environments(program, bodies);
+        const places = placesOf(program);
         this.contents = new TypeContents(program);
+        this.boxes = new Boxes(places);
+        this.releasing = new Releasing(program, bodies, environments);
+        this.loans = new Loans(program, places);
+        this.views = new Views(program);
+        this.threads = new Threads(program, bodies);
+        this.suspended = new Suspended(program, bodies);
+        const callers = new Callers(program, bodies);
+        this.tasks = callers.startsTask();
+        const constants = keptConstants(program);
+        const externals = zeros(program.rows.externals.count());
+        this.kept = callers.uses(constants, externals);
+        this.environments = move(environments);
+        this.bodies = move(bodies);
     }
+
+    // Whether a body has the loop of its thread as an input: it can start a task, calls code that it does not know, or reads a
+    // constant that the loop keeps.
+    looped(body: uint32): boolean { return this.tasks.body(body) || this.kept.body(body); }
+    releaseLooped(type: TypeId): boolean { return this.tasks.release(type) || this.kept.release(type); }
 }

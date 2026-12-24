@@ -73,16 +73,27 @@ export class While implements ImplicitlyCopyable {
     }
 }
 
-// An error of the body goes to the handler, which has it under the name of `error`.
+// What gets an error, under the name of `error`.
+export class Handler implements ImplicitlyCopyable {
+    readonly error: Id<Binding>;
+    readonly body: Block;
+
+    constructor(error: Id<Binding>, body: Block) {
+        this.error = error;
+        this.body = body;
+    }
+}
+
+// `try` with `except`, with `finally`, or with both.
 export class Protect implements ImplicitlyCopyable {
     readonly body: Block;
-    readonly error: Id<Binding>;
-    readonly handler: Block;
+    readonly handler: Handler | null;
+    readonly finalizer: Block | null;
 
-    constructor(body: Block, error: Id<Binding>, handler: Block) {
+    constructor(body: Block, handler: Handler | null, finalizer: Block | null) {
         this.body = body;
-        this.error = error;
         this.handler = handler;
+        this.finalizer = finalizer;
     }
 }
 

@@ -12,6 +12,8 @@ export type { TargetCode };
 
 export const codeLink = new TargetCode("MOJO_LINK");
 export const codeExport = new TargetCode("MOJO_EXPORT");
+// Something that this target does not have yet.
+export const codeUnsupported = new TargetCode("MOJO_UNSUPPORTED");
 
 // The path of a source module, with a line and a column from 1.
 export class SourceSite implements ImplicitlyCopyable {

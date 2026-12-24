@@ -29,7 +29,8 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         names.ts              the final name of each binding
         numbers.ts            numeric literals
         strength.ts           where parentheses are needed
-        types.ts              types (not written yet)
+        struct.ts             the head of a struct: parameters, traits, the error of its release
+        types.ts              types, conventions, the growing text with the names in it
         words.ts              reserved words, identifiers in backticks, quoting
         writer.ts             the growing text with its indentation
       runtime/                modules that a program gets if it uses them
@@ -59,18 +60,20 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         text.mojo             operations on texts
         unicode.mojo          tables of Unicode 17.0
         unknown.mojo          values of a library without a type
+        view.mojo             interface values
       layout/                 how values and loans are represented
-        box.ts                classes that contain themselves, and where the pointer is (not written yet)
-        class.ts              the struct of a class or a record: fields, traits (not written yet)
-        counts.ts             whether the owners of a `Shared` are counted atomically (not written yet)
-        environment.ts        the environment of each closure: in the frame or in a block (not written yet)
+        box.ts                classes that contain themselves, and where the pointer is
+        class.ts              the struct of a class or a record: fields, traits
+        constant.ts           where a constant is
+        environment.ts        the environment of each closure: in the frame or in a block
         layout.ts             the answers of all files
-        loan.ts               the form of each loan, and which types contain one (not written yet)
-        release.ts            which types Mojo releases by itself (not written yet)
+        loan.ts               the form of each loan, and which types contain one
+        release.ts            which types Mojo releases by itself
         shape.ts              the type of Mojo for a closed type
-        suspended.ts          whether the frame of a task or a sequence lies in place or in a block (not written yet)
-        union.ts              tag, size and arms of a union (not written yet)
-        view.ts               the tables of interface values (not written yet)
+        suspended.ts          whether the frame of a task or a sequence lies in place or in a block
+        thread.ts             how the owners of a `Shared` are counted
+        union.ts              tag, size and arms of a union
+        view.ts               the tables of interface values
       selection/              what is emitted, into which file, under which name
         diagnostic.ts         why a program cannot be emitted
         exports.ts            the functions that a caller of the output can use
@@ -83,7 +86,6 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         taken.ts              the names that are taken in several places
       emit/                   from operations to the tree
         array.ts              fixed arrays from their elements (not written yet)
-        attempt.ts            the `try` around statements that release the same when they fail (not written yet)
         body.ts               one body, operation by operation
         build.ts              classes, records, absence (not written yet)
         call.ts               calls: inputs, conventions, results
@@ -92,13 +94,13 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         compute.ts            arithmetic, comparisons and tests as an operation
         constant.ts           constants in place and of a module
         control.ts            branches and loops
+        exits.ts              the exits of each operation, and which releases can fail (not written yet)
         expression.ts         short names for making rows of the tree
         fault.ts              whether an operation can fail
         flags.ts              owners that are there only on some ways (not written yet)
         frame.ts              the state of one body: names, open expressions, statements
         grant.ts              checks the rules for loans in a finished body (not written yet)
-        iterate.ts            the step of a loop over a value (not written yet)
-        leave.ts              loops, the ways out of a body, and what is released on them (not written yet)
+        handler.ts            the `try` around statements that release the same when they fail (not written yet)
         level.ts              the blocks of the output, and the innermost one around two operations
         library.ts            calls of a Mojo library with their conversions (not written yet)
         link.ts               names from other modules, and the imports they need
@@ -107,19 +109,22 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         module.ts             one output module
         number.ts             arithmetic, comparison, conversion and their checks
         operand.ts            an operand at its use, or a name before
+        part.ts               a complete block with the value that it ends with (not written yet)
         parts.ts              taking a record, an array or a list apart (not written yet)
         pattern.ts            operations of patterns (not written yet)
         place.ts              a place as an expression of Mojo
         plan.ts               the releases of a body that do something, and which slot needs a flag (not written yet)
-        protect.ts            written `try`, `catch`, `finally` (not written yet)
         release.ts            lists of releases, the release function of a type (not written yet)
+        releases.ts           the lists of releases of a body, without the releases that do nothing (not written yet)
         resume.ts             the way back to a point of suspension (not written yet)
+        scope.ts              which releases belong to each way out (not written yet)
         shared.ts             `Shared`, `Weak`, `Atomic`, `Mutex` (not written yet)
         source.ts             the body that is translated, with the answers about its slots
         struct.ts             the struct of a class, a record or a union with its functions (not written yet)
         suspend.ts            the frame of a task or a sequence (not written yet)
         text.ts               texts from parts, operations on texts
         transfer.ts           moves, copies, loans, stores
+        typing.ts             the type of Mojo for a value, a loan, an input and a function value (not written yet)
         union.ts              tests of an arm, a value in a wider union (not written yet)
         unknown.ts            operations of `Unknown` (not written yet)
         variable.ts           where the variable of each slot is declared
@@ -228,7 +233,7 @@ An answer that is the same for every backend is given by the shared compiler. No
 | whether an environment or an object stays in the function that makes it | `Stays` | `layout/environment` |
 | who made a task or a sequence, and whether its frame lies in that of the caller | `Frames` | `layout/suspended` |
 | who reaches the start of a task, or a constant that the loop keeps | `Callers` | `emit/call` |
-| whether an owner of a `Shared` can reach another thread | `SharedOwners` | `layout/counts` |
+| whether an owner of a `Shared` can reach another thread | `SharedOwners` | `layout/thread` |
 | external operations | `externals` with ids | `selection/links` |
 | what an export needs | `Reach` | `selection/modules` |
 | the function that starts the program, the functions for callers outside | `main`, `entries` | `selection/exports`, `project/start` |
@@ -296,6 +301,7 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `list` | insert, append of copies and of moved elements, remove, resize, release of a list of planned elements, taking elements out for a pattern | `fault`, `place` |
 | `slice` | checked part, split, exchange | `fault` |
 | `map` | `OrderedMap`, used by `Map` and `Set`, with its cursor | `list`, `fault` |
+| `view` | interface values and their loans, also with a count for a slice | `block`, `place`, `loop`, `fault` |
 | `function` | function values, the head of an environment, `known` and `knownmut` for the pointer in a function value or an interface value | `block`, `loop`, `fault` |
 | `shared` | `Shared`, `Weak`, with atomic or plain counts | `block` |
 | `mutex` | lock, guard, the failure if the owner locks again | `fault` |

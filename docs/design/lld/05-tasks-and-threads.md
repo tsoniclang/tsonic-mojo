@@ -9,10 +9,9 @@ The coroutines of Mojo are not used. Their types are private since 1.1.0, and th
 | File | Owns | Excludes |
 | --- | --- | --- |
 | `layout/suspended` | for each slot with a task or a sequence whether its frame lies in place or in a block | the steps |
-| `emit/suspend` | the frame: its fields, the function `step`, a wait | |
+| `emit/suspend` | the frame: its fields, the function `step`, a wait, the step of a loop over a sequence | |
 | `emit/resume` | the way back to a point of suspension | |
 | `emit/closing` | closing a frame at each of its states | when somebody closes |
-| `emit/iterate` | the step of a loop over a sequence | |
 | `runtime/loop` | the loop of a thread: tokens, the inbox, descriptors, times, what it keeps | |
 | `runtime/pool` | the threads for `loop.work` | |
 | `runtime/task` | a task in a block; `Pending`, `Sender` and `Work` for native code | |
@@ -134,7 +133,7 @@ Each thread that runs async code has one `Loop`. When nothing can go on, the thr
 - **A sender on the same thread**, such as a library that calls back during a call, puts its entry into the inbox like every other. No task goes on inside a call of the program.
 - **The loop is an input.** Mojo has no variables outside of functions. A function gets the loop as a hidden first input if it can start a task, also in a release, or if it reaches a constant that the loop keeps ([part 2](02-values.md#11-constants)), both also through what it calls. `Program` says which functions these are. Every function value, every slot of an interface and the release behind both take the loop, because a caller does not know what is behind them.
 - **An exported function** that needs the loop has it as a visible first input: `def load(mut loop: Loop, name: String)`. Code of Mojo makes a `Loop` for its thread and passes it. So such a function cannot be called without one.
-- **Sleeping** is in [section 9](#9-results-from-outside). A sender writes to the `eventfd` after its entry is in the inbox, so a wake before the sleep is not lost. The lock of the inbox is `pthread_mutex_t`. Mojo's library has none.
+- **Sleeping** is in [section 9](#9-results-from-other-threads). A sender writes to the `eventfd` after its entry is in the inbox, so a wake before the sleep is not lost. The lock of the inbox is `pthread_mutex_t`. Mojo's library has none.
 - **What several threads change** is reached only through a raw address, and never lies in a struct that a function gets as `mut`. For Mojo `mut self` says that nobody else touches these bytes: at `-O1` a call of `next(mut self)` got all 72 bytes of the pool by value and wrote them back at its end, with an owner count and a lock that other threads had changed in between. So a lock and a condition have a block of their own, and the state that a lock protects is a struct beside the counts.
 
 **When the loop may sleep.** The loop counts what it waits for: descriptors, times and senders. Each is counted before the call that began it returns, and it ends once: by its outcome or by the close of its wait. A sender cannot be lost, because one that goes away gives an error. If a task is left and nothing is counted, nothing can bring the outcome, and the loop reports it as an error of the program ([section 11](#11-an-entry-that-waits)).
@@ -187,7 +186,7 @@ An async generator (`asyncSequenceForm`) is one frame with both kinds of suspens
 - An item is asked for only by `step`, so the next one is never prepared early, and a second request while one is open cannot be written. `SequenceBusy` can arise only for callers outside of Tsonic. An exported async sequence checks its state and raises it.
 - An error while closing goes to the one who closes. The state is "ended" before the cleanup begins.
 
-## 9. Results from outside
+## 9. Results from other threads
 
 Everything that ends later ends outside of the program: a descriptor, a time, another thread. The loop itself waits for all three, so no library has a loop or threads of its own. A native file uses this part of the runtime ([part 6](06-libraries.md#8-native-files)):
 
@@ -298,7 +297,7 @@ The signature of the entry says whether it gives a task, not the form of its bod
 
 | `main` | Start |
 | --- | --- |
-| `main(): void` | calls it, with a loop if it needs one. Every task that it started has ended or was closed when it returns. The loop runs only if a library has registered work. |
+| `main(): void` | calls it, with a loop if it needs one. Every task that it started has ended or was closed when it returns. The program ends then, also if a library has registered work. |
 | `main(): Task<void>` | makes the loop, calls it once, runs the loop until the task has ended, takes its outcome once |
 
     create the loop

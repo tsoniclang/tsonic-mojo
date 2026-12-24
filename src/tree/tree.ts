@@ -4,12 +4,12 @@ import type { mut, uint32 } from "@platform/core";
 import type { Binding } from "./binding.js";
 import { Block } from "./block.js";
 import type { Expression } from "./expression.js";
-import type { Item, StructField } from "./item.js";
+import type { Item, Method, StructField } from "./item.js";
 import type { Parameter } from "./routine.js";
 import { Rows } from "./rows.js";
 import { Run } from "./run.js";
 import type { Statement } from "./statement.js";
-import type { Type } from "./type.js";
+import type { SignatureInput, Type } from "./type.js";
 
 // One output module. Its items are printed in the order in which they were added.
 export class Tree {
@@ -17,6 +17,8 @@ export class Tree {
     expressions: Rows<Expression>;
     parameters: Rows<Parameter>;
     fields: Rows<StructField>;
+    methods: Rows<Method>;
+    signatures: Rows<SignatureInput>;
     types: Rows<Type>;
     private statements: Rows<Statement>;
     items: Rows<Item>;
@@ -26,6 +28,8 @@ export class Tree {
         this.expressions = new Rows<Expression>();
         this.parameters = new Rows<Parameter>();
         this.fields = new Rows<StructField>();
+        this.methods = new Rows<Method>();
+        this.signatures = new Rows<SignatureInput>();
         this.types = new Rows<Type>();
         this.statements = new Rows<Statement>();
         this.items = new Rows<Item>();

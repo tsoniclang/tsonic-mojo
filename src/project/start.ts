@@ -9,7 +9,7 @@ import type { Block } from "../tree/block.js";
 import { Invoke, Reference, type Expression } from "../tree/expression.js";
 import { FunctionItem, Import } from "../tree/item.js";
 import { Outcome, type Parameter, Routine } from "../tree/routine.js";
-import { Evaluate, Protect, Requirement, type Statement } from "../tree/statement.js";
+import { Evaluate, Handler, Protect, Requirement, type Statement } from "../tree/statement.js";
 import { Tree } from "../tree/tree.js";
 import { MojoFile } from "./files.js";
 import { buildFlag } from "./options.js";
@@ -53,7 +53,7 @@ export function startModule(files: mut<RuntimeFiles>, module: string, name: stri
         const error = tree.bindings.add(new Binding("failure"));
         const body = single(tree, row);
         const handler = call(tree, report, error);
-        row = new Protect(body, error, single(tree, handler));
+        row = new Protect(body, new Handler(error, single(tree, handler)), null);
     }
     const main = tree.bindings.add(new Binding("main"));
     const parameters = tree.parameters.run(new IdList<Parameter>());

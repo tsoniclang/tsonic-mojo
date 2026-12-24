@@ -11,9 +11,11 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 | `emit/transfer` | `Move`, `Copy`, `Borrow`, `Write` | |
 | `emit/place` | a place as an expression: field, element, arm, referent, payload | |
 | `emit/grant` | the rules G1 to G7 in a finished body | what `Program` states |
-| `emit/plan` | which releases of a body do something, the list of each edge, and which slots are in a `Space` | |
-| `emit/leave` | what is released at the end of a scope and before `return`, `break` and `continue` | |
-| `emit/attempt` | the `try` around statements that release the same when they fail | |
+| `emit/releases` | the lists of releases of a body, without the releases that do nothing | |
+| `emit/exits` | the exits of each operation, and which releases can fail | |
+| `emit/plan` | what is known about a body before it is written, also which slots are in a `Space` | |
+| `emit/scope` | which releases belong to each way out: the end of a scope, `return`, `break`, `continue`, an error | |
+| `emit/handler` | the `try` around statements that release the same when they fail. In JavaScript it is around a whole region with a number for its list; Mojo has to see at compile time what is there. | |
 | `emit/release` | the statements of a list of releases, the release function of a type | when a list applies |
 | `emit/flags` | an owner that is there only on some ways | when the flag changes: `flags` in `Program` |
 | `runtime/place` | the functions that make a loan, and those that take from a place that Mojo does not follow | |
@@ -29,7 +31,7 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 | pointer | `Pointer[T, ImmUnsafeAnyOrigin]` | `p[]` | no. Mojo refuses it: "expression must be mutable" (P18). |
 | pointer for change | `Pointer[T, MutUnsafeAnyOrigin]` | `p[]` | yes |
 | view of a slice | `Span[T, ImmUnsafeAnyOrigin]`, `Span[T, MutUnsafeAnyOrigin]` | elements | as its origin says |
-| loan of a union | `Optional` of the loan of the arm, or a tag with the loan of the arm ([section 4](#4-loans-of-unions)) | after a test | no |
+| loan of a union | `Optional` of the loan of the arm, or a tag with the loan of the arm ([section 4](#4-loans-that-can-be-missing)) | after a test | no |
 
 **Why a wildcard.** The exact origins of Mojo refuse programs that the shared compiler has proved, such as `swap(row[i], row[j])`. The wildcard keeps every automatic value of the function alive as long as the pointer is used. Mojo otherwise frees a text after its last use, and with an untracked origin that is before the loan is read (P2).
 
@@ -54,7 +56,7 @@ The form depends on the closed type and on the access. It is the same in an inpu
 | Type | Loan for reading | Loan for change |
 | --- | --- | --- |
 | number, `boolean`, `Index<N>`, a union of only these and `null` | the value | pointer |
-| other union | loan of a union ([section 4](#4-loans-of-unions)) | pointer to the whole union |
+| other union | loan of a union ([section 4](#4-loans-that-can-be-missing)) | pointer to the whole union |
 | `Slice<T>` | view | view |
 | function, interface | the two pointers of the value, as a value ([part 4](04-functions.md#6-function-values)) | pointer to the variable with the value |
 | a loan, such as the content of a variable of the type `borrow<T>` or `mut<T>` | the same loan, for reading | pointer to the variable |
@@ -89,7 +91,9 @@ It never gets a stronger loan than its type has.
 
 **Function values and interface values** hide the type of what they point to. Their pointer is one for reading with the wildcard: `Pointer[NoneType, ImmUnsafeAnyOrigin]`. The wildcard keeps the environment, and everything that it refers to, alive as long as the value is used, so each call through it is safe (P27). The code behind it knows the type: the body of a closure gets each capture with the `use` of its `ClosureBuild`, and the function in a table gets the object with the access of its receiver. `known` and `knownmut` of `runtime/function` give the pointer its type back.
 
-## 4. Loans of unions
+## 4. Loans that can be missing
+
+A loan for reading that can be missing is a loan of a union with `null`. Mojo needs a form for the loan of every union, so this section has them all.
 
 **The loan for reading of a union is the union of the loans of its arms.** It has the tag and the loan of the arm that is there, and it does not refer to the stored union:
 

@@ -2,7 +2,7 @@ import type { Id } from "@base/id";
 import type { ImplicitlyCopyable } from "@platform/core";
 import type { Binding } from "./binding.js";
 import type { Intrinsic } from "./intrinsic.js";
-import type { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "./literal.js";
+import type { AbsentLiteral, FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "./literal.js";
 import type { BinaryOperator, UnaryOperator } from "./operator.js";
 import type { Run } from "./run.js";
 import type { Type } from "./type.js";
@@ -12,6 +12,17 @@ export class Reference implements ImplicitlyCopyable {
 
     constructor(binding: Id<Binding>) { this.binding = binding; }
 }
+
+// The object in a function of its struct.
+class Receiver implements ImplicitlyCopyable {
+    readonly text: string;
+
+    constructor(text: string) { this.text = text; }
+}
+
+export type { Receiver };
+
+export const receiver = new Receiver("self");
 
 export class Invoke implements ImplicitlyCopyable {
     readonly callee: Id<Expression>;
@@ -76,5 +87,53 @@ export class Take implements ImplicitlyCopyable {
     constructor(place: Id<Expression>) { this.place = place; }
 }
 
-export type Expression = Reference | Intrinsic | TextLiteral | TruthLiteral | IntegerLiteral | FloatLiteral | Invoke | Specialize
-    | Unary | Binary | Choice | Take;
+// `value.name`
+export class Member implements ImplicitlyCopyable {
+    readonly value: Id<Expression>;
+    readonly name: string;
+
+    constructor(value: Id<Expression>, name: string) {
+        this.value = value;
+        this.name = name;
+    }
+}
+
+// `pointer[]`, the place behind a pointer.
+export class Load implements ImplicitlyCopyable {
+    readonly pointer: Id<Expression>;
+    // Whether the pointer allows a change.
+    readonly change: boolean;
+
+    constructor(pointer: Id<Expression>, change: boolean) {
+        this.pointer = pointer;
+        this.change = change;
+    }
+}
+
+// An input of a call by its name, `name=value`.
+export class Named implements ImplicitlyCopyable {
+    readonly name: string;
+    readonly value: Id<Expression>;
+
+    constructor(name: string, value: Id<Expression>) {
+        this.name = name;
+        this.value = value;
+    }
+}
+
+// `[a, b]`
+export class ListLiteral implements ImplicitlyCopyable {
+    readonly items: Run<Expression>;
+
+    constructor(items: Run<Expression>) { this.items = items; }
+}
+
+// A type that is called, or that has a function, such as `List[Int32](capacity=4)`.
+export class TypeValue implements ImplicitlyCopyable {
+    readonly type: Id<Type>;
+
+    constructor(type: Id<Type>) { this.type = type; }
+}
+
+export type Expression = Reference | Receiver | Intrinsic | TextLiteral | TruthLiteral | IntegerLiteral | FloatLiteral | AbsentLiteral | ListLiteral
+    | Invoke | Specialize | TypeValue | Unary | Binary | Choice | Take | Member | Load | Named;

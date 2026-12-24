@@ -76,8 +76,8 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
     const reach = new Reach(program, entries);
     const functions = selectLinks(program, reach.externals, reach.origins, options.links);
     if (is<MojoDiagnostic>(functions)) return refused(functions);
-    const names = new OutputNames(program, reach, new OutputModules(program, reach), move(functions));
     const layout = new Layout(program);
+    const names = new OutputNames(program, reach, layout.bodies, new OutputModules(program, reach), move(functions));
     let runtime = new RuntimeFiles();
     let files = createList<MojoFile>();
     for (let file: uint32 = 0; file < names.modules.count(); file += 1) {
