@@ -14,6 +14,7 @@ import { Write } from "@core/transfer";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
 import { type Outline, Spot } from "@program/outline";
 import type { Releases } from "@program/releases";
+import { passes } from "./finalizer.js";
 import type { Levels } from "./level.js";
 import type { Literals } from "./literal.js";
 import { Mentions } from "./mention.js";
@@ -100,8 +101,7 @@ export class Variables {
         let block = outline.spot(id).block;
         while (block !== 0) {
             const owner = new Id<OperationRow>(outline.owner(block) - 1);
-            const around = source.code.body.rows.operations.at(owner).operation;
-            if (is<Protect>(around) && around.finalizer !== null && !outline.last(block)) this.mention(levels, value, levels.operation(owner));
+            if (source.guards(owner) && !outline.last(block)) this.mention(levels, value, levels.operation(owner));
             block = outline.spot(owner).block;
         }
     }
@@ -245,7 +245,7 @@ function delayed(source: Source, outline: Outline): Uint32Vector {
         if (!is<Id<Slot>>(root)) continue;
         const next = outline.following(rows, id);
         const given = next === null ? null : returnedSlot(rows, next);
-        if (place.steps.count !== 0 || given === null || !given.same(root)) result.replace(root.position, 1);
+        if (place.steps.count !== 0 || given === null || !given.same(root) || source.holds(root) || passes(source, outline, id)) result.replace(root.position, 1);
     }
     return move(result);
 }

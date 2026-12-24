@@ -109,7 +109,6 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         home.ts               what stores each slot: a variable, a `Space`, a `Keep`, a field
         incoming.ts           the inputs of a function and their names
         expression.ts         short names for making rows of the tree
-        fault.ts              whether an operation can fail
         field.ts              the fields of the frame of a body that waits
         finalizer.ts          the ways through a finalizer, and how they go on behind it
         flags.ts              owners that are there only on some ways

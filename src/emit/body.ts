@@ -1,10 +1,10 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import type { Block } from "@core/block";
+import { Block } from "@core/block";
 import { Build, ClosureBuild, Complete } from "@core/build";
 import { Call } from "@core/call";
 import { Compute } from "@core/compute";
-import { Advance, Await, BreakExit, Choose, ContinueExit, type Exit, type Finalizer, Leave, Loop, Protect, ReturnExit, Scope, Start, ThrowExit,
+import { Advance, Await, BreakExit, Choose, ContinueExit, type Exit, Leave, Loop, Protect, ReturnExit, Scope, Start, ThrowExit,
     Yield } from "@core/control";
 import { type EdgeWay, wayEnded, wayNo, wayYes } from "@core/edge";
 import { Inputs } from "@core/inputs";
@@ -27,7 +27,6 @@ import { closure } from "./closure.js";
 import { compute } from "./compute.js";
 import { branch, repeat } from "./control.js";
 import { binary, type ExpressionId, integer, invoke0, method0, reference, take, truth } from "./expression.js";
-import { fails } from "./fault.js";
 import { exitOf, type Guard, roundOf } from "./finalizer.js";
 import { type Frame, heldAs, holding } from "./frame.js";
 import { guardedBody, waiting } from "./guard.js";
@@ -307,16 +306,19 @@ export class Writer {
 
     private protect(this: mut<Writer>, id: OperationId, protect: Protect): void {
         const finalizer = protect.finalizer;
-        if (finalizer !== null) return this.finalized(id, protect, finalizer);
+        if (finalizer !== null) return this.finalized(id, protect, finalizer.body);
+        // What is released behind the `try` fails behind it, and not inside of it.
+        if (this.source.crossed(id)) return this.finalized(id, protect, new Block(0, 0));
         this.group(id, null);
-        this.handled(protect);
+        this.handled(protect, false);
     }
 
-    // `try` with `except`. A handler with points stands behind it.
-    private handled(this: mut<Writer>, protect: Protect): void {
+    // `try` with `except`. A handler with points stands behind it. `crossed` if a way waits in `way` until the `try` has ended.
+    private handled(this: mut<Writer>, protect: Protect, crossed: boolean): void {
         const inside = this.statements(protect.body);
+        if (crossed) this.scopes.finalizers.close();
         // Mojo refuses a handler that nothing reaches.
-        const handler = fails(this.source, protect.body) ? protect.handler : null;
+        const handler = this.source.leaks(protect.body) ? protect.handler : null;
         if (handler === null) return this.include(inside);
         const later = this.points(handler.body);
         const binding = this.frame.link.tree.bindings.add(new Binding(this.source.wanted(handler.error)));
@@ -361,26 +363,26 @@ export class Writer {
     }
 
     // `try` with a finalizer, which stands behind it once. What leaves the body waits in `way` and `error`.
-    private finalized(this: mut<Writer>, id: OperationId, protect: Protect, finalizer: Finalizer): void {
-        const last = this.points(finalizer.body);
-        const ends = this.completes(finalizer.body);
+    private finalized(this: mut<Writer>, id: OperationId, protect: Protect, end: Block): void {
+        const last = this.points(end);
+        const ends = this.completes(end);
         const guard = this.scopes.open(this.frame, id, this.jumps.depth(), ends, last.any());
         if (last.any()) waiting(this.frame, guard, false);
         this.group(id, null);
         this.jumps.enter(new OpenLoop(roundOf(id), null, null));
         this.frame.enter();
         if (protect.handler === null) this.inside(protect.body);
-        else this.handled(protect);
+        else this.handled(protect, protect.finalizer === null);
         const body = this.frame.leave();
         this.jumps.leave();
-        this.scopes.finalizers.close();
+        if (protect.finalizer !== null) this.scopes.finalizers.close();
         if (this.frame.link.refused()) return;
         const handler = protect.handler;
         const completes = this.completes(protect.body) || (handler !== null && this.completes(handler.body));
         const left = this.scopes.finalizers.left(id);
         const kept = guardedBody(this.frame, guard, body, left, completes);
         const whole = this.jumps.declared(this.frame, roundOf(id), kept);
-        if (!last.any() && ends) waiting(this.frame, guard, this.scopes.finalizers.numbered(id));
+        if (!last.any() && ends) waiting(this.frame, guard, protect.finalizer === null || this.scopes.finalizers.numbered(id));
         const round = this.frame.link.tree.block(whole);
         this.frame.enter();
         if (left) this.frame.statement(new While(null, round));
@@ -390,8 +392,8 @@ export class Writer {
             const before = this.resume.before(this.frame, last.first);
             this.when(before, once);
         } else this.include(once);
-        const end = this.statements(finalizer.body);
-        this.include(end);
+        const after = this.statements(end);
+        this.include(after);
         if (ends) this.behind(id, guard);
     }
 

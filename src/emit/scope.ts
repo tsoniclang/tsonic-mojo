@@ -1,10 +1,11 @@
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
+import { Leave } from "@core/control";
 import { Edge, type EdgeWay, wayClosed, wayCompleted, wayFailed, wayLeft, wayReleased } from "@core/edge";
 import type { ScopeId } from "@core/marks";
 import type { OperationId } from "@core/operation";
 import type { ScopeExit } from "@core/release";
-import { type borrow, move, type mut, type uint32 } from "@platform/core";
+import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
 import { type ExitId, failure } from "@program/exits";
 import { runtimeFailure } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
@@ -61,10 +62,28 @@ export class Scopes {
             const id: ExitId = next;
             next = this.plan.exits.after(id);
             const exit = this.exit(id);
-            if (!exit.edge.way.same(way) || !this.plan.exits.matters(id) || !this.within(exit.scope)) continue;
-            if (after === null || !guarded(this.plan.outline, after, exit.scope)) lists.append(this.plan.releases.of(exit.releases));
+            if (!this.within(exit.scope) || !this.plan.exits.happens(id)) continue;
+            if (after === null) this.add(lists, exit, way);
+            else if (!guarded(this.plan.outline, after, exit.scope)) this.behind(lists, operation, way, id);
         }
         return move(lists);
+    }
+
+    private add(lists: mut<Uint32Vector>, exit: ScopeExit, way: EdgeWay): void {
+        const list = this.plan.releases.of(exit.releases);
+        if (list !== 0 && exit.edge.way.same(way)) lists.append(list);
+    }
+
+    // What a scope behind the finalizer releases. If a release before the finalizer has failed on a way out, that is the list of this way
+    // and then the result that nobody gets.
+    private behind(lists: mut<Uint32Vector>, operation: OperationId, way: EdgeWay, id: ExitId): void {
+        const exit = this.exit(id);
+        if (!way.same(wayReleased) || !is<Leave>(this.source.code.body.rows.operations.at(operation).operation)) return this.add(lists, exit, way);
+        if (!exit.edge.way.same(wayLeft)) return;
+        this.add(lists, exit, wayLeft);
+        const late = this.plan.exits.late(this.source.code.facts, id);
+        const list = this.plan.releases.of(late);
+        if (late !== null && list !== 0) lists.append(list);
     }
 
     // The number of all that is released behind the finalizer of this `try`.
@@ -75,8 +94,8 @@ export class Scopes {
             const id: ExitId = next;
             next = this.plan.exits.after(id);
             const exit = this.exit(id);
-            if (!exit.edge.way.same(way) || !this.plan.exits.matters(id)) continue;
-            if (!guarded(this.plan.outline, protect, exit.scope)) lists.append(this.plan.releases.of(exit.releases));
+            if (guarded(this.plan.outline, protect, exit.scope) || !this.plan.exits.happens(id)) continue;
+            this.behind(lists, operation, way, id);
         }
         const number = this.numbered(lists);
         return number;

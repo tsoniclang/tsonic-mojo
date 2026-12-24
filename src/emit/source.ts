@@ -1,7 +1,9 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
+import type { Block } from "@core/block";
 import type { Body, BodyRows } from "@core/body";
 import { Widen } from "@core/build";
+import { Protect } from "@core/control";
 import type { BodyForm } from "@core/function";
 import { resultOf, returnedTo } from "@core/inputs";
 import type { OperationId, OperationRow } from "@core/operation";
@@ -39,6 +41,8 @@ export class Source {
     private names: Uint32Vector;
     // Temporaries in such places.
     private kept: Uint32Vector;
+    // The `try` with a handler that a way out leaves with releases further out that can fail.
+    private crossings: Uint32Vector;
     // Temporaries that a union takes over.
     private arms: Uint32Vector;
     // Results of a `Pin`. They hold nothing.
@@ -57,6 +61,7 @@ export class Source {
         this.names = zeros(count);
         this.kept = zeros(count);
         this.arms = zeros(count);
+        this.crossings = zeros(code.body.rows.operations.count());
         this.pins = zeros(count);
         for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) this.end(new Id<ReleaseStep>(position));
         const writes = resultCounts(code.body);
@@ -134,6 +139,15 @@ export class Source {
     // A temporary that is a field of the frame is not written where it is used.
     hold(this: mut<Source>, slot: SlotId): void { this.kept.replace(slot.position, 1); }
 
+    cross(this: mut<Source>, id: OperationId): void { this.crossings.replace(id.position, 1); }
+    crossed(id: OperationId): boolean { return this.crossings.at(id.position) !== 0; }
+    // Whether the ways out of the body of this `try` go on behind it.
+    guards(id: OperationId): boolean {
+        const operation = this.code.body.rows.operations.at(id).operation;
+        return is<Protect>(operation) && (operation.finalizer !== null || this.crossed(id));
+    }
+
+    holds(slot: SlotId): boolean { return this.kept.at(slot.position) !== 0; }
     // Whether the body has a frame.
     suspends(): boolean { return this.form.waits || this.form.yields; }
 
@@ -165,6 +179,8 @@ export class Source {
     spared(id: OperationId): boolean { return this.nesting.spares(id); }
     // Whether an error can come out of the operation, also of a release.
     fails(id: OperationId): boolean { return this.layout.raising.operation(this.body, id); }
+    // Whether one can leave the block.
+    leaks(block: Block): boolean { return this.layout.raising.block(this.code, this.body, block); }
     completes(id: OperationId): boolean { return this.code.facts.operations.at(id).completes; }
 }
 

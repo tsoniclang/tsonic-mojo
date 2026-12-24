@@ -1,13 +1,15 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
+import { Widen } from "@core/build";
 import { Call } from "@core/call";
 import { Test } from "@core/compute";
-import type { OperationRow } from "@core/operation";
+import type { Constant } from "@core/constant";
+import type { Operation, OperationRow } from "@core/operation";
 import { ArmStep, type Place, type PlaceId } from "@core/place";
 import { ByFlag, Either, type ReleaseList, type ReleaseListId, type ReleaseStep } from "@core/release";
 import type { Slot, SlotId } from "@core/slot";
-import { Move } from "@core/transfer";
+import { Move, Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { is, move, type mut, type uint32 } from "@platform/core";
 import type { Releasing } from "../layout/release.js";
@@ -26,6 +28,7 @@ export class Spaces {
             if (is<Call>(operation) && !code.facts.operations.at(new Id<OperationRow>(position)).completes) endless = true;
             if (is<Test>(operation)) this.tested(code.body.rows, releasing, operation.place);
             if (is<Move>(operation)) this.part(code.body.rows, operation.place);
+            this.absence(code.body.rows, releasing, operation);
         }
         if (endless) this.planned(code, releasing);
         // Mojo follows each field of the object that a constructor makes.
@@ -36,6 +39,15 @@ export class Spaces {
     private tested(this: mut<Spaces>, rows: BodyRows, releasing: Releasing, id: PlaceId): void {
         const place = rows.places.at(id);
         if (place.steps.count === 0 && releasing.has(place.type)) this.mark(rows, id);
+    }
+
+    // The plan has no release for `null` in a union with owners, but Mojo wants one of a variable.
+    private absence(this: mut<Spaces>, rows: BodyRows, releasing: Releasing, operation: Operation): void {
+        const nothing = is<Widen>(operation) && is<Id<Constant>>(operation.value);
+        if (nothing && is<Widen>(operation) && releasing.has(operation.to)) this.marks.replace(operation.result.position, 1);
+        if (!is<Write>(operation) || rows.places.at(operation.place).steps.count !== 0) return;
+        const value = operation.value;
+        if (is<Id<Slot>>(value) ? this.has(value) : releasing.has(rows.places.at(operation.place).type)) this.mark(rows, operation.place);
     }
 
     // Mojo wants to see the release of an owner also before a call that never ends.

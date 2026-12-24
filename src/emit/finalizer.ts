@@ -8,6 +8,7 @@ import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@plat
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import type { Outline } from "@program/outline";
 import type { ExpressionId } from "./expression.js";
+import type { Source } from "./source.js";
 
 // A way through a finalizer, and its number in the variable `way`.
 export class Passage implements ImplicitlyCopyable {
@@ -132,4 +133,15 @@ export function guarded(outline: Outline, protect: OperationId, scope: ScopeId):
     let block = outline.inside(protect);
     while (!outline.last(block)) block += 1;
     return !outline.within(block, operation);
+}
+
+// Whether a way out from this operation waits behind a `try` around it.
+export function passes(source: Source, outline: Outline, id: OperationId): boolean {
+    let block = outline.spot(id).block;
+    while (block !== 0) {
+        const owner = new Id<OperationRow>(outline.owner(block) - 1);
+        if (source.guards(owner) && !outline.last(block)) return true;
+        block = outline.spot(owner).block;
+    }
+    return false;
 }

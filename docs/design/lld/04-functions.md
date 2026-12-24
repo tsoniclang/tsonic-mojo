@@ -24,7 +24,6 @@ How a verified body becomes a function of Mojo: `src/emit` without the bodies th
 | `emit/control` | the text of branches and loops, and the ways out of loops that are not the innermost | releases |
 | `emit/parts` | `Unpack`, `UnpackList`, `Split` | |
 | `layout/raising` | which operations and bodies can end with an error | |
-| `emit/fault` | whether an error can leave a block | written `try` |
 | `emit/pattern`, `runtime/pattern`, `pattern_steps`, `pattern_search` | patterns | the grammar of a pattern |
 | `emit/module`, `emit/link` | what a module contains and imports | names, which the printer chooses |
 
@@ -263,7 +262,7 @@ These cannot fail, except for `Split` and a `Bound` beside them. Each is one pas
 
 ## 11. Errors
 
-- **`raises Failure`** is in the signature of every function that can fail. The facts of a body say it for operations. A release can fail too, because closing a task can, and for a type parameter only the closed types say whether it does. So `layout/raising` adds the releases that can fail and spreads them over the calls: to the caller, unless a handler is around the call. Others have no `raises`, so their calls need no `try`.
+- **`raises Failure`** is in the signature of every function that can fail. The facts of a body say it for operations. A release can fail too, because closing a task can, and for a type parameter only the closed types say whether it does. So `layout/raising` adds the releases that can fail and spreads the answers from the called bodies to their callers until nothing changes. An error leaves a `try` with a handler only through the handler or the finalizer, and a handler counts only if its body can fail. Others have no `raises`, so their calls need no `try`.
 - `Failure` has a text and the place in the source, such as `main.ts:3:9`. The text of a failure of the language is a constant, so raising it allocates nothing. No stack is recorded. `error.message` is a copy of the text.
 - A failure that every second call raises costs 1.6 ns, with the type `Error` of Mojo 4.4 ns (P10). That is the reason for a type of our own, beside the place in the source.
 - **An error of a library.** A function of Mojo raises `Error` or a type of its own. The call is in a `try`, and the handler makes a `Failure` with the text that the error writes about itself at that moment. Both kinds ran (P16). If the type of the error cannot be written as a text, the text is the name of the type.
@@ -289,6 +288,8 @@ These cannot fail, except for `Split` and a `Bound` beside them. Each is one pas
         return result^
 
 - `return`, `break` and `continue` of the body first release the scopes inside of the `try`, then set `way` and leave the loop with one round, as they leave every inner loop. The value of a `return` waits in the slot of the result.
+- **An error of a release on such a way.** If a release inside of the `try` fails after a `return`, the scopes further out release what they release for this `return`, and then its result, which nobody gets.
+- **A way over a handler.** `try { return f(a); } catch { … }` releases `a` behind the `try`, because the error of this release does not belong to the handler. In Mojo everything inside of `try` belongs to its `except`. So if a release further out can fail, the `return` waits in `way` too, and the output has the form above without a finalizer (`Source.guards`). If no such release can fail, it stays inside of the `try`.
 - `continuations` of `Verified` names the ways that wait. Those with the same releases further out and the same target have one number. An error has a number only if not all errors release the same behind the finalizer.
 - Behind the finalizer each way goes on as if it began there: to the next finalizer around it, or to its target.
 - If the finalizer never ends, nothing is written behind it. What waited is released by the lists of the ways out of the finalizer.

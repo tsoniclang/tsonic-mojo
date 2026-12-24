@@ -12,6 +12,7 @@ import { isResult, type Slot, type SlotId } from "@core/slot";
 import { Move, Write } from "@core/transfer";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Outline } from "@program/outline";
+import { passes } from "./finalizer.js";
 import type { Levels } from "./level.js";
 import type { Points } from "./point.js";
 import type { Source } from "./source.js";
@@ -102,13 +103,12 @@ export class Homes {
         let block = known.outline.spot(id).block;
         while (block !== 0) {
             const owner = new Id<OperationRow>(known.outline.owner(block) - 1);
-            const around = rows.operations.at(owner).operation;
-            const guarded = is<Protect>(around) && around.finalizer !== null && !known.outline.last(block);
+            const guarded = known.source.guards(owner) && !known.outline.last(block);
             if (guarded && !known.outline.within(block, first)) return this.stores.replace(slot.position, 2);
             block = known.outline.spot(owner).block;
         }
         // The result of a body goes through every finalizer.
-        if (isResult(rows.slots.at(slot)) && !known.variables.returned(slot) && known.outline.finalized(rows, id)) this.stores.replace(slot.position, 2);
+        if (isResult(rows.slots.at(slot)) && !known.variables.returned(slot) && passes(known.source, known.outline, id)) this.stores.replace(slot.position, 2);
     }
 
     // What the shared compiler names, and the error of a handler that stands behind its `try`.
