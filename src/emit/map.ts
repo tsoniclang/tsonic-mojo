@@ -138,7 +138,7 @@ function look(frame: mut<Frame>, source: Source, id: OperationId, operation: Cal
     const value = source.program.types.argument(map, 1);
     const result = operation.result;
     const only = result === null ? null : onlyArm(source.program, source.slot(result).type);
-    if (only === null || !only.same(value) || loanForm(source.program, value, false).whole) return frame.link.refuse("a loan of this value of a map");
+    if (only === null || !only.same(value) || loanForm(source.program, value, false).whole) throw new Error("Expected a value whose loan is a pointer");
     return plainCall(frame, source, id, operation, runtimeLookvalue);
 }
 

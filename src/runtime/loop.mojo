@@ -1,13 +1,12 @@
 # The loop of a thread: what it waits for, and what it keeps. A thread has one, and only this thread uses it.
 
-from std.memory.alloc import unsafe_alloc
 from std.os import abort
 from std.time import perf_counter_ns
 
-from .block import Address
+from .block import Address, Block
 from .fault import Failure
 from .frame import headat
-from .inbox import Drop, InboxShare, Letter, Raw, Token
+from .inbox import InboxShare, Letter, Raw, Token
 from .poller import Poller
 from .pool import PoolShare
 from .task import Pending, Work
@@ -41,28 +40,6 @@ def noframe(at: Address, mut loop: Loop):
 
 def noend(at: Address, mut loop: Loop) raises Failure:
     noframe(at, loop)
-
-
-struct Block(Movable):
-    """A value in a block with one owner that does not know its type."""
-
-    var at: Raw
-    var drop: Drop
-
-    def __init__[T: Deinitable & Movable](out self, var value: T):
-        var at = unsafe_alloc[T](1)
-        at.unsafe_write(value^)
-        self.at = at.unsafe_bitcast[NoneType]()
-        self.drop = dropped[T]
-
-    def __deinit__(deinit self):
-        self.drop(self.at)
-
-
-def dropped[T: Deinitable & Movable](at: Raw):
-    var value = at.unsafe_bitcast[T]()
-    value.unsafe_deinit_pointee()
-    value.unsafe_free()
 
 
 struct Called(Movable):

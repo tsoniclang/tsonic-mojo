@@ -42,7 +42,8 @@ export function viewed(link: mut<Link>, type: TypeId, value: ExpressionId): Expr
     const kind = link.program.types.kind(type);
     if (kind.same(kindSlice)) return value;
     if (kind.same(kindArray)) return runtimeCall(link, runtimeViewarray, value);
-    return kind.same(kindList) ? runtimeCall(link, runtimeViewlist, value) : link.refuse("a slice of this value");
+    if (!kind.same(kindList)) throw new Error("Expected an array, a list or a slice");
+    return runtimeCall(link, runtimeViewlist, value);
 }
 
 // Int(n) of the input at this position.

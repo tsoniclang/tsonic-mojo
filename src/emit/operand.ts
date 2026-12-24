@@ -56,7 +56,7 @@ export function taken(frame: mut<Frame>, source: Source, value: Taken): Expressi
 
 // What a place that stores it gets, such as a field: a pointer for a loan of this form.
 export function stored(frame: mut<Frame>, source: Source, value: Taken, type: TypeId, content: PassingMode): ExpressionId {
-    if (is<Id<Constant>>(value)) return content.owned() ? constantValue(frame.link, source.program, value) : constantLoan(frame.link, source.program, value, type);
+    if (is<Id<Constant>>(value)) return content.owned() ? constantValue(frame.link, source.program, value) : constantLoan(frame, source.program, value, type);
     const given = whole(frame, source, value);
     const held = heldAs(frame.link, type, content);
     return holding(frame.link, given, held);
@@ -64,7 +64,7 @@ export function stored(frame: mut<Frame>, source: Source, value: Taken, type: Ty
 
 // The input of a call: the place itself for a loan that is a pointer everywhere else.
 export function passed(frame: mut<Frame>, source: Source, value: Taken, type: TypeId, content: PassingMode): ExpressionId {
-    if (is<Id<Constant>>(value)) return content.owned() ? constantValue(frame.link, source.program, value) : constantLoan(frame.link, source.program, value, type);
+    if (is<Id<Constant>>(value)) return content.owned() ? constantValue(frame.link, source.program, value) : constantLoan(frame, source.program, value, type);
     const given = content.owned() ? whole(frame, source, value) : slotValue(frame, source, value);
     if (!content.read() || !frame.link.layout.loans.keeps(type) || is<Load>(frame.link.tree.expressions.at(given))) return given;
     // A type whose address the input keeps.

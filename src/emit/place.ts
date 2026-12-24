@@ -12,14 +12,13 @@ import { type LoanForm, loanForm, loanMaybe, loanPointer, loanUnion, loanValue, 
 import { absence, armTag, onlyArm } from "../layout/union.js";
 import { runtimeLendmaybe, runtimeLendmaybebox, runtimeLoanarm, runtimeLoanwide, runtimeReadview, runtimeSharedvalue,
     runtimeUnionarm } from "../runtime/catalog.js";
-import type { Binding } from "../tree/binding.js";
 import { Choice } from "../tree/expression.js";
 import { intrinsicInt } from "../tree/intrinsic.js";
 import { absent } from "../tree/literal.js";
 import { operatorEqual } from "../tree/operator.js";
 import { applied, runtimeCall } from "./apply.js";
-import { constantValue, inMemory } from "./constant.js";
-import { binary, type ExpressionId, integer, invoke1, load, member, method0, method1, method2, reference } from "./expression.js";
+import { constantValue, inMemory, kept } from "./constant.js";
+import { binary, type ExpressionId, integer, invoke1, load, member, method0, method1, reference } from "./expression.js";
 import { behind, type Frame, heldChange, heldRead, heldValue, holding, literal } from "./frame.js";
 import type { Link } from "./link.js";
 import type { Source } from "./source.js";
@@ -69,23 +68,13 @@ export function placeUntil(frame: mut<Frame>, source: Source, id: PlaceId, count
 
 export function placeValue(frame: mut<Frame>, source: Source, id: PlaceId): ExpressionId { return placeSpot(frame, source, id).value; }
 
-// `loop.keep(3, names)[]`, where the function `names` makes the constant. The number of a constant is its position in the program.
-function kept(frame: mut<Frame>, maker: Id<Binding>, position: uint32): ExpressionId {
-    const loop = frame.loop;
-    if (loop === null) throw new Error("A function without the loop reads a constant that the loop keeps");
-    const number = integer(frame.link.tree, position);
-    const make = reference(frame.link.tree, maker);
-    const pointer = method2(frame.link.tree, loop, "keep", number, make);
-    return load(frame.link.tree, pointer, false);
-}
-
 function constantSpot(frame: mut<Frame>, source: Source, id: PlaceId): Spot {
     const root = source.place(id).root;
     if (is<Id<Slot>>(root)) throw new Error("A slot is no constant");
     const row = source.program.rows.moduleConstants.at(root);
     const home = frame.link.layout.bits.home(source.program, row.value);
     const binding = frame.link.constant(root);
-    if (home.same(homeKept)) return new Spot(kept(frame, binding, root.position), row.type, ownedPassing);
+    if (home.same(homeKept)) return new Spot(kept(frame, binding, row.value), row.type, ownedPassing);
     const value = home.same(homeStatic) ? inMemory(frame.link, binding) : reference(frame.link.tree, binding);
     return new Spot(value, row.type, ownedPassing);
 }
@@ -156,8 +145,8 @@ function payload(link: mut<Link>, source: Source, spot: Spot, type: TypeId): Spo
         const pointer = runtimeCall(link, runtimeSharedvalue, spot.value);
         return new Spot(load(link.tree, pointer, false), type, ownedPassing);
     }
-    if (kind.same(kindGuard)) return new Spot(method0(link.tree, spot.value, "at"), type, ownedPassing);
-    return new Spot(link.refuse("the value in this resource"), type, ownedPassing);
+    if (!kind.same(kindGuard)) throw new Error("Expected a `Shared` or a guard");
+    return new Spot(method0(link.tree, spot.value, "at"), type, ownedPassing);
 }
 
 // The field that every member has: one branch on the tag. The place is the one behind a pointer to it.
@@ -198,7 +187,7 @@ export function lentSpot(link: mut<Link>, spot: Spot, access: PassingMode): Expr
 function lent(link: mut<Link>, type: TypeId, form: LoanForm, value: ExpressionId): ExpressionId {
     if (form.same(loanMaybe)) {
         const arm = onlyArm(link.program, type);
-        if (arm === null || !loanForm(link.program, arm, false).same(loanPointer)) return link.refuse("a loan of this value that can be missing");
+        if (arm === null || !loanForm(link.program, arm, false).same(loanPointer)) throw new Error("Expected an arm whose loan is a pointer");
         const boxed = link.layout.boxes.has(arm);
         return runtimeCall(link, boxed ? runtimeLendmaybebox : runtimeLendmaybe, value);
     }

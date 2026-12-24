@@ -50,7 +50,7 @@ export function closure(frame: mut<Frame>, source: Source, variables: Variables,
         place = frame.keep(environment, form);
     }
     const object = runtimeCall(frame.link, own ? runtimeNewobject : runtimeObjectof, place);
-    const value = valueOf(frame.link, type, number, object);
+    const value = valueOf(frame.link, type, number, object, null);
     give(frame, source, variables, operation.result, new Result(value, false));
 }
 

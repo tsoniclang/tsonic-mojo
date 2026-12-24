@@ -6,7 +6,6 @@ import type { Program } from "@program/program";
 import type { Refusal } from "@program/refusal";
 import type { ModuleId } from "@source/project";
 import { kindSequence, kindUnion } from "@types/domains";
-import type { TypeId } from "@types/type-rows";
 import { homeKept } from "../layout/constant.js";
 import type { Layout } from "../layout/layout.js";
 import { dispatched } from "../layout/union.js";
@@ -15,15 +14,12 @@ import type { OutputModule } from "../selection/modules.js";
 import type { OutputNames } from "../selection/names.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
 import { ConstantItem, FunctionItem } from "../tree/item.js";
-import { type Parameter, Routine } from "../tree/routine.js";
-import { Return, type Statement } from "../tree/statement.js";
+import { type Parameter } from "../tree/routine.js";
 import { Tree } from "../tree/tree.js";
-import { Outcome } from "../tree/type.js";
 import { activation } from "./activation.js";
 import { writeClosure } from "./arrow.js";
-import { constantValue } from "./constant.js";
+import { constantValue, writeMaker } from "./constant.js";
 import { writeDispatch } from "./dispatch.js";
-import type { ExpressionId } from "./expression.js";
 import { writeFrames } from "./frames.js";
 import { Link } from "./link.js";
 import { instanceBody } from "./routine.js";
@@ -40,22 +36,13 @@ function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: In
     link.item(new FunctionItem(binding, routine));
 }
 
-// The function that makes a constant which the loop keeps. It has the name of the constant.
-function writeMaker(link: mut<Link>, id: ModuleConstantId, type: TypeId, value: ExpressionId): void {
-    const result = valueType(link, type);
-    const last = link.tree.addStatement(new Return(value));
-    let statements = new IdList<Statement>();
-    statements.append(last);
-    const body = link.tree.block(statements);
-    const parameters = link.tree.parameters.run(new IdList<Parameter>());
-    const binding = link.constant(id);
-    link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(result, null), body)));
-}
-
 function writeConstant(link: mut<Link>, program: Program, id: ModuleConstantId): void {
     const row = program.rows.moduleConstants.at(id);
     const value = constantValue(link, program, row.value);
-    if (link.layout.bits.home(program, row.value).same(homeKept)) return writeMaker(link, id, row.type, value);
+    if (link.layout.bits.home(program, row.value).same(homeKept)) {
+        const maker = link.constant(id);
+        return writeMaker(link, maker, row.type, value);
+    }
     const text = is<TextConstant>(program.rows.constants.at(row.value));
     const type = text ? link.plain(intrinsicStaticString) : valueType(link, row.type);
     const binding = link.constant(id);

@@ -3,11 +3,10 @@ import { IdList } from "@base/id-list";
 import type { InterfaceBuild } from "@core/build";
 import { type Call, SlotTarget } from "@core/call";
 import type { Constant } from "@core/constant";
-import type { Delivery } from "@core/delivery";
 import type { OperationId } from "@core/operation";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import { kindInterface, kindSlice } from "@types/domains";
-import { readPassing } from "@types/type-rows";
+import { kindSlice } from "@types/domains";
+import { readPassing, type TypeId } from "@types/type-rows";
 import { memberName } from "../layout/view.js";
 import { runtimeNewobject, runtimeNoclass, runtimeObjectof, runtimeViewobject } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
@@ -15,7 +14,7 @@ import { intrinsicNoneType } from "../tree/intrinsic.js";
 import { appliedTo, runtimeCall } from "./apply.js";
 import { giveLoop } from "./closure.js";
 import { requirement, valueOf } from "./dispatch.js";
-import { integer, invoke, member, typeValue } from "./expression.js";
+import { type ExpressionId, invoke, member } from "./expression.js";
 import { type Frame, Result } from "./frame.js";
 import { counted } from "./list.js";
 import { finish, give, input, inputType, passed, taken } from "./operand.js";
@@ -25,51 +24,35 @@ import { contentType, valueType } from "./typing.js";
 import type { Variables } from "./variable.js";
 
 
-// Indexed(1, viewobject(xs), UInt32(len(xs))) for a slice, and Indexed(2, objectof(list), 0) for something else behind the same
-// interface.
-function viewWithCount(frame: mut<Frame>, source: Source, variables: Variables, operation: InterfaceBuild, row: Delivery): void {
-    const type = source.slot(operation.result).type;
-    const slice = source.program.types.kind(row.concrete).same(kindSlice);
+// Indexed(1, viewobject(xs), UInt32(len(xs))): a slice behind an interface. It has no object that could be named.
+function sliceView(frame: mut<Frame>, source: Source, operation: InterfaceBuild, type: TypeId, concrete: TypeId): ExpressionId {
     const given = operation.value;
-    if (operation.access.owned() || source.slot(operation.result).content.mutable() || is<Id<Constant>>(given)) {
-        frame.link.refuse("this value behind an interface with slices");
-        return;
-    }
+    if (is<Id<Constant>>(given)) throw new Error("A slice is no constant");
     const place = slotValue(frame, source, given);
-    let inputs = new IdList<Expression>();
+    const form = contentType(frame.link, concrete, readPassing);
+    const kept = frame.keep(place, form);
+    const object = runtimeCall(frame.link, runtimeViewobject, kept);
+    const count = counted(frame.link, kept);
     const number = frame.link.names.callables.delivery(operation.delivery);
-    inputs.append(integer(frame.link.tree, number));
-    if (slice) {
-        const form = contentType(frame.link, row.concrete, readPassing);
-        const view = frame.keep(place, form);
-        inputs.append(runtimeCall(frame.link, runtimeViewobject, view));
-        inputs.append(counted(frame.link, view));
-    } else {
-        inputs.append(runtimeCall(frame.link, runtimeObjectof, place));
-        inputs.append(integer(frame.link.tree, 0));
-    }
-    const struct = valueType(frame.link, type);
-    const formRow = typeValue(frame.link.tree, struct);
-    const value = invoke(frame.link.tree, formRow, inputs);
-    give(frame, source, variables, operation.result, new Result(value, false));
+    return valueOf(frame.link, type, number, object, count);
 }
 
 // Shape(1, objectof(circle)) for a loan, or Shape(1, newobject(circle^)) for an owner.
-export function view(frame: mut<Frame>, source: Source, variables: Variables, operation: InterfaceBuild): void {
-    const type = source.slot(operation.result).type;
-    const row = source.program.rows.deliveries.at(operation.delivery);
-    const kind = source.program.types.kind(row.concrete);
-    if (kind.same(kindInterface)) {
-        throw new Error("Expected a value of a class behind the interface");
-    }
-    if (source.layout.views.counts(type)) return viewWithCount(frame, source, variables, operation, row);
+function objectView(frame: mut<Frame>, source: Source, operation: InterfaceBuild, type: TypeId): ExpressionId {
     const own = operation.access.owned();
     const given = operation.value;
     const place = own || is<Id<Constant>>(given) ? taken(frame, source, given) : slotValue(frame, source, given);
     const object = runtimeCall(frame.link, own ? runtimeNewobject : runtimeObjectof, place);
     const number = frame.link.names.callables.delivery(operation.delivery);
-    const value = valueOf(frame.link, type, number, object);
-    if (own || !source.slot(operation.result).content.mutable()) {
+    return valueOf(frame.link, type, number, object, null);
+}
+
+export function view(frame: mut<Frame>, source: Source, variables: Variables, operation: InterfaceBuild): void {
+    const type = source.slot(operation.result).type;
+    const concrete = source.program.rows.deliveries.at(operation.delivery).concrete;
+    const slice = source.program.types.kind(concrete).same(kindSlice);
+    const value = slice ? sliceView(frame, source, operation, type, concrete) : objectView(frame, source, operation, type);
+    if (operation.access.owned() || !source.slot(operation.result).content.mutable()) {
         return give(frame, source, variables, operation.result, new Result(value, false));
     }
     // Another class can be stored behind a loan for change, so it is a loan of a variable.

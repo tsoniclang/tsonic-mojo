@@ -308,6 +308,7 @@ export const runtimeUnknown = new RuntimeName(unknownFile, "Unknown", true, fals
 export const runtimeAbsentvalue = new RuntimeName(unknownFile, "absentvalue", true, false);
 export const runtimeTruthvalue = new RuntimeName(unknownFile, "truthvalue", true, false);
 export const runtimeTextvalue = new RuntimeName(unknownFile, "textvalue", true, false);
+export const runtimeHandlevalue = new RuntimeName(unknownFile, "handlevalue", true, false);
 export const runtimeNumbervalue = new RuntimeName(unknownFile, "numbervalue", true, false);
 export const runtimeUnknowntext = new RuntimeName(unknownFile, "unknowntext", true, false);
 export const runtimeUnknowntruth = new RuntimeName(unknownFile, "unknowntruth", true, false);
@@ -353,6 +354,7 @@ export function filesFor(file: RuntimeFile): string {
     if (file.same(mapFile)) return "block count fault place";
     if (file.same(objectFile)) return "block count fault place";
     if (file.same(sharedFile)) return "block count fault place";
+    if (file.same(unknownFile)) return "block count fault place";
     if (file.same(mutexFile)) return "fault place";
     if (file.same(loopFile)) return "block count fault frame inbox place poller pool task";
     if (file.same(taskFile)) return "block count fault frame inbox loop place poller pool";

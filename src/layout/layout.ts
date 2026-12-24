@@ -63,9 +63,8 @@ export class Layout {
         this.threads = new Threads(program, bodies);
         const callers = new Callers(program, bodies);
         const tasks = callers.startsTask();
-        const constants = bits.kept(program);
+        const kept = callers.uses(bits.kept(), externals);
         this.bits = move(bits);
-        const kept = callers.uses(constants, externals);
         this.steps = new Steps(program, releasing, tasks, kept);
         this.raising = new Raising(program, bodies, releasing);
         this.releasing = move(releasing);

@@ -160,7 +160,7 @@ A step of an iterator of a library and its release have no place in the source w
 
 ## 10. Unknown
 
-Mojo has no type for "any object". So no type of a library becomes an `Unknown` by itself, and only `Unknown.from(x)` makes one. It is a struct of the runtime with a tag, a text, a number of 64 bits and the kind of the number. A handle in it is a pointer with a function that counts. The questions of [part 15, section 6](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/15-iteration-and-async.md#6-unknown-values) are functions of the runtime.
+Mojo has no type for "any object". So no type of a library becomes an `Unknown` by itself, and only `Unknown.from(x)` makes one. It is a struct of the runtime with a tag, a text, a number of 64 bits and the kind of the number. A handle in it is an `ArcPointer` of a `Block`, which has the function that ends the value. The handle is moved in, and each copy of the `Unknown` counts. The questions of [part 15, section 6](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/15-iteration-and-async.md#6-unknown-values) are functions of the runtime.
 
 ## 11. Functions of the interface
 

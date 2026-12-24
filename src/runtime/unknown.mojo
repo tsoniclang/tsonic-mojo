@@ -1,18 +1,23 @@
-# `Unknown`: no value, a truth value, a number or a text, of which only the questions here show what it is.
+# `Unknown`: no value, a truth value, a number, a text or a handle of a library, of which only the questions here show what it is.
 
-from std.memory import bitcast
+from std.memory import ArcPointer, bitcast
+
+from .block import Block
 
 
 struct Unknown(ImplicitlyCopyable):
-    # 0 absence, 1 a truth value, 2 a signed and 3 an unsigned integer, 4 a float, 5 a text.
+    # 0 absence, 1 a truth value, 2 a signed and 3 an unsigned integer, 4 a float, 5 a text, 6 a handle.
     var tag: UInt32
     var bits: UInt64
     var text: String
+    # The handle. Every copy counts, also on another thread.
+    var handle: Optional[ArcPointer[Block]]
 
     def __init__(out self, tag: UInt32, bits: UInt64, var text: String):
         self.tag = tag
         self.bits = bits
         self.text = text^
+        self.handle = None
 
 
 def absentvalue() -> Unknown:
@@ -25,6 +30,12 @@ def truthvalue(value: Bool) -> Unknown:
 
 def textvalue(var value: String) -> Unknown:
     return Unknown(5, 0, value^)
+
+
+def handlevalue[T: Deinitable & Movable](var value: T) -> Unknown:
+    var result = Unknown(6, 0, "")
+    result.handle = ArcPointer(Block(value^))
+    return result^
 
 
 def numbervalue[D: DType](value: Scalar[D]) -> Unknown:

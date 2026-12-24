@@ -33,6 +33,28 @@ def freeblock[T: AnyType](at: Pointer[T, MutUntrackedOrigin]):
     at.unsafe_free()
 
 
+struct Block(Movable):
+    """A value in a block with one owner that does not know its type."""
+
+    var at: Address
+    var drop: def(Address) thin -> None
+
+    def __init__[T: Deinitable & Movable](out self, var value: T):
+        var at = unsafe_alloc[T](1)
+        at.unsafe_write(value^)
+        self.at = at.unsafe_bitcast[NoneType]()
+        self.drop = dropped[T]
+
+    def __deinit__(deinit self):
+        self.drop(self.at)
+
+
+def dropped[T: Deinitable & Movable](at: Address):
+    var value = at.unsafe_bitcast[T]()
+    value.unsafe_deinit_pointee()
+    value.unsafe_free()
+
+
 struct Box[T: Movable](Movable, not Deinitable else "a defect of the compiler: a box that is not released"):
     """An arm of a union that contains the union again, in a block of its own."""
 

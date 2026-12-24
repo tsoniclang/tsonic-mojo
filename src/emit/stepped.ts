@@ -1,6 +1,6 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import type { mut } from "@platform/core";
+import { Error, type mut } from "@platform/core";
 import type { TypeId } from "@types/type-rows";
 import { runtimeAddressof, type RuntimeName, runtimePlaceat, runtimeTakefrom } from "../runtime/catalog.js";
 import type { Binding } from "../tree/binding.js";
@@ -63,8 +63,7 @@ export class Step {
     each(this: mut<Step>, statements: mut<IdList<Statement>>, name: RuntimeName, place: ExpressionId, inside: TypeId): void {
         const number = this.link.layout.steps.at(inside);
         if (number === null) {
-            this.link.refuse("a step of this type");
-            return;
+            throw new Error("Expected a type that is released by steps");
         }
         let inputs = new IdList<Expression>();
         inputs.append(place);

@@ -2,7 +2,7 @@ import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
 import type { InstanceId } from "@core/key";
-import { move, type mut, type uint32 } from "@platform/core";
+import { Error, move, type mut, type uint32 } from "@platform/core";
 import { kindArray, kindGuard, kindList, kindMap, kindMutex, kindSequence, kindShared, produces } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
 import { ownStruct } from "../layout/class.js";
@@ -60,7 +60,8 @@ export function released(link: mut<Link>, type: TypeId, value: ExpressionId, loo
     }
     if (produces(kind)) {
         if (kind.same(kindSequence) && !link.sequenceLooped(type)) return method0(link.tree, value, "release");
-        return loop === null ? link.refuse("a release that needs the loop") : method1(link.tree, value, "release", loop);
+        if (loop === null) throw new Error("Expected a body that has the loop");
+        return method1(link.tree, value, "release", loop);
     }
     if (kind.same(kindMutex)) {
         const inside = link.program.types.argument(type, 0);
@@ -68,14 +69,15 @@ export function released(link: mut<Link>, type: TypeId, value: ExpressionId, loo
         return released(link, inside, held, loop);
     }
     const inside = insideOf(link.program, type);
-    return inside === null ? link.refuse("the release of this value") : containerRelease(link, type, inside, value);
+    if (inside === null) throw new Error("Expected a type with a release");
+    return containerRelease(link, type, inside, value);
 }
 
 // The call of the runtime that releases the values in a container, for values with a function `release`.
 export function containerRelease(link: mut<Link>, type: TypeId, inside: TypeId, value: ExpressionId): ExpressionId {
     const name = container(link, type);
-    if (name === null) return link.refuse("the release of this value");
-    return planned(link, inside) ? runtimeCall(link, name, value) : link.refuse("the release of this container");
+    if (name === null || !planned(link, inside)) throw new Error("Expected a container of values with a release");
+    return runtimeCall(link, name, value);
 }
 
 // The statement that ends an owner. What Mojo releases by itself is only taken out of its place.
@@ -172,7 +174,7 @@ export function hooked(link: mut<Link>, hook: InstanceId, value: ExpressionId, l
     const callee = reference(link.tree, binding);
     let inputs = new IdList<Expression>();
     if (link.layout.looped(link.layout.bodies.instance(hook))) {
-        if (loop === null) return link.refuse("a hook that needs the loop");
+        if (loop === null) throw new Error("Expected a body that has the loop");
         inputs.append(loop);
     }
     inputs.append(value);

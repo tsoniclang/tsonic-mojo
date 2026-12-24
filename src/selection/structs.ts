@@ -76,7 +76,7 @@ function usedTypes(program: Program, reach: Reach, bodies: BodyList): Uint32Vect
     for (let position: uint32 = 0; position < program.rows.constants.count(); position += 1) {
         const constant = program.rows.constants.at(new Id<Constant>(position));
         const target = is<CallableConstant>(constant) ? constant.target : null;
-        if (is<CallableConstant>(constant) && is<Id<InstanceKey>>(target) && reach.instances.at(target.position) !== 0) used.replace(constant.type.position, 1);
+        if (is<CallableConstant>(constant) && (!is<Id<InstanceKey>>(target) || reach.instances.at(target.position) !== 0)) used.replace(constant.type.position, 1);
     }
     partsOf(program).spread(used);
     return move(used);

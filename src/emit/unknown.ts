@@ -4,7 +4,7 @@ import { Error, is, type mut } from "@platform/core";
 import { kindAbsence, kindBoolean, kindString, numeric } from "@types/domains";
 import { builtAsNumber, builtAsText, builtAsTruth, type BuiltIn, builtIsAbsent, builtUnknown } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
-import { runtimeAbsentvalue, type RuntimeName, runtimeNumbervalue, runtimeTextvalue, runtimeTruthvalue, runtimeUnknownabsent,
+import { runtimeAbsentvalue, runtimeHandlevalue, type RuntimeName, runtimeNumbervalue, runtimeTextvalue, runtimeTruthvalue, runtimeUnknownabsent,
     runtimeUnknownnumber, runtimeUnknowntext, runtimeUnknowntruth } from "../runtime/catalog.js";
 import { applied, runtimeCall } from "./apply.js";
 import { type ExpressionId, invoke0, reference } from "./expression.js";
@@ -22,7 +22,7 @@ function withNumber(frame: mut<Frame>, source: Source, name: RuntimeName, type: 
     return applied(frame.link, name, number, value);
 }
 
-// `textvalue(x)`, `truthvalue(x)`, `numbervalue[DType.int32](x)` or `absentvalue()`, by the type of the input.
+// `textvalue(x)`, `truthvalue(x)`, `numbervalue[DType.int32](x)`, `handlevalue(x)` or `absentvalue()`, by the type of the input.
 function made(frame: mut<Frame>, source: Source, type: TypeId, operation: Call): ExpressionId {
     const kind = source.program.types.kind(type);
     if (kind.same(kindAbsence)) {
@@ -33,7 +33,7 @@ function made(frame: mut<Frame>, source: Source, type: TypeId, operation: Call):
     const value = input(frame, source, operation, 0);
     if (kind.same(kindString)) return runtimeCall(frame.link, runtimeTextvalue, value);
     if (kind.same(kindBoolean)) return runtimeCall(frame.link, runtimeTruthvalue, value);
-    if (numeric(kind) === null) return frame.link.refuse("a handle of a library as an unknown value");
+    if (numeric(kind) === null) return runtimeCall(frame.link, runtimeHandlevalue, value);
     return withNumber(frame, source, runtimeNumbervalue, type, value);
 }
 

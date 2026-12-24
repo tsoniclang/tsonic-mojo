@@ -26,8 +26,7 @@ import { view } from "./view.js";
 function begin(frame: mut<Frame>, source: Source, operation: Begin): void {
     const object = source.object;
     if (object === null || !object.same(operation.result)) {
-        frame.link.refuse("an object whose fields are not written together");
-        return;
+        throw new Error("Expected an object that is written as one call");
     }
     if (fieldRun(source.program, operation.type).count !== 0) return;
     const self = frame.variable(object);

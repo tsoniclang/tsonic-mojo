@@ -1,6 +1,6 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import type { mut, uint32 } from "@platform/core";
+import { Error, type mut, type uint32 } from "@platform/core";
 import { ownedPassing, readPassing, type TypeId } from "@types/type-rows";
 import { loanForm, loanWide } from "../layout/loan.js";
 import { plainType } from "../layout/shape.js";
@@ -153,7 +153,7 @@ function copying(link: mut<Link>, type: TypeId): Method {
     for (let position: uint32 = 0; position < link.program.types.memberCount(type); position += 1) {
         const arm = link.program.types.member(type, position);
         if (plainType(link.program, arm) || !link.program.copies(arm)) continue;
-        if (link.layout.boxes.has(arm)) link.refuse("a copy of a type that contains itself");
+        if (link.layout.boxes.has(arm)) throw new Error("A class cannot be copied, so no arm in a box can");
         const place = stored(link, arm, from);
         const value = method0(link.tree, place, "copy");
         const store = runtimeCall2(link, runtimePutarm, words, value);

@@ -572,7 +572,7 @@ export class Writer {
     private result(this: mut<Writer>, result: SlotId): ExpressionId {
         const row = this.source.slot(result);
         const output = this.source.code.body.result;
-        if (output === null || !output.type.same(row.type)) return this.frame.link.refuse("a result of another type");
+        if (output === null || !output.type.same(row.type)) throw new Error("Expected a result of the type that the body gives");
         const held = heldAs(this.frame.link, row.type, row.content);
         if (this.plan.variables.returned(result)) {
             const last = this.frame.pop();

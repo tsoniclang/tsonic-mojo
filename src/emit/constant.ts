@@ -2,7 +2,6 @@ import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, FilledConstant, PatternConstant, ScalarConstant,
     TextConstant } from "@core/constant";
-import type { InstanceKey } from "@core/key";
 import type { Run } from "@core/run";
 import { domainFloat32, NumericDomain } from "@names/standard";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
@@ -18,14 +17,17 @@ import { runtimeChanged, runtimeInfinity32, runtimeInfinity64, runtimeLend, runt
     runtimeNan64 } from "../runtime/catalog.js";
 import type { Binding } from "../tree/binding.js";
 import { type Expression, Specialize } from "../tree/expression.js";
-import { ConstantItem } from "../tree/item.js";
+import { ConstantItem, FunctionItem } from "../tree/item.js";
 import { absent, FloatLiteral, IntegerLiteral } from "../tree/literal.js";
 import { operatorNegate } from "../tree/operator.js";
-import { TextName, type Type } from "../tree/type.js";
+import { type Parameter, Routine } from "../tree/routine.js";
+import { Return, type Statement } from "../tree/statement.js";
+import { Outcome, TextName, type Type } from "../tree/type.js";
 import { newObject, runtimeCall, runtimeCalls, whichConstructor } from "./apply.js";
 import { widenValue } from "./arm.js";
 import { plainFunction } from "./dispatch.js";
-import { type ExpressionId, integer, invoke0, list, load, named, reference, text, truth, typeValue, unary } from "./expression.js";
+import { type ExpressionId, integer, invoke0, list, load, method2, named, reference, text, truth, typeValue, unary } from "./expression.js";
+import type { Frame } from "./frame.js";
 import type { Link } from "./link.js";
 import { signed } from "./number.js";
 import { valueType } from "./typing.js";
@@ -87,8 +89,6 @@ export function constantValue(link: mut<Link>, program: Program, id: ConstantId)
     if (is<AggregateConstant>(constant)) return aggregate(link, program, constant);
     if (is<FilledConstant>(constant)) return filled(link, program, constant);
     if (is<CallableConstant>(constant)) {
-        const target = constant.target;
-        if (!is<Id<InstanceKey>>(target)) return link.refuse("a function of a library as a value");
         const number = link.names.callables.constant(id);
         return plainFunction(link, constant.type, number);
     }
@@ -96,15 +96,43 @@ export function constantValue(link: mut<Link>, program: Program, id: ConstantId)
     throw new Error("A body of an instance has a constant of a template");
 }
 
+// `loop.keep(3, names)[]`, where the function `names` makes the constant. The backend gives each such constant a number.
+export function kept(frame: mut<Frame>, maker: Id<Binding>, id: ConstantId): ExpressionId {
+    const loop = frame.loop;
+    if (loop === null) throw new Error("A function without the loop reads a constant that the loop keeps");
+    const number = integer(frame.link.tree, frame.link.layout.bits.position(id));
+    const make = reference(frame.link.tree, maker);
+    const pointer = method2(frame.link.tree, loop, "keep", number, make);
+    return load(frame.link.tree, pointer, false);
+}
+
+// The function that makes a constant which the loop keeps. It has the name of the constant.
+export function writeMaker(link: mut<Link>, binding: Id<Binding>, type: TypeId, value: ExpressionId): void {
+    const result = valueType(link, type);
+    const last = link.tree.addStatement(new Return(value));
+    let statements = new IdList<Statement>();
+    statements.append(last);
+    const body = link.tree.block(statements);
+    const parameters = link.tree.parameters.run(new IdList<Parameter>());
+    link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(result, null), body)));
+}
+
 // A constant as a loan of this type. A number is its own loan, and a text without an owner is a loan of static memory.
-export function constantLoan(link: mut<Link>, program: Program, id: ConstantId, type: TypeId): ExpressionId {
-    const value = constantValue(link, program, id);
-    if (loanForm(program, type, false).whole) return value;
-    const home = link.layout.bits.home(program, id);
-    if (home.same(homeKept)) return link.refuse("the loan of a constant with a text or a list");
-    const place = home.same(homeStatic) ? shared(link, program, id, type) : value;
-    const pointer = runtimeCall(link, runtimeLend, place);
-    return load(link.tree, pointer, false);
+export function constantLoan(frame: mut<Frame>, program: Program, id: ConstantId, type: TypeId): ExpressionId {
+    if (loanForm(program, type, false).whole) return constantValue(frame.link, program, id);
+    const home = frame.link.layout.bits.home(program, id);
+    if (home.same(homeKept)) {
+        const known = frame.link.knownValue(id);
+        const maker = known === null ? frame.link.value(id) : known;
+        if (known === null) {
+            const made = constantValue(frame.link, program, id);
+            writeMaker(frame.link, maker, type, made);
+        }
+        return kept(frame, maker, id);
+    }
+    const place = home.same(homeStatic) ? shared(frame.link, program, id, type) : constantValue(frame.link, program, id);
+    const pointer = runtimeCall(frame.link, runtimeLend, place);
+    return load(frame.link.tree, pointer, false);
 }
 
 // global_constant[name](), the place of a constant of numbers.
@@ -157,7 +185,8 @@ function aggregate(link: mut<Link>, program: Program, constant: AggregateConstan
     for (let position: uint32 = 0; position < constant.components.count; position += 1) {
         const field = fieldAt(program, constant.type, position);
         const part = program.rows.pool.at(constant.components, position);
-        const value = field.content.owned() ? constantValue(link, program, part) : link.refuse("a constant with a loan in a field");
+        if (!field.content.owned()) throw new Error("Expected a constant without a loan");
+        const value = constantValue(link, program, part);
         fields.append(whole === null ? named(link.tree, field.name, value) : value);
     }
     return newObject(link, constant.type, move(fields));

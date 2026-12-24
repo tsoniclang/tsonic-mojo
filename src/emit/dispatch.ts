@@ -1,15 +1,16 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
-import type { ClosureId, ClosureKey, DeliveryId, DeliveryKey, InstanceId, InstanceKey } from "@core/key";
+import type { ClosureId, ClosureKey, DeliveryId, DeliveryKey, ExternalId, ExternalKey, InstanceId, InstanceKey } from "@core/key";
 import type { CallSignature } from "@core/signature";
-import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
 import { rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
 import { kindNever, kindSlice } from "@types/domains";
 import type { PassingMode, TypeId } from "@types/type-rows";
 import { plainType } from "../layout/shape.js";
 import { memberName, releaseName } from "../layout/view.js";
+import { concat } from "../platform/format.js";
 import { runtimeFailure, runtimeKnown, runtimeKnownview, runtimeNoobject, runtimeTakeobject } from "../runtime/catalog.js";
 import type { Callable } from "../selection/callables.js";
 import { Binding } from "../tree/binding.js";
@@ -23,8 +24,9 @@ import { type Convention, conventionEnd, conventionRead, Outcome, type Type } fr
 import { applied, applied2 } from "./apply.js";
 import { ending, structForm } from "./ending.js";
 import { endsLooped, endsPlanned, environmentType } from "./environment.js";
-import { binary, type ExpressionId, integer, invoke, invoke0, invoke2, load, member, method0, method1, reference, take,
+import { binary, type ExpressionId, integer, invoke, invoke0, invoke2, invoke3, load, member, method0, method1, reference, take, text,
     typeValue } from "./expression.js";
+import { caught, foreignCall } from "./foreign.js";
 import type { Link } from "./link.js";
 import { inputForm, loopParameter, pointerTo, resultType, valueType } from "./typing.js";
 
@@ -101,14 +103,17 @@ class Dispatch {
     }
 
     // One call, and the end of the function.
-    calls(this: mut<Dispatch>, row: Callable, last: boolean, callee: ExpressionId, inputs: IdList<Expression>, gives: boolean): void {
-        const value = invoke(this.link.tree, callee, inputs);
+    calls(this: mut<Dispatch>, row: Callable, last: boolean, value: ExpressionId, gives: boolean): void {
+        const target = row.target;
         let inside = new IdList<Statement>();
-        if (gives) inside.append(this.link.tree.addStatement(new Return(value)));
-        else {
-            inside.append(this.link.tree.addStatement(new Evaluate(value, true)));
-            if (!last) inside.append(this.link.tree.addStatement(new Return(null)));
+        inside.append(this.link.tree.addStatement(gives ? new Return(value) : new Evaluate(value, true)));
+        if (is<Id<ExternalKey>>(target) && this.link.names.functions.at(target).needs.raises) {
+            const place = foreignPlace(this.link, target);
+            const statement = caught(this.link, move(inside), place);
+            inside = new IdList<Statement>();
+            inside.append(this.link.tree.addStatement(statement));
         }
+        if (!gives && !last) inside.append(this.link.tree.addStatement(new Return(null)));
         this.branch(row.number, !last, inside);
     }
 
@@ -119,6 +124,12 @@ class Dispatch {
         const body = this.link.tree.block(this.statements);
         return new Method(name, self, null, new Routine(parameters, new Outcome(result, error), body));
     }
+}
+
+// Where a call through a value is said to be: the name of the function, because the value does not know who calls it.
+function foreignPlace(link: mut<Link>, id: ExternalId): ExpressionId {
+    const row = link.names.functions.at(id);
+    return text(link.tree, concat(concat(row.module, "."), row.name));
 }
 
 function giveLoop(dispatch: Dispatch, inputs: mut<IdList<Expression>>, looped: boolean): void {
@@ -171,10 +182,18 @@ function calling(link: mut<Link>, type: TypeId): Method {
             const count = dispatch.link.program.rows.instances.at(target).signature.inputs.count;
             dispatch.passes(inputs, count);
             callee = dispatch.link.instance(target);
+        } else if (is<Id<ExternalKey>>(target)) {
+            const count = dispatch.link.program.rows.externals.at(target).signature.inputs.count;
+            dispatch.passes(inputs, count);
+            const place = foreignPlace(dispatch.link, target);
+            const value = foreignCall(dispatch.link, dispatch.loop, target, inputs, place);
+            dispatch.calls(row, position + 1 === rowCount(rows), value, result !== null);
+            continue;
         }
         if (callee === null) throw new Error("Expected a function");
         const name = reference(dispatch.link.tree, callee);
-        dispatch.calls(row, position + 1 === rowCount(rows), name, inputs, result !== null);
+        const value = invoke(dispatch.link.tree, name, inputs);
+        dispatch.calls(row, position + 1 === rowCount(rows), value, result !== null);
     }
     return dispatch.finish("call", conventionRead, result, true);
 }
@@ -221,13 +240,14 @@ function requiring(link: mut<Link>, type: TypeId, position: uint32, signature: C
         dispatch.passes(inputs, own.inputs.count - 1);
         const callee = dispatch.link.instance(id);
         const name = reference(dispatch.link.tree, callee);
-        dispatch.calls(row, index + 1 === rowCount(rows), name, inputs, result !== null);
+        const value = invoke(dispatch.link.tree, name, inputs);
+        dispatch.calls(row, index + 1 === rowCount(rows), value, result !== null);
     }
     return dispatch.finish(memberName(position), conventionRead, result, true);
 }
 
 // The end of an environment or of an object in its block, or null if there is no block.
-function endOf(dispatch: mut<Dispatch>, target: ClosureId | InstanceId | DeliveryId): Statement | null {
+function endOf(dispatch: mut<Dispatch>, target: ClosureId | InstanceId | DeliveryId | ExternalId): Statement | null {
     if (is<Id<ClosureKey>>(target)) {
         if (!dispatch.link.layout.environments.block(target)) return null;
         const form = environmentType(dispatch.link, target);
@@ -296,12 +316,14 @@ export function writeDispatch(link: mut<Link>, type: TypeId): void {
     link.item(new StructItem(binding, form, all, functions));
 }
 
-// Function_3(1, object): the value of a function type or of an interface.
-export function valueOf(link: mut<Link>, type: TypeId, number: uint32, object: ExpressionId): ExpressionId {
+// Function_3(1, object): the value of a function type or of an interface. If a slice can be behind it, a count follows.
+export function valueOf(link: mut<Link>, type: TypeId, number: uint32, object: ExpressionId, count: ExpressionId | null): ExpressionId {
     const form = valueType(link, type);
     const callee = typeValue(link.tree, form);
     const code = integer(link.tree, number);
-    return invoke2(link.tree, callee, code, object);
+    if (!link.layout.views.counts(type)) return invoke2(link.tree, callee, code, object);
+    const zero = integer(link.tree, 0);
+    return invoke3(link.tree, callee, code, object, count ?? zero);
 }
 
 // A function that has captured nothing.
@@ -309,5 +331,5 @@ export function plainFunction(link: mut<Link>, type: TypeId, number: uint32): Ex
     const binding = link.runtime(runtimeNoobject);
     const callee = reference(link.tree, binding);
     const nothing = invoke0(link.tree, callee);
-    return valueOf(link, type, number, nothing);
+    return valueOf(link, type, number, nothing, null);
 }

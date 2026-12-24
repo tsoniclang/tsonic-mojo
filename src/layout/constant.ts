@@ -1,9 +1,9 @@
 import type { Graph } from "@base/graph";
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import { AggregateConstant, type ConstantId, FilledConstant, PatternConstant } from "@core/constant";
+import { AggregateConstant, type Constant, type ConstantId, FilledConstant, PatternConstant } from "@core/constant";
 import type { ModuleConstantKey } from "@core/key";
-import { type ImplicitlyCopyable, is, move, type uint32 } from "@platform/core";
+import { type borrow, type ImplicitlyCopyable, is, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import { kindArray, kindUnion } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
@@ -32,6 +32,9 @@ export const homeKept = new ConstantHome("kept");
 // The types whose bits are their whole value, so that a constant of them can stand in static memory.
 export class Bits {
     private others: Uint32Vector;
+    // By constant: its number among those that the loop keeps, or zero. Equal constants have one.
+    private numbers: Uint32Vector;
+    private last: uint32;
 
     constructor(program: Program, places: Graph, boxes: Boxes) {
         this.others = zeros(program.types.count());
@@ -40,6 +43,23 @@ export class Bits {
             if (!program.types.open(type) && !simple(program, boxes, type)) this.others.replace(position, 1);
         }
         places.spread(this.others);
+        this.numbers = zeros(program.rows.constants.count());
+        this.last = 0;
+        for (let position: uint32 = 0; position < program.rows.constants.count(); position += 1) {
+            const id = new Id<Constant>(position);
+            const home = this.home(program, id);
+            // The loan of a union is a value of its own.
+            if (!home.same(homeKept) || unionConstant(program, id)) continue;
+            this.last += 1;
+            this.numbers.replace(position, this.last);
+        }
+        for (let position: uint32 = 0; position < program.rows.moduleConstants.count(); position += 1) {
+            const value = program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position)).value;
+            const home = this.home(program, value);
+            if (!home.same(homeKept) || this.numbers.at(value.position) !== 0) continue;
+            this.last += 1;
+            this.numbers.replace(value.position, this.last);
+        }
     }
 
     has(type: TypeId): boolean { return this.others.at(type.position) === 0; }
@@ -51,16 +71,16 @@ export class Bits {
         return is<PatternConstant>(row) ? homeKept : homeInline;
     }
 
-    // By constant: one if it is a constant of a module that the loop keeps. A function that reads it needs the loop.
-    kept(program: Program): Uint32Vector {
-        let marks = zeros(program.rows.constants.count());
-        for (let position: uint32 = 0; position < program.rows.moduleConstants.count(); position += 1) {
-            const value = program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position)).value;
-            const home = this.home(program, value);
-            if (home.same(homeKept)) marks.replace(value.position, 1);
-        }
-        return move(marks);
-    }
+    // By constant: not zero if the loop keeps it. A function that reads it needs the loop.
+    kept(): borrow<Uint32Vector, this> { return this.numbers; }
+    // The position in the loop of a constant that it keeps, and the first position behind all of them.
+    position(id: ConstantId): uint32 { return this.numbers.at(id.position) - 1; }
+    behind(): uint32 { return this.last; }
+}
+
+function unionConstant(program: Program, id: ConstantId): boolean {
+    const row = program.rows.constants.at(id);
+    return is<AggregateConstant>(row) && program.types.kind(row.type).same(kindUnion);
 }
 
 // A number, a union of numbers, or a type that only has parts in place.

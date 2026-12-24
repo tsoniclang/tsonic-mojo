@@ -114,6 +114,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         field.ts              the fields of the frame of a body that waits
         finalizer.ts          the ways through a finalizer, and how they go on behind it
         flags.ts              owners that are there only on some ways
+        foreign.ts            the call of a function of a library, with its conversions
         frame.ts              the state of one body: names, open expressions, statements
         frames.ts             the module that steps and closes a frame by its number
         guard.ts              the statements around the body of a `try` with a finalizer
@@ -360,7 +361,7 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `unicode` | tables of Unicode 17.0: white space, case, properties | |
 | `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `fault`, `unicode` |
 | `position` | `Position` and its functions | `text`, `fault` |
-| `block` | `Box`: a block with one owner; make, take, free. `Releases`: what is still to be released of types that contain themselves | `fault` |
+| `block` | `Block`: a value in a block that does not name its type. `Box`: a block with one owner; make, take, free. `Releases`: what is still to be released of types that contain themselves | `fault` |
 | `place` | `lend`, `lendmut`, `weaken`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `UnionLoan` and `WideLoan`. `takefrom`, `fillplace` and `exchangeplace` for a place that Mojo does not follow. `Space`: storage of a variable that is empty on some ways. `Planned`: the trait of a type with a planned release, and the releases of an optional value, a list and an array of such a type. `Which`: the mark of a constructor. | `fault` |
 | `list` | append of copies and of moved elements, remove, resize, release of a list of planned elements, taking elements out for a pattern, an array with changes | `fault`, `place`, `slice` |
 | `slice` | arrays and lists as slices, the check of an index, checked part, split, exchange | `fault`, `place` |
@@ -375,7 +376,7 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `pool` | the threads for blocking work | `inbox`, `task` |
 | `task` | `Pending`, `Sender`, `Signal`, `Work` | `inbox`, `loop`, `fault` |
 | `frame` | `Base`, `Keep`, `Task`, `AsyncSequence`, a step and the close of a frame | `block`, `loop`, `place`, `task`, `fault` |
-| `unknown` | `Unknown` and its questions | `number_text` |
+| `unknown` | `Unknown` and its questions | `block` |
 | `pattern`, `pattern_steps`, `pattern_search` | [part 4](04-functions.md#13-regular-expressions) | `text`, `position`, `unicode`, `fault`, `place` |
 | `pattern_matches` | [part 4](04-functions.md#13-regular-expressions) | `pattern`, `frame`. Apart from `pattern`, so that a program without `findAll` does not contain the loop. |
 | `pattern_create` | `new RegExp`. Apart from `pattern`, so that only a program that needs it contains the reader. | `pattern`, `pattern_reader` |

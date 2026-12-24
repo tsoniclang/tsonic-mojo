@@ -1,6 +1,6 @@
 import type { Widen } from "@core/build";
 import type { Test } from "@core/compute";
-import type { mut, uint32 } from "@platform/core";
+import { Error, type mut, type uint32 } from "@platform/core";
 import type { TypeId } from "@types/type-rows";
 import { loanForm, type LoanForm, loanMaybe, loanUnion, loanValue, loanWide } from "../layout/loan.js";
 import { absence, armTag, onlyArm, tagged } from "../layout/union.js";
@@ -80,7 +80,7 @@ function widenLoan(link: mut<Link>, from: TypeId, to: TypeId, value: ExpressionI
 function betweenLoans(link: mut<Link>, given: LoanForm, to: TypeId, wanted: LoanForm, value: ExpressionId): ExpressionId {
     if (wanted.same(loanMaybe)) {
         const arm = onlyArm(link.program, to);
-        if (arm === null) return link.refuse("a loan of this union");
+        if (arm === null) throw new Error("Expected a union with one arm");
         const type = loanType(link, arm, false);
         return applied(link, given.same(loanWide) ? runtimeWidemaybe : runtimeLoanmaybe, type, value);
     }
