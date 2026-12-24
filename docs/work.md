@@ -25,14 +25,11 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
-**The next step.** All shared cases with calls run and give their results, except one, which needs `new RegExp`. Programs with packages of Mojo and with native files run too. Next comes slice 11.
+**The next step.** All shared cases with calls run and give their results. Programs with packages of Mojo and with native files run too. Next comes slice 11.
 
 ## 2. Open files
 
-| File | Slice | Left to write | Waits for |
-| --- | ---: | --- | --- |
-
-`src/emit/pattern.ts` refuses `new RegExp` until slice 11 has the platform in Mojo, with which `scripts/pattern-reader.mjs` can translate the reader of the shared compiler. `node test/support/cases.mjs` shows how many cases wait for each.
+No file is open.
 
 ## 3. Slices
 

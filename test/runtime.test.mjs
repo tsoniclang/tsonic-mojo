@@ -6,7 +6,7 @@ import { writePatterns } from "./support/patterns.mjs";
 
 // The options that decide about results are those of the output (src/project/options.ts).
 const folder = scratch("runtime"), options = ["-I", folder, "--fp-mode", "contract=off"];
-cpSync("src/runtime", join(folder, "tsonic_runtime"), { recursive: true });
+cpSync("dist/mojo/tsonic_runtime", join(folder, "tsonic_runtime"), { recursive: true });
 cpSync("test/runtime", folder, { recursive: true });
 
 // The engine of patterns against Node. A version of Node with other tables of Unicode cannot tell what is right.

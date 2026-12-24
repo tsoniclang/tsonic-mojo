@@ -8,7 +8,7 @@ import { waitAlways } from "./turns.mjs";
 
 const { called } = await import(new URL("../test/cases/values.mjs", import.meta.resolve("@tsonic/host/build")));
 
-const runtime = fileURLToPath(new URL("../../src/runtime/", import.meta.url));
+const runtime = fileURLToPath(new URL("../../dist/mojo/tsonic_runtime/", import.meta.url));
 // Texts of bits, because these values have no literal.
 const floats = {
     NaN: ["0x7FC00000", "0x7FF8000000000000"], Infinity: ["0x7F800000", "0x7FF0000000000000"],

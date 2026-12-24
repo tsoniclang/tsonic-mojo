@@ -7,7 +7,7 @@ import { Error, is, type mut } from "@platform/core";
 import { builtDivide, builtGroup, builtGroupEnd, builtGroupStart, type BuiltIn, builtMatch, builtMatchEnd, builtMatches, builtMatchStart,
     builtMatchText, builtNamed, builtNamedEnd, builtNamedStart, builtRegExp, builtRewrite, builtRewriteAll, builtSwap, builtSwapAll,
     builtTest } from "@types/operations";
-import { runtimeDividetext, runtimeFindall, runtimeGroupend, runtimeGroupstart, runtimeGrouptext, runtimeMatchend, runtimeMatchstart,
+import { runtimeCreatepattern, runtimeDividetext, runtimeFindall, runtimeGroupend, runtimeGroupstart, runtimeGrouptext, runtimeMatchend, runtimeMatchstart,
     runtimeMatchtext, type RuntimeName, runtimeNamedend, runtimeNamedstart, runtimeNamedtext, runtimeRewriting, runtimeSearchfrom,
     runtimeSearchpattern, runtimeSwapevery, runtimeSwapfirst, runtimeTestpattern } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
@@ -95,8 +95,7 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     if (built.same(builtMatch)) return plainCall(frame, source, id, operation, operation.inputs.count === 3 ? runtimeSearchfrom : runtimeSearchpattern);
     if (built.same(builtMatches)) return matches(frame, source, id, operation);
     if (built.same(builtRewrite) || built.same(builtRewriteAll)) return rewrite(frame, source, operation, built.same(builtRewriteAll));
-    // The reader of the shared compiler has to be there first: LLD 04 section 13.
-    if (built.same(builtRegExp)) return frame.link.refuse("new RegExp");
+    if (built.same(builtRegExp)) return plainCall(frame, source, id, operation, runtimeCreatepattern);
     throw new Error("An operation that does not belong here");
 }
 

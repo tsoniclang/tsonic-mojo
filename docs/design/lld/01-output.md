@@ -50,6 +50,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         number.mojo           division, conversions, checked arithmetic
         number_text.mojo      numbers as text, and back
         pattern.mojo          `RegExp`, `Match` and their operations
+        pattern_create.mojo   `new RegExp`
         pattern_matches.mojo  the sequence of `findAll`
         pattern_search.mojo   the search of a pattern in a text
         pattern_steps.mojo    from the text of a pattern to its steps
@@ -208,6 +209,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       words.ts                a hash of two words
     scripts/                  building with the released compiler
       build.mjs               builds `dist`
+      pattern-reader.mjs      `pattern_reader.mojo` from `src/patterns` of the shared compiler
       command-package.mjs     the command, `libraries`, `src` and the shared compiler as one package of Tsonic
       target-sources.mjs      the modules of `src`, and the four functions on text that have no body
       target.mjs              what the build of the shared compiler has to know about this package
@@ -375,7 +377,8 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `unknown` | `Unknown` and its questions | `number_text` |
 | `pattern`, `pattern_steps`, `pattern_search` | [part 4](04-functions.md#13-regular-expressions) | `text`, `position`, `unicode`, `fault`, `place` |
 | `pattern_matches` | [part 4](04-functions.md#13-regular-expressions) | `pattern`, `frame`. Apart from `pattern`, so that a program without `findAll` does not contain the loop. |
-| `pattern_reader` | the reader of patterns of the shared compiler, translated by this backend into `dist`. It is no file of `src`. Only `new RegExp` needs it. | `text`, `list`, `fault` |
+| `pattern_create` | `new RegExp`. Apart from `pattern`, so that only a program that needs it contains the reader. | `pattern`, `pattern_reader` |
+| `pattern_reader` | the reader of patterns of the shared compiler, compiled by this backend. `scripts/pattern-reader.mjs` writes it into `dist`, and it is no file of `src`. | `text`, `list`, `map`, `arm`, `fault` |
 
 - A file knows no type of a program. Functions that depend on a type get it as a parameter.
 - Not in the runtime: files, output, time, starting a thread. A program gets them from a library.

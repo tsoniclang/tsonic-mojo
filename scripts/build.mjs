@@ -1,6 +1,8 @@
-import { copyFile, mkdir, readdir } from "node:fs/promises";
+import { copyFile, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { build } from "@tsonic/host/build";
+import { patternReader } from "./pattern-reader.mjs";
 import { target } from "./target.mjs";
 
 await build({
@@ -11,5 +13,7 @@ await build({
         const source = new URL("../src/runtime/", import.meta.url), runtime = join(directory, "mojo/tsonic_runtime");
         await mkdir(runtime, { recursive: true });
         for (const name of await readdir(source)) if (name.endsWith(".mojo")) await copyFile(new URL(name, source), join(runtime, name));
+        const api = await import(pathToFileURL(join(directory, "index.js")));
+        await writeFile(join(runtime, "pattern_reader.mojo"), await patternReader(api), { flag: "wx" });
     },
 });

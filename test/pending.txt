@@ -1,1 +1,0 @@
-patterns/splits-and-groups:right-or-wrong

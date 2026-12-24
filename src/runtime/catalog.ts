@@ -45,6 +45,7 @@ const taskFile = new RuntimeFile("task");
 const frameFile = new RuntimeFile("frame");
 const unknownFile = new RuntimeFile("unknown");
 const patternFile = new RuntimeFile("pattern");
+const patternCreateFile = new RuntimeFile("pattern_create");
 const patternMatchesFile = new RuntimeFile("pattern_matches");
 
 export const runtimeFailure = new RuntimeName(faultFile, "Failure", true, false);
@@ -334,6 +335,7 @@ export const runtimeNamedtext = new RuntimeName(patternFile, "namedtext", true, 
 export const runtimeNamedstart = new RuntimeName(patternFile, "namedstart", true, true);
 export const runtimeNamedend = new RuntimeName(patternFile, "namedend", true, true);
 
+export const runtimeCreatepattern = new RuntimeName(patternCreateFile, "createpattern", true, true);
 export const runtimeMatches = new RuntimeName(patternMatchesFile, "Matches", true, false);
 export const runtimeFindall = new RuntimeName(patternMatchesFile, "findall", true, false);
 
@@ -355,6 +357,7 @@ export function filesFor(file: RuntimeFile): string {
     if (file.same(taskFile)) return "block count fault frame inbox loop place poller pool";
     if (file.same(frameFile)) return "block count fault inbox loop place poller pool task";
     if (file.same(patternFile)) return "fault pattern_search pattern_steps place position text unicode";
+    if (file.same(patternCreateFile)) return "arm block count fault list map number pattern pattern_reader pattern_search pattern_steps place position slice text unicode";
     if (file.same(patternMatchesFile)) return "block count fault frame inbox loop pattern pattern_search pattern_steps place poller pool position task text unicode";
     return "";
 }

@@ -84,3 +84,15 @@ test("only the owners of loans make them, and no output casts one", async () => 
     assert.deepEqual(lending.sort(), ["call", "constant", "frame", "operand", "shared"].map(name => `src/emit/${name}.ts`));
     assert.doesNotMatch(await readFile("src/tree/intrinsic.ts", "utf8"), /cast|Untracked/);
 });
+
+test("the catalog names what each file of the runtime needs", async () => {
+    const catalog = await readFile("src/runtime/catalog.ts", "utf8"), folder = "dist/mojo/tsonic_runtime/";
+    const files = new Map([...catalog.matchAll(/^const (\w+) = new RuntimeFile\("(\w+)"\);$/gm)].map(([, key, name]) => [name, key]));
+    const stated = new Map([...catalog.matchAll(/^    if \(file\.same\((\w+)\)\) return "([^"]*)";$/gm)].map(([, key, needs]) => [key, needs]));
+    for (const [name, key] of files) {
+        const found = new Set([name]);
+        for (const one of found) for (const [, other] of (await readFile(`${folder}${one}.mojo`, "utf8")).matchAll(/^\s*from \.(\w+) import/gm)) found.add(other);
+        found.delete(name);
+        assert.equal(stated.get(key) ?? "", [...found].sort().join(" "), name);
+    }
+});

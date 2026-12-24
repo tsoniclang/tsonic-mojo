@@ -8,7 +8,7 @@ import { scratch } from "./build.mjs";
 // The cases and the descriptions belong to the repository of the shared compiler.
 const load = path => import(new URL(path, import.meta.resolve("@tsonic/host/build")));
 const [{ build, outcomeOf }, { limits }] = await Promise.all(["../test/cases/current.mjs", "../test/cases/read.mjs"].map(load));
-const runtime = fileURLToPath(new URL("../../src/runtime/", import.meta.url));
+const runtime = fileURLToPath(new URL("../../dist/mojo/tsonic_runtime/", import.meta.url));
 
 export function write(folder, path, content) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
