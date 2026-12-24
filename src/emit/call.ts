@@ -10,7 +10,7 @@ import { runtimeExchangeplace, runtimeFailure, runtimeLendmut } from "../runtime
 import { type Expression, Reference } from "../tree/expression.js";
 import { runtimeCall, runtimeCall2, whichConstructor } from "./apply.js";
 import { valueCall } from "./closure.js";
-import { type ExpressionId, invoke, invoke0, load, reference, typeValue } from "./expression.js";
+import { type ExpressionId, invoke, load, reference, typeValue } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { libraryCall } from "./library.js";
 import type { Link } from "./link.js";

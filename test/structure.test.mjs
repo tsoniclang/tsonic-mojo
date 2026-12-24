@@ -74,3 +74,13 @@ test("the tables of Unicode are the ones that the script writes", async () => {
     const { file, source } = await import("../scripts/unicode.mjs");
     assert.equal(await readFile(file, "utf8") === source(), true, "run node scripts/unicode.mjs");
 });
+
+// The rules G1 and G7 of LLD 03, section 5.
+test("only the owners of loans make them, and no output casts one", async () => {
+    const lending = [];
+    for (const path of (await filesOf("src/emit")).filter(path => path.endsWith(".ts"))) {
+        if (/runtime(Lend|Lendmut|Lendstate)\(|runtimeCall\([^;]*runtimeLend(mut|state)?,|\? runtimeLendmut/.test(await readFile(path, "utf8"))) lending.push(path);
+    }
+    assert.deepEqual(lending.sort(), ["call", "constant", "frame", "operand", "place", "shared"].map(name => `src/emit/${name}.ts`));
+    assert.doesNotMatch(await readFile("src/tree/intrinsic.ts", "utf8"), /cast|Untracked/);
+});

@@ -115,7 +115,6 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         flags.ts              owners that are there only on some ways
         frame.ts              the state of one body: names, open expressions, statements
         frames.ts             the module that steps and closes a frame by its number
-        grant.ts              checks the rules for loans in a finished body
         guard.ts              the statements around the body of a `try` with a finalizer
         handler.ts            the `try` around statements that release the same when they fail
         jump.ts               ways out of an outer loop
@@ -270,7 +269,7 @@ An answer that is the same for every backend is given by the shared compiler. No
 | --- | --- | --- |
 | functions, closures, their inputs, results, slots | `instances`, `closure`, signatures | `emit/body`, `emit/source` |
 | operations and blocks, in their order | core, `written`, `Outline` | `emit` |
-| one number for each body and slot | `BodyList`, `SlotSpace` | `layout/loan`, `emit/grant` |
+| one number for each body and slot | `BodyList`, `SlotSpace` | `layout/loan` |
 | fields of a class or a record, arms of a union, elements | `classLayout`, `recordLayout`, types | `layout` |
 | which loans, functions and interface values a type contains; types that contain themselves in storage | `TypeContents` | `layout/loan`, `layout/box` |
 | whether a value can be copied | `copies` | `layout/release`, `emit/union` |
@@ -324,7 +323,7 @@ One `Tree` for each output module: rows that refer to each other by position, li
 
 ## 6. Names
 
-- The spelling of the program stays. A reserved word is written in backticks. Only an input with the name of a convention (`read`, `imm`, `mut`, `out`, `deinit`) gets a `_` at its end, because Mojo refuses these words there also in backticks. `union`, `enum` and `guard` are reserved since 1.3.0.
+- The spelling of the program stays. A reserved word is written in backticks. Only an input with the name of a convention (`read`, `imm`, `mut`, `out`, `deinit`) gets a `_` at its end, because Mojo refuses these words there also in backticks. In a constructor `self` is the object, also in backticks, so an input or a variable with this name gets a number there. `union`, `enum` and `guard` are reserved since 1.3.0.
 - A name that is taken gets a number: `value_1`. An overloaded function gets one after the first, because Mojo would otherwise choose again between them. A closed instance of a generic function is a function of its own: `first`, `first_1`.
 - `main` is taken in every module except the start file. Mojo sees the start of a program in it wherever it stands, and does not let it raise a `Failure`.
 - A name of the program can hide a name of Mojo's prelude, such as `List`. Then the printer imports the hidden name under a free one, only in this module.
@@ -395,7 +394,7 @@ The codes are in [section 5 of the HLD](../HLD.md#5-limits-and-refusals).
 
 ## 9. Files of a build
 
-    options -> exports -> reach -> links -> modules, names -> layout -> emit, grant, printer -> start, manifest
+    options -> exports -> reach -> links -> modules, names -> layout -> emit, printer -> start, manifest
 
 Every step before `emit` is finished for the whole program first. If one of them finds something, nothing is emitted.
 

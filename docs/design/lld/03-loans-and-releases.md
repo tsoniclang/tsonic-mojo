@@ -10,7 +10,6 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 | `layout/release` | whether Mojo may release a type by itself | the order of releases, which is in `Program` |
 | `emit/transfer` | `Move`, `Copy`, `Borrow`, `Write` | |
 | `emit/place` | a place as an expression: field, element, arm, referent, payload | |
-| `emit/grant` | the rules G1 to G7 in a finished body | what `Program` states |
 | `emit/moved` | whether Mojo follows a place, and moves out of it | |
 | `emit/releases` | the lists of releases of a body, without the releases that do nothing | |
 | `emit/exits` | the exits of each operation, and which releases can fail | |
@@ -132,29 +131,23 @@ So `f(m.get("a"))` with an input `x: V | null` passes the loan on. After the tes
 
 `mut<V | null>` is something else: through it `null` can be stored. It is a pointer for change to the whole place, and cannot be widened. A loan for change that can be missing does not exist in the language.
 
-## 5. Checks of loans
+## 5. Rules for loans
 
-The shared compiler has proved that the loans of a program are right. Mojo checks nothing about pointers with a wildcard. So `emit/grant` checks that the output still keeps to the proof, for each finished body before it is printed. A violation is an internal error and never the fault of the program.
+The shared compiler has proved that the loans of a program are right. Mojo checks nothing about pointers with a wildcard, and the address checker reported nothing for a pointer to an input that was passed by value (P18). So the output keeps to the proof by these rules. Each has one owner in the code. No pass reads the finished statements again: it would have to repeat the decisions of the owners from their results.
 
-| | Rule | Checked against |
-| --- | --- | --- |
-| G1 | A loan is made only by a `Borrow` of core or by an operation that lends, with the access that it states, through `lend`, `lendmut` and `lendstate` of the runtime. An input is a source only if it was passed by address. No other code of the output casts an origin or a mutability. | the rows of the tree: which intrinsics stand where |
-| G2 | A loan is passed on with the same access or a weaker one: into a slot, a field, a capture, an input, a result, a table, a link. From change to reading there is `weaken`. Mojo refuses the other direction, because the types differ. Two functions of the runtime lead there: `lendstate`, which takes only an `Atomic` or a `Mutex`, and `knownmut`, which stands only at the beginning of the body of a closure that changes its own captures and of a function in a table whose receiver is for change. | `Content` of the slot or field |
-| G3 | The order of core stays. An operation runs later than in core only as an operand of another one, and only if `lateNesting` allows it. A release stands at the edge that `Program` names, and in its order. | core, `lateNesting`, `exits`, in the final order of the statements |
-| G4 | The loans of one call stay loans of this one call. The proof of the shared compiler that they do not overlap holds for the call and not for two operations whose order changes. So an operation that changes something is never written inside the inputs of another one that has a loan of it. | the operations that `emit/operand` has nested |
-| G5 | If two inputs of a call are places in one variable and one of them is for change, each is lent on its own: `swap(lendmut(row.unsafe_get(i))[], lendmut(row.unsafe_get(j))[])`. | calls with two places in one container |
-| G6 | No loan is stored in a frame across a suspension, except as [part 5](05-tasks-and-threads.md#2-the-frame) says for a temporary. | the fields of the frame |
-| G7 | A pointer in a function value or an interface value is one for reading. An untracked origin exists only inside the runtime, and there only for blocks whose end the runtime decides, and in the small closures for a library ([part 6](06-libraries.md#7-links-and-calls)). | the rows of the tree |
+| | Rule | Owner | Shown by |
+| --- | --- | --- | --- |
+| G1 | A loan is made only by a `Borrow` of core or by an operation that lends, with the access that it states, through `lend`, `lendmut` and `lendstate` of the runtime. An input is a source only if it was passed by address. No other code of the output casts an origin or a mutability. | `emit/frame`, `emit/place`, `emit/operand`, `emit/constant`, `emit/call`, `emit/shared`. No name for a cast stands in `tree/intrinsic`. | structure |
+| G2 | A loan is passed on with the same access or a weaker one. From change to reading there is `weaken`. Two functions of the runtime lead the other way: `lendstate`, which takes only an `Atomic` or a `Mutex`, and `knownmut`, which only the runtime itself calls. | the types: Mojo refuses the other direction | every build |
+| G3 | The order of core stays. An operation runs later than in core only as an operand of another one, and only if `lateNesting` allows it. A release stands at the edge that `Program` names, and in its order. | `emit/source` asks `lateNesting`, `emit/plan` and `emit/frame` write what it says | cases |
+| G4 | The loans of one call stay loans of this one call. The proof that they do not overlap holds for the call and not for two operations whose order changes. So an operation that changes something is never written inside the inputs of another one that has a loan of it. | `lateNesting` | cases |
+| G5 | If two inputs of a call are places in one variable and one of them is for change, each is lent on its own: `swap(lendmut(row.unsafe_get(i))[], lendmut(row.unsafe_get(j))[])`. | `emit/call`; Mojo refuses the call without it | every build |
+| G6 | No loan is stored in a frame across a suspension, except as [part 5](05-tasks-and-threads.md#2-the-frame) says for a temporary. | `emit/field` | cases |
+| G7 | A pointer in a function value or an interface value is one for reading. An untracked origin exists only inside the runtime, and there only for blocks whose end the runtime decides, and in the small closures for a library ([part 6](06-libraries.md#7-links-and-calls)). | the runtime. No name for an untracked origin stands in `tree/intrinsic`. | structure |
 
-The check looks at the finished statements with everything that `emit/operand` has nested, and not at core. An operation can be written later than core has it, and only here this can be seen.
+**Why G3 asks for the order.** The shared compiler has proved the program in the order of core: that no source is moved, replaced or released while a loan of it is used. The backend can break this only by another order. In `let p: mut<A> = a; p = new A(5); return p.n;` the source is replaced through the loan itself, and that is right.
 
-**Why G3 asks for the order.** The shared compiler has proved the program in the order of core: that no source is moved, replaced or released while a loan of it is used. The backend can break this only by another order. A rule about "the last use of a loan" would have to repeat the proof, and would refuse right programs: in `let p: mut<A> = a; p = new A(5); return p.n;` the source is replaced through the loan itself.
-
-**What is not checked again.** Whether two places are different, whether a loan outlives its owner in the source, and what an input lends. These are proofs of the shared compiler.
-
-**The address checker is not enough.** It reported nothing for a pointer to an input that was passed by value (P18). So the rules are checked for every body, and programs with loans run with `-O0`, `-O3` and the address checker in addition.
-
-**Tried** (P18), each with `-O0`, `-O3`, and with the address checker at `-O1` and `-O3`, with equal results: two elements of one list exchanged; four parts of two splits changed in turn; the same place lent twice for reading, then changed; a view with two possible owners, returned and captured, used after the last mention of both owners; an owner whose release reads its view, after an error; a loan of an element of a temporary, made again after the frame was moved; a loan of a number that goes through two functions and comes back.
+**Programs with loans** run with `-O0`, with `-O3` and with the address checker, and all give the same.
 
 ## 6. Moves, stores and exchange
 
@@ -281,7 +274,7 @@ A chain of any length can be released: the release of a type that can contain it
 
 | Proof | Group |
 | --- | --- |
-| one body for each rule G1 to G7 that breaks it, made by hand from rows, and the check refuses it | output |
+| only the owners of G1 lend, and `tree/intrinsic` has no name for a cast or an untracked origin | structure |
 | a loan for change in a local, passed on, and stored in a class; the caller sees the change | programs |
 | a loan of a number, returned through two functions and kept in a class | programs |
 | the programs of section 4: a loan of `A` returned as `A \| B`, a local of this type, `===` of both, an `Atomic` changed behind `A \| B`, an arm that is a number, absence, a field and an element of a slice with a union; a class, an interface value and a function that are returned as a loan of a union with an interface or a function type; a union that gets narrower | programs |

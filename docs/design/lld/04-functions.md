@@ -27,7 +27,7 @@ How a verified body becomes a function of Mojo: `src/emit` without the bodies th
 | `emit/pattern`, `runtime/pattern`, `pattern_matches`, `pattern_steps`, `pattern_search` | patterns | the grammar of a pattern |
 | `emit/module`, `emit/link` | what a module contains and imports | names, which the printer chooses |
 
-`build`, `array`, `constant`, `union`, `list`, `map`, `text`, `shared`, `unknown` and `struct` are in [part 2](02-values.md#1-files), `transfer`, `place`, `grant`, `release` and `flags` in [part 3](03-loans-and-releases.md#1-files), the files for bodies that wait in [part 5](05-tasks-and-threads.md#1-files), `library` in [part 6](06-libraries.md#1-files).
+`build`, `array`, `constant`, `union`, `list`, `map`, `text`, `shared`, `unknown` and `struct` are in [part 2](02-values.md#1-files), `transfer`, `place`, `release` and `flags` in [part 3](03-loans-and-releases.md#1-files), the files for bodies that wait in [part 5](05-tasks-and-threads.md#1-files), `library` in [part 6](06-libraries.md#1-files).
 
 ## 2. Operations
 

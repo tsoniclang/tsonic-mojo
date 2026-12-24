@@ -48,7 +48,7 @@ The [tests](lld/08-tests.md) are part 8.
 
 `/` needs no check for zero here, because `Program` says that it cannot fail. `quotient` is a function of the runtime, because `//` of Mojo rounds down.
 
-**Two compilers check the ownership.** The shared compiler proves the plan of releases. For every type with a planned release Mojo checks the printed plan again: a forgotten release, a double release and a use after a move are errors of `mojo build` (P1). Loans are different: with a wildcard origin Mojo does not check whether a loan outlives its source. The shared compiler has proved it, and `emit/grant` checks that the output still keeps to the proof ([part 3](lld/03-loans-and-releases.md#5-checks-of-loans)).
+**Two compilers check the ownership.** The shared compiler proves the plan of releases. For every type with a planned release Mojo checks the printed plan again: a forgotten release, a double release and a use after a move are errors of `mojo build` (P1). Loans are different: with a wildcard origin Mojo does not check whether a loan outlives its source. The shared compiler has proved it, and the output keeps to the proof by the rules of [part 3](lld/03-loans-and-releases.md#5-rules-for-loans).
 
 **The same structure as the other targets.** The folders, their order, the headings of the design and the names of files with the same task are those of `tsonic-cil`. When a file changes its owner, one representative operation is followed through all targets, for example a write that replaces a resource: its release list comes from the checked operation, layout says how the resource is stored, emit orders release and store, the printer only prints.
 
@@ -99,7 +99,7 @@ These differences are not reported by Mojo. Each has one owner here and tests of
 | **Operands are read late.** In `a + bump(a)` the variable `a` is read after the call (P3). | An operand is written at its use only if `lateNesting` says that nothing changes it before. Otherwise it gets a name first. | `emit/source`, `emit/operand` |
 | **`a * b + c` is rounded once** by default (P5). VALUES.md says that each operation rounds. | `--fp-mode contract=off`, and the output does not compile without our options | `project/options`, `project/start` |
 | **Memory can be freed while a loan is alive**, if its origin is untracked (P2). | Loans have the wildcard origin, which keeps every value alive while the loan is used. Untracked origins are allowed only inside the runtime and in closures for a library. | `layout/loan` |
-| **Loans with a wildcard are not checked**: neither overlap nor a move of the owner (P18). | rules G1 to G7 before printing | `emit/grant` |
+| **Loans with a wildcard are not checked**: neither overlap nor a move of the owner (P18). | the rules G1 to G7, each with one owner | [part 3](lld/03-loans-and-releases.md#5-rules-for-loans) |
 | **Small types are passed by value**, also where a pointer to the input is returned (P18). | A loan of a number is its value, and one of a union is a value too. An input of a type of a library is declared with `ref`. | `layout/loan` |
 | **`store` of an `Atomic` asks for access for change**, which the language does not (P29). | one function of the runtime, only for `Atomic` and `Mutex` | `runtime/place` |
 | **A closure does not keep alive what is behind a wildcard**, and a library function then reads destroyed memory (P25). Mojo warns. | the function value is used once more after the call | `emit/library` |
@@ -138,19 +138,4 @@ Only Linux x64 is tested. ARM and macOS were never tried.
 
 The other parts describe the finished backend. [work.md](../work.md) says what is open. The design describes the language of the specification with what the tsonic branches `forms`, `generics` and `native-needs` add to it.
 
-| Part of the specification | Built and tested | Open |
-| --- | --- | --- |
-| numbers, truth values | all operations with their checks | `**` |
-| functions, branches, loops | calls, results, several modules, order of reading, `switch` | labels |
-| ownership | loans of numbers, texts and fields as inputs, results and variables | releases and flags are written and wait for the structs; the rules G1 to G7 |
-| classes, records, destructuring | | structs, objects, parts |
-| unions, absence | absence | unions with a tag |
-| closures, interfaces | | everything |
-| constants | numbers, truth values, texts | arrays, classes, records, functions, patterns |
-| errors | failures of the language, `throw`, `try`, `catch`, `finally`, an uncaught error with its place | |
-| tasks, threads, sequences | the loop, `Pending`, the pool of threads in the runtime | everything that the compiler writes |
-| modules, command | output modules, names, exports, manifest, settings, `new`, `check`, `build` | native files, packages of pixi |
-| descriptions | | the reader |
-| arrays, lists, slices, maps, sets | the runtime | the calls |
-| text | `+` and templates, comparison, searching, parts, positions in the runtime | floats as text, upper and lower case, replacing |
-| patterns | the tables of Unicode | the engine |
+Every part of the specification is built and tested with the shared cases. What is missing is in [section 2 of work.md](../work.md#2-open-files).

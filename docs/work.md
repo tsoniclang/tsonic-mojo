@@ -25,13 +25,12 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
-**The next step.** All shared cases with calls run and give their results, except one, which needs `new RegExp`. Programs with packages of Mojo and with native files run too. Next come slice 11 and the rules G1 to G7.
+**The next step.** All shared cases with calls run and give their results, except one, which needs `new RegExp`. Programs with packages of Mojo and with native files run too. Next comes slice 11.
 
 ## 2. Open files
 
 | File | Slice | Left to write | Waits for |
 | --- | ---: | --- | --- |
-| `src/emit/grant.ts` | 7 | the rules G1 to G7 | `emit/struct`, `emit/view` |
 | `libraries/tool.mojo` | 11 | the platform for the finished command | slice 10 |
 
 `src/emit/pattern.ts` refuses `new RegExp` until slice 11 has the platform in Mojo, with which `scripts/pattern-reader.mjs` can translate the reader of the shared compiler. `node test/support/cases.mjs` shows how many cases wait for each.
@@ -44,7 +43,7 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 | --- | --- | --- |
 | 1 | Numbers, truth values, texts with `+` and templates, functions, branches, loops, failures, modules, constants of these, external functions. **Done.** | |
 | 2 | The shared compiler of today, options of a user, refusals with a place. **Done.** | |
-| 3 | Loans in local variables, results and fields. **Done**, except the rules G1 to G7. | the programs of [part 3](design/lld/03-loans-and-releases.md#11-tests) for loans |
+| 3 | Loans in local variables, results and fields. **Done.** | the programs of [part 3](design/lld/03-loans-and-releases.md#11-tests) for loans |
 | 4 | Classes, records, releases with flags, constructors, copies, errors. **Done.** | the order of releases is the one that the shared programs state, and no block is left |
 | 5 | Unions, absence, fixed arrays, destructuring, constants of them. **Done.** | the shared cases about them |
 | 6 | Lists, slices, positions, floats as text, maps and sets, loops over all of these. **Done.** | the shared cases about them, and the cost against programs by hand |

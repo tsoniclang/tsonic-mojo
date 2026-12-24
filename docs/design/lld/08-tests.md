@@ -25,7 +25,7 @@ The tests run after a piece of work is written, not after each change.
 | Group | Proves | How |
 | --- | --- | --- |
 | structure | section 5 | reads files |
-| output | the text of small bodies, one for each row of the tables in the design; the rules G1 to G7 refuse bodies that break them; codes of refusals with their places | compares texts |
+| output | the text of small bodies, one for each row of the tables in the design; codes of refusals with their places | compares texts |
 | runtime | each file of the runtime at its limits | programs in Mojo, with `-O3`, and with `-O1` and the address checker |
 | programs | whole programs: output, error output, exit code, order of releases, no block left | `mojo build`, section 4 |
 | cases | the results of the shared cases | section 3 |
