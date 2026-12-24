@@ -204,7 +204,7 @@ function write(link: mut<Link>, name: string, inputs: IdList<Parameter>, throws:
     const error = throws ? link.runtimeType(runtimeFailure) : null;
     const parameters = link.tree.parameters.run(inputs);
     const body = link.tree.block(statements);
-    link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(null, error), body)));
+    link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(null, error), body, false)));
 }
 
 // def step_1(mut releases: Releases) raises Failure

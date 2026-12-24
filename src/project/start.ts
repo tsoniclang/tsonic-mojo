@@ -118,6 +118,6 @@ export function startModule(files: mut<RuntimeFiles>, entrance: Entrance): MojoF
     const parameters = tree.parameters.run(new IdList<Parameter>());
     statements.append(tree.addStatement(row));
     const block = tree.block(statements);
-    tree.items.add(new FunctionItem(main, new Routine(parameters, new Outcome(null, null), block)));
+    tree.items.add(new FunctionItem(main, new Routine(parameters, new Outcome(null, null), block, false)));
     return new MojoFile(startPath, printModule(tree));
 }

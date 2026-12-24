@@ -25,7 +25,7 @@ The tests run after a piece of work is written, not after each change.
 | --- | --- | --- |
 | structure | section 5 | reads files |
 | output | the text of small bodies, one for each row of the tables in the design; codes of refusals with their places | compares texts |
-| runtime | each file of the runtime at its limits | programs in Mojo, with `-O3`, and with `-O1` and the address checker |
+| runtime | each file of the runtime at its limits | programs in Mojo, with `-O3`, and with `-O1` and the address checker. Those with threads also run with the thread checker. |
 | programs | whole programs: output, error output, exit code, order of releases, no block left | `mojo build`, section 4 |
 | cases | the results of the shared cases | section 3 |
 | libraries | descriptions, calls, the list for Mojo's own library | small packages in the folder |
@@ -64,7 +64,7 @@ The tests run after a piece of work is written, not after each change.
 
 ## 6. Cost
 
-- The limit is 1.1 times for numbers, loops, calls and lists, and 1.5 times for the items of a sequence.
+- The limit is 1.1 times for numbers, loops, calls and lists, 1.2 times for a sort by exchanges, whose positions are checked twice, 1.5 times for the items of a sequence and for maps, and 1.5 times for five nested awaits. The sequence is compared with a struct whose `next` is a call, because a sequence can leave its function; a struct that stays in its loop is 2.5 times faster still. The awaits are compared with frames that are written by hand, one block for each.
 - The number of blocks must not be larger than by hand.
 - Each function runs 15 times and the best time counts. The inputs come from outside, so that Mojo cannot compute the result while it builds.
 

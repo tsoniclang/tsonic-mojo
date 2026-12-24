@@ -60,5 +60,5 @@ export function writeBody(frame: mut<Frame>, source: mut<Source>, output: TypeId
     const type = source.code.body.result === null || source.object === null ? given(frame, source, output) : null;
     const parameters = frame.link.tree.parameters.run(incoming.parameters);
     const error = source.layout.raising.body(source.body) ? frame.link.runtimeType(runtimeFailure) : null;
-    return new Routine(parameters, new Outcome(type, error), body);
+    return new Routine(parameters, new Outcome(type, error), body, false);
 }

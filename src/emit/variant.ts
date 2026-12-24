@@ -45,7 +45,7 @@ function wordCount(link: mut<Link>, type: TypeId): Id<Type> {
 function routine(link: mut<Link>, inputs: IdList<Parameter>, outcome: Outcome, statements: IdList<Statement>): Routine {
     const parameters = link.tree.parameters.run(inputs);
     const body = link.tree.block(statements);
-    return new Routine(parameters, outcome, body);
+    return new Routine(parameters, outcome, body, false);
 }
 
 function add(link: mut<Link>, statements: mut<IdList<Statement>>, statement: Statement): void { statements.append(link.tree.addStatement(statement)); }

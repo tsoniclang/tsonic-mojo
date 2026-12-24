@@ -15,8 +15,12 @@ test("the rows for patterns", context => {
     if (writePatterns(rows, 60000) === null) context.skip("needs a version of Node with Unicode 17.0");
 });
 
+// Those that start threads.
+const threaded = ["loop.mojo", "shared.mojo"];
+
 // Each program tests one file and prints how much it checked. It ends with the code 1 after a wrong result.
-for (const file of readdirSync("test/runtime").sort()) for (const [level, more] of [["-O3", []], ["-O1", ["--sanitize", "address"]]]) {
+for (const file of readdirSync("test/runtime").sort()) for (const [level, more] of [["-O3", []], ["-O1", ["--sanitize", "address"]], ["-O1", ["--sanitize", "thread"]]]) {
+    if (more[1] === "thread" && !threaded.includes(file)) continue;
     test(file + " " + [level, ...more].join(" "), context => {
         const { code, out, errors } = limited(buildMojo(join(folder, file), [...options, level, ...more]), inputs[file] ?? []);
         context.diagnostic(out.trim());

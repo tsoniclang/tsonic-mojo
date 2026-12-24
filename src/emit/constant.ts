@@ -114,7 +114,7 @@ export function writeMaker(link: mut<Link>, binding: Id<Binding>, type: TypeId, 
     statements.append(last);
     const body = link.tree.block(statements);
     const parameters = link.tree.parameters.run(new IdList<Parameter>());
-    link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(result, null), body)));
+    link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(result, null), body, false)));
 }
 
 // A constant as a loan of this type. A number is its own loan, and a text without an owner is a loan of static memory.

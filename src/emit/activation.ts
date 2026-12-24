@@ -1,9 +1,12 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
+import type { BodyRows } from "@core/body";
+import { Advance } from "@core/control";
 import type { ClosureKey } from "@core/key";
+import type { OperationRow } from "@core/operation";
 import type { Slot, SlotId } from "@core/slot";
 import type { Verified } from "@core/verified";
-import { type borrow, Error, move, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import type { Layout } from "../layout/layout.js";
@@ -104,7 +107,7 @@ function slotFields(frame: mut<Frame>, source: Source, plan: Plan): void {
 }
 
 // def step(mut self, mut loop: Loop) raises Failure -> Step: return load_step(self, loop)
-function stepping(link: mut<Link>, body: uint32): Method {
+function stepping(link: mut<Link>, body: uint32, inlined: boolean): Method {
     let inputs = new IdList<Parameter>();
     const loop = link.layout.looped(body) ? loopParameter(link, inputs) : null;
     const self = link.tree.expressions.add(receiver);
@@ -118,7 +121,7 @@ function stepping(link: mut<Link>, body: uint32): Method {
     const step = link.runtimeType(runtimeStep);
     const error = link.runtimeType(runtimeFailure);
     const parameters = link.tree.parameters.run(inputs);
-    return new Method("step", conventionChange, null, new Routine(parameters, new Outcome(step, error), link.tree.block(statements)));
+    return new Method("step", conventionChange, null, new Routine(parameters, new Outcome(step, error), link.tree.block(statements), inlined));
 }
 
 // def drop(mut self, mut loop: Loop) raises Failure: the release of a result or an item that nobody took.
@@ -139,7 +142,19 @@ function dropping(link: mut<Link>, type: TypeId): Method {
     statements.append(link.tree.addStatement(new If(test, taken, null)));
     const error = link.runtimeType(runtimeFailure);
     const parameters = link.tree.parameters.run(inputs);
-    return new Method("drop", conventionChange, null, new Routine(parameters, new Outcome(null, error), link.tree.block(statements)));
+    return new Method("drop", conventionChange, null, new Routine(parameters, new Outcome(null, error), link.tree.block(statements), false));
+}
+
+// Whether a generator asks no other sequence for its items. Its step is written in place of each request, so that Mojo keeps what
+// it stores in registers. A generator that asks another one could come back to itself.
+function innermost(source: Source): boolean {
+    const form = source.layout.bodies.form(source.program, source.body);
+    if (form.waits || !form.yields) return false;
+    const rows: borrow<BodyRows> = source.code.body.rows;
+    for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
+        if (is<Advance>(rows.operations.at(new Id<OperationRow>(position)).operation)) return false;
+    }
+    return true;
 }
 
 function writeFrame(link: mut<Link>, source: Source, fields: FrameFields, inner: TypeId): void {
@@ -153,7 +168,7 @@ function writeFrame(link: mut<Link>, source: Source, fields: FrameFields, inner:
         rows.append(link.tree.fields.add(new StructField(field.name, field.type)));
     }
     let methods = new IdList<Method>();
-    const step = stepping(link, source.body);
+    const step = stepping(link, source.body, innermost(source));
     methods.append(link.tree.methods.add(step));
     if (source.looped && link.layout.releasing.has(inner)) {
         const drop = dropping(link, inner);
@@ -253,12 +268,12 @@ export function activation(link: mut<Link>, program: Program, layout: Layout, bo
     writeFrame(frame.link, source, frame.fields, inner);
     const step = frame.link.runtimeType(runtimeStep);
     const error = frame.link.runtimeType(runtimeFailure);
-    const routine = new Routine(frame.link.tree.parameters.run(inputs), new Outcome(step, error), block);
+    const routine = new Routine(frame.link.tree.parameters.run(inputs), new Outcome(step, error), block, innermost(source));
     const binding = frame.link.step(body);
     frame.link.item(new FunctionItem(binding, routine));
     const parameters = frame.link.tree.parameters.run(incoming.parameters);
     const given = frame.link.names.frames.at(body).result;
     const result = valueType(frame.link, given);
     const start = frame.link.tree.block(statements);
-    return new Routine(parameters, new Outcome(result, null), start);
+    return new Routine(parameters, new Outcome(result, null), start, false);
 }

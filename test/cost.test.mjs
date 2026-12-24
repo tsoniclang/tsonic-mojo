@@ -6,23 +6,34 @@ import { compileFolder, write } from "./support/program.mjs";
 
 const rounds = 15;
 
-// The functions of a folder with their inputs, and the largest ratio of our time to that of Mojo written by hand. `text`
+// The functions of a folder with their inputs, and the largest ratio of our time to that of Mojo written by hand. The last word is for one that gets the loop, and for one that gives a task. `text`
 // is an input that both programs have as a text.
 const groups = {
     basics: [
         ["chains", ["300000"], 1.1], ["calls", ["34"], 1.1], ["divisions", ["30000000", "3"], 1.1],
         ["series", ["30000000"], 1.1], ["texts", ["300000", "text"], 1.1],
     ],
+    lists: [
+        ["sieve", ["3000000 UInt32"], 1.1], ["matrix", ["160 UInt32"], 1.1], ["sorted", ["300000 UInt32"], 1.2], ["points", ["2000000"], 1.1], ["words", ["200000", "text"], 1.1],
+        ["counted", ["1000000"], 1.5],
+    ],
+    waits: [["items", ["10000000"], 1.5, "loop"], ["nested", ["1000000"], 1.5, "task"]],
 };
 
+// An input as Mojo cannot know it while it builds. A name behind the number is its type.
+function given(input) {
+    const [value, type = "Int32"] = input.split(" ");
+    return value === "text" ? "text" : `${type}(external_call["tsonic_unknown", Int](${value}))`;
+}
+
 function measurement(functions) {
-    const names = functions.map(([name]) => name);
-    const part = (name, inputs, whose, callee) => `
+    const names = functions.map(([name]) => name), loops = functions.some(([, , , waits]) => waits);
+    const part = (name, inputs, whose, callee, waits) => `
     best = UInt.max
     for _ in range(${rounds}):
         var before = external_call["tsonic_blocks_made", Int]()
         var start = perf_counter_ns()
-        var result = ${callee}(${inputs.map(input => input === "text" ? "text" : "Int32(external_call[\"tsonic_unknown\", Int](" + input + "))").join(", ")})
+        var result = ${waits === "task" ? "finish(" : ""}${callee}(${waits ? "loop, " : ""}${inputs.map(given).join(", ")})${waits === "task" ? ', loop, "measure")' : ""}
         best = min(best, UInt(perf_counter_ns() - start))
         shown = String(external_call["tsonic_blocks_made", Int]() - before, " ", result)
     print("${name} ${whose}", best, shown)
@@ -30,7 +41,7 @@ function measurement(functions) {
     return `from std.ffi import external_call
 from std.time import perf_counter_ns
 from tsonic_runtime.fault import Failure
-from hand import ${names.map(name => name + " as hand_" + name).join(", ")}
+${loops ? "from tsonic_frames import newloop\nfrom tsonic_runtime.frame import finish\n" : ""}from hand import ${names.map(name => name + " as hand_" + name).join(", ")}
 from tsonic_program.app.main import ${names.join(", ")}
 
 
@@ -38,7 +49,7 @@ def run() raises Failure:
     var text = String("a name of some length")
     var best: UInt
     var shown = String("")
-${functions.map(([name, inputs]) => part(name, inputs, "ours", name) + part(name, inputs, "hand", "hand_" + name)).join("")}
+${loops ? "    var loop = newloop()\n" : ""}${functions.map(([name, inputs, , waits]) => part(name, inputs, "ours", name, waits) + part(name, inputs, "hand", "hand_" + name)).join("")}
 
 def main() raises:
     try:

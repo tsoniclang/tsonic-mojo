@@ -73,7 +73,7 @@ function branching(link: mut<Link>, type: TypeId, name: string, result: Id<Type>
     }
     const error = link.runtimeType(runtimeFailure);
     const parameters = link.tree.parameters.run(inputs);
-    return new Method(name, conventionEnd, null, new Routine(parameters, new Outcome(result, error), link.tree.block(statements)));
+    return new Method(name, conventionEnd, null, new Routine(parameters, new Outcome(result, error), link.tree.block(statements), false));
 }
 
 // The struct of `Sequence<T>`: the address of a frame.

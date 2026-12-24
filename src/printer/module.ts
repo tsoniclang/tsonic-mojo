@@ -40,7 +40,9 @@ function printItem(code: mut<Code>, item: Item): void {
         code.text.out.text("\n\n");
         code.structure(item);
     } else if (is<FunctionItem>(item)) {
-        code.text.out.text("\n\ndef ");
+        code.text.out.text("\n\n");
+        code.inlined(item.routine);
+        code.text.out.text("def ");
         code.name(item.binding);
         code.routine(item.routine, null);
     } else {

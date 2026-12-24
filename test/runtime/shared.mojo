@@ -1,0 +1,166 @@
+# Values with several owners, locks, and both on several threads. The thread checker runs it too.
+from std.atomic import Atomic
+from std.sys import exit
+from tsonic_runtime.fault import Failure
+from tsonic_runtime.loop import Loop
+from tsonic_runtime.mutex import Mutex, lockmutex
+from tsonic_runtime.place import Planned, Read
+from tsonic_runtime.shared import Shared, Weak, releaseshared, sharedvalue, upgradeweak, weakof
+from tsonic_runtime.task import Pending, Work
+
+
+struct Checks:
+    var count: Int
+    var wrong: Int
+
+    def __init__(out self):
+        self.count = 0
+        self.wrong = 0
+
+    def that(mut self, holds: Bool, what: String):
+        self.count += 1
+        if holds:
+            return
+        self.wrong += 1
+        print("wrong:", what)
+
+
+struct Loud(Planned, not Deinitable):
+    """Its end fails."""
+    comptime Error = Failure
+    var ends: Pointer[Int, MutUntrackedOrigin]
+
+    def __init__(out self, mut ends: Int):
+        self.ends = Pointer(to=ends).unsafe_origin_cast[MutUntrackedOrigin]()
+
+    def release(deinit self) raises Failure:
+        self.ends[] += 1
+        raise Failure("loud", "here")
+
+
+def fails(var owner: Shared[Loud, True]) -> Bool:
+    try:
+        releaseshared(owner^)
+    except failure:
+        return failure.text == "loud"
+    return False
+
+
+def owners(mut checks: Checks):
+    var first = Shared[String, False]("a text that is too long to be stored in place")
+    var weak = weakof(first)
+    var second = first.copy()
+    checks.that(sharedvalue(second)[].byte_length() == 45, "the value of a second owner")
+    var third = upgradeweak(weak)
+    checks.that(third is not None, "a weak owner while others live")
+    _ = first^
+    _ = second^
+    checks.that(upgradeweak(weak) is not None, "one owner is left")
+    _ = third^
+    checks.that(upgradeweak(weak) is None, "no owner is left")
+    var ends = 0
+    var loud = Shared[Loud, True](Loud(ends))
+    var other = loud.copy()
+    checks.that(not fails(loud^) and ends == 0, "the first of two owners ends nothing")
+    checks.that(fails(other^) and ends == 1, "the last owner ends the value, and its error arrives")
+
+
+def locks(mut checks: Checks) raises Failure:
+    var mutex = Mutex[Int32](4)
+    var guard = lockmutex(mutex, "a")
+    guard.at() += 1
+    var text = String()
+    try:
+        var again = lockmutex(mutex, "b")
+        again^.release()
+    except failure:
+        text = failure.text + " " + String(failure.place)
+    guard^.release()
+    checks.that(text == "The lock is already held b", "a lock that its thread holds: " + text)
+    var last = lockmutex(mutex, "c")
+    checks.that(last.at() == 5, "the value behind the lock")
+    last^.release()
+
+
+struct State(Movable):
+    var total: Mutex[List[Int]]
+    var ends: Shared[Atomic[DType.int64], True]
+
+    def __init__(out self, ends: Shared[Atomic[DType.int64], True]):
+        self.total = Mutex[List[Int]](List[Int]())
+        self.ends = ends.copy()
+
+    def __deinit__(deinit self):
+        _ = sharedvalue(self.ends)[].fetch_add(1)
+
+
+struct Adds(Work):
+    """Copies its owner and its weak owner many times, and adds to the list behind the lock."""
+    comptime Result = Int
+    var state: Shared[State, True]
+    var number: Int
+
+    def __init__(out self, state: Shared[State, True], number: Int):
+        self.state = state.copy()
+        self.number = number
+
+    def run(deinit self) raises -> Int:
+        var weak = weakof(self.state)
+        var found = 0
+        for i in range(2000):
+            var owner = self.state.copy()
+            var up = upgradeweak(weak)
+            found += 1 if up is not None else 0
+            try:
+                var guard = lockmutex(sharedvalue(owner)[].total, "work")
+                guard.at().append(self.number * 2000 + i)
+                guard^.release()
+            except failure:
+                raise Error(failure.text)
+        return found
+
+
+def threads(mut checks: Checks, mut loop: Loop) raises Failure:
+    var ends = Shared[Atomic[DType.int64], True](Atomic[DType.int64](0))
+    var state = Shared[State, True](State(ends))
+    var weak = weakof(state)
+    var all = List[Pending[Int]]()
+    for number in range(8):
+        all.append(loop.work(Adds(state, number)))
+    var found = 0
+    while len(all) > 0:
+        found += loop.finish(all.pop(), "threads")
+    all^.deinit_with(gone)
+    checks.that(found == 16000, "a weak owner on another thread")
+    var guard = lockmutex(sharedvalue(state)[].total, "main")
+    var seen = List[Bool](length=16000, fill=False)
+    for value in guard.at():
+        seen[value] = True
+    var right = 0
+    for there in seen:
+        right += 1 if there else 0
+    checks.that(right == 16000 and len(guard.at()) == 16000, "every value once")
+    guard^.release()
+    checks.that(sharedvalue(ends)[].load() == 0, "the owner here is left")
+    _ = state^
+    checks.that(upgradeweak(weak) is None and sharedvalue(ends)[].load() == 1, "it ends once")
+
+
+def gone(var pending: Pending[Int]):
+    """The list is empty, so nobody calls it."""
+    var loop = Loop()
+    pending^.close(loop)
+
+
+def main():
+    var checks = Checks()
+    var loop = Loop()
+    owners(checks)
+    try:
+        locks(checks)
+        threads(checks, loop)
+    except failure:
+        checks.that(False, failure.text)
+    print(checks.count, "checks")
+    if checks.wrong != 0:
+        exit(1)

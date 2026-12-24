@@ -122,7 +122,7 @@ class Dispatch {
         const error = throws ? this.link.runtimeType(runtimeFailure) : null;
         const parameters = this.link.tree.parameters.run(this.parameters);
         const body = this.link.tree.block(this.statements);
-        return new Method(name, self, null, new Routine(parameters, new Outcome(result, error), body));
+        return new Method(name, self, null, new Routine(parameters, new Outcome(result, error), body, false));
     }
 }
 

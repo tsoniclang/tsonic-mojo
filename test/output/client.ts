@@ -167,7 +167,7 @@ export function branch(builder: mut<Builder>, test: uint32, yes: uint32, no: uin
     return add(builder, row);
 }
 export function repeat(builder: mut<Builder>, test: uint32 | null, body: uint32): uint32 {
-    const row = new While(optional(test), block(builder, body));
+    const row = new While(optional(test), block(builder, body), false);
     return add(builder, row);
 }
 export function jump(builder: mut<Builder>, out: boolean): uint32 { return add(builder, out ? jumpBreak : jumpContinue); }

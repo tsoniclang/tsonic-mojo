@@ -57,7 +57,7 @@ function branching(link: mut<Link>, name: string, action: RuntimeName, fails: bo
     const error = fails ? link.runtimeType(runtimeFailure) : null;
     const parameters = link.tree.parameters.run(inputs);
     const body = link.tree.block(statements);
-    link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(null, error), body)));
+    link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(null, error), body, false)));
     return binding;
 }
 
@@ -84,5 +84,5 @@ export function writeFrames(link: mut<Link>): void {
     const type = link.plain(loop);
     const parameters = link.tree.parameters.run(new IdList<Parameter>());
     const taken = link.tree.block(statements);
-    link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(type, null), taken)));
+    link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(type, null), taken, false)));
 }

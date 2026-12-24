@@ -204,11 +204,19 @@ export class Code {
             this.text.out.text("\n");
             this.text.out.line();
             const method = this.method(item, position);
+            this.inlined(method.routine);
             this.text.out.text("def ");
             this.text.out.text(method.name);
             this.routine(method.routine, method);
         }
         this.text.out.depth -= 1;
+    }
+
+    // The line before a function that Mojo writes in place of its calls.
+    inlined(this: mut<Code>, routine: Routine): void {
+        if (!routine.inlined) return;
+        this.text.out.text("@always_inline");
+        this.text.out.line();
     }
 
     private method(item: StructItem, position: uint32): Method { return this.tree.methods.at(this.tree.methods.item(item.methods, position)); }

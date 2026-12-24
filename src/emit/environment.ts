@@ -110,7 +110,7 @@ function releasing(link: mut<Link>, id: ClosureId): Method {
     const body = link.tree.block(statements);
     const error = endsThrowing(link, id) ? link.runtimeType(runtimeFailure) : null;
     const parameters = link.tree.parameters.run(inputs);
-    return new Method("release", conventionEnd, null, new Routine(parameters, new Outcome(null, error), body));
+    return new Method("release", conventionEnd, null, new Routine(parameters, new Outcome(null, error), body, false));
 }
 
 // The struct with a field for each capture.

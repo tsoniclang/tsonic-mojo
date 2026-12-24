@@ -72,7 +72,7 @@ function releasing(link: mut<Link>, type: TypeId): Method {
     const body = link.tree.block(statements);
     const error = link.layout.releasing.throws(type) ? link.runtimeType(runtimeFailure) : null;
     const parameters = link.tree.parameters.run(inputs);
-    return new Method("release", conventionEnd, null, new Routine(parameters, new Outcome(null, error), body));
+    return new Method("release", conventionEnd, null, new Routine(parameters, new Outcome(null, error), body, false));
 }
 
 // def __init__(out self, which: Which[1], …)
@@ -119,7 +119,7 @@ function filling(link: mut<Link>, type: TypeId, number: uint32): Method {
     }
     const body = link.tree.block(statements);
     const parameters = link.tree.parameters.run(inputs);
-    return new Method("__init__", conventionMake, self, new Routine(parameters, new Outcome(null, null), body));
+    return new Method("__init__", conventionMake, self, new Routine(parameters, new Outcome(null, null), body, false));
 }
 
 // The struct of a class or a record, with its constructors and its release.
