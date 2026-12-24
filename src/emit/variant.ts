@@ -14,7 +14,7 @@ import { copyNever, copySilent, copyWritten, Method, StructField, StructItem } f
 import { operatorEqual } from "../tree/operator.js";
 import { Parameter, Routine } from "../tree/routine.js";
 import { Assign, Evaluate, If, Return, type Statement } from "../tree/statement.js";
-import { ComputedName, type Convention, conventionEnd, conventionMake, conventionNamed, conventionRead, Outcome, Type } from "../tree/type.js";
+import { ComputedName, conventionEnd, conventionMake, conventionNamed, conventionRead, Outcome, Type } from "../tree/type.js";
 import { ending } from "./ending.js";
 import { binary, type ExpressionId, integer, invoke1, invoke2, member, method0, reference, typeValue } from "./expression.js";
 import { holding } from "./frame.js";
@@ -41,10 +41,10 @@ function wordCount(link: mut<Link>, type: TypeId): Id<Type> {
     return link.tree.types.add(new Type(new ComputedName(callee), run));
 }
 
-function method(link: mut<Link>, name: string, self: Convention, inputs: IdList<Parameter>, outcome: Outcome, statements: IdList<Statement>): Method {
+function routine(link: mut<Link>, inputs: IdList<Parameter>, outcome: Outcome, statements: IdList<Statement>): Routine {
     const parameters = link.tree.parameters.run(inputs);
     const body = link.tree.block(statements);
-    return new Method(name, self, null, new Routine(parameters, outcome, body));
+    return new Routine(parameters, outcome, body);
 }
 
 function add(link: mut<Link>, statements: mut<IdList<Statement>>, statement: Statement): void { statements.append(link.tree.addStatement(statement)); }
@@ -66,7 +66,8 @@ function making(link: mut<Link>, type: TypeId): Method {
     const tag = own(link, "tag");
     const other = member(link.tree, given, "tag");
     add(link, statements, new Assign(tag, other));
-    return method(link, "__init__", conventionMake, inputs, new Outcome(null, null), statements);
+    const written = routine(link, inputs, new Outcome(null, null), statements);
+    return new Method("__init__", conventionMake, null, written);
 }
 
 // def open(deinit self) -> UnionParts[…]
@@ -79,7 +80,8 @@ function opening(link: mut<Link>, type: TypeId): Method {
     const count = wordCount(link, type);
     const name = link.runtime(runtimeUnionParts);
     const result = typeOf1(link, name, count);
-    return method(link, "open", conventionEnd, new IdList<Parameter>(), new Outcome(result, null), statements);
+    const written = routine(link, new IdList<Parameter>(), new Outcome(result, null), statements);
+    return new Method("open", conventionEnd, null, written);
 }
 
 // The arm in the words of this union or of another one.
@@ -131,7 +133,8 @@ function lending(link: mut<Link>, type: TypeId): Method {
     const zero = integer(link.tree, 0);
     const none = wide ? invoke1(link.tree, callee, zero) : invoke2(link.tree, callee, zero, zero);
     add(link, statements, new Return(none));
-    return method(link, "lent", conventionRead, new IdList<Parameter>(), new Outcome(result, null), statements);
+    const written = routine(link, new IdList<Parameter>(), new Outcome(result, null), statements);
+    return new Method("lent", conventionRead, null, written);
 }
 
 // def __init__(out self, *, copy: Self): the bits, then a copy of an arm that is more than its bits.
@@ -159,7 +162,8 @@ function copying(link: mut<Link>, type: TypeId): Method {
     const itself = link.plain(intrinsicSelf);
     let inputs = new IdList<Parameter>();
     inputs.append(link.tree.parameters.add(new Parameter(conventionNamed, given, itself)));
-    return method(link, "__init__", conventionMake, inputs, new Outcome(null, null), statements);
+    const written = routine(link, inputs, new Outcome(null, null), statements);
+    return new Method("__init__", conventionMake, null, written);
 }
 
 // def release(deinit self) or def __deinit__(deinit self): the end of the arm that is there.
@@ -184,7 +188,8 @@ function endingArm(link: mut<Link>, type: TypeId, planned: boolean): Method {
         add(link, statements, row);
     }
     const error = planned && link.layout.releasing.throws(type) ? link.runtimeType(runtimeFailure) : null;
-    return method(link, planned ? "release" : "__deinit__", conventionEnd, new IdList<Parameter>(), new Outcome(null, error), statements);
+    const written = routine(link, new IdList<Parameter>(), new Outcome(null, error), statements);
+    return new Method(planned ? "release" : "__deinit__", conventionEnd, null, written);
 }
 
 // The struct of a union with a tag: the words of the largest arm, and which arm is there.

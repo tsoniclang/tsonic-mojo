@@ -10,8 +10,8 @@ import { ownedPassing, type PassingMode, readPassing, type TypeId } from "@types
 import { fieldAt } from "../layout/class.js";
 import { loanFunction, type LoanForm, loanForm, loanInterface, loanMaybe, loanPointer, loanUnion, loanValue, loanWide } from "../layout/loan.js";
 import { armTag, onlyArm } from "../layout/union.js";
-import { runtimeFunctionLoan, runtimeLend, runtimeLendmaybe, runtimeLendmaybebox, runtimeLoanarm, runtimeLoanwide, type RuntimeName,
-    runtimeSharedvalue, runtimeUnionarm, runtimeViewLoan } from "../runtime/catalog.js";
+import { runtimeFunctionLoan, runtimeLendmaybe, runtimeLendmaybebox, runtimeLoanarm, runtimeLoanwide, type RuntimeName, runtimeSharedvalue,
+    runtimeUnionarm, runtimeViewLoan } from "../runtime/catalog.js";
 import { Choice, Specialize } from "../tree/expression.js";
 import { intrinsicInt } from "../tree/intrinsic.js";
 import { operatorEqual } from "../tree/operator.js";

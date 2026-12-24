@@ -25,6 +25,8 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
+**The next step.** Slice 4 is written and not yet tried with Mojo: objects, constructors, structs, unions with a tag, releases by steps (`emit/literal`, `build`, `struct`, `variant`, `union`, `ending`, `step`). First print the output of a small program with classes, records and unions and read it. Then find out whether a class can still contain itself in place: the shared compiler refuses `next: Node | null` with SIG06. If no type can, `Box`, `layout/box` and the parts of the design about them go away. Then destructuring (`emit/parts`), arrays and lists.
+
 ## 2. Open files
 
 | File | Slice | Left to write | Waits for |

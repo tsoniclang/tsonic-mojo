@@ -14,7 +14,6 @@ import type { Parameter, Routine } from "../tree/routine.js";
 import type { Run } from "../tree/run.js";
 import { Assign, Evaluate, If, Protect, Raise, Requirement, Return, Variable, While, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
-import type { Convention } from "../tree/type.js";
 import { floatText, integerText } from "./numbers.js";
 import { leftStrength, rightStrength, strength } from "./strength.js";
 import { structHead } from "./struct.js";

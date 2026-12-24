@@ -1,11 +1,10 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Body, BodyRows } from "@core/body";
-import { Begin } from "@core/build";
 import { resultOf } from "@core/inputs";
 import type { OperationId, OperationRow } from "@core/operation";
 import { FieldStep, type Place, type PlaceId, TargetStep } from "@core/place";
-import { InputSlot, isResult, type Slot, type SlotId, SlotUse, temporarySlot } from "@core/slot";
+import { InputSlot, type Slot, type SlotId, SlotUse, temporarySlot } from "@core/slot";
 import { Borrow, Move, Pin } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";

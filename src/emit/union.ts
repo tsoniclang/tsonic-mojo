@@ -1,16 +1,14 @@
 import type { Widen } from "@core/build";
 import type { Test } from "@core/compute";
-import { is, type mut, type uint32 } from "@platform/core";
-import type { Id } from "@base/id";
+import { type mut, type uint32 } from "@platform/core";
 import type { TypeId } from "@types/type-rows";
 import { type LoanForm, loanForm, loanMaybe, loanUnion, loanValue, loanWide } from "../layout/loan.js";
 import { absence, armTag, onlyArm, tagged } from "../layout/union.js";
-import { runtimeArmloan, runtimeArmof, runtimeBox, runtimeLoanmaybe, runtimeMaybearm, runtimeMaybeloan, runtimeMaybewide, runtimeNarrowloan,
-    runtimeNoarm, runtimeOptionalof, runtimeWidearm, runtimeWidemaybe } from "../runtime/catalog.js";
+import { runtimeArmloan, runtimeArmof, runtimeLoanmaybe, runtimeMaybearm, runtimeMaybeloan, runtimeMaybewide, runtimeNarrowloan, runtimeNoarm,
+    runtimeOptionalof, runtimeWidearm, runtimeWidemaybe } from "../runtime/catalog.js";
 import { absent } from "../tree/literal.js";
 import { operatorEqual, operatorIs, operatorIsNot, operatorOr } from "../tree/operator.js";
 import { intrinsicUInt32 } from "../tree/intrinsic.js";
-import type { Type } from "../tree/type.js";
 import { binary, type ExpressionId, integer, invoke0, invoke1, invoke2, member, method0, reference, typeValue } from "./expression.js";
 import { type Frame, literal, Result } from "./frame.js";
 import type { Link } from "./link.js";
