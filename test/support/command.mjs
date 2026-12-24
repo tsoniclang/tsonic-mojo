@@ -13,6 +13,8 @@ await commandPackage("js", own);
 const made = limited(process.execPath, [compiler, "build"], { cwd: own });
 if (made.code !== 0) throw new Error(made.errors.slice(0, 4000));
 
+// The words that start the command.
+export const command = [process.execPath, "--max-old-space-size=8000", start];
 export const run = (at, ...words) => limited(process.execPath, [start, ...words], { cwd: at });
 
 // A copy of a package in a new folder with an environment, after a change of one of its files.

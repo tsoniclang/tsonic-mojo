@@ -13,7 +13,7 @@ What is open, in which order it is written, and how it is checked. The design do
 | Command | What it does |
 | --- | --- |
 | `npm run build` | type-checks `src` and writes `dist` |
-| `node test/support/cases.mjs` | compiles all shared cases without Mojo and counts what they wait for; with `--write` it writes `test/pending.txt` |
+| `node test/support/cases.mjs` | compiles all shared cases without Mojo and says why one has no output |
 | `node test/support/cases.mjs lists/parts` | prints the output of the cases whose names begin so |
 | `node --test test/cases.test.mjs` | runs every shared case that is emitted with Mojo and compares the results |
 | `node --test test/runtime.test.mjs` | each file of the runtime, optimized and with the address checker. `--test-name-pattern=text` takes one of them. |

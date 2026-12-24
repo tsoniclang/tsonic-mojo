@@ -70,7 +70,7 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 
 - `src`, `libraries` and `command` are written in Tsonic. Code outside of the language is only in `libraries/tool`, with one file for each platform, and in `platform`.
 - **Until this backend can compile the compiler**, Node builds and runs the command.
-- **After it**, the same sources are compiled by it: `tsonic-mojo build` in the package that `scripts/command-package.mjs` writes, then `mojo build`. The result is `bin/tsonic-mojo` in the package for pixi.
+- **After it**, the same sources are compiled by it: `tsonic-mojo build` in the package that `scripts/command-package.mjs` writes, then `mojo build -O3`. `scripts/native-command.mjs` does both and puts the program and its files into a new folder, as the package for pixi has them: `bin/tsonic-mojo`, and `share/tsonic-mojo` with `version` and `mojo/tsonic_runtime`. The program finds them through its own path.
 - **`platform`** has for Mojo what the shared compiler and `src` declare and leave to the platform. The package has these files in the place of the declarations, with the same names. What the language can say is written in Tsonic, and only the rest has a native file.
 
 | File of `platform` | In Tsonic | Native |

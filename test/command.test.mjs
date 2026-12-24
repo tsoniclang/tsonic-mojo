@@ -77,5 +77,3 @@ test("another version of Mojo is refused with both versions", () => {
     assert.equal(code, 1);
     assert.match(errors, /1\.3\.0.*1\.2\.0/);
 });
-
-for (const title of ["the finished command works where neither `node` nor `npm` can be found", "the compiler that Mojo built gives the same output as the one on Node"]) test.todo(title);

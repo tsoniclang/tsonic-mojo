@@ -209,6 +209,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       words.ts                a hash of two words
     scripts/                  building with the released compiler
       build.mjs               builds `dist`
+      native-command.mjs      the finished command: its program and the files beside it
       pattern-reader.mjs      `pattern_reader.mojo` from `src/patterns` of the shared compiler
       command-package.mjs     the command, `libraries`, `src` and the shared compiler as one package of Tsonic
       target-sources.mjs      the modules of `src`, and the four functions on text that have no body
@@ -229,11 +230,11 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       output.test.mjs         the text of small bodies
       output/
       runtime.test.mjs        builds and runs the tests of the runtime
+      self.test.mjs           the finished command compiles itself
       runtime/                tests in Mojo, one for each file of the runtime
       programs.test.mjs       whole programs
       programs/               one folder for each program: sources, expected output, order of releases
       cases.test.mjs          the shared cases with calls
-      pending.txt             sorted names of shared programs that need what is not built
       libraries.test.mjs
       libraries/              small Mojo packages, their descriptions; calls at the limits for `standard.ts`
       command.test.mjs        packages that the command builds
