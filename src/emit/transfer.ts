@@ -110,7 +110,8 @@ function write(frame: mut<Frame>, source: Source, variables: Variables, operatio
     const target = placeSpot(frame, source, operation.place);
     const value = taken(frame, source, operation.value);
     const made = is<Id<Slot>>(root) && source.object !== null && root.same(source.object);
-    if (made || !target.content.owned() || !frame.link.layout.releasing.has(target.type)) return put(frame, target, value);
+    const empty = frame.link.layout.releasing.has(target.type) || (source.hole(operation.place) && !followed(frame.link.tree, target.value));
+    if (made || !target.content.owned() || !empty) return put(frame, target, value);
     // The place is empty: the plan has released what was there. An assignment of Mojo would release it once more.
     const filled = runtimeCall2(frame.link, runtimeFillplace, target.value, value);
     frame.statement(new Evaluate(filled, true));

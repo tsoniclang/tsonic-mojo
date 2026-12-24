@@ -1,4 +1,5 @@
 import { Id } from "@base/id";
+import { IdList } from "@base/id-list";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Block } from "@core/block";
 import type { Body, BodyRows } from "@core/body";
@@ -26,6 +27,20 @@ function temporary(rows: BodyRows, slot: SlotId): boolean {
     return is<SlotUse>(role) && role.same(temporarySlot);
 }
 
+// Whether two places are the same field of the same slot.
+function sameField(rows: BodyRows, one: PlaceId, other: PlaceId): boolean {
+    const first = rows.places.at(one);
+    const second = rows.places.at(other);
+    const root = second.root;
+    if (!is<Id<Slot>>(root) || !is<Id<Slot>>(first.root) || !root.same(first.root) || first.steps.count !== second.steps.count) return false;
+    for (let position: uint32 = 0; position < first.steps.count; position += 1) {
+        const left = rows.steps.at(rows.pool.at(first.steps, position));
+        const right = rows.steps.at(rows.pool.at(second.steps, position));
+        if (!is<FieldStep>(left) || !is<FieldStep>(right) || left.position !== right.position) return false;
+    }
+    return true;
+}
+
 // The body that is translated, with the answers about its slots. Nothing here changes.
 export class Source {
     readonly program: borrow<Program, program>;
@@ -50,6 +65,8 @@ export class Source {
     private pins: Uint32Vector;
     // Results that are `null` and become a union. What gives them is a statement, and the union needs no value.
     private nulls: Uint32Vector;
+    // Fields that a move leaves empty.
+    private holes: IdList<Place>;
 
     constructor(program: Program, layout: Layout, code: Verified, body: uint32) {
         const count = code.body.rows.slots.count();
@@ -67,6 +84,7 @@ export class Source {
         this.crossings = zeros(code.body.rows.operations.count());
         this.pins = zeros(count);
         this.nulls = zeros(count);
+        this.holes = new IdList<Place>();
         for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) this.end(new Id<ReleaseStep>(position));
         const writes = resultCounts(code.body);
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
@@ -131,7 +149,18 @@ export class Source {
     private keep(this: mut<Source>, id: PlaceId): void {
         const place = this.code.body.rows.places.at(id);
         const root = place.root;
-        if (place.steps.count !== 0 && is<Id<Slot>>(root)) this.kept.replace(root.position, 1);
+        if (place.steps.count === 0 || !is<Id<Slot>>(root)) return;
+        this.kept.replace(root.position, 1);
+        this.holes.append(id);
+    }
+
+    // Whether a write without a planned release finds nothing in the place. Of an owner from which the body moves a field, the
+    // plan names all that a write releases.
+    hole(id: PlaceId): boolean {
+        for (let position: uint32 = 0; position < this.holes.count(); position += 1) {
+            if (sameField(this.code.body.rows, this.holes.at(position), id)) return true;
+        }
+        return false;
     }
 
     private fixed(rows: BodyRows, id: PlaceId, root: SlotId): boolean {

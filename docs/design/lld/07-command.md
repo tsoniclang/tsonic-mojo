@@ -86,7 +86,7 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 | `wide` | the pair of words | whole numbers of any size: a sign and a `List[UInt32]`, the lowest word first. Division is the one of Knuth (volume 2, 4.3.1, algorithm D). |
 | `format` | | numbers as text, with `runtime/number_text` |
 
-- **Columns.** The shared compiler counts places in units of 16 bits on every platform. Until it does this by itself with the units of the platform, a source for the finished command has to be ASCII outside of comments and texts that are not looked into. Its own sources are.
+- **Offsets.** Inside of the finished command an offset counts bytes, and on Node units of UTF-16. The shared compiler converts what it gives to a caller ([part 1 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/01-source.md)), so both write the same lines and columns.
 - The finished command needs neither Node nor npm (principle 6 in part 13).
 - **What a program needs to run.** A finished program needs four shared libraries of Mojo, together 6.2 MB, which the package `mojo` installs. They are not ours to change or to deliver.
 

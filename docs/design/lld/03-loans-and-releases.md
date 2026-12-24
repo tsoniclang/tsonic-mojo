@@ -209,7 +209,7 @@ For a planned type Mojo refuses a program that forgets a release or makes it twi
 
 **A call that never ends.** Mojo wants an owner with a planned release to end also on the way into such a call. Nothing can release it there, so in a body with such a call these owners are in a `Space`.
 
-**The store after a release.** `a.release(); a = b` would release `a` twice, because an assignment of Mojo releases what was there. Behind a loan or in a field the store is `fillplace(a, b)`, which releases nothing.
+**The store after a release.** `a.release(); a = b` would release `a` twice, because an assignment of Mojo releases what was there. Behind a loan or in a field the store is `fillplace(a, b)`, which releases nothing. The same store fills a field that a move has left empty: `x.at().a = b` would release what the move has taken. If the field is not empty, the plan has a release for the write, also for a type without a hook, because the body moves a part out of this owner.
 
 **The release function of a type** follows `Cleanup`: the hook with a loan of the whole value, then the parts in their order. It is `def release(deinit self)`, so Mojo checks that every planned part is released exactly once. If one of several steps can fail, each has a `try` that keeps the error in `pending`, and the last one goes on at the end: a `finally` cannot use the parts of a value that ends (P31). If the release can start a task, for example in a hook, the function gets the [loop](05-tasks-and-threads.md#5-the-loop-of-a-thread) as well; one behind a function type or an interface always gets it. For a union it is one branch for each arm that has something to release.
 
