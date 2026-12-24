@@ -2,6 +2,8 @@
 
 from std.memory import unsafe_memcpy
 
+from .fault import Failure, emptyseparator, missing
+
 
 comptime Bytes = Pointer[UInt8, MutUnsafeAnyOrigin]
 
@@ -94,3 +96,128 @@ def join[*Parts: Piece](*parts: *Parts) -> String:
         parts[i].write(to)
         to = to.unsafe_offset(parts[i].size())
     return text^
+
+
+# Operations on whole texts. The unit is the byte of UTF-8, whose order is that of the characters.
+
+
+def jointexts(texts: Span[String, ImmUnsafeAnyOrigin], between: String) -> String:
+    var size = 0
+    for i in range(len(texts)):
+        size += texts.unsafe_get(i).byte_length() + (between.byte_length() if i > 0 else 0)
+    var result = String(capacity=size)
+    for i in range(len(texts)):
+        if i > 0:
+            result += between
+        result += texts.unsafe_get(i)
+    return result^
+
+
+def comparetexts(left: String, right: String) -> Int32:
+    """-1, 0 or 1."""
+    if left == right:
+        return 0
+    return -1 if left < right else 1
+
+
+@always_inline
+def containstext(text: String, part: String) -> Bool:
+    return part in text
+
+
+@always_inline
+def startstext(text: String, part: String) -> Bool:
+    return text.startswith(part)
+
+
+@always_inline
+def endstext(text: String, part: String) -> Bool:
+    return text.endswith(part)
+
+
+@always_inline
+def countbytes(text: String) -> UInt32:
+    return UInt32(text.byte_length())
+
+
+def countcharacters(text: String) -> UInt32:
+    """The bytes that begin a character."""
+    var count: UInt32 = 0
+    for byte in text.as_bytes():
+        count += UInt32((byte & 0xC0) != 0x80)
+    return count
+
+
+def characterat(text: String, at: UInt32) -> UInt32:
+    """The character whose first byte is there."""
+    var bytes = text.as_bytes()
+    var first = UInt32(bytes.unsafe_get(at))
+    if first < 0x80:
+        return first
+    var second = UInt32(bytes.unsafe_get(at + 1)) & 0x3F
+    if first < 0xE0:
+        return (first & 0x1F) << 6 | second
+    var third = UInt32(bytes.unsafe_get(at + 2)) & 0x3F
+    if first < 0xF0:
+        return (first & 0x0F) << 12 | second << 6 | third
+    return (first & 0x07) << 18 | second << 12 | third << 6 | UInt32(bytes.unsafe_get(at + 3)) & 0x3F
+
+
+@always_inline
+def characterwidth(code: UInt32) -> UInt32:
+    """Its number of bytes."""
+    if code < 0x80:
+        return 1
+    if code < 0x800:
+        return 2
+    return 3 if code < 0x10000 else 4
+
+
+def trimtext(text: String) -> String:
+    """Without the white space of Unicode at both ends. It needs `whitespace` of `unicode`."""
+    missing("trimtext")
+
+
+def uppertext(text: String) -> String:
+    """The full case conversion. It needs `uppercode` of `unicode`."""
+    missing("uppertext")
+
+
+def lowertext(text: String) -> String:
+    """The same with `lowercode`, and the rule for the final sigma with `casedcode` and `ignorablecode`."""
+    missing("lowertext")
+
+
+def splittext(text: String, by: String, place: StaticString) raises Failure -> List[String]:
+    if by.byte_length() == 0:
+        raise emptyseparator(place)
+    var parts = List[String]()
+    for part in text.split(by):
+        parts.append(String(part))
+    return parts^
+
+
+def replacefirst(text: String, part: String, other: String) -> String:
+    missing("replacefirst")
+
+
+def replaceevery(text: String, part: String, other: String) -> String:
+    missing("replaceevery")
+
+
+def textbytes(text: String) -> List[UInt8]:
+    var data = List[UInt8](capacity=text.byte_length())
+    data.extend(text.as_bytes())
+    return data^
+
+
+def textfrombytes(data: Span[UInt8, ImmUnsafeAnyOrigin]) -> Optional[String]:
+    """`None` for bytes that are no UTF-8."""
+    missing("textfrombytes")
+
+
+def textfromcode(code: UInt32) -> Optional[String]:
+    """`None` for a number that is no character."""
+    if code > 0x10FFFF or (code >= 0xD800 and code < 0xE000):
+        return None
+    return chr(Int(code))

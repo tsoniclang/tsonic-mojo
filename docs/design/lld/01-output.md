@@ -33,32 +33,32 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         words.ts              reserved words, identifiers in backticks, quoting
         writer.ts             the growing text with its indentation
       runtime/                modules that a program gets if it uses them
-        block.mojo            a block with one owner (not written yet)
+        block.mojo            a block with one owner
         catalog.ts            the list of all functions and types of the runtime
         fault.mojo            the error of the language
         files.ts              the runtime files that the output uses
-        function.mojo         function values (not written yet)
+        function.mojo         function values
         inbox.mojo            what arrives from other threads, and the lock
-        list.mojo             what a list needs beside those of Mojo (not written yet)
+        list.mojo             what a list needs beside those of Mojo
         loop.mojo             the loop of a thread
-        map.mojo              the map in the order of its keys (not written yet)
-        mutex.mojo            lock and guard (not written yet)
+        map.mojo              the map in the order of its keys
+        mutex.mojo            lock and guard
         number.mojo           division, conversions, checked arithmetic
-        number_text.mojo      numbers as text, and back (not written yet)
-        pattern.mojo          `RegExp`, `Match` and their operations (not written yet)
-        pattern_search.mojo   the search of a pattern in a text (not written yet)
-        pattern_steps.mojo    from the text of a pattern to its steps (not written yet)
-        place.mojo            the functions that make a loan (not written yet)
+        number_text.mojo      numbers as text, and back
+        pattern.mojo          `RegExp`, `Match` and their operations
+        pattern_search.mojo   the search of a pattern in a text
+        pattern_steps.mojo    from the text of a pattern to its steps
+        place.mojo            the functions that make a loan
         poller.mojo           waiting for descriptors
         pool.mojo             the threads for blocking work
-        position.mojo         places in a text (not written yet)
-        sequence.mojo         sequences in a block (not written yet)
-        shared.mojo           `Shared` and `Weak` (not written yet)
-        slice.mojo            parts of a list (not written yet)
+        position.mojo         places in a text
+        sequence.mojo         sequences in a block
+        shared.mojo           `Shared` and `Weak`
+        slice.mojo            parts of a list
         task.mojo             results from native code, tasks in a block (the tasks are not written yet)
         text.mojo             operations on texts
-        unicode.mojo          tables of Unicode 17.0 (not written yet)
-        unknown.mojo          values of a library without a type (not written yet)
+        unicode.mojo          tables of Unicode 17.0
+        unknown.mojo          values of a library without a type
       layout/                 how values and loans are represented
         box.ts                classes that contain themselves, and where the pointer is (not written yet)
         class.ts              the struct of a class or a record: fields, traits (not written yet)
