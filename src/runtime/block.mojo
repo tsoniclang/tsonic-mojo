@@ -124,7 +124,7 @@ struct Releases(Movable):
 
     def leave[atomic: Bool](mut self, at: Address):
         """The strong owners of this block give up their weak count, after what is added after this."""
-        self.entries.append(ReleaseEntry(at, 0, 2 if atomic else 1))
+        self.entries.append(ReleaseEntry(at, 0, UInt32(2) if atomic else UInt32(1)))
 
     def fail(mut self, var failure: Failure):
         """The rest is released all the same. The last error goes on."""

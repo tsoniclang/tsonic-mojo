@@ -25,7 +25,7 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
-**The next step.** 2,476 of the 2,539 shared cases with calls are emitted, and 2,452 of them gave their results in the last whole run. 20 of the other 24 are right since then, and 4 wait for finalizers that leave (`emit/finalizer`). Then come tasks and sequences.
+**The next step.** 2,650 of the 2,677 shared cases with calls are emitted. In the complete run of 2026-12-25, 2,641 of them gave their results. The 9 others have 4 causes in the releases that can fail and in owners that Mojo sees as abandoned. The 27 that are not emitted need patterns, which come next.
 
 ## 2. Open files
 
@@ -50,7 +50,7 @@ The files of `src` are written in the language that the released compiler knows:
 | `test/libraries.test.mjs` | 10 | the cases | `libraries/describe` |
 | `libraries/tool.mojo` | 11 | the platform for the finished command | slice 10 |
 
-What a finished file still refuses: `src/emit/constant.ts` (arrays, lists, objects, functions, patterns), `src/emit/control.ts` (a way out of an outer loop, `for await`), `src/emit/body.ts` (a result of another type that a finalizer replaces), `src/emit/number.ts` (`**`), `src/emit/compute.ts` (a comparison of positions), `src/emit/typing.ts` (tasks and sequences). `src/selection/native.ts` gives no native file yet. `node test/support/cases.mjs` shows how many cases wait for each.
+`src/emit/constant.ts` still refuses a pattern, and `src/selection/native.ts` gives no native file yet. `node test/support/cases.mjs` shows how many cases wait for each.
 
 ## 3. Slices
 
@@ -76,7 +76,6 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 
 | Id | Question | Needed for | State |
 | --- | --- | --- | --- |
-| S3 | what lives across a suspension beside `live`: flags, the sequence of a loop, the places of a loan that is made again | the fields of a frame (`emit/suspend`, slice 8) | to be compared with `Verified` before slice 8 begins |
 
 Built and not used here yet: `Supply` of `@program/supply`, which finds the link of each external function. `selection/links` still compares ids itself and changes in slice 10, together with the links that the reader of packages gives.
 
