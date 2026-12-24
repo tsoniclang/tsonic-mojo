@@ -2,7 +2,7 @@ import type { Widen } from "@core/build";
 import type { Test } from "@core/compute";
 import type { mut, uint32 } from "@platform/core";
 import type { TypeId } from "@types/type-rows";
-import { type LoanForm, loanForm, loanMaybe, loanUnion, loanValue, loanWide } from "../layout/loan.js";
+import { loanForm, type LoanForm, loanMaybe, loanUnion, loanValue, loanWide } from "../layout/loan.js";
 import { absence, armTag, onlyArm, tagged } from "../layout/union.js";
 import { runtimeArmloan, runtimeLoanmaybe, runtimeMaybeloan, runtimeMaybewide, runtimeNarrowloan, runtimeWidearm,
     runtimeWidemaybe } from "../runtime/catalog.js";
@@ -11,7 +11,7 @@ import { absent } from "../tree/literal.js";
 import { operatorEqual, operatorIs, operatorIsNot, operatorOr } from "../tree/operator.js";
 import { applied, applied2, runtimeCall } from "./apply.js";
 import { typedNumber, widenValue } from "./arm.js";
-import { binary, type ExpressionId, integer, invoke1, invoke2, member, method0, typeValue } from "./expression.js";
+import { binary, type ExpressionId, integer, invoke1, invoke2, member, method0, truth, typeValue } from "./expression.js";
 import { type Frame, Result } from "./frame.js";
 import type { Link } from "./link.js";
 import { give, stored } from "./operand.js";
@@ -28,9 +28,14 @@ function presence(link: mut<Link>, union: ExpressionId, arm: TypeId): Expression
 
 export function test(frame: mut<Frame>, source: Source, variables: Variables, operation: Test): void {
     const spot = placeSpot(frame, source, operation.place);
+    // The type of an instance can decide the test. Reading a place does nothing.
+    if (operation.arms.count === 0 || operation.arms.count === source.program.types.memberCount(spot.type)) {
+        const known = truth(frame.link.tree, operation.arms.count !== 0);
+        return give(frame, source, variables, operation.result, new Result(known, true));
+    }
     if (onlyArm(source.program, spot.type) !== null) {
         const arm = source.code.body.rows.pool.at(operation.arms, 0);
-        const value = operation.arms.count === 1 ? presence(frame.link, spot.value, arm) : frame.link.refuse("a test for every arm");
+        const value = presence(frame.link, spot.value, arm);
         return give(frame, source, variables, operation.result, new Result(value, false));
     }
     let tag = member(frame.link.tree, spot.value, "tag");
@@ -45,7 +50,8 @@ export function test(frame: mut<Frame>, source: Source, variables: Variables, op
         const one = binary(frame.link.tree, operatorEqual, tag, number);
         result = result === null ? one : binary(frame.link.tree, operatorOr, result, one);
     }
-    const value = result ?? frame.link.refuse("a test without an arm");
+    if (result === null) return;
+    const value = result;
     give(frame, source, variables, operation.result, new Result(value, false));
 }
 

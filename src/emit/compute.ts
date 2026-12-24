@@ -4,12 +4,16 @@ import type { OperationId } from "@core/operation";
 import type { SlotId } from "@core/slot";
 import { NumericDomain } from "@names/standard";
 import { Error, is, type mut } from "@platform/core";
-import { compareText, compareTruth, NumericOperation, PlainSubject } from "@types/operators";
+import { compareIdentity, compareText, compareTruth, NumericOperation, PlainSubject } from "@types/operators";
+import { runtimeSameplace } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
+import { type BinaryOperator, operatorEqual } from "../tree/operator.js";
+import { runtimeCall2 } from "./apply.js";
 import { negated } from "./control.js";
 import { binary, type ExpressionId, invoke1 } from "./expression.js";
 import { type Frame, literal, Result } from "./frame.js";
+import type { Link } from "./link.js";
 import { bound } from "./list.js";
 import { find } from "./map.js";
 import { arithmetic, convert, operands, relation, single } from "./number.js";
@@ -23,12 +27,19 @@ function placeOf(frame: mut<Frame>, source: Source, id: OperationId, fails: bool
     return fails ? frame.link.place(source.code.body.rows.operations.at(id).origin) : null;
 }
 
+// `sameplace(a, b)`, whether two loans are of one object.
+function identical(link: mut<Link>, operator: BinaryOperator, left: ExpressionId, right: ExpressionId): ExpressionId {
+    const same = runtimeCall2(link, runtimeSameplace, left, right);
+    return operator.text === operatorEqual.text ? same : negated(link.tree, same);
+}
+
 function compared(frame: mut<Frame>, source: Source, operation: Compare): ExpressionId {
     const subject = operation.subject;
     const left = operand(frame, source, operation.left);
     const right = operand(frame, source, operation.right);
     const operator = relation(operation.relation);
     if (is<NumericDomain>(subject)) return operands(frame.link, subject, operator, left, right);
+    if (is<PlainSubject>(subject) && subject.same(compareIdentity)) return identical(frame.link, operator, left, right);
     if (is<PlainSubject>(subject) && !subject.same(compareText) && !subject.same(compareTruth)) {
         return frame.link.refuse("a comparison of these values");
     }

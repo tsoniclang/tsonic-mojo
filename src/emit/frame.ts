@@ -5,7 +5,6 @@ import type { OperationId, OperationRow } from "@core/operation";
 import type { SlotId } from "@core/slot";
 import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
-import { written } from "@program/order";
 import { runtimeLend, runtimeLendmut } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
@@ -14,9 +13,8 @@ import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree
 import { type Statement, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import type { Type } from "../tree/type.js";
-import { type ExpressionId, invoke1, load, method0, reference, take } from "./expression.js";
+import { type ExpressionId, invoke1, load, method0, reference } from "./expression.js";
 import type { Link } from "./link.js";
-import { finish } from "./operand.js";
 
 // How many expressions can be inside each other. A deeper one gets a name.
 const highest: uint32 = 100;

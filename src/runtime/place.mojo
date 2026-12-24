@@ -33,6 +33,12 @@ def weaken[T: AnyType](loan: Pointer[T, Change]) -> Pointer[T, Read]:
 
 
 @always_inline
+def sameplace[T: AnyType](first: T, second: T) -> Bool:
+    """Whether two loans are of one object."""
+    return Pointer(to=first).unsafe_mut_cast[False]().unsafe_origin_cast[Read]() == Pointer(to=second).unsafe_mut_cast[False]().unsafe_origin_cast[Read]()
+
+
+@always_inline
 def lendmaybe[T: Movable](ref place: Optional[T]) -> Optional[Pointer[T, Read]]:
     """The loan of `T | null`: of what is inside, or `None`."""
     if place is None:

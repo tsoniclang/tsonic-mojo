@@ -157,6 +157,7 @@ export const runtimeLend = new RuntimeName(placeFile, "lend", true, false);
 export const runtimeLendmut = new RuntimeName(placeFile, "lendmut", true, false);
 export const runtimeLendstate = new RuntimeName(placeFile, "lendstate", true, false);
 export const runtimeWeaken = new RuntimeName(placeFile, "weaken", true, false);
+export const runtimePlaceSameplace = new RuntimeName(placeFile, "sameplace", true, false);
 export const runtimeLendmaybe = new RuntimeName(placeFile, "lendmaybe", true, false);
 export const runtimePlaceas = new RuntimeName(placeFile, "placeas", true, false);
 export const runtimeTakefrom = new RuntimeName(placeFile, "takefrom", true, false);

@@ -14,7 +14,7 @@ import { ending } from "./ending.js";
 import { type ExpressionId, method0, take } from "./expression.js";
 import type { Flags } from "./flags.js";
 import type { Frame } from "./frame.js";
-import { finish, followed } from "./operand.js";
+import { followed } from "./operand.js";
 import { placeSpot } from "./place.js";
 import type { Source } from "./source.js";
 

@@ -88,7 +88,9 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         structs.ts            which classes, records and unions the output has, and in which file
         taken.ts              the names that are taken in several places
       emit/                   from operations to the tree
-        array.ts              fixed arrays from their elements
+        apply.ts              calls of functions of the runtime
+        arm.ts                an owned value as an arm of a union
+        array.ts              arrays and lists from their elements
         body.ts               one body, operation by operation
         build.ts              classes, records, absence
         call.ts               calls: inputs, conventions, results
@@ -105,6 +107,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         frame.ts              the state of one body: names, open expressions, statements
         grant.ts              checks the rules for loans in a finished body
         handler.ts            the `try` around statements that release the same when they fail
+        jump.ts               ways out of an outer loop
         level.ts              the blocks of the output, and the innermost one around two operations
         library.ts            calls of a Mojo library with their conversions
         link.ts               names from other modules, and the imports they need
@@ -307,8 +310,8 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `position` | `Position` and its functions | `text`, `fault` |
 | `block` | `Box`: a block with one owner; make, take, free. `Releases`: what is still to be released of types that contain themselves | `fault` |
 | `place` | `lend`, `lendmut`, `weaken`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `UnionLoan` and `WideLoan`. `takefrom`, `fillplace` and `exchangeplace` for a place that Mojo does not follow. `Space`: storage of a variable that is empty on some ways. `Planned`: the trait of a type with a planned release, and the releases of an optional value, a list and an array of such a type. `Which`: the mark of a constructor. | `fault` |
-| `list` | insert, append of copies and of moved elements, remove, resize, release of a list of planned elements, taking elements out for a pattern | `fault`, `place` |
-| `slice` | checked part, split, exchange | `fault` |
+| `list` | append of copies and of moved elements, remove, resize, release of a list of planned elements, taking elements out for a pattern, an array with changes | `fault`, `place`, `slice` |
+| `slice` | arrays and lists as slices, the check of an index, checked part, split, exchange | `fault`, `place` |
 | `map` | `OrderedMap`, used by `Map` and `Set`, with its cursor | `list`, `fault` |
 | `view` | interface values and their loans, also with a count for a slice | `block`, `place`, `loop`, `fault` |
 | `function` | function values, the head of an environment, `known` and `knownmut` for the pointer in a function value or an interface value | `block`, `loop`, `fault` |

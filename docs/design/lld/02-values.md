@@ -65,7 +65,7 @@ There is one struct or function for each closed instance, and no parameters of M
 
 - **A struct with loans** has parameters for their origins ([part 3](03-loans-and-releases.md#2-the-forms-of-a-loan)). A function of the program gets such an object with the wildcards. So a constructor names them too, `def __init__(out self: View_1[Read], …)`, and a hook that `release` calls gets the object through a pointer to this type.
 
-**A type that contains itself** does so through an arm of a union, as in `class Node { next: Node | null }`: without a union no such object could be made. So a type that can contain itself in place, through fields, records, arrays and unions, is in a block with one owner where it is an arm: `Box[T]` of `runtime/block`. `layout/box` finds these types. The rule is about the arm and not about the union, so a value keeps its form when its union gets wider. `Node | null` is `Optional[Box[Node]]` everywhere, in a field, a variable and a list, and a loan for change of it is a pointer like every other. By hand it would be `Optional[OwnedPointer[Node]]`, with the same block and the same 16 bytes (P9).
+**A type that contains itself** does so through an arm of a union, as in `@reference class Node { next: Node | null; … }`. The shared compiler refuses this for a class without `@reference` (SIG06). Without a union no such object could be made. So a type that can contain itself in place, through fields, records, arrays and unions, is in a block with one owner where it is an arm: `Box[T]` of `runtime/block`. `layout/box` finds these types. The rule is about the arm and not about the union, so a value keeps its form when its union gets wider. `Node | null` is `Optional[Box[Node]]` everywhere, in a field, a variable and a list, and a loan for change of it is a pointer like every other. By hand it would be `Optional[OwnedPointer[Node]]`, with the same block and the same 16 bytes (P9).
 
 ## 4. Absence and unions
 
@@ -106,7 +106,7 @@ There is one struct or function for each closed instance, and no parameters of M
 
 `T[N]` is `Array[T, N]` in place, as the language says. A very large array in a local variable can exhaust the stack. The form does not change for that, because the language promises the place, and the handbook says that a list is the form for large data.
 
-- `ArrayBuild` is a list of its elements. `ArrayFill` is `Array[T, N](fill=…)` for numbers and truth values, else `Array[T, N](fill_with=…)` with a function that makes the zero value. `fill` needs elements that can be copied, and those of `(A | null)[3]` cannot (P30).
+- `ArrayBuild` is a list of its elements in brackets. `ArrayFill` is `Array[T, N]()`: the default value of Mojo is the zero value of the language for numbers, truth values, `Optional` and arrays of them, and it needs no copy of an element.
 - An array of planned owners is `MaybeUninit` storage that is released element by element, the last one first (P9).
 - An index of the type `Index<N>` needs no check.
 - `length` is a constant, and `exchange(i, j)` is that of [section 6](#6-lists-and-slices).
@@ -120,17 +120,18 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | `count` | `len(list)` |
 | `add`, `reserve` | `append`, `reserve` |
 | `insert(i, x)` | `insert`. Core has the check `i <= count` before it, with the release of `x`. |
-| append of a `Slice<T>` | `reserve` once for the slice and the second input, the number of single elements that still come, then a copy of each element |
+| append of a `Slice<T>` | `appendcopied` of the runtime: `reserve` once for the slice and the second input, the number of single elements that still come, then a copy of each element |
 | append of an owned list or array | the same `reserve`, then each element is moved. |
 | a literal with `...`, such as `[a, ...b, c]` | an empty list or one of the first elements, then the operations above in the written order |
-| `pop` | `None` if it is empty, else `pop()` |
+| `pop` | `poplast` of the runtime: `None` if it is empty, else `pop()`. If the result is another union than `Optional` of the element, the test is written, with the conversion of the element on one side. |
 | `remove(i)` | the check, then `pop(i)`, which moves the later elements down |
 | `exchange(i, j)` | both checks, then `swap_elements` for a list. For an array and a slice `swap` of the two places if `i` and `j` differ: `swap` has two inputs for change, which must not be the same place. |
 | `replace` of a place | `exchangeplace` of the runtime: takes the value and writes the new one. No loan is stored for it. |
-| `clear`, smaller `resize` | elements without a planned release: `clear`, `shrink`. Else the runtime, from the last element to the first. If a release fails, the others still run. |
+| `clear`, smaller `resize` | elements without a planned release: `clear`, `shrink`. Else the runtime, from the last element to the first. If a release fails, the others still run. A list whose elements are released by steps gives its elements to that release and stays empty. |
 | larger `resize` | copies of the third input with the copy function of the type |
 | `part`, `partToChange` | `part` of the runtime: the check of the two limits, then the `Span` with the access |
-| `at[i]` | the check of the language, then access without a second check |
+| an array or a list as a slice | `viewarray`, `viewlist` of the runtime, with the access of the place |
+| `at[i]` | `checkindex(i, count, place)` of the runtime, then `unsafe_get` without a second check |
 
 - The capacity of a list and the way in which it grows are those of Mojo.
 - A `Slice` in a slot is the view itself, never the address of a variable with a view.
@@ -221,8 +222,9 @@ A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes i
 
 - `global_constant` takes only types whose copy is one of the bits, so no `String` and no `List` (P28).
 - **The last row.** Mojo has no variables outside of functions. The [loop](05-tasks-and-threads.md#5-the-loop-of-a-thread) has a place for each of these constants. `loop.constant(k, make)` makes the value at the first use and gives a loan of it, and the end of the loop releases it. So a table of texts is made once, and a loan of a row can leave the function that found it. A function that reaches such a constant gets the loop as an input.
-- If the constant is taken and not lent, a new value is made in place.
-- A filled array whose elements are mostly equal is written as `fill` with the changes, computed by a function at compile time.
+- `layout/constant` decides the row by the type and not by the value: `null` of the type `string | null` is in the last row, because `global_constant` looks at the type too.
+- If the constant is taken and not lent, a new value is made in place. A constant of numbers without a name in the source gets one in the module that lends it.
+- A filled array whose elements are mostly equal is `changed(Array[T, N](), [positions], [values])`, which Mojo computes at compile time for a constant of a module.
 - A constant of the source has its written name.
 - A function as a constant, also one made by `code`, is a function value with the empty environment ([part 4](04-functions.md#6-function-values)).
 - A pattern is in [part 4](04-functions.md#13-regular-expressions).

@@ -24,7 +24,6 @@ import { absent, TextLiteral } from "../tree/literal.js";
 import type { Run } from "../tree/run.js";
 import { Tree } from "../tree/tree.js";
 import { Type, type TypeName } from "../tree/type.js";
-import { finish } from "./operand.js";
 
 // How many forms a type of the program can have in the output: a value, a loan for reading and one for change, each inside and
 // outside of a struct.

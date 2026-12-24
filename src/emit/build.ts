@@ -12,6 +12,7 @@ import { newObject } from "./apply.js";
 import { elements, filled } from "./array.js";
 import { integer, member, named } from "./expression.js";
 import { type Frame, heldValue, Open, Result } from "./frame.js";
+import type { Literals } from "./literal.js";
 import { give, onward, stored } from "./operand.js";
 import type { Source } from "./source.js";
 import { join } from "./text.js";
@@ -47,13 +48,15 @@ export function fieldValue(frame: mut<Frame>, source: Source, operation: Write):
     frame.push(new Open(value, type, heldValue, false));
 }
 
-// Point(x=a, y=b)
-export function complete(frame: mut<Frame>, source: Source, variables: Variables, operation: Complete): void {
+// Point(x=a, y=b), in the order in which the program writes the fields
+export function complete(frame: mut<Frame>, source: Source, variables: Variables, literals: Literals, operation: Complete): void {
     const object = source.slot(operation.object).type;
-    const fields = fieldRun(source.program, object);
+    const count = fieldRun(source.program, object).count;
     let inputs = new IdList<Expression>();
-    for (let position: uint32 = 0; position < fields.count; position += 1) {
-        const field = fieldAt(source.program, object, position);
+    let write = frame.current;
+    for (let position: uint32 = 0; position < count; position += 1) {
+        write = literals.next(write);
+        const field = fieldAt(source.program, object, literals.field(write));
         let value = frame.next();
         if (field.content.owned()) value = onward(frame.link, field.type, value);
         inputs.append(named(frame.link.tree, field.name, value));

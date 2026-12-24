@@ -19,7 +19,6 @@ import { Assign, Evaluate, Handler, If, Protect, Raise, type Statement, Variable
 import { runtimeCall } from "./apply.js";
 import { binary, type ExpressionId, invoke1, method0, method1, reference, take } from "./expression.js";
 import type { Link } from "./link.js";
-import { finish } from "./operand.js";
 import { typeOf1 } from "./typing.js";
 
 // The name of the function that releases a value by steps.

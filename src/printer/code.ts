@@ -9,7 +9,7 @@ import { Binary, Choice, type Expression, Invoke, ListLiteral, Load, Member, Nam
 import { Intrinsic } from "../tree/intrinsic.js";
 import type { Method, StructItem } from "../tree/item.js";
 import { AbsentLiteral, FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
-import { accessStrength, choiceStrength, orStrength, primaryStrength } from "../tree/precedence.js";
+import { accessStrength, choiceStrength, orStrength } from "../tree/precedence.js";
 import type { Parameter, Routine } from "../tree/routine.js";
 import type { Run } from "../tree/run.js";
 import { Assign, Evaluate, If, Protect, Raise, Requirement, Return, Variable, While, type Statement } from "../tree/statement.js";

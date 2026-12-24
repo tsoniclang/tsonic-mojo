@@ -7,7 +7,7 @@ import { type ImplicitlyCopyable, is, move, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import { kindArray, kindUnion } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
-import { fieldAt, fieldRun, ownStruct } from "./class.js";
+import { fieldAt, ownStruct } from "./class.js";
 import { plainType } from "./shape.js";
 import { onlyArm } from "./union.js";
 
@@ -68,7 +68,9 @@ function simple(program: Program, type: TypeId): boolean {
     if (plainType(program, type) || kind.same(kindArray)) return true;
     if (kind.same(kindUnion)) return onlyArm(program, type) !== null;
     if (!ownStruct(program, type)) return false;
-    const fields = fieldRun(program, type);
+    const fields = program.rows.fieldsOf(type);
+    // A type that no value of the running program has.
+    if (fields === null) return false;
     for (let position: uint32 = 0; position < fields.count; position += 1) {
         if (!fieldAt(program, type, position).content.owned()) return false;
     }

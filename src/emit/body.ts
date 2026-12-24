@@ -2,18 +2,18 @@ import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Block } from "@core/block";
-import { type Build, ClosureBuild, Complete } from "@core/build";
+import { Build, ClosureBuild, Complete } from "@core/build";
 import { Call } from "@core/call";
-import type { Compute } from "@core/compute";
+import { Compute } from "@core/compute";
 import { Advance, Await, BreakExit, Choose, ContinueExit, Leave, Loop, Protect, ReturnExit, Scope, Start, Yield } from "@core/control";
 import { type EdgeWay, wayNo, wayYes } from "@core/edge";
 import { Inputs } from "@core/inputs";
 import type { InstanceId } from "@core/key";
-import { rootScope, type ScopeId } from "@core/marks";
+import { type LoopId, rootScope, type ScopeId } from "@core/marks";
 import type { Operation, OperationId } from "@core/operation";
-import { type Parts } from "@core/parts";
+import { Parts } from "@core/parts";
 import type { Slot, SlotId } from "@core/slot";
-import { type Transfer, Write } from "@core/transfer";
+import { Transfer, Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { type borrow, Error, is, move, type mut, type origins, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
@@ -25,7 +25,7 @@ import { runtimeFailure } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { receiver } from "../tree/expression.js";
 import { Parameter, Routine } from "../tree/routine.js";
-import { Handler, jumpBreak, jumpContinue, Protect as Guarded, Raise, Return, type Statement, Variable } from "../tree/statement.js";
+import { Handler, If, jumpBreak, jumpContinue, Protect as Guarded, Raise, Return, type Statement, Variable } from "../tree/statement.js";
 import { Outcome, type Type } from "../tree/type.js";
 import { build, complete, fieldValue } from "./build.js";
 import { call } from "./call.js";
@@ -35,6 +35,7 @@ import { repeat } from "./control.js";
 import { invoke0, reference, typeValue } from "./expression.js";
 import { canFail, fails } from "./fault.js";
 import { Frame, heldValue, holding } from "./frame.js";
+import { Jumps } from "./jump.js";
 import type { Levels } from "./level.js";
 import type { Link } from "./link.js";
 import { declare, heldAs, operand, taken, whole } from "./operand.js";
@@ -84,6 +85,7 @@ class Writer {
     private inputs: Inputs;
     // The open loops, outermost first.
     private loops: List<Loop>;
+    private jumps: Jumps;
     // How many finalizers are around the operation.
     private finalizers: uint32;
 
@@ -95,6 +97,7 @@ class Writer {
         this.scopes = new Scopes(source, plan);
         this.inputs = new Inputs();
         this.loops = createList<Loop>();
+        this.jumps = new Jumps();
         this.finalizers = 0;
     }
 
@@ -234,7 +237,7 @@ class Writer {
         const source: borrow<Source> = this.source;
         const variables: borrow<Variables> = this.plan.variables;
         if (is<Write>(operation)) return fieldValue(this.frame, source, operation);
-        if (is<Complete>(operation)) complete(this.frame, source, variables, operation);
+        if (is<Complete>(operation)) complete(this.frame, source, variables, this.plan.literals, operation);
     }
 
     private scope(this: mut<Writer>, scope: ScopeId, block: Block): void {
@@ -276,7 +279,26 @@ class Writer {
         this.scopes.close(this.frame);
         const body = this.frame.leave();
         popRow(this.loops);
-        if (!this.frame.link.refused()) repeat(this.frame, body);
+        if (this.frame.link.refused()) return;
+        const whole = this.jumps.declared(this.frame, loop.mark, body);
+        repeat(this.frame, whole);
+        this.further();
+    }
+
+    // Behind a loop: the jumps that go further out.
+    private further(this: mut<Writer>): void {
+        for (let position: uint32 = 0; position < this.jumps.count(); position += 1) {
+            const jump = this.jumps.passing(position);
+            if (jump === null) continue;
+            const step = rowAt(this.loops, rowCount(this.loops) - 1).step;
+            const arrives = this.innermost(jump.loop);
+            if (arrives) this.jumps.arrive(position);
+            let rest = arrives && jump.again ? this.statements(step) : new IdList<Statement>();
+            rest.append(this.frame.link.tree.addStatement(arrives && jump.again ? jumpContinue : jumpBreak));
+            const test = reference(this.frame.link.tree, jump.flag);
+            const yes = this.frame.link.tree.block(rest);
+            this.frame.statement(new If(test, yes, null));
+        }
     }
 
     private protect(this: mut<Writer>, protect: Protect): void {
@@ -309,11 +331,11 @@ class Writer {
         const exit = leave.exit;
         if (is<ReturnExit>(exit)) return this.leaveBody(id, exit.value);
         if (is<BreakExit>(exit)) {
-            this.innermost(exit.loop.position);
+            if (!this.innermost(exit.loop)) return this.jumps.start(this.frame, exit.loop, false);
             return this.frame.statement(jumpBreak);
         }
         if (is<ContinueExit>(exit)) {
-            this.innermost(exit.loop.position);
+            if (!this.innermost(exit.loop)) return this.jumps.start(this.frame, exit.loop, true);
             // Mojo goes on with the test, so the step comes first.
             const step = rowAt(this.loops, rowCount(this.loops) - 1).step;
             this.block(step);
@@ -323,9 +345,7 @@ class Writer {
         this.frame.statement(new Raise(error));
     }
 
-    private innermost(this: mut<Writer>, loop: uint32): void {
-        if (rowAt(this.loops, rowCount(this.loops) - 1).mark.position !== loop) this.frame.link.refuse("a way out of an outer loop");
-    }
+    private innermost(loop: LoopId): boolean { return rowAt(this.loops, rowCount(this.loops) - 1).mark.same(loop); }
 
     private leaveBody(this: mut<Writer>, id: OperationId, result: SlotId | null): void {
         if (result === null || this.source.object !== null) {

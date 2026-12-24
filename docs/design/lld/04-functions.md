@@ -45,7 +45,7 @@ Every operation of core has a row. An operation without a rule here is an intern
 | `Find` | one search in the map; with `fails` the failure, with `misses` a loan that can be missing | map | [2.8](02-values.md#8-maps-and-sets), [3.4](03-loans-and-releases.md#4-loans-that-can-be-missing) |
 | `Test` | `x is not None`, or a comparison of the tag | union | [2.4](02-values.md#4-absence-and-unions) |
 | `Begin`, `Complete` | in a constructor nothing: its writes assign `self.x`. Else one call that takes every field by name. | build | [2.3](02-values.md#3-classes-and-records) |
-| `ArrayBuild`, `ArrayFill` | a list in brackets, `Array[T, N]` with `fill` or `fill_with`, or a `List` | array | [2.5](02-values.md#5-fixed-arrays) |
+| `ArrayBuild`, `ArrayFill` | a list in brackets, or `Array[T, N]()` | array | [2.5](02-values.md#5-fixed-arrays) |
 | `Unpack`, `UnpackList`, `Split` | the parts into their slots | parts | 10 |
 | `ClosureBuild` | an environment and a function value | closure | 6 |
 | `InterfaceBuild` | an object pointer and a table | view | 7 |
@@ -241,10 +241,9 @@ This ran with the address checker for the end, `break` and an error, with items 
 
 | Operation | Output |
 | --- | --- |
-| `Unpack` | one move out of each field into its slot, in the order of the layout. The struct is given up after it, and no hook runs. |
-| `UnpackList` of an array | the same for the elements that have a name. Those without one go to the slot that the operation names. |
-| `UnpackList` of a list | `count` first. An element that has a name is moved out into an `Optional`, which is `None` if the position is missing. For `others.tail` the runtime moves the elements from `width` on to the front once and gives the list on with its block. For `others.skipped` the elements in gaps, and without a tail those from `width` on, are moved in their order: into the list itself if there is no tail, else into a second list. |
-| `Split` | the check, then two `Span` with the same base and access |
+| `Unpack` | one move out of each field into its slot, in the order of the layout. Mojo follows the fields of an object that it releases by itself. Those of one with a planned release are taken with `takefrom`, and `forget` ends the object, so that no hook runs. |
+| `UnpackList` | the value gets a name, and `count` is read first. An element that has a name is taken with `takefrom`; one of a list goes into an `Optional` through `takeelement`, or into another union after a written test. `skippedof` gives the elements in gaps as a list, `skippedfrom` those and the ones behind the last position, `tailof` those from `width` on. At the end `spentlist` frees the block of the list, and `forget` ends an array. Numbers are only read, and Mojo ends the object. |
+| `Split` | `splitcheck`, then `firstpart` and `secondpart`: two `Span` with the same base and access |
 | `SharedStep` in a place | a branch on the tag ([part 2](02-values.md#4-absence-and-unions)) |
 | `Test` with several arms | [part 2](02-values.md#4-absence-and-unions) |
 

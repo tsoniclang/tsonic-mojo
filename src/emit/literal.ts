@@ -10,15 +10,21 @@ import { is, type mut, type uint32 } from "@platform/core";
 import type { Outline } from "@program/outline";
 import type { Source } from "./source.js";
 
-// Finds the objects that are written as one call with every field by name: `Begin`, a write of each field in the order of the
-// fields, and `Complete`, with nothing between them. The object of a constructor is none.
+// Finds the objects that are written as one call with every field by name: `Begin`, one write of each field in any order,
+// and `Complete`, with nothing between them. The object of a constructor is none.
 export class Literals {
     // By operation: one for a part of such an object, and two more than the number of its fields for its `Complete`.
     private marks: Uint32Vector;
+    // By write: the field.
+    private written: Uint32Vector;
+    // By `Complete` the first write, and by write the next one.
+    private rest: Uint32Vector;
 
     constructor(source: Source, outline: Outline) {
         const count = source.code.body.rows.operations.count();
         this.marks = zeros(count);
+        this.written = zeros(count);
+        this.rest = zeros(count);
         for (let position: uint32 = 0; position < count; position += 1) {
             const id = new Id<OperationRow>(position);
             const operation = source.code.body.rows.operations.at(id).operation;
@@ -37,10 +43,18 @@ export class Literals {
             if (next === null) return;
             const operation = source.code.body.rows.operations.at(next).operation;
             if (is<Complete>(operation) && operation.object.same(object)) break;
-            if (!is<Write>(operation) || !writes(source, operation, object, parts.count() - 1)) return;
+            const field = is<Write>(operation) ? fieldOf(source, operation, object) : null;
+            if (field === null) return;
+            this.written.replace(next.position, field);
         }
         if (next === null) return;
         this.marks.replace(next.position, parts.count() + 1);
+        let before = next.position;
+        for (let position: uint32 = 1; position < parts.count(); position += 1) {
+            const write = parts.at(position).position;
+            this.rest.replace(before, write);
+            before = write;
+        }
         for (let position: uint32 = 0; position < parts.count(); position += 1) this.marks.replace(parts.at(position).position, 1);
     }
 
@@ -51,13 +65,18 @@ export class Literals {
         const mark = this.marks.at(id.position);
         return mark < 2 ? null : mark - 2;
     }
+
+    // The field that this write fills.
+    field(id: OperationId): uint32 { return this.written.at(id.position); }
+    // The write that comes after this one, or the first one of an object that ends here.
+    next(id: OperationId): OperationId { return new Id<OperationRow>(this.rest.at(id.position)); }
 }
 
-// Whether the operation writes this field of the object.
-function writes(source: Source, operation: Write, object: SlotId, field: uint32): boolean {
+// The field of the object that the operation writes, or null if it does something else.
+function fieldOf(source: Source, operation: Write, object: SlotId): uint32 | null {
     const place = source.place(operation.place);
     const root = place.root;
-    if (!is<Id<Slot>>(root) || !root.same(object) || place.steps.count !== 1) return false;
+    if (!is<Id<Slot>>(root) || !root.same(object) || place.steps.count !== 1) return null;
     const step = source.code.body.rows.steps.at(source.code.body.rows.pool.at(place.steps, 0));
-    return is<FieldStep>(step) && step.position === field;
+    return is<FieldStep>(step) ? step.position : null;
 }

@@ -1,7 +1,6 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { FieldPart } from "@core/layout";
-import { Error, is, move, type mut, type uint32 } from "@platform/core";
+import { move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { kindArray, kindList } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
@@ -22,7 +21,8 @@ import { Evaluate, Handler, If, Protect, type Statement, Variable, While } from 
 import { conventionChange, conventionOwn, Outcome } from "../tree/type.js";
 import { applied, runtimeCall } from "./apply.js";
 import { containerRelease, ending, stepRelease } from "./ending.js";
-import { binary, type ExpressionId, integer, invoke, invoke1, invoke2, member, method0, method1, reference, take, typeValue } from "./expression.js";
+import { binary, type ExpressionId, integer, invoke, invoke1, invoke2, member, method0, method1, reference, take,
+    typeValue } from "./expression.js";
 import type { Link } from "./link.js";
 import { hooked } from "./struct.js";
 import { armType, valueType } from "./typing.js";
@@ -107,12 +107,11 @@ function drops(step: mut<Step>, statements: mut<IdList<Statement>>): void {
     }
 }
 
-// The parts of a class or a record: the hook, then each planned field in its order.
+// The parts of a class or a record: the hook, then each planned field, the last one first.
 function parts(step: mut<Step>): List<Block> {
     let blocks = createList<Block>();
     const cleanup = step.link.program.rows.cleanup(step.type);
-    if (cleanup === null) throw new Error("A planned release without a row");
-    const hook = cleanup.hook;
+    const hook = cleanup === null ? null : cleanup.hook;
     if (hook !== null) {
         let statements = new IdList<Statement>();
         const place = step.place();
@@ -122,18 +121,17 @@ function parts(step: mut<Step>): List<Block> {
     }
     let last = new IdList<Statement>();
     drops(step, last);
-    for (let position: uint32 = 0; position < cleanup.parts.count; position += 1) {
-        const part = step.link.program.rows.parts.at(step.link.program.rows.pool.at(cleanup.parts, position));
-        if (!is<FieldPart>(part)) continue;
-        const type = part.type;
-        const at = part.position;
-        if (!step.link.layout.releasing.has(type)) continue;
-        if (last.count() !== 0 && position !== 0) {
+    let first = true;
+    for (let position = fieldRun(step.link.program, step.type).count; position > 0; position -= 1) {
+        const field = fieldAt(step.link.program, step.type, position - 1);
+        const type = field.type;
+        if (!field.content.owned() || !step.link.layout.releasing.has(type)) continue;
+        if (last.count() !== 0 && !first) {
             appendRow(blocks, step.link.tree.block(last));
             last.clear();
         }
+        first = false;
         const place = step.place();
-        const field = fieldAt(step.link.program, step.type, at);
         const inside = member(step.link.tree, place, field.name);
         step.end(last, type, inside);
     }

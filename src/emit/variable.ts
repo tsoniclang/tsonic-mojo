@@ -1,10 +1,12 @@
 import { Id } from "@base/id";
-import { Begin, Complete } from "@core/build";
+import type { IdList } from "@base/id-list";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
+import { Begin, Complete } from "@core/build";
 import { Leave, Protect, ReturnExit } from "@core/control";
-import { Inputs, resultOf } from "@core/inputs";
+import { Inputs, partSlots, resultOf } from "@core/inputs";
 import type { OperationId, OperationRow } from "@core/operation";
+import { Parts } from "@core/parts";
 import { ElementStep, type PlaceId } from "@core/place";
 import { type Continuation, Either, type ScopeExit } from "@core/release";
 import { isResult, type Slot, type SlotId, SlotUse } from "@core/slot";
@@ -71,11 +73,16 @@ export class Variables {
             if (handler !== null) this.caught.replace(handler.error.position, 1);
             const result = resultOf(operation);
             if (result !== null) this.write(levels, result, id);
+            if (is<Parts>(operation)) this.fill(levels, partSlots(rows, operation), id);
             if (!is<Write>(operation)) continue;
             const place = source.place(operation.place);
             const root = place.root;
             if (is<Id<Slot>>(root) && place.steps.count === 0) this.write(levels, root, id);
         }
+    }
+
+    private fill(this: mut<Variables>, levels: Levels, slots: IdList<Slot>, id: OperationId): void {
+        for (let position: uint32 = 0; position < slots.count(); position += 1) this.write(levels, slots.at(position), id);
     }
 
     // The releases on a way out use their owners after the operation.
@@ -190,6 +197,10 @@ function delayed(source: Source, outline: Outline): Uint32Vector {
         const operation = rows.operations.at(id).operation;
         const other = resultOf(operation);
         if (other !== null) result.replace(other.position, 1);
+        if (is<Parts>(operation)) {
+            const parts = partSlots(rows, operation);
+            for (let part: uint32 = 0; part < parts.count(); part += 1) result.replace(parts.at(part).position, 1);
+        }
         if (!is<Write>(operation)) continue;
         const place = rows.places.at(operation.place);
         const root = place.root;
