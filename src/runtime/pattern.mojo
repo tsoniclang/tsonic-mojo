@@ -1,4 +1,12 @@
 # `RegExp`, `Match` and their operations.
+# Structure only: the types are written, the operations are stubs.
+# Owns: `RegExp`, `Match` and the operations of part 19 of the specification.
+# Not here: from the text of a pattern to steps (`pattern_steps`), one search (`pattern_search`).
+# Design: LLD 04 section 13, the last table. Follow src/runtime/pattern.mjs of tsonic-js for the results after an empty match and for the parts of
+# `split`. Different in Mojo: places are bytes of UTF-8, and the engine is ours.
+# Steps: 1. `matchtext`, `matchstart`, `grouptext` and the others that only read a `Match`; 2. `searchpattern` with `findmatch`; 3. `searchfrom` with the
+# check that the position belongs to the text; 4. `Matches.step`; 5. `swapfirst`, `swapevery`, `dividetext`; 6. `buildpattern`, which needs the reader.
+# Proved by: patterns/*, test/runtime/pattern.mojo with the rows of patterns/*.
 
 from .fault import Failure, missing
 from .position import Position

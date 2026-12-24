@@ -80,74 +80,73 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         links.ts              external operations and what implements them
         modules.ts            which module becomes which file
         names.ts              the name of each function and constant in its module
-        native.ts             native files and how the output names them (not written yet)
+        native.ts             native files and how the output names them
         options.ts            what the caller selects
-        structs.ts            which classes, records and unions the output has, and in which file (not written yet)
+        structs.ts            which classes, records and unions the output has, and in which file
         taken.ts              the names that are taken in several places
       emit/                   from operations to the tree
-        array.ts              fixed arrays from their elements (not written yet)
+        array.ts              fixed arrays from their elements
         body.ts               one body, operation by operation
-        build.ts              classes, records, absence (not written yet)
+        build.ts              classes, records, absence
         call.ts               calls: inputs, conventions, results
-        closing.ts            closing a frame that waits (not written yet)
-        closure.ts            environments and function values (not written yet)
+        closing.ts            closing a frame that waits
+        closure.ts            environments and function values
         compute.ts            arithmetic, comparisons and tests as an operation
         constant.ts           constants in place and of a module
         control.ts            branches and loops
-        exits.ts              the exits of each operation, and which releases can fail (not written yet)
         expression.ts         short names for making rows of the tree
         fault.ts              whether an operation can fail
-        flags.ts              owners that are there only on some ways (not written yet)
+        flags.ts              owners that are there only on some ways
         frame.ts              the state of one body: names, open expressions, statements
-        grant.ts              checks the rules for loans in a finished body (not written yet)
-        handler.ts            the `try` around statements that release the same when they fail (not written yet)
+        grant.ts              checks the rules for loans in a finished body
+        handler.ts            the `try` around statements that release the same when they fail
         level.ts              the blocks of the output, and the innermost one around two operations
-        library.ts            calls of a Mojo library with their conversions (not written yet)
+        library.ts            calls of a Mojo library with their conversions
         link.ts               names from other modules, and the imports they need
-        list.ts               operations of lists and slices (not written yet)
-        map.ts                operations of maps and sets (not written yet)
+        list.ts               operations of lists and slices
+        map.ts                operations of maps and sets
         module.ts             one output module
         number.ts             arithmetic, comparison, conversion and their checks
         operand.ts            an operand at its use, or a name before
-        part.ts               a complete block with the value that it ends with (not written yet)
-        parts.ts              taking a record, an array or a list apart (not written yet)
-        pattern.ts            operations of patterns (not written yet)
+        part.ts               a complete block with the value that it ends with
+        parts.ts              taking a record, an array or a list apart
+        pattern.ts            operations of patterns
         place.ts              a place as an expression of Mojo
-        plan.ts               the releases of a body that do something, and which slot needs a flag (not written yet)
-        release.ts            lists of releases, the release function of a type (not written yet)
-        releases.ts           the lists of releases of a body, without the releases that do nothing (not written yet)
-        resume.ts             the way back to a point of suspension (not written yet)
-        scope.ts              which releases belong to each way out (not written yet)
-        shared.ts             `Shared`, `Weak`, `Atomic`, `Mutex` (not written yet)
+        plan.ts               the releases of a body that do something, and which slot needs a flag
+        release.ts            lists of releases, the release function of a type
+        resume.ts             the way back to a point of suspension
+        scope.ts              which releases belong to each way out
+        shared.ts             `Shared`, `Weak`, `Atomic`, `Mutex`
         source.ts             the body that is translated, with the answers about its slots
-        struct.ts             the struct of a class, a record or a union with its functions (not written yet)
-        suspend.ts            the frame of a task or a sequence (not written yet)
+        space.ts              slots whose owner Mojo cannot follow, and how they are declared
+        struct.ts             the struct of a class, a record or a union with its functions
+        suspend.ts            the frame of a task or a sequence
         text.ts               texts from parts, operations on texts
         transfer.ts           moves, copies, loans, stores
-        typing.ts             the type of Mojo for a value, a loan, an input and a function value (not written yet)
-        union.ts              tests of an arm, a value in a wider union (not written yet)
-        unknown.ts            operations of `Unknown` (not written yet)
+        typing.ts             the type of Mojo for a value, a loan, an input and a function value
+        union.ts              tests of an arm, a value in a wider union
+        unknown.ts            operations of `Unknown`
         variable.ts           where the variable of each slot is declared
-        view.ts               interface values (not written yet)
+        view.ts               interface values
       project/                from modules to files
         emission.ts           the order of the steps, and the result
         files.ts              a generated file, a link to a folder
-        manifest.ts           the data of `manifest.json` (not written yet)
+        manifest.ts           the data of `manifest.json`
         options.ts            the options that `mojo build` has to get
         start.ts              `start.mojo`
     libraries/                reading Mojo packages, beside src
-      describe.ts             the answer to the shared compiler (not written yet)
-      document.ts             what `mojo doc` gives, as rows (not written yet)
-      find.ts                 from a name to a package on the disk (not written yet)
-      forms.ts                the form of a type of Mojo in Tsonic (not written yet)
-      homes.ts                the module and the id of each declaration (not written yet)
-      links.ts                the exact function behind each description (not written yet)
-      signatures.ts           the text of a type, an origin and a condition as a tree (not written yet)
-      standard.ts             functions of Mojo's own library that need nothing, each with its source (not written yet)
-      tool.ts                 what the reader needs from the computer: run `mojo doc`, read a file (not written yet)
-      tool.mjs                the same functions on Node, only for building (not written yet)
-      tool.mojo               the same functions in the finished command (not written yet)
-      tool.rules.json         the statements about them (not written yet)
+      describe.ts             the answer to the shared compiler
+      document.ts             what `mojo doc` gives, as rows
+      find.ts                 from a name to a package on the disk
+      forms.ts                the form of a type of Mojo in Tsonic
+      homes.ts                the module and the id of each declaration
+      links.ts                the exact function behind each description
+      signatures.ts           the text of a type, an origin and a condition as a tree
+      standard.ts             functions of Mojo's own library that need nothing, each with its source
+      tool.ts                 what the reader needs from the computer: run `mojo doc`, read a file
+      tool.mjs                the same functions on Node, only for building
+      tool.mojo               the same functions in the finished command
+      tool.rules.json         the statements about them
     compiler/
       target.d.ts             the declarations of what `src/index.ts` exports, for a caller in JavaScript
     scripts/                  building with the released compiler
@@ -156,13 +155,13 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       target.mjs              what the build of the shared compiler has to know about this package
       unicode.mjs             writes `unicode.mojo` from the tables of the shared compiler (not written yet)
     command/
-      create.ts               the files of `new` (not written yet)
-      describe.ts             the answers of the reader as calls of the shared command (not written yet)
-      links.ts                the links of the reader as calls of the backend (not written yet)
-      main.ts                 `tsonic-mojo`: makes the target and runs the shared command (not written yet)
-      manifest.ts             the text of `manifest.json` (not written yet)
-      settings.ts             the fields of `mojo` in `tsonic.json` (not written yet)
-      target.ts               the class that implements `Target` (not written yet)
+      create.ts               the files of `new`
+      describe.ts             the answers of the reader as calls of the shared command
+      links.ts                the links of the reader as calls of the backend
+      main.ts                 `tsonic-mojo`: makes the target and runs the shared command
+      manifest.ts             the text of `manifest.json`
+      settings.ts             the fields of `mojo` in `tsonic.json`
+      target.ts               the class that implements `Target`
     test/
       architecture/
         rules.ts              the rules of sections 1 and 2 for the shared architecture test

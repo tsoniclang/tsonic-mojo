@@ -16,34 +16,20 @@ import { OutputNames } from "../selection/names.js";
 import type { MojoOptions } from "../selection/options.js";
 import { typesModule } from "../selection/structs.js";
 import { MojoFile } from "./files.js";
+import { MojoExport, MojoManifest } from "./manifest.js";
+import { buildOptions } from "./options.js";
 import { startModule } from "./start.js";
-
-// A function that the caller of the output can use: its module as a path with points, its name there and in the source, and
-// whether it can fail.
-export class MojoExport {
-    readonly name: string;
-    readonly module: string;
-    readonly symbol: string;
-    readonly fails: boolean;
-
-    constructor(name: string, module: string, symbol: string, fails: boolean) {
-        this.name = name;
-        this.module = module;
-        this.symbol = symbol;
-        this.fails = fails;
-    }
-}
 
 export class MojoProject {
     readonly files: List<MojoFile>;
     // The names of the runtime files that the caller copies.
     readonly runtime: List<string>;
-    readonly exports: List<MojoExport>;
+    readonly manifest: MojoManifest;
 
-    constructor(files: owned<List<MojoFile>>, runtime: owned<List<string>>, exports: owned<List<MojoExport>>) {
+    constructor(files: owned<List<MojoFile>>, runtime: owned<List<string>>, manifest: owned<MojoManifest>) {
         this.files = move(files);
         this.runtime = move(runtime);
-        this.exports = move(exports);
+        this.manifest = move(manifest);
     }
 }
 
@@ -98,5 +84,8 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
     }
     let used = createList<string>();
     for (let position: uint32 = 0; position < runtime.count(); position += 1) appendRow(used, runtime.at(position));
-    return new MojoEmission(new MojoProject(move(files), move(used), move(exports)), null);
+    let paths = createList<string>();
+    for (let position: uint32 = 0; position < rowCount(files); position += 1) appendRow(paths, rowAt(files, position).path);
+    const manifest = new MojoManifest(program.main !== null, move(paths), move(exports), buildOptions());
+    return new MojoEmission(new MojoProject(move(files), move(used), move(manifest)), null);
 }

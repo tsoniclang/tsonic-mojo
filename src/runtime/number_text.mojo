@@ -1,4 +1,11 @@
 # Numbers as text, and back.
+# Structure only: every function is a stub.
+# Owns: floats as text, and texts as numbers.
+# Not here: whole numbers as text (`digits` in `text`).
+# Design: LLD 02 section 7; part 18 of the specification has the notation. JavaScript does this itself.
+# Steps: 1. `parsenumber` for whole numbers, without `atol`, which accepts more; 2. for floats: check the form, then `atof` of Mojo; 3. `textof64`: the digits of
+# `String(value)` of Mojo are the shortest, and only the notation is written again (point, exponent, `-0`, `NaN`, `Infinity`); 4. `textof32`.
+# Proved by: numbers/text-of-floats, text/numbers, and in test/runtime/text.mojo 1,000,000 random bits there and back.
 
 from .fault import missing
 

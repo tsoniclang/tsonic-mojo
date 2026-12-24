@@ -1,4 +1,11 @@
 # Texts that are made from parts.
+# Structure only: `trimtext`, `uppertext`, `lowertext`, `replacefirst`, `replaceevery` and `textfrombytes` are stubs.
+# Owns: joining texts and the operations of a text that give a text, a number or a truth value.
+# Not here: positions (`position`), floats (`number_text`), the tables (`unicode`).
+# Design: LLD 02 section 7. Follow src/runtime/text.mjs of tsonic-js for the results. Different in Mojo: a text is UTF-8 and always valid.
+# Steps: 1. `replacefirst`, `replaceevery`: count, one buffer, copy; 2. `textfrombytes`: `None` for bytes that are no UTF-8; 3. `trimtext` with `whitespace`;
+# 4. `uppertext`, `lowertext` with the rule for the final sigma.
+# Proved by: text/*, test/runtime/text.mojo.
 
 from std.memory import unsafe_memcpy
 

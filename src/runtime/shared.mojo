@@ -1,4 +1,13 @@
 # `Shared` and `Weak`: a block with a strong count, a weak count and the value.
+# Structure only: the functions are stubs.
+# Owns: a block with a strong count, a weak count and the value.
+# Not here: whether the counts are atomic (`layout/thread`), when an owner ends (`Program`).
+# Design: LLD 02 section 9. Follow src/runtime/shared.mjs of tsonic-js for the order of a release. Different in Mojo: the counts lie before the value in one
+# block; with `atomic` they are `Atomic[DType.uint32]`, else plain numbers.
+# Steps: 1. the struct of the block: strong, weak, value; `Shared(value)` makes it with 1 and 1; 2. `sharedvalue`, `shareagain`, `weakof`, `weakagain`;
+# 3. `dropshared`: the last strong owner ends the value, then gives up one weak count, and the last weak one frees the block; 4. `releaseshared`: the same with a
+# release that can fail, and the block is freed also then; 5. `upgradeweak`: atomic with `compare_exchange` in a loop; 6. `Shared` and `Weak` as `Copyable`.
+# Proved by: ownership/shared*, test/runtime/shared.mojo with both checkers.
 
 from .fault import missing
 from .place import Planned, Read

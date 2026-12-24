@@ -1,6 +1,6 @@
 export type MojoOptions = Handle<"MojoOptions">;
 
-export type TargetCode = "MOJO_EXPORT" | "MOJO_LINK";
+export type TargetCode = "MOJO_EXPORT" | "MOJO_LINK" | "MOJO_UNSUPPORTED";
 
 export interface ExternalSite {
     readonly id: string;
@@ -15,15 +15,21 @@ export interface MojoExport {
     readonly symbol: string;
     readonly fails: boolean;
 }
+export interface MojoManifest {
+    readonly start: boolean;
+    readonly files: readonly string[];
+    readonly exports: readonly MojoExport[];
+    readonly options: readonly string[];
+}
 export interface MojoProject {
     readonly files: readonly MojoFile[];
     readonly runtime: readonly string[];
-    readonly exports: readonly MojoExport[];
+    readonly manifest: MojoManifest;
 }
 export interface MojoDiagnostic {
     readonly code: TargetCode;
     readonly message: string;
-    readonly site: { readonly path: string; readonly line: number; readonly column: number } | null;
+    readonly site: { readonly instance: string; readonly source: string; readonly start: number; readonly path: string; readonly line: number; readonly column: number } | null;
 }
 export type MojoEmission =
     | { readonly project: MojoProject; readonly diagnostic: null }

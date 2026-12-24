@@ -131,7 +131,7 @@ test("Mojo reads names, texts and numbers as they are meant", () => {
 });
 
 test("the start module calls the program and needs the options", () => {
-    const folder = scratch("start"), options = Array.from({ length: api.optionCount(folder) }, (_, index) => api.optionAt(folder, index));
+    const folder = scratch("start"), options = ["-I", folder, ...Array.from({ length: api.optionCount() }, (_, index) => api.optionAt(index))];
     mkdirSync(join(folder, "app"));
     writeFileSync(join(folder, "app", "__init__.mojo"), "");
     const start = (fails, body) => {

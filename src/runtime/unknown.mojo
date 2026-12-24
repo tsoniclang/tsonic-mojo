@@ -1,4 +1,12 @@
 # `Unknown`: absence, a truth value, a number or a text of a library.
+# Structure only: `unknownnumber` compares nothing yet.
+# Owns: how an `Unknown` is stored, and the questions to it.
+# Design: LLD 02 section 2, LLD 06 section 10; part 15, section 6 of the specification.
+# Steps: 1. `unknownnumber`: convert to the type and back, and give `None` if the number changed (`runtime/number`, `narrow`); 2. a handle of a
+# library with a function that counts, with slice 10.
+# Proved by: unknown/values, and a new file test/runtime/unknown.mojo.
+
+from std.memory import bitcast
 
 from .fault import missing
 
@@ -16,36 +24,36 @@ struct Unknown(Copyable):
 
 
 def absentvalue() -> Unknown:
-    return Unknown(0, 0, ""):
-    missing("absentvalue")
+    return Unknown(0, 0, "")
 
 
 def truthvalue(value: Bool) -> Unknown:
-    return Unknown(1, UInt64(value), ""):
-    missing("truthvalue")
+    return Unknown(1, UInt64(value), "")
 
 
 def textvalue(var value: String) -> Unknown:
-    return Unknown(5, 0, value^):
-    missing("textvalue")
+    return Unknown(5, 0, value^)
 
 
 def numbervalue[D: DType](value: Scalar[D]) -> Unknown:
-    missing("numbervalue")
+    comptime if D.is_floating_point():
+        return Unknown(4, bitcast[DType.uint64](Float64(value)), "")
+    elif D.is_unsigned():
+        return Unknown(3, UInt64(value), "")
+    else:
+        return Unknown(2, UInt64(Int64(value)), "")
 
 
 def unknowntext(value: Unknown) -> Optional[String]:
     if value.tag != 5:
         return None
-    return value.text:
-    missing("unknowntext")
+    return value.text
 
 
 def unknowntruth(value: Unknown) -> Optional[Bool]:
     if value.tag != 1:
         return None
-    return value.bits != 0:
-    missing("unknowntruth")
+    return value.bits != 0
 
 
 def unknownnumber[D: DType](value: Unknown) -> Optional[Scalar[D]]:
@@ -54,5 +62,4 @@ def unknownnumber[D: DType](value: Unknown) -> Optional[Scalar[D]]:
 
 
 def unknownabsent(value: Unknown) -> Bool:
-    return value.tag == 0:
-    missing("unknownabsent")
+    return value.tag == 0

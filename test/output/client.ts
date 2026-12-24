@@ -229,5 +229,5 @@ export function startPath(made: Start): string { return made.file.path; }
 export function startText(made: Start): string { return made.file.text; }
 export function runtimeCount(made: Start): uint32 { return made.runtime.count(); }
 export function runtimeName(made: Start, position: uint32): string { return made.runtime.at(position); }
-export function optionCount(folder: string): uint32 { return rowCount(buildOptions(folder)); }
-export function optionAt(folder: string, position: uint32): string { return rowAt(buildOptions(folder), position); }
+export function optionCount(): uint32 { return rowCount(buildOptions()); }
+export function optionAt(position: uint32): string { return rowAt(buildOptions(), position); }

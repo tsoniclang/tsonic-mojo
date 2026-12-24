@@ -1,4 +1,11 @@
 # Sequences whose frame is in a block of its own.
+# Structure only: every function is a stub.
+# Owns: a sequence whose frame is in a block of its own, as a value that can be stored.
+# Not here: a sequence in a loop whose frame lies in place (`emit/suspend`), the frames themselves.
+# Design: LLD 05 sections 7 and 8. tsonic-js uses the generators of JavaScript in src/runtime/sequence.mjs; here a table at the head of the frame has the
+# functions `step`, `item` and `close`.
+# Steps: 1. `Head` of the frame: the three functions; 2. `step`, `item`, `close` call them with the address; 3. the asynchronous form, whose step can wait.
+# Proved by: loops/sequences*, test/runtime/sequence.mojo with a frame written by hand.
 
 from .fault import Failure, missing
 from .loop import Loop

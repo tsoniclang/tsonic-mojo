@@ -1,5 +1,6 @@
 import type { Origin } from "@core/origin";
 import type { ImplicitlyCopyable, uint32 } from "@platform/core";
+import type { Module } from "@program/boundary";
 import type { Program } from "@program/program";
 
 class TargetCode implements ImplicitlyCopyable {
@@ -15,14 +16,20 @@ export const codeExport = new TargetCode("MOJO_EXPORT");
 // Something that this target does not have yet.
 export const codeUnsupported = new TargetCode("MOJO_UNSUPPORTED");
 
-// The path of a source module, with a line and a column from 1.
+// A place in a source: the package and the module with the offset in the text, and the same as a path, a line and a column from 1.
 export class SourceSite implements ImplicitlyCopyable {
+    readonly instance: string;
+    readonly source: string;
+    readonly start: uint32;
     readonly path: string;
     readonly line: uint32;
     readonly column: uint32;
 
-    constructor(path: string, line: uint32, column: uint32) {
-        this.path = path;
+    constructor(module: Module, start: uint32, line: uint32, column: uint32) {
+        this.instance = module.packageInstance;
+        this.source = module.name;
+        this.start = start;
+        this.path = module.path;
         this.line = line;
         this.column = column;
     }
@@ -44,5 +51,5 @@ export class MojoDiagnostic implements ImplicitlyCopyable {
 export function siteOf(program: Program, origin: Origin): SourceSite {
     const site = program.site(origin);
     const position = program.position(site.module, site.start);
-    return new SourceSite(program.rows.modules.at(site.module).path, position.line + 1, position.column + 1);
+    return new SourceSite(program.rows.modules.at(site.module), site.start, position.line + 1, position.column + 1);
 }

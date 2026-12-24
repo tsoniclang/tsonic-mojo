@@ -16,7 +16,7 @@ function emit(program, root, names) {
     const options = api.createOptions(), wanted = new Set(names);
     api.programEntries(program).forEach(({ name }, position) => { if (wanted.has(name)) api.selectEntry(options, position); });
     const { project, diagnostic } = api.emitMojo(program, options);
-    return diagnostic === null ? { files: project.files, exports: project.exports } : { failed: diagnostic.code + " " + diagnostic.message };
+    return diagnostic === null ? { files: project.files, exports: project.manifest.exports } : { failed: diagnostic.code + " " + diagnostic.message };
 }
 
 test("the output of every shared case gives the results of its calls", async context => {
