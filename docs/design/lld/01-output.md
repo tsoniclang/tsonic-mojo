@@ -66,7 +66,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         release.ts            which types Mojo releases by itself (not written yet)
         suspended.ts          whether the frame of a task or a sequence lies in place or in a block (not written yet)
         type.ts               the type of Mojo for a closed type
-        union.ts              tag, size and arms of a union and of its loan (not written yet)
+        union.ts              tag, size and arms of a union (not written yet)
         view.ts               the tables of interface values (not written yet)
       selection/              what is emitted, into which file, under which name
         diagnostic.ts         why a program cannot be emitted
@@ -264,7 +264,7 @@ One `Tree` for each output module: rows that refer to each other by position, li
 - A name of the program can hide a name of Mojo's prelude, such as `List`. Then the printer imports the hidden name under a free one, only in this module.
 - **Between modules.** Mojo has no name for an export that differs from the name of the function. So `selection/names` gives every function and constant of a module its name before any module is written. The printer gives the definition exactly this name and moves everything else out of its way.
 - **A function without a name in the source**, such as one made by `code`, gets the name of the function that contains it, with a number.
-- **Records and unions** have no name in the source. They are structs of `tsonic_types.mojo` ([section 9](#9-files-of-a-build)): `Record_1`, `Union_1`, numbered in the order of `types()`. `Loan_1` is the loan for reading of `Union_1`. A comment above each struct has its type as the source writes it.
+- **Records and unions** have no name in the source. They are structs of `tsonic_types.mojo` ([section 9](#9-files-of-a-build)): `Record_1`, `Union_1`, numbered in the order of `types()`. A comment above each struct has its type as the source writes it.
 - **The module of the language**, which has `Indexed` and has an empty path in `Program`, becomes `tsonic_program/tsonic_language.mojo`.
 
 ## 7. Runtime
@@ -280,7 +280,7 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `failure`, `number_text`, `unicode` |
 | `position` | `Position` and its functions | `text`, `failure` |
 | `block` | `Box`: a block with one owner; make, take, free | |
-| `place` | `lend`, `lendmut`, `base`, `basemut`, `weaken`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `take` and `replace` for a place that Mojo does not follow. | |
+| `place` | `lend`, `lendmut`, `base`, `basemut`, `weaken`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `UnionLoan` and `WideLoan`. `take` and `replace` for a place that Mojo does not follow. | |
 | `list` | remove, resize, release of a list of planned elements, taking elements out for a pattern | `failure`, `place` |
 | `slice` | checked part, split, exchange | `failure` |
 | `map` | `OrderedMap`, used by `Map` and `Set`, with its cursor | `list`, `failure` |

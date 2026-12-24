@@ -94,15 +94,16 @@ It never gets a stronger loan than its type has.
 | `int32 \| null` | `Optional[Int32]`, the value |
 | `V \| null` | `Optional[Pointer[V, wildcard]]`, 8 bytes |
 | `Slice<T> \| null` | `Optional[Span[T, wildcard]]` |
-| `A \| B`, `A \| B \| null`, `A \| int32` | `Loan_1[r]`: words for the largest of these loans, and the tag |
+| `A \| B`, `A \| B \| null`, `A \| int32` | `UnionLoan[wildcard]`: a word and the tag |
+| the same with a `Slice<T>` as an arm | `WideLoan[wildcard]`: two words and the tag |
 
-    struct Loan_1[r: ImmOrigin](ImplicitlyCopyable, TrivialRegisterPassable):
-        var word: UInt64        # a pointer to A, a pointer to B, or an Int32
+    struct UnionLoan[r: ImmOrigin](ImplicitlyCopyable, TrivialRegisterPassable):
+        var word: UInt64        # a pointer to the arm, or the bits of a number
         var tag: UInt32
 
-- Its tag is the one of `Union_1` ([part 2](02-values.md#4-absence-and-unions)), and absence is 0 without a meaning of the word. The struct stands beside `Union_1` in `tsonic_types.mojo`, and `layout/union` computes both. Its parameter `r` keeps the owner alive, also if no field uses it (P26).
+- The tag is that of the arm in the whole program ([part 2](02-values.md#4-absence-and-unions)), and absence is 0 without a meaning of the word. So one struct of `runtime/place` serves every union. Its parameter `r` keeps the owner alive, also if no field uses it (P26).
 - **It is made** from a stored union by reading the tag and taking the address of the arm. The tag cannot change while the loan lives. An operation that lends a union for change gives the pointer to the whole union, and when it is lent on for reading, the loan is made in the same way.
-- **`Widen` of a loan** maps the tag and keeps the word, for a single type as for a union. So the address of the arm stays: two loans of one object are equal, and `x.n.store(5)` on an `Atomic` behind `x: A | B` changes the object itself (P26).
+- **`Widen` of a loan** is nothing between two such unions. From a single type or from `V | null` it adds the tag, which is a constant or 0. So the address of the arm stays: two loans of one object are equal, and `x.n.store(5)` on an `Atomic` behind `x: A | B` changes the object itself (P26).
 - **A test** compares the tag, and the loan of the arm is the word.
 - A record, an array or a slice with a union inside is lent as a whole and never widened. The loan of the union is made when the field or the element is lent.
 - An input of the type `A | B` for reading is passed as this struct of two words. A call through it took 1.37 ns, and one with a reference to the stored union 1.26 (P26).

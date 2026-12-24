@@ -73,16 +73,16 @@ There is one struct or function for each closed instance, and no parameters of M
         var words: Array[UInt64, 3]      # the largest arm, aligned to 8 bytes
         var tag: UInt32
 
-- **The tag** is 0 for absence and otherwise the position of the arm, counted from 1. So `A | B` and `A | B | null` have one struct.
+- **The tag** is 0 for absence. Otherwise it is a number that belongs to the type of the arm in the whole program, so it stays the same when a value goes into a wider union. `A | B` and `A | B | null` have one struct.
 - The tag is a `UInt32` for every union. The words are aligned to 8 bytes, so a smaller number would save nothing.
 - The runtime has functions for a pointer to an arm, for taking the arm out, and for giving up the storage.
-- `Widen` of an owned value moves the words and maps the tag. If the form is the same, it is nothing. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-of-unions).
+- `Widen` of an owned value moves the words and the tag into the wider struct, and from `T | null` it writes the tag of `T` or 0. If the form is the same, it is nothing. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-of-unions).
 - A union of only numbers and truth values has the trait `ImplicitlyCopyable`, because its bits are the whole value.
 - **A test** is `x is not None` or a comparison of the tag. A test with several arms, such as `has<{ name: string }>(x)`, compares the tag with each of them, or with the first and the last if they follow each other.
 
 | Other form | Why it is not used |
 | --- | --- |
-| `Variant` of Mojo | It has the same size, 32 bytes for `String \| int32` (P9). But it chooses the arm by its type, offers no test for several arms at once, and its tag cannot be mapped when a union gets wider. |
+| `Variant` of Mojo | It has the same size, 32 bytes for `String \| int32` (P9). But it chooses the arm by its type, offers no test for several arms at once, and its tag is the position in its own list of types, so it changes when a union gets wider. |
 | `union` and `enum` of Mojo 1.3.0 | An arm that cannot be copied cannot be moved out (P9). The release notes of 1.3.0 call the layout of a `union` unstable. |
 
 **A field that several members have** (`SharedStep`) is one branch on the tag for each read or for each loan, and the loan then has the address of the field. If all members that are left have the field at the same address, the branches are equal and the optimizer of Mojo can join them. Our code does not compute offsets for this.

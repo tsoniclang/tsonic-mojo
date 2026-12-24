@@ -79,7 +79,7 @@ The [tests](lld/08-tests.md) are part 8.
 | `trim`, `upper`, `lower` | the methods of `String` | Part 18 of the specification, section 1: Unicode 17.0 and White_Space. Mojo gives `ασ` for `ΑΣ` and leaves U+00A0 (P4). |
 | division, conversion of floats, `%` of floats | `//`, `Int32(x)`, `%` | VALUES.md fixes them. Mojo rounds down and gives arbitrary numbers for NaN (P4). |
 | `OrderedMap` | `Dict` | Part 18, section 3: gaps are closed. |
-| unions with a tag | `Variant`, `union` | `Variant` has no test for several arms, and its tag cannot be mapped to a wider union. An arm that cannot be copied cannot be moved out of a `union` (P9), whose layout Mojo calls unstable. |
+| unions with a tag | `Variant`, `union` | `Variant` has no test for several arms, and its tag changes when a union gets wider. An arm that cannot be copied cannot be moved out of a `union` (P9), whose layout Mojo calls unstable. |
 | `Box` | `OwnedPointer` | `Optional` of it takes 16 bytes and not 8 (P9) |
 | `Shared`, `Weak` | `ArcPointer` | It cannot release a value whose release can fail, and always counts atomically: 3.3 ns for each step up and down (P10). |
 | function and interface values | closures and traits of Mojo | A closure has a type of its own, so two cannot be stored in one field. A trait has no value that hides its type. |

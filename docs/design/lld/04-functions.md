@@ -49,7 +49,7 @@ Every operation of core has a row. An operation without a rule here is an intern
 | `Unpack`, `UnpackList`, `Split` | the parts into their slots | parts | 10 |
 | `ClosureBuild` | an environment and a function value | closure | 6 |
 | `InterfaceBuild` | an object pointer and a table | view | 7 |
-| `Widen` | nothing if the form is the same. Else for a value a new union with the mapped tag, and for a loan the same word with the mapped tag. | union | [2.4](02-values.md#4-absence-and-unions), [3.4](03-loans-and-releases.md#4-loans-of-unions) |
+| `Widen` | nothing if the form is the same. Else for a value the wider struct with the same tag, and for a loan the same word with its tag. | union | [2.4](02-values.md#4-absence-and-unions), [3.4](03-loans-and-releases.md#4-loans-of-unions) |
 | `Join` | `join` of the runtime | text | [2.7](02-values.md#7-text-and-positions) |
 | `Call` of a function of the program | `f(a, b)`; the receiver is the first input | call | 5 |
 | `Call` of a function value | `f.code(f.object, loop, a)`, or the known function | closure | 6 |
@@ -108,7 +108,7 @@ Only `emit/source` asks this, once for each body. Whether an address, a copy or 
 | Input | Declared | At the call |
 | --- | --- | --- |
 | read | `x: T` | the place, or a value |
-| read, a union with an arm that is no number | the loan of the union: `x: Optional[Pointer[V, wildcard]]`, `x: Loan_1[wildcard]` ([part 3](03-loans-and-releases.md#4-loans-of-unions)) | the loan, made from the place or passed on |
+| read, a union with an arm that is no number | the loan of the union: `x: Optional[Pointer[V, wildcard]]`, `x: UnionLoan[wildcard]` ([part 3](03-loans-and-releases.md#4-loans-of-unions)) | the loan, made from the place or passed on |
 | read, a type of a library | `ref[ImmUnsafeAnyOrigin] x: T` ([part 3](03-loans-and-releases.md#3-which-form-a-loan-gets)) | `lend(place)[]` |
 | `mut<T>` | `mut x: T` | the place, `at[i]` for an element with the base taken once, `p[]` for a stored loan for change |
 | `owned<T>` | `var x: T` | `x^`, `x` for a number, or a new value |
