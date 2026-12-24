@@ -35,6 +35,8 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 
 **Why a wildcard.** The exact origins of Mojo refuse programs that the shared compiler has proved, such as `swap(row[i], row[j])`. The wildcard keeps every automatic value of the function alive as long as the pointer is used. Mojo otherwise frees a text after its last use, and with an untracked origin that is before the loan is read (P2).
 
+**A place inside something** also gets a wildcard: `unionarm`, `Space.at`, `Box.at` and the places of a map give `ref[Around[…]]`. If a function gives a reference with the exact origin of the owner, Mojo refuses to move the owner afterwards as long as any loan with a wildcard is used later: "value cannot be consumed, because it is used later" (P31).
+
 **What the wildcard does not do.** The manual of Mojo says so, and it was tried (P18). Mojo no longer checks that two inputs do not overlap: `f(p[], p[])` with one input for change is accepted. It does not stop a move of the owner, and it proves nothing about a value after its function has returned. So the wildcard is allowed only under the rules of [section 5](#5-checks-of-loans).
 
 **Structs that contain loans.** Mojo refuses a wildcard in a field: "struct fields cannot expose AnyOrigin in their type". So such a struct has a parameter: `r` if it contains loans for reading, `m` if it contains loans for change, both if it has both. All its uses give the wildcards:
@@ -141,7 +143,7 @@ The shared compiler has proved that the loans of a program are right. Mojo check
 | G4 | The loans of one call stay loans of this one call. The proof of the shared compiler that they do not overlap holds for the call and not for two operations whose order changes. So an operation that changes something is never written inside the inputs of another one that has a loan of it. | the operations that `emit/operand` has nested |
 | G5 | If two inputs of a call are places in one variable and one of them is for change, each is lent on its own: `swap(lendmut(row.unsafe_get(i))[], lendmut(row.unsafe_get(j))[])`. | calls with two places in one container |
 | G6 | No loan is stored in a frame across a suspension, except as [part 5](05-tasks-and-threads.md#2-the-frame) says for a temporary. | the fields of the frame |
-| G7 | A pointer in a function value or an interface value has the wildcard for reading. An untracked origin exists only inside the runtime, and there only for blocks whose end the runtime decides, and in the small closures for a library ([part 6](06-libraries.md#7-links-and-calls)). | the rows of the tree |
+| G7 | A pointer in a function value or an interface value is one for reading. An untracked origin exists only inside the runtime, and there only for blocks whose end the runtime decides, and in the small closures for a library ([part 6](06-libraries.md#7-links-and-calls)). | the rows of the tree |
 
 The check looks at the finished statements with everything that `emit/operand` has nested, and not at core. An operation can be written later than core has it, and only here this can be seen.
 
@@ -209,7 +211,7 @@ For a planned type Mojo refuses a program that forgets a release or makes it twi
 
 **A part that is moved out.** Mojo follows `x.field^` for an automatic struct in a variable. A struct with a planned release cannot lose a part ("destroyed out of the middle of a value"), so a variable from which the plan releases single parts is a `Space` too: `takefrom(x.at().a)` moves the part out, and the other parts are released one by one, the plain ones included.
 
-**The release function of a type** follows `Cleanup`: the hook with a loan of the whole value, then the parts in their order. It is `def release(deinit self)`, so Mojo checks that every planned part is released exactly once. If the release can start a task, for example in a hook, the function gets the [loop](05-tasks-and-threads.md#5-the-loop-of-a-thread) as well; one behind a function type or an interface always gets it. For a union it is one branch for each arm that has something to release.
+**The release function of a type** follows `Cleanup`: the hook with a loan of the whole value, then the parts in their order. It is `def release(deinit self)`, so Mojo checks that every planned part is released exactly once. If one of several steps can fail, each has a `try` that keeps the error in `pending`, and the last one goes on at the end: a `finally` cannot use the parts of a value that ends (P31). If the release can start a task, for example in a hook, the function gets the [loop](05-tasks-and-threads.md#5-the-loop-of-a-thread) as well; one behind a function type or an interface always gets it. For a union it is one branch for each arm that has something to release.
 
 **In storage that Mojo does not follow**, such as the frame of a task or a block, a value that owns something needs a release from us also without a hook. `Program` lists these and marks them `plain`. A value that is copied by itself, such as a text, has no entry there: in a frame it is a field that is valid from the beginning and empty at first, and Mojo releases it with the frame ([part 5](05-tasks-and-threads.md#2-the-frame)).
 
@@ -223,28 +225,42 @@ A chain of any length can be released: the release of a type that can contain it
 
 **Which types.** `Releasing.group` of `Program`: a release of `A` releases a `B`, through a field, an arm, an element, an owned capture, the class behind an interface value, or the value of a `Shared`. Types that lead back to each other are one group. **Every type of a group is planned**, also without a hook, because the destructors of Mojo would call each other. The plan of `Program` lists these releases too and marks them `plain`. For all other types a plain release is left to Mojo.
 
-**The form.** Each type of a group has a step function. It gets the address of the object and the number of the part that comes next. It does the work up to the next part of the same group, and for this part it puts an entry into the list `Releases` of the runtime instead of calling:
+**The form.** `layout/step` gives each type of a group a number. `emit/step` writes for each of them a step function into `tsonic_types`, and one function that calls the step with a number. A step finds in the list `Releases` of the runtime the address of the value and the part that comes next. It does the work of one part. If this part is of the same group, it puts an entry into the list instead of calling:
 
-    def step_Node(at: Address, part: UInt32, mut releases: Releases) raises Failure:
-        ref node = at.unsafe_bitcast[Node]()[]
-        if part == 0:
-            releases.add(at, 1, step_Node)          # what comes after the hook, also if the hook fails
-            end(node)
-            return
-        var next = take(node.next)                  # the last part: nothing of this node is needed any more
-        free[Node](at)
-        if next: releases.add(next.unsafe_take().address(), 0, step_Node)
+    def step_1(mut releases: Releases) raises Failure:           # Node
+        ref place = releases.at.unsafe_bitcast[Node]()[]
+        if releases.part == 0:
+            releases.again(1)                      # what comes after the hook, also if the hook fails
+            close(place)
+        else:
+            _ = takefrom(place.name)
+            releases.into(address(place.next), 2)  # 2 is the number of `Node | null`
 
-`release` of such a type puts its first entry into a list of its own and calls `Releases.run`: take the last entry, call its step, keep an error and go on. When the list is empty, the last error goes on.
+    def runsteps(mut releases: Releases) raises Failure:
+        while releases.next():
+            try:
+                if releases.step == 1:
+                    step_1(releases)
+                else:
+                    step_2(releases)
+            except failure:
+                releases.fail(failure^)
+        releases.finish()                          # the last error goes on
 
-- **Order.** The entry for the rest of an object is under the entries of the part that is being released. So a part is complete before the next one begins, and the block is freed after its last part. That is the order of nested calls.
-- **A part in place**, such as an arm of a union, an element of an array or a value of a map, has an entry with its address in the parent. The parent stays until its own entry comes up again, which is after the part. A list is an entry whose part is the number of elements that are left, from the last to the first.
-- **The last part is a tail** if it is in a block of its own: its pointer is taken out, the block of the parent is freed, and no entry of the parent stays. A chain through the last part needs one entry, one through the first part an entry for each node, and a tree of 524,287 nodes 19 (P19).
+    def release_1(var value: Node) raises Failure:
+        var releases = Releases(address(value), 1)
+        try:
+            runsteps(releases)
+        finally:
+            forget(value^)
+
+- **Order.** The entry for the rest of a value is under the entries of the part that is being released. So a part is complete before the next one begins, and a block is freed after what is in it. That is the order of nested calls.
+- A list is an entry whose part is the number of elements that are left, from the last to the first. An array, a map, a union and a `Shared` work in the same way with functions of the runtime.
+- A chain of a million nodes has a million entries in the list at once, 16 bytes each, and no native stack.
 - **A part of another group or of none** is released by a call, as everywhere else. A release that a hook starts comes from outside of the group and has a list of its own.
-- **Behind a function value, an interface value or a `Shared`** the type is not known. The `Head` of an environment, the table of an interface and the block of a `Shared` have the step function in place of the release if their type is in a group.
+- **A container in a container**, such as a list of lists of values with a hook, has numbers and steps too, also outside of a group. All other planned types have the function `release`.
+- **Numbers and not addresses.** Mojo 1.3.0 refuses a function whose address is needed to build the function itself, on any way through other functions ("function instantiation in parameter domain that recursively requires itself", P31). Direct calls in a circle are allowed. So a step is named by a number, as every other function that is chosen at run time ([part 4](04-functions.md#6-function-values)).
 - **Closing a chain of tasks** is not a release of this kind. It runs bodies of the program, and each body is a call ([part 5](05-tasks-and-threads.md#6-closing)).
-
-The step functions are written by `emit/release`. `Releases` is in `runtime/block`.
 
 ## 10. What the platform releases by itself
 

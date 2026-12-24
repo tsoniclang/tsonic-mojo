@@ -89,31 +89,33 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 | 10 | The reader of packages, native files, `Unknown`. Command, options and manifest are there. | `tsonic-mojo build` builds a program that uses `std` and a small package from pixi |
 | 11 | The compiler compiles itself with this backend; the native command | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) |
 
-## 4. Wishes for the shared compiler
+## 4. The shared compiler
 
-An answer that is the same for every backend is given once, by the shared compiler. The answers stand in part 24 of the specification (tsonic, branch `native-needs`), and those of part 14 in its [section 11](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md#11-what-is-built-and-what-a-target-needs).
+**What is still asked for.** Everything else that this target asked for is built, and the files that need it use it: `Callers`, `Releasing` and `TypeContents` in `layout/layout`, `Stays` in `layout/environment`, `Frames` in `layout/suspended`, `SharedOwners` in `layout/thread`, `lateNesting` in `emit/source`.
 
-| Id | Question | Needed for | Answer |
+| Id | Question | Needed for | State |
 | --- | --- | --- | --- |
-| S1 | nesting for a target that reads when the operation runs | order of reading | built: `lateNesting` |
-| S2 | what is filled at each way out, also at a close | frames: Mojo does not know whether a field is filled, also not for a `string` that has no duty | part 24, section 6: built, a value without an end in the plan is a field that is always valid |
-| S3 | from where a loan comes | `layout/loan` | built: `LoanFlow` |
-| | who made a task or a sequence | a frame in place | part 24, not built |
-| | who can start a task, and who reaches one of the constants that the backend names; both with everything that is called or released | the loop as a hidden input | part 24, not built |
-| | functions that wait and contain themselves | one block in each circle | part 24, not built |
-| | what lives across a suspension beside `live`: flags, the sequence of a loop, the places of a loan that is made again | the fields of a frame | part 24, not built |
-| S4 | whether an environment outlives its function, or a second one of the same `ClosureBuild` can be alive when it is made | a block or a struct in the frame | part 24, not built. "Yes" is correct meanwhile and costs a block. |
-| S5 | which loans a type contains | origin parameters of structs | built: `TypeContents` |
-| | whether an owner of a `Shared` reaches another thread | plain counts | part 24, not built. Atomic counts are correct meanwhile. |
-| S6 | the choice of releases, the comparison of links and the runner of the shared cases, which `tsonic-js` has | no second copy here | built: `@program/releases`, `@program/exits`, `@program/supply`, `test/cases/runner.mjs`. `supply` is not used here yet. |
-| S7 | owners and views of a library, `uses` of a type parameter, static arguments of external functions, the fact `copies` | descriptions of Mojo packages: without them nearly every struct is left out | in part 14, not built |
-| S9 | releases that come back to the same type, also through a function value, an interface value and a `Shared` | deep structures | built: `Releasing.group` |
-| S10 | values of `protocol` | results that native code gives later | in part 14, without values. Proposal below. |
-| S11 | the tables of Unicode 17.0 as one list: white space, case, simple case folding, the properties of part 19 | `scripts/unicode.mjs` makes `unicode.mojo` from it. Every target gets the same version. | built: `scripts/unicode.mjs` there, and here the script with this name |
-| S12 | whether a position belongs to the text of an operation | leaving out the comparison of the texts | decided: the check stays |
-| S13 | whether a closed type has a copy | copies of a union after a test | built: `Program.copies` |
-| S14 | which requirement of a library interface a slot of a delivery fulfils | a class of the program behind a trait of a library | part 24, not built |
-| S15 | a common form for "not supported yet": code, place, name of the feature | refusals of every target that is not finished | not described yet |
+| S3 | what lives across a suspension beside `live`: flags, the sequence of a loop, the places of a loan that is made again | the fields of a frame (`emit/suspend`, slice 8) | to be compared with `Verified` before slice 8 begins |
+| S10 | values of `protocol` | results that native code gives later (`emit/library`, slice 10) | proposal below |
+| S15 | a common form for "not supported yet": code, place, name of the feature | refusals of every target that is not finished | not described |
+
+Built and not used here yet: `Supply` of `@program/supply`, which finds the link of each external function. `selection/links` still compares ids itself and changes in slice 10, together with the links that the reader of packages gives.
+
+**Generics of this version.** `Program` has closed instances only, so most of it needs nothing here.
+
+| Part of the language | What Mojo needs | Cases |
+| --- | --- | --- |
+| inputs that are copied before the call (`T` with `ImplicitlyCopyable`), `Verified.spare` | `emit/transfer`: no copy if the call only reads it, else a copy | `generics/transfer-bounds`, `functions/parameters` |
+| several constructors | `selection/names` gives each a number, `emit/struct` writes `__init__` with `Which[n]`, `emit/call` passes it | `classes/several-constructors` |
+| several methods and static functions with one name | nothing beside a number in the name (`selection/names`) | `classes/several-methods`, `generics/static-signatures` |
+| default types | nothing | `generics/defaults` |
+| types from claims | nothing | `generics/claims` |
+| `...xs` as a list of types | nothing: the instance has one input for each | `functions/remaining-arguments`, `generics/matrix-selection` |
+| bounds in `typefn`, for a union and for types of numbers | nothing: the instance has the operation of the type that was chosen | `generics/numeric-operators`, `generics/numeric-values`, `code/bounds` |
+| `F<_>` | nothing: `F<int32>` is the struct of that type | `generics/kinds`, `generics/type-constructors` |
+| `switch` over numbers and texts | nothing: comparisons and branches | `unions/value-cases` |
+| `{ ...person, age: 56 }` | nothing: `Unpack` and a literal | `records/literals` |
+| `insert`, `...` in a list, `replaceAll` | `emit/list`, `emit/text` | `lists/insert`, `lists/spread` |
 
 **S10, proposed as the first value of `protocol`, "settled by native code":**
 
@@ -133,6 +135,10 @@ An answer that is the same for every backend is given once, by the shared compil
 | `ImplicitlyCopyable` with an `Array` field and no constructor | `def __init__(out self, *, copy: Self)` by hand | Mojo makes no copy for it |
 | `try:` with only a `finally:` whose body leaves, in a function that does not raise | an empty `except` between them (`emit/body`) | Mojo refuses it |
 | a call that never returns inside of a `finally` | refuse it (`emit/body`) | the compiler of Mojo ends with a crash |
+| a function as a value inside of the functions that it calls | a number, and one function that calls each function directly (`emit/dispatch`, `emit/step`) | Mojo 1.3.0 refuses an address in a circle of functions (P31) |
+| a function of the runtime that gives `ref[self]` or `ref[place]` | `ref[Around[origin_of(place).mut]]` | with the exact origin Mojo refuses to move the owner later while a loan with a wildcard lives (P31) |
+| `finally` in a function with `deinit self` that uses fields of `self` | a `try` for each step, which keeps the error in `pending` (`emit/ending`) | the fields count as gone there (P31) |
+| `_: Which[1]` as an input, `union` as the name of a file | `which: Which[1]`, `arm` | `_` is no name of an input, and `union` is a word of Mojo |
 | `lendmut(x) = value` | `lendmut(x)[] = value` | the function gives a pointer |
 | moving a slot a second time in one expression, `f(x^, x^)` | a variable for each value (`emit/plan`) | the second read is of a value that is gone |
 | `names.find(text) + 1` | `names.find(text).value() + 1` | the result is an `Optional` |
@@ -163,6 +169,5 @@ What came up here and belongs to the shared compiler or to every target. Each po
 | `Releasing.group` counts every type, also without a hook. A target leaves out what its platform releases by itself. | part 24 of the specification, section 8 |
 | A value that is copied by itself has no release in the plan. In a frame it is a field that is valid from the beginning. | part 24, section 6 |
 | Closing a chain of tasks in which each one has the next uses the native stack, because each close runs a body. At a great depth the program ends. | here part 5, section 6; `tsonic-js` has the same case |
-| `Callers` needs a second beginning: calls of external functions that the backend marks, because their native function gets the loop or a state of its library. | asked for at Shared, part 24, section 2 |
 | `Program.constants()` has to say in which class a constant stands, so that its name in the output can be `Math_PI`. | here part 1, section 6; asked for at the lane that writes the constants of a class |
 | `fs.ts` and `fs/promises.ts` can each have a native file. In the output the module of a native file has a flat name. | here part 6, section 8 |

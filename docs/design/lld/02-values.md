@@ -57,13 +57,15 @@ There is one struct or function for each closed instance, and no parameters of M
 ## 3. Classes and records
 
 - **Fields** have the written order in a class. In a record they have the order of `RecordLayout`, which is sorted by name.
-- **A record** is a struct like a class. One closed record type has one struct, whatever modules use it, and it stands in `tsonic_types.mojo`. Two records of the same type are therefore the same type in Mojo.
+- **A record** is a struct like a class. One closed record type has one struct, whatever modules use it, and it stands in `tsonic_types.mojo`. Two records of the same type are therefore the same type in Mojo. The structs of a class and of a record have no functions of the program except constructors: a method is a function of its module, whose first input is the object.
 - **An object of a `@reference` class** is in place too: it has one owner, a move carries it to the new place, and two loans refer to the same object if their addresses are equal. While a loan exists the object cannot move.
 - **A class without fields** has one byte, because otherwise two objects could have the same address.
-- **Construction.** A constructor of the program is an `__init__` of the struct, and its body assigns `self.x` one by one. Mojo follows which are filled, also if the constructor fails between two of them (P9). Outside of `__init__` Mojo refuses a struct whose fields are filled one by one. In core this happens only for a written record and for an object without a constructor, and there nothing stands between the writes. So `Begin`, its writes and `Complete` become one call of the constructor that takes every field by name: `Point(x=1, y=2)`.
-- **Several constructors.** Each is an instance with its own number. Mojo chooses an `__init__` by the types and the names of its inputs, and two of ours can have equal inputs in Mojo: two enums, or a loan and a copy of a number. So the first one is `__init__(out self, …)`, and every further one gets a first input that only names it: `__init__(out self, _: Which[1], …)`, called as `Point(Which[1](), …)`. `Which` has no fields and costs nothing. Two methods or static functions with one name are functions of the module with a number in their name, like every other pair of functions.
+- **Construction.** A constructor of the program is an `__init__` of the struct, and its body assigns `self.x` one by one. Mojo follows which are filled, also if the constructor fails between two of them (P9). Outside of `__init__` Mojo refuses a struct whose fields are filled one by one. In core this happens only for a written record and for an object without a constructor, and there nothing stands between the writes. So `Begin`, its writes and `Complete` become one call of the constructor that takes every field by name: `Point(x=1, y=2)`. `emit/literal` finds these groups. Core has computed all values before `Begin`, so nothing can come between them.
+- **Several constructors.** Each is an instance with its own number. Mojo chooses an `__init__` by the types and the names of its inputs, and two of ours can have equal inputs in Mojo: two enums, or a loan and a copy of a number. So the first one is `__init__(out self, …)`, and every further one gets a first input that only names it: `__init__(out self, which: Which[1], …)`, called as `Point(Which[1](), …)`. `Which` has no fields and costs nothing. Two methods or static functions with one name are functions of the module with a number in their name, like every other pair of functions.
 
-**A class that contains itself** is possible only through a `@reference` class, as in `class Node { next: Node | null }`. The field that closes the circle is a pointer to a block with one owner, called `Box`. `layout/box` finds the classes that would contain themselves in place, through fields, records, unions and arrays, and puts the pointer at every field of such a class that leads back. No other field has one. By hand it would be `OwnedPointer`, with the same block. `Optional` does not know that the pointer of a `Box` is never empty and would take 16 bytes (P9). So `Node | null` is a box whose pointer can be empty, with 8 bytes.
+- **A struct with loans** has parameters for their origins ([part 3](03-loans-and-releases.md#2-the-forms-of-a-loan)). A function of the program gets such an object with the wildcards. So a constructor names them too, `def __init__(out self: View_1[Read], …)`, and a hook that `release` calls gets the object through a pointer to this type.
+
+**A type that contains itself** does so through an arm of a union, as in `class Node { next: Node | null }`: without a union no such object could be made. So a type that can contain itself in place, through fields, records, arrays and unions, is in a block with one owner where it is an arm: `Box[T]` of `runtime/block`. `layout/box` finds these types. The rule is about the arm and not about the union, so a value keeps its form when its union gets wider. `Node | null` is `Optional[Box[Node]]` everywhere, in a field, a variable and a list, and a loan for change of it is a pointer like every other. By hand it would be `Optional[OwnedPointer[Node]]`, with the same block and the same 16 bytes (P9).
 
 ## 4. Absence and unions
 
@@ -71,14 +73,19 @@ There is one struct or function for each closed instance, and no parameters of M
 
 **Other unions.**
 
-    struct Union_1(Movable, not Deinitable):
-        var words: Array[UInt64, 3]      # the largest arm, aligned to 8 bytes
+    struct Union_1(Movable):
+        var words: Array[UInt64, unionwords[Rect, String]()]
         var tag: UInt32
+
+        def __init__(out self, parts: UnionParts[_]): …
+        def open(deinit self) -> UnionParts[…]: …
+        def lent(self) -> UnionLoan[Read]: …
+        def __deinit__(deinit self): …
 
 - **The tag** is 0 for absence. Otherwise it is a number that belongs to the type of the arm in the whole program, so it stays the same when a value goes into a wider union. `A | B` and `A | B | null` have one struct.
 - The tag is a `UInt32` for every union. The words are aligned to 8 bytes, so a smaller number would save nothing.
-- The runtime has functions for a pointer to an arm, for taking the arm out, and for giving up the storage.
-- `Widen` of an owned value moves the words and the tag into the struct of the destination, and from `T | null` it writes the tag of `T` or 0. After a test the destination can have fewer arms, also only `T | null`. If the form is the same, it is nothing. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-that-can-be-missing).
+- `UnionParts` of `runtime/arm` is a value on its way into a union: words and a tag. `armof(value, tag)` makes it from one arm, `maybearm` from `T | null`, `noarm` from `null`, and `open` from another union. The struct has one constructor, which takes it. `emit/variant` writes the struct, and `__deinit__` or `release` in it ends the arm that its tag names.
+- `Widen` of an owned value is `Union_2(armof(x^, 7))` or `Union_2(x^.open())`. After a test the destination can have fewer arms, also only `T | null`: `optionalof[T](x^.open(), 7)`. If the form is the same, it is nothing. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-that-can-be-missing).
 - A union of only numbers and truth values has the trait `ImplicitlyCopyable`, because its bits are the whole value.
 - **A test** is `x is not None` or a comparison of the tag. A test with several arms, such as `has<{ name: string }>(x)`, compares the tag with each of them, or with the first and the last if they follow each other.
 
@@ -112,9 +119,9 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | --- | --- |
 | `count` | `len(list)` |
 | `add`, `reserve` | `append`, `reserve` |
-| `insert(i, x)` | the check `i <= count`, then `insert`. If the check fails, `x` is released and nothing has moved. |
-| append of a `Slice<T>` | `reserve` once with the third input, the places that are still needed, then a copy of each element |
-| append of an owned list or array | the same `reserve`, then each element is moved. For a list without planned elements this is `extend` of Mojo. |
+| `insert(i, x)` | `insert`. Core has the check `i <= count` before it, with the release of `x`. |
+| append of a `Slice<T>` | `reserve` once for the slice and the second input, the number of single elements that still come, then a copy of each element |
+| append of an owned list or array | the same `reserve`, then each element is moved. |
 | a literal with `...`, such as `[a, ...b, c]` | an empty list or one of the first elements, then the operations above in the written order |
 | `pop` | `None` if it is empty, else `pop()` |
 | `remove(i)` | the check, then `pop(i)`, which moves the later elements down |
@@ -198,9 +205,10 @@ The specification allows a backend to leave out the check, or to store the offse
 | --- | --- |
 | numbers, truth values, positions without a text, loans for reading | the bits |
 | texts, `Shared`, `Weak`, `RegExp`, `Unknown` | the copy of Mojo or of the runtime, which counts |
-| class, record, union | a function `copied` of the struct, field by field |
+| class, record | the copy that Mojo makes from those of the fields |
+| union with a tag | the written copy of its struct: the arm that the tag names |
 
-A struct for which `copies` says yes has the trait `Copyable`, and its constructor for a copy calls `copied`. In Mojo this trait allows only the written copy, `x.copy()`, and not a silent one (P30). So a function of a library with `T: Copyable` takes the types that the language lets it copy, and no others. `ImplicitlyCopyable` is given only to loans for reading and to unions of numbers. So Mojo never copies without an operation in core, and refuses an output that would (P30).
+A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes its copy field by field; a union has a written one, which copies the arm that its tag names. In Mojo this trait allows only the written copy, `x.copy()`, and not a silent one (P30). So a function of a library with `T: Copyable` takes the types that the language lets it copy, and no others. `ImplicitlyCopyable` is given only to loans for reading and to unions of numbers. So Mojo never copies without an operation in core, and refuses an output that would (P30).
 
 ## 11. Constants
 

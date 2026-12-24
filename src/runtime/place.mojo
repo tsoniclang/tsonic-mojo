@@ -4,6 +4,8 @@ from std.memory import MaybeUninit
 
 comptime Read = ImmUnsafeAnyOrigin
 comptime Change = MutUnsafeAnyOrigin
+# The wildcard for a place inside something. With an exact origin Mojo refuses to move the owner later while another loan lives.
+comptime Around[mutable: Bool] = UnsafeAnyOrigin[mut=mutable]
 
 
 @always_inline
@@ -36,63 +38,6 @@ def lendmaybe[T: Movable](ref place: Optional[T]) -> Optional[Pointer[T, Read]]:
     if place is None:
         return None
     return lend(place.unsafe_value())
-
-
-struct UnionLoan[r: ImmOrigin](ImplicitlyCopyable, TrivialRegisterPassable):
-    """The loan for reading of any union: a pointer to the arm, or the bits of a number, and the tag of the arm."""
-
-    var word: UInt64
-    var tag: UInt32
-
-    @always_inline
-    def __init__(out self, word: UInt64, tag: UInt32):
-        self.word = word
-        self.tag = tag
-
-
-@always_inline
-def armloan[T: AnyType](loan: Pointer[T, Read], tag: UInt32) -> UnionLoan[Read]:
-    """The loan of an arm as the loan of a union."""
-    var pointer = loan
-    return UnionLoan[Read](Pointer(to=pointer).unsafe_bitcast[UInt64]()[], tag)
-
-
-@always_inline
-def armnumber[T: TrivialRegisterPassable](value: T, tag: UInt32) -> UnionLoan[Read]:
-    """The same for an arm that is a number or a truth value."""
-    var word: UInt64 = 0
-    Pointer(to=word).unsafe_bitcast[T]()[] = value
-    return UnionLoan[Read](word, tag)
-
-
-@always_inline
-def loanarm[T: AnyType](loan: UnionLoan[Read]) -> Pointer[T, Read]:
-    """The arm behind the loan, after a test."""
-    var word = loan.word
-    return Pointer(to=word).unsafe_bitcast[Pointer[T, Read]]()[]
-
-
-@always_inline
-def loannumber[T: TrivialRegisterPassable](loan: UnionLoan[Read]) -> T:
-    var word = loan.word
-    return Pointer(to=word).unsafe_bitcast[T]()[]
-
-
-@always_inline
-def unionarm[T: AnyType](ref words: Array[UInt64, _]) -> ref[words] T:
-    """An arm in the words of a stored union."""
-    return Pointer(to=words).unsafe_bitcast[T]()[]
-
-
-@always_inline
-def putarm[T: Movable](mut words: Array[UInt64, _], var value: T):
-    Pointer(to=words).unsafe_bitcast[T]().unsafe_write(value^)
-
-
-@always_inline
-def droparm[T: Movable & Deinitable](mut words: Array[UInt64, _]):
-    """The end of an arm that Mojo releases by itself."""
-    _ = takefrom(unionarm[T](words))
 
 
 @always_inline
@@ -157,8 +102,8 @@ struct Space[T: Movable](not Movable):
         self.value^.unsafe_forget()
 
     @always_inline
-    def at(ref self) -> ref[self] Self.T:
-        return self.value.unsafe_assume_init()
+    def at(ref self) -> ref[Around[origin_of(self).mut]] Self.T:
+        return Pointer(to=self.value.unsafe_assume_init()).unsafe_origin_cast[Around[origin_of(self).mut]]()[]
 
     @always_inline
     def fill(mut self, var value: Self.T):
@@ -213,32 +158,3 @@ def releasearray[T: Planned, count: Int](var value: Array[T, count]) raises T.Er
     forget(value^)
     if pending:
         raise pending.unsafe_take()
-
-
-struct WideLoan[r: ImmOrigin](ImplicitlyCopyable):
-    """The loan for reading of a union with an arm whose loan needs more than one word."""
-
-    var words: Array[UInt64, 3]
-    var tag: UInt32
-
-    def __init__(out self, tag: UInt32):
-        self.words = Array[UInt64, 3](fill=0)
-        self.tag = tag
-
-    def __init__(out self, *, copy: Self):
-        self.words = copy.words.copy()
-        self.tag = copy.tag
-
-
-@always_inline
-def widearm[T: ImplicitlyCopyable & Deinitable](loan: T, tag: UInt32) -> WideLoan[Read]:
-    """The loan of an arm as the loan of the union."""
-    var result = WideLoan[Read](tag)
-    Pointer(to=result.words).unsafe_bitcast[T]().unsafe_write(loan)
-    return result
-
-
-@always_inline
-def loanwide[T: ImplicitlyCopyable & Deinitable](loan: WideLoan[Read]) -> T:
-    """The loan of the arm that is there."""
-    return Pointer(to=loan.words).unsafe_bitcast[T]()[]

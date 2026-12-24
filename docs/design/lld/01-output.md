@@ -34,7 +34,8 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         words.ts              reserved words, identifiers in backticks, quoting
         writer.ts             the growing text with its indentation
       runtime/                modules that a program gets if it uses them
-        block.mojo            a block with one owner
+        arm.mojo              the words and the loans of a union with a tag
+        block.mojo            a block with one owner, and the list of a release by steps
         catalog.ts            the list of all functions and types of the runtime
         fault.mojo            the error of the language
         files.ts              the runtime files that the output uses
@@ -62,7 +63,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         unknown.mojo          values of a library without a type
         view.mojo             interface values
       layout/                 how values and loans are represented
-        box.ts                classes that contain themselves, and where the pointer is
+        box.ts                types that contain themselves, and which arm of a union is in a block
         class.ts              the struct of a class or a record: fields, traits
         constant.ts           where a constant is
         environment.ts        the environment of each closure: in the frame or in a block
@@ -70,10 +71,11 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         loan.ts               the form of each loan, and which types contain one
         release.ts            which types Mojo releases by itself
         shape.ts              the type of Mojo for a closed type
+        step.ts               which types are released by steps, and the number of each (not written yet)
         suspended.ts          whether the frame of a task or a sequence lies in place or in a block
         thread.ts             how the owners of a `Shared` are counted
         union.ts              tag, size and arms of a union
-        view.ts               the tables of interface values
+        view.ts               the classes behind each interface
       selection/              what is emitted, into which file, under which name
         diagnostic.ts         why a program cannot be emitted
         exports.ts            the functions that a caller of the output can use
@@ -94,6 +96,8 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         compute.ts            arithmetic, comparisons and tests as an operation
         constant.ts           constants in place and of a module
         control.ts            branches and loops
+        ending.ts             how one value ends: a call of its release (not written yet)
+        dispatch.ts           the functions that call what a function value or an interface value names (not written yet)
         expression.ts         short names for making rows of the tree
         fault.ts              whether an operation can fail
         flags.ts              owners that are there only on some ways
@@ -104,6 +108,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         library.ts            calls of a Mojo library with their conversions
         link.ts               names from other modules, and the imports they need
         list.ts               operations of lists and slices
+        literal.ts            objects that are written with all fields at once (not written yet)
         map.ts                operations of maps and sets
         module.ts             one output module
         number.ts             arithmetic, comparison, conversion and their checks
@@ -113,13 +118,14 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         pattern.ts            operations of patterns
         place.ts              a place as an expression of Mojo
         plan.ts               the releases of a body that do something, and which slot needs a flag
-        release.ts            lists of releases, the release function of a type
+        release.ts            the lists of releases of a body
         resume.ts             the way back to a point of suspension
         scope.ts              which releases belong to each way out
         shared.ts             `Shared`, `Weak`, `Atomic`, `Mutex`
         source.ts             the body that is translated, with the answers about its slots
         space.ts              slots whose owner Mojo cannot follow, and how they are declared
-        struct.ts             the struct of a class, a record or a union with its functions
+        step.ts               the steps of a release of any depth (not written yet)
+        struct.ts             the struct of a class or a record with its functions
         suspend.ts            the frame of a task or a sequence
         text.ts               texts from parts, operations on texts
         transfer.ts           moves, copies, loans, stores
@@ -127,6 +133,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         union.ts              tests of an arm, a value in a wider union
         unknown.ts            operations of `Unknown`
         variable.ts           where the variable of each slot is declared
+        variant.ts            the struct of a union with a tag (not written yet)
         view.ts               interface values
       project/                from modules to files
         emission.ts           the order of the steps, and the result
@@ -230,7 +237,7 @@ An answer that is the same for every backend is given by the shared compiler. No
 | which temporaries can be written at their use, and which operations are left out | `lateNesting`, `spares` | `emit/source` |
 | what lives across a suspension | `live` | `emit/suspend` |
 | from where a loan can come and what is done through it | `LoanFlow` | `layout/loan` |
-| functions behind an interface | `delivery`, `interfaceLayout` | `layout/view` |
+| functions behind an interface | `delivery`, `interfaceLayout` | `layout/view`, `emit/dispatch` |
 | whether an environment or an object stays in the function that makes it | `Stays` | `layout/environment` |
 | who made a task or a sequence, and whether its frame lies in that of the caller | `Frames` | `layout/suspended` |
 | who reaches the start of a task, or a constant that the loop keeps | `Callers` | `emit/call` |
@@ -241,7 +248,7 @@ An answer that is the same for every backend is given by the shared compiler. No
 | constants of a module and their names, every constant value | `moduleConstants`, `constants` | `selection/names`, `emit/constant` |
 | places in the source | `site`, `position` | `selection/diagnostic`, `emit/fault` |
 
-`Releasing`, `Stays`, `Frames`, `Callers` and `SharedOwners` are described in part 24 of the specification. Which piece of work waits for which of them is in [work.md](../../work.md#4-wishes-for-the-shared-compiler).
+`Releasing`, `Stays`, `Frames`, `Callers` and `SharedOwners` are described in part 24 of the specification.
 
 ## 4. Tree
 

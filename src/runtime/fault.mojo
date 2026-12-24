@@ -78,6 +78,11 @@ def missing(name: StaticString) -> Never:
     abort(String("not written yet: ") + name)
 
 
+def wrongarm() -> Never:
+    """A union has an arm that its type does not have. Nothing of the arm was read."""
+    abort("A defect of the compiler: a union without this arm")
+
+
 def report(failure: Failure):
     """The end of a program whose error nobody caught."""
     print("Error:", failure.text, file=stderr)

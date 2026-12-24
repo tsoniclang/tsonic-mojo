@@ -9,8 +9,8 @@ import { kindGuard, kindList, kindShared } from "@types/domains";
 import { ownedPassing, type PassingMode, readPassing, type TypeId } from "@types/type-rows";
 import { fieldAt } from "../layout/class.js";
 import { loanFunction, type LoanForm, loanForm, loanInterface, loanMaybe, loanPointer, loanUnion, loanValue, loanWide } from "../layout/loan.js";
-import { armTag, onlyArm, scalar } from "../layout/union.js";
-import { runtimeFunctionLoan, runtimeLend, runtimeLendmaybe, runtimeLoanarm, runtimeLoannumber, runtimeLoanwide, type RuntimeName,
+import { armTag, onlyArm } from "../layout/union.js";
+import { runtimeFunctionLoan, runtimeLend, runtimeLendmaybe, runtimeLoanarm, runtimeLoanwide, type RuntimeName,
     runtimeSharedvalue, runtimeUnionarm, runtimeViewLoan } from "../runtime/catalog.js";
 import { Choice, Specialize } from "../tree/expression.js";
 import { intrinsicInt } from "../tree/intrinsic.js";
@@ -139,19 +139,12 @@ function arm(link: mut<Link>, spot: Spot, type: TypeId): Spot {
         const words = member(link.tree, spot.value, "words");
         return new Spot(applied(link, runtimeUnionarm, inside, words), type, ownedPassing);
     }
-    if (scalar(link.program.types.kind(type))) {
-        if (only) return new Spot(method0(link.tree, spot.value, "unsafe_value"), type, readPassing);
-        const inside = valueType(link, type);
-        const value = applied(link, form.same(loanWide) ? runtimeLoanwide : runtimeLoannumber, inside, spot.value);
-        return new Spot(value, type, readPassing);
-    }
     const pointer = !loanForm(link.program, type, false).whole;
     let value = spot.value;
     if (only) value = method0(link.tree, value, "unsafe_value");
     else {
-        const wide = form.same(loanWide);
-        const inside = wide ? loanType(link, type, false) : valueType(link, type);
-        value = applied(link, wide ? runtimeLoanwide : runtimeLoanarm, inside, value);
+        const inside = loanType(link, type, false);
+        value = applied(link, form.same(loanWide) ? runtimeLoanwide : runtimeLoanarm, inside, value);
     }
     return new Spot(pointer ? load(link.tree, value, false) : value, type, readPassing);
 }

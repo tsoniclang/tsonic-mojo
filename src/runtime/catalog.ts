@@ -27,6 +27,7 @@ class RuntimeName implements ImplicitlyCopyable {
 export type { RuntimeFile, RuntimeName };
 
 const faultFile = new RuntimeFile("fault");
+const armFile = new RuntimeFile("arm");
 const numberFile = new RuntimeFile("number");
 const numberTextFile = new RuntimeFile("number_text");
 const textFile = new RuntimeFile("text");
@@ -49,6 +50,30 @@ const patternFile = new RuntimeFile("pattern");
 export const runtimeFailure = new RuntimeName(faultFile, "Failure", true, false);
 export const runtimeBounds = new RuntimeName(faultFile, "bounds", true, true);
 export const runtimeReport = new RuntimeName(faultFile, "report", true, false);
+
+export const runtimeUnionwords = new RuntimeName(armFile, "unionwords", true, false);
+export const runtimeUnionParts = new RuntimeName(armFile, "UnionParts", true, false);
+export const runtimeNoarm = new RuntimeName(armFile, "noarm", true, false);
+export const runtimeArmof = new RuntimeName(armFile, "armof", true, false);
+export const runtimeMaybearm = new RuntimeName(armFile, "maybearm", true, false);
+export const runtimePartsof = new RuntimeName(armFile, "partsof", true, false);
+export const runtimeWordsin = new RuntimeName(armFile, "wordsin", true, false);
+export const runtimeOptionalof = new RuntimeName(armFile, "optionalof", true, false);
+export const runtimeUnionarm = new RuntimeName(armFile, "unionarm", true, false);
+export const runtimePutarm = new RuntimeName(armFile, "putarm", true, false);
+export const runtimeTakearm = new RuntimeName(armFile, "takearm", true, false);
+export const runtimeDroparm = new RuntimeName(armFile, "droparm", true, false);
+export const runtimeUnionLoan = new RuntimeName(armFile, "UnionLoan", true, false);
+export const runtimeArmloan = new RuntimeName(armFile, "armloan", true, false);
+export const runtimeLoanarm = new RuntimeName(armFile, "loanarm", true, false);
+export const runtimeMaybeloan = new RuntimeName(armFile, "maybeloan", true, false);
+export const runtimeLoanmaybe = new RuntimeName(armFile, "loanmaybe", true, false);
+export const runtimeWideLoan = new RuntimeName(armFile, "WideLoan", true, false);
+export const runtimeWidearm = new RuntimeName(armFile, "widearm", true, false);
+export const runtimeLoanwide = new RuntimeName(armFile, "loanwide", true, false);
+export const runtimeMaybewide = new RuntimeName(armFile, "maybewide", true, false);
+export const runtimeWidemaybe = new RuntimeName(armFile, "widemaybe", true, false);
+export const runtimeNarrowloan = new RuntimeName(armFile, "narrowloan", true, false);
 
 export const runtimeNan32 = new RuntimeName(numberFile, "nan32", true, false);
 export const runtimeNan64 = new RuntimeName(numberFile, "nan64", true, false);
@@ -118,24 +143,20 @@ export const runtimePreviousplace = new RuntimeName(positionFile, "previousplace
 export const runtimeCodeatplace = new RuntimeName(positionFile, "codeatplace", true, false);
 
 export const runtimeAddress = new RuntimeName(blockFile, "Address", true, false);
-export const runtimeMakeblock = new RuntimeName(blockFile, "makeblock", true, false);
-export const runtimeFreeblock = new RuntimeName(blockFile, "freeblock", true, false);
+export const runtimeBlockAddress = new RuntimeName(blockFile, "address", true, false);
 export const runtimeBox = new RuntimeName(blockFile, "Box", true, false);
 export const runtimeReleases = new RuntimeName(blockFile, "Releases", true, false);
+export const runtimeStepbox = new RuntimeName(blockFile, "stepbox", true, false);
+export const runtimeStepmaybe = new RuntimeName(blockFile, "stepmaybe", true, false);
+export const runtimeStepmaybebox = new RuntimeName(blockFile, "stepmaybebox", true, false);
+export const runtimeSteplist = new RuntimeName(blockFile, "steplist", true, false);
+export const runtimeSteparray = new RuntimeName(blockFile, "steparray", true, false);
 
 export const runtimeLend = new RuntimeName(placeFile, "lend", true, false);
 export const runtimeLendmut = new RuntimeName(placeFile, "lendmut", true, false);
 export const runtimeLendstate = new RuntimeName(placeFile, "lendstate", true, false);
 export const runtimeWeaken = new RuntimeName(placeFile, "weaken", true, false);
 export const runtimeLendmaybe = new RuntimeName(placeFile, "lendmaybe", true, false);
-export const runtimeUnionLoan = new RuntimeName(placeFile, "UnionLoan", true, false);
-export const runtimeArmloan = new RuntimeName(placeFile, "armloan", true, false);
-export const runtimeArmnumber = new RuntimeName(placeFile, "armnumber", true, false);
-export const runtimeLoanarm = new RuntimeName(placeFile, "loanarm", true, false);
-export const runtimeLoannumber = new RuntimeName(placeFile, "loannumber", true, false);
-export const runtimeUnionarm = new RuntimeName(placeFile, "unionarm", true, false);
-export const runtimePutarm = new RuntimeName(placeFile, "putarm", true, false);
-export const runtimeDroparm = new RuntimeName(placeFile, "droparm", true, false);
 export const runtimeTakefrom = new RuntimeName(placeFile, "takefrom", true, false);
 export const runtimeFillplace = new RuntimeName(placeFile, "fillplace", true, false);
 export const runtimeExchangeplace = new RuntimeName(placeFile, "exchangeplace", true, false);
@@ -148,9 +169,6 @@ export const runtimePlanned = new RuntimeName(placeFile, "Planned", true, false)
 export const runtimeReleasemaybe = new RuntimeName(placeFile, "releasemaybe", true, false);
 export const runtimeReleaselist = new RuntimeName(placeFile, "releaselist", true, false);
 export const runtimeReleasearray = new RuntimeName(placeFile, "releasearray", true, false);
-export const runtimeWideLoan = new RuntimeName(placeFile, "WideLoan", true, false);
-export const runtimeWidearm = new RuntimeName(placeFile, "widearm", true, false);
-export const runtimeLoanwide = new RuntimeName(placeFile, "loanwide", true, false);
 
 export const runtimePoplast = new RuntimeName(listFile, "poplast", true, false);
 export const runtimeRemoveat = new RuntimeName(listFile, "removeat", true, true);
@@ -248,11 +266,12 @@ export const runtimeNamedend = new RuntimeName(patternFile, "namedend", false, t
 
 // All files that a file imports, directly or through others, with a blank between them. A test compares this with the files.
 export function filesFor(file: RuntimeFile): string {
+    if (file.same(armFile)) return "fault place";
     if (file.same(numberFile)) return "fault";
     if (file.same(numberTextFile)) return "fault";
     if (file.same(textFile)) return "fault";
     if (file.same(positionFile)) return "fault text";
-    if (file.same(blockFile)) return "fault";
+    if (file.same(blockFile)) return "fault place";
     if (file.same(listFile)) return "fault place";
     if (file.same(sliceFile)) return "fault place";
     if (file.same(mapFile)) return "fault place";
