@@ -2,7 +2,7 @@ import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { type Kind, kindArray, kindAsyncSequence, kindAtomic, kindCallable, kindGuard, kindInterface, kindList, kindMap, kindMutex, kindSequence,
-    kindSet, kindShared, kindSlice, kindTask, kindUnion, kindWeak } from "@types/domains";
+    kindSet, kindShared, kindSlice, kindTask, kindVoid, kindWeak } from "@types/domains";
 import type { PassingMode, TypeId } from "@types/type-rows";
 import { ownStruct } from "../layout/class.js";
 import { foreign } from "../layout/release.js";
@@ -10,7 +10,7 @@ import { loanForm, loanFunction, loanInterface, loanMaybe, loanUnion, loanValue,
 import { typeName } from "../layout/shape.js";
 import { onlyArm } from "../layout/union.js";
 import { RuntimeName, runtimeAsyncSequence, runtimeFailure, runtimeFunction, runtimeFunctionLoan, runtimeGuard, runtimeHead, runtimeLoop,
-    runtimeMutex, runtimeOrderedMap, runtimePresent, runtimeSequence, runtimeShared, runtimeUnionLoan, runtimeView, runtimeViewLoan, runtimeWeak,
+    runtimeMutex, runtimeOrderedMap, runtimePresent, runtimeSequence, runtimeShared, runtimeSpace, runtimeUnionLoan, runtimeView, runtimeViewLoan, runtimeWeak,
     runtimeWideLoan } from "../runtime/catalog.js";
 import { intrinsicArray, intrinsicChange, intrinsicList, intrinsicNoneType, intrinsicOptional, intrinsicPointer, intrinsicRead,
     intrinsicSpan } from "../tree/intrinsic.js";
@@ -49,6 +49,9 @@ function runtime2(link: mut<Link>, name: RuntimeName, first: Id<Type>, second: I
     return typeOf2(link, binding, first, second);
 }
 
+// The type of a variable that is empty on some ways.
+export function spaceType(link: mut<Link>, inside: Id<Type>): Id<Type> { return runtime1(link, runtimeSpace, inside); }
+
 // The origin of a loan: the wildcard, and in a struct its parameter.
 export function origin(link: mut<Link>, change: boolean): Id<Type> {
     if (link.inside) return link.plain(change ? originChange : originRead);
@@ -70,8 +73,14 @@ export function changesLoans(link: Link, type: TypeId): boolean { return link.la
 function structType(link: mut<Link>, type: TypeId): Id<Type> {
     const binding = link.struct(type);
     let inputs = new IdList<Type>();
-    if (readsLoans(link, type)) inputs.append(origin(link, false));
-    if (changesLoans(link, type)) inputs.append(origin(link, true));
+    if (readsLoans(link, type)) {
+        const reads = origin(link, false);
+        inputs.append(reads);
+    }
+    if (changesLoans(link, type)) {
+        const changes = origin(link, true);
+        inputs.append(changes);
+    }
     const run = link.tree.types.run(inputs);
     return link.tree.types.add(new Type(binding, run));
 }
@@ -114,21 +123,24 @@ function container(link: mut<Link>, type: TypeId, kind: Kind): Id<Type> {
         return link.plain(intrinsicNoneType);
     }
     if (kind.same(kindArray)) return arrayType(link, type);
-    const inside = valueType(link, link.program.types.argument(type, 0));
+    const first = link.program.types.argument(type, 0);
+    const inside = valueType(link, first);
     if (kind.same(kindList)) return typeOf1(link, intrinsicList, inside);
     if (kind.same(kindMap)) {
-        const value = valueType(link, link.program.types.argument(type, 1));
+        const second = link.program.types.argument(type, 1);
+        const value = valueType(link, second);
         return runtime2(link, runtimeOrderedMap, inside, value);
     }
     if (kind.same(kindSet)) {
         const value = link.runtimeType(runtimePresent);
         return runtime2(link, runtimeOrderedMap, inside, value);
     }
-    return resource(link, link.program.types.argument(type, 0), kind, inside);
+    return resource(link, first, kind, inside);
 }
 
 function arrayType(link: mut<Link>, type: TypeId): Id<Type> {
-    const inside = valueType(link, link.program.types.argument(type, 0));
+    const element = link.program.types.argument(type, 0);
+    const inside = valueType(link, element);
     const size = link.program.types.size(link.program.types.extent(type));
     if (size === null) throw new Error("An array without a number of elements");
     const count = link.plain(new CountName(size));
@@ -137,7 +149,8 @@ function arrayType(link: mut<Link>, type: TypeId): Id<Type> {
 
 function resource(link: mut<Link>, payload: TypeId, kind: Kind, inside: Id<Type>): Id<Type> {
     if (kind.same(kindShared) || kind.same(kindWeak)) {
-        const atomic = link.plain(new TruthName(link.layout.threads.atomic(payload)));
+        const crosses = link.layout.threads.atomic(payload);
+        const atomic = link.plain(new TruthName(crosses));
         return runtime2(link, kind.same(kindShared) ? runtimeShared : runtimeWeak, inside, atomic);
     }
     if (kind.same(kindAtomic)) {
@@ -156,7 +169,8 @@ function resource(link: mut<Link>, payload: TypeId, kind: Kind, inside: Id<Type>
 
 // An interface value or a loan of one. The table is a struct of its own for each interface.
 function tableType(link: mut<Link>, type: TypeId, name: RuntimeName): Id<Type> {
-    const table = link.plain(link.struct(type));
+    const binding = link.struct(type);
+    const table = link.plain(binding);
     const from = origin(link, false);
     return runtime2(link, name, table, from);
 }
@@ -181,7 +195,8 @@ function lent(link: mut<Link>, type: TypeId, change: boolean): Id<Type> {
     if (form.same(loanInterface)) return tableType(link, type, runtimeViewLoan);
     const from = origin(link, change);
     if (form.same(loanView)) {
-        const element = valueType(link, link.program.types.argument(type, 0));
+        const item = link.program.types.argument(type, 0);
+        const element = valueType(link, item);
         return typeOf2(link, intrinsicSpan, element, from);
     }
     const arm = onlyArm(link.program, type);
@@ -220,27 +235,32 @@ export function loopInput(link: mut<Link>): SignatureInput { return new Signatur
 export function functionType(link: mut<Link>, type: TypeId): Id<Type> {
     const head = link.runtimeType(runtimeHead);
     let inputs = new IdList<SignatureInput>();
+    const all = link.inside;
+    // The code has the wildcards, wherever the value is.
+    link.inside = false;
     const from = link.plain(intrinsicRead);
     const object = typeOf2(link, intrinsicPointer, head, from);
     appendInput(link, inputs, new SignatureInput(conventionRead, object));
-    appendInput(link, inputs, loopInput(link));
-    // The code has the wildcards, wherever the value is.
-    const inside = link.inside;
-    link.inside = false;
+    const loop = loopInput(link);
+    appendInput(link, inputs, loop);
     for (let position: uint32 = 0; position < link.program.types.parameterCount(type); position += 1) {
         const input = link.program.types.input(type, position);
-        appendInput(link, inputs, inputForm(link, input.type, input.access));
+        const form = inputForm(link, input.type, input.access);
+        appendInput(link, inputs, form);
     }
-    const content = link.program.types.resultBinding(type).access;
-    const result = resultType(link, link.program.types.resultType(type), content.owned(), content.mutable());
+    const access = link.program.types.resultBinding(type).access;
+    const given = link.program.types.resultType(type);
+    const owned = access.value();
+    const change = access.mutable();
+    const result = resultType(link, given, owned, change);
     const error = link.runtimeType(runtimeFailure);
-    link.inside = inside;
+    link.inside = all;
     const run = link.tree.signatures.run(inputs);
     return link.plain(new Signature(run, new Outcome(result, error)));
 }
 
 // Null for a function that gives nothing.
 export function resultType(link: mut<Link>, type: TypeId, owned: boolean, change: boolean): Id<Type> | null {
-    if (link.program.types.kind(type).produces()) return null;
+    if (link.program.types.kind(type).same(kindVoid)) return null;
     return owned ? valueType(link, type) : loanType(link, type, change);
 }

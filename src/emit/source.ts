@@ -1,10 +1,11 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Body, BodyRows } from "@core/body";
+import { Begin } from "@core/build";
 import { resultOf } from "@core/inputs";
 import type { OperationId, OperationRow } from "@core/operation";
 import { FieldStep, type Place, type PlaceId, TargetStep } from "@core/place";
-import { InputSlot, type Slot, type SlotId, SlotUse, temporarySlot } from "@core/slot";
+import { InputSlot, isResult, type Slot, type SlotId, SlotUse, temporarySlot } from "@core/slot";
 import { Borrow, Pin } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
@@ -22,6 +23,11 @@ export class Source {
     readonly program: borrow<Program, program>;
     readonly layout: borrow<Layout, layout>;
     readonly code: borrow<Verified, code>;
+    // The number of the body in `BodyList`, and whether the loop of the thread is its first input.
+    readonly body: uint32;
+    readonly looped: boolean;
+    // The object that a constructor makes, or null.
+    readonly object: SlotId | null;
     private readonly nesting: Nesting;
     // One more than the place that a loan only names, or zero.
     private names: Uint32Vector;
@@ -30,11 +36,14 @@ export class Source {
     // Results of a `Pin`. They hold nothing.
     private pins: Uint32Vector;
 
-    constructor(program: Program, layout: Layout, code: Verified) {
+    constructor(program: Program, layout: Layout, code: Verified, body: uint32) {
         const count = code.body.rows.slots.count();
         this.program = program;
         this.layout = layout;
         this.code = code;
+        this.body = body;
+        this.looped = layout.looped(body);
+        this.object = constructed(code.body);
         this.nesting = lateNesting(layout.contents, code);
         this.names = zeros(count);
         this.kept = zeros(count);
@@ -89,6 +98,15 @@ export class Source {
 
     pin(id: SlotId): boolean { return this.pins.at(id.position) !== 0; }
     completes(id: OperationId): boolean { return this.code.facts.operations.at(id).completes; }
+}
+
+// A constructor begins the object that it gives.
+export function constructed(body: Body): SlotId | null {
+    for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
+        const operation = body.rows.operations.at(new Id<OperationRow>(position)).operation;
+        if (is<Begin>(operation) && isResult(body.rows.slots.at(operation.result))) return operation.result;
+    }
+    return null;
 }
 
 function resultCounts(body: Body): Uint32Vector {

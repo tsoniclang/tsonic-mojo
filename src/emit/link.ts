@@ -152,7 +152,8 @@ export class Link {
 
     // Something of Mojo's own library.
     library(this: mut<Link>, module: string, name: string): Id<Binding> {
-        const position = this.libraryNames.intern(concat(concat(module, "."), name));
+        const full = concat(concat(module, "."), name);
+        const position = this.libraryNames.intern(full);
         if (position === null) throw new Error("Too many names of a library");
         if (position < this.libraryBindings.count()) return this.libraryBindings.at(position);
         const binding = this.use(module, name, name);
@@ -180,13 +181,20 @@ export class Link {
 
     // The type of the output for a type of the program in one of its forms, or null if it was not made yet.
     knownType(id: TypeId, form: uint32): Id<Type> | null {
-        const known = this.types.at(this.spot(id, form));
+        const spot = this.spot(id, form);
+        const known = this.types.at(spot);
         return known === 0 ? null : new Id<Type>(known - 1);
     }
 
-    setType(this: mut<Link>, id: TypeId, form: uint32, type: Id<Type>): void { this.types.replace(this.spot(id, form), type.position + 1); }
+    setType(this: mut<Link>, id: TypeId, form: uint32, type: Id<Type>): void {
+        const spot = this.spot(id, form);
+        this.types.replace(spot, type.position + 1);
+    }
 
-    private spot(id: TypeId, form: uint32): uint32 { return id.position * typeForms + form + (this.inside ? 3 : 0); }
+    private spot(id: TypeId, form: uint32): uint32 {
+        const first = id.position * typeForms + form;
+        return this.inside ? first + 3 : first;
+    }
 
     runtimeType(this: mut<Link>, name: RuntimeName): Id<Type> {
         const binding = this.runtime(name);

@@ -37,7 +37,8 @@ export class OutputNames {
         }
         for (let position: uint32 = 0; position < program.rows.moduleConstants.count(); position += 1) {
             const row = program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position));
-            appendRow<string | null>(this.constants, reach.constants.at(position) === 0 ? null : names.free(row.module.position, constantName(program, row)));
+            const wanted = constantName(program, row);
+            appendRow<string | null>(this.constants, reach.constants.at(position) === 0 ? null : names.free(row.module.position, wanted));
         }
     }
 

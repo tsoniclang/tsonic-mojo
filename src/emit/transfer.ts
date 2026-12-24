@@ -1,20 +1,20 @@
 import { Id } from "@base/id";
+import { IdList } from "@base/id-list";
 import type { Slot } from "@core/slot";
 import { Borrow, Copy, Move, type Transfer, Write } from "@core/transfer";
-import { type ImplicitlyCopyable, is, type mut } from "@platform/core";
-import { kindNominal, kindRecord, kindString, kindPosition } from "@types/domains";
-import type { TypeId } from "@types/type-rows";
+import { is, type mut, type uint32 } from "@platform/core";
+import { kindPosition, kindString } from "@types/domains";
+import { ownedPassing, type TypeId } from "@types/type-rows";
 import { plainType } from "../layout/shape.js";
-import { onlyArm } from "../layout/union.js";
-import { runtimeTakefrom, runtimeTakeOption } from "../runtime/catalog.js";
+import { runtimeFillplace, runtimeTakefrom } from "../runtime/catalog.js";
 import { type Expression, Load, Member, Reference } from "../tree/expression.js";
-import { receiver } from "../tree/expression.js";
+import { Assign, Evaluate, Protect, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
-import { type ExpressionId, method0, take } from "./expression.js";
+import { type ExpressionId, method0, method1, take } from "./expression.js";
 import { type Frame, holding, literal, Result } from "./frame.js";
 import type { Link } from "./link.js";
 import { assign, give, heldAs, taken } from "./operand.js";
-import { lentSpot, placeSpot, runtimeCall, type Spot } from "./place.js";
+import { lentSpot, placeSpot, runtimeCall, runtimeCall2, type Spot } from "./place.js";
 import type { Source } from "./source.js";
 import { contentType } from "./typing.js";
 import type { Variables } from "./variable.js";
@@ -107,4 +107,31 @@ function copy(frame: mut<Frame>, source: Source, variables: Variables, operation
     const value = spare || !spot.content.owned() ? spot.value : copied(frame.link, spot.type, spot.value);
     const late = frame.late && value.same(spot.value);
     give(frame, source, variables, operation.result, new Result(value, late));
+}
+
+// Replaces an owner with a planned release: the new value, the release of the old one, the store. If the release can fail, the
+// store runs all the same.
+export function replace(frame: mut<Frame>, source: Source, operation: Write, released: IdList<Statement>, throws: boolean): void {
+    const row = source.place(operation.place);
+    const type = contentType(frame.link, row.type, ownedPassing);
+    const given = taken(frame, source, operation.value);
+    const kept = frame.keep(given, type);
+    const value = take(frame.link.tree, kept);
+    const root = row.root;
+    const space = is<Id<Slot>>(root) && row.steps.count === 0 ? frame.space(root) : null;
+    let store: Statement = new Evaluate(value, false);
+    if (space !== null) store = new Evaluate(method1(frame.link.tree, space, "fill", value), true);
+    else {
+        const target = placeSpot(frame, source, operation.place);
+        store = followed(frame.link.tree, target.value) ? new Assign(target.value, value) : new Evaluate(runtimeCall2(frame.link, runtimeFillplace, target.value, value), true);
+    }
+    if (!throws) {
+        for (let position: uint32 = 0; position < released.count(); position += 1) frame.include(released.at(position));
+        return frame.statement(store);
+    }
+    let last = new IdList<Statement>();
+    last.append(frame.link.tree.addStatement(store));
+    const body = frame.link.tree.block(released);
+    const end = frame.link.tree.block(last);
+    frame.statement(new Protect(body, null, end));
 }

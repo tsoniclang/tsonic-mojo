@@ -17,7 +17,7 @@ import { intrinsicInt } from "../tree/intrinsic.js";
 import { operatorEqual } from "../tree/operator.js";
 import type { Type } from "../tree/type.js";
 import { constantValue } from "./constant.js";
-import { binary, type ExpressionId, integer, invoke1, load, member, method0, method1, reference } from "./expression.js";
+import { binary, type ExpressionId, integer, invoke1, invoke2, load, member, method0, method1, reference } from "./expression.js";
 import { type Frame, literal } from "./frame.js";
 import type { Link } from "./link.js";
 import type { Source } from "./source.js";
@@ -51,6 +51,12 @@ export function runtimeCall(link: mut<Link>, name: RuntimeName, input: Expressio
     const binding = link.runtime(name);
     const callee = reference(link.tree, binding);
     return invoke1(link.tree, callee, input);
+}
+
+export function runtimeCall2(link: mut<Link>, name: RuntimeName, first: ExpressionId, second: ExpressionId): ExpressionId {
+    const binding = link.runtime(name);
+    const callee = reference(link.tree, binding);
+    return invoke2(link.tree, callee, first, second);
 }
 
 // What is in a slot.

@@ -1,0 +1,75 @@
+import { IdList } from "@base/id-list";
+import { Error, move, type mut, type owned, type uint32 } from "@platform/core";
+import { Binding } from "../tree/binding.js";
+import { Assign, type Statement, Variable } from "../tree/statement.js";
+import { branch, choice } from "./control.js";
+import { type ExpressionId, reference } from "./expression.js";
+import { behind, type Frame, holding, literal, Open } from "./frame.js";
+import { typedAs } from "./number.js";
+
+// A block that is complete: its statements, the value that a branch ends with, and how many expressions are inside each other
+// in it.
+export class Part {
+    statements: IdList<Statement>;
+    readonly value: Open | null;
+    readonly height: uint32;
+
+    constructor(statements: owned<IdList<Statement>>, value: Open | null, height: uint32) {
+        this.statements = move(statements);
+        this.value = value;
+        this.height = height;
+    }
+}
+
+// The block that ends here.
+export function ended(frame: mut<Frame>): Part {
+    const value = frame.pending() === 0 ? null : frame.pop();
+    const height = frame.height;
+    const statements = frame.leave();
+    return new Part(move(statements), value, height);
+}
+
+function goOn(frame: mut<Frame>, part: owned<Part>): void {
+    for (let position: uint32 = 0; position < part.statements.count(); position += 1) frame.include(part.statements.at(position));
+    const value = part.value;
+    if (value !== null) frame.push(value);
+}
+
+// A branch with the values of its sides. If only one side has a value, the other one leaves, and this one goes on without a block.
+export function merge(frame: mut<Frame>, test: ExpressionId, before: uint32, yes: owned<Part>, no: owned<Part>): void {
+    const first = yes.value;
+    const second = no.value;
+    if (first === null && second === null) return branch(frame, test, yes.statements, no.statements);
+    frame.height = before > yes.height ? before : yes.height;
+    if (no.height > frame.height) frame.height = no.height;
+    if (first !== null && second !== null) return join(frame, test, move(yes), move(no));
+    const nothing = new IdList<Statement>();
+    if (first === null) {
+        branch(frame, test, yes.statements, nothing);
+        return goOn(frame, move(no));
+    }
+    branch(frame, test, nothing, no.statements);
+    goOn(frame, move(yes));
+}
+
+// The value of a branch with statements gets a variable.
+function join(frame: mut<Frame>, test: ExpressionId, yes: owned<Part>, no: owned<Part>): void {
+    const first = yes.value;
+    const second = no.value;
+    if (first === null || second === null) throw new Error("A side of a branch has no value");
+    const left = holding(frame.link, first.value, first.held);
+    const right = holding(frame.link, second.value, first.held);
+    if (yes.statements.count() === 0 && no.statements.count() === 0) {
+        const both = literal(frame.link.tree, left) && literal(frame.link.tree, right);
+        const typed = both ? typedAs(frame.link, first.type, left) : left;
+        const value = choice(frame.link.tree, test, typed, right);
+        return frame.push(new Open(behind(frame.link.tree, value, first.held), first.type, first.held, false));
+    }
+    const binding = frame.link.tree.bindings.add(new Binding(null));
+    frame.statement(new Variable(binding, first.type, null));
+    const target = reference(frame.link.tree, binding);
+    yes.statements.append(frame.link.tree.addStatement(new Assign(target, left)));
+    no.statements.append(frame.link.tree.addStatement(new Assign(target, right)));
+    branch(frame, test, yes.statements, no.statements);
+    frame.push(new Open(behind(frame.link.tree, target, first.held), first.type, first.held, true));
+}

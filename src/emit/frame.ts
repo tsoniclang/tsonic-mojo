@@ -69,7 +69,7 @@ export function literal(tree: Tree, value: ExpressionId): boolean {
 }
 
 // The place behind a name with a pointer, or the name.
-function behind(tree: mut<Tree>, name: ExpressionId, held: Held): ExpressionId {
+export function behind(tree: mut<Tree>, name: ExpressionId, held: Held): ExpressionId {
     return held.same(heldValue) ? name : load(tree, name, held.same(heldChange));
 }
 
@@ -146,7 +146,8 @@ export class Frame {
     // The `Space` of a slot, or null.
     space(this: mut<Frame>, slot: SlotId): ExpressionId | null {
         const binding = this.spaces.at(slot.position);
-        return binding === 0 ? null : reference(this.link.tree, new Id<Binding>(binding - 1));
+        if (binding === 0) return null;
+        return reference(this.link.tree, new Id<Binding>(binding - 1));
     }
 
     variable(slot: SlotId): ExpressionId {
@@ -275,7 +276,8 @@ export class Frame {
 
     leave(this: mut<Frame>): IdList<Statement> {
         if (this.pending() !== 0 && !this.link.refused()) throw new Error("A value that nothing uses");
-        this.truncate(this.base());
+        const base = this.base();
+        this.truncate(base);
         this.bases.pop();
         const start = this.starts.pop();
         return this.cut(start);
