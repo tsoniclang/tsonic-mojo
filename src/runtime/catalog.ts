@@ -223,7 +223,6 @@ export const runtimeFirstpart = new RuntimeName(sliceFile, "firstpart", true, fa
 export const runtimeSecondpart = new RuntimeName(sliceFile, "secondpart", true, false);
 export const runtimeExchangeat = new RuntimeName(sliceFile, "exchangeat", true, true);
 
-export const runtimeValueof = new RuntimeName(mapFile, "valueof", true, false);
 export const runtimeNothingleft = new RuntimeName(mapFile, "nothingleft", true, false);
 export const runtimeOrderedMap = new RuntimeName(mapFile, "OrderedMap", true, false);
 export const runtimeNeedentry = new RuntimeName(mapFile, "needentry", true, true);

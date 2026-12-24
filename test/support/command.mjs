@@ -9,7 +9,7 @@ import { environment } from "./environment.mjs";
 const compiler = fileURLToPath(new URL("dist/start.mjs", new URL("..", import.meta.resolve("@tsonic/javascript"))));
 export const folder = scratch("command");
 const own = join(folder, "package"), start = join(own, "out/js/start.mjs");
-await commandPackage(own);
+await commandPackage("js", own);
 const made = limited(process.execPath, [compiler, "build"], { cwd: own });
 if (made.code !== 0) throw new Error(made.errors.slice(0, 4000));
 

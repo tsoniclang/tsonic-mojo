@@ -1,6 +1,6 @@
 // The command `tsonic-mojo` as one package that a command of Tsonic can check and build: the frontend, the command, the reader of
-// packages and this backend. Until this backend can compile it, `tsonic-js` does that:
-//   node scripts/command-package.mjs NEW_DIRECTORY
+// packages and this backend, for the target `js` or `mojo`:
+//   node scripts/command-package.mjs js NEW_DIRECTORY
 //   cd NEW_DIRECTORY && tsonic-js build && node out/js/start.mjs --version
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
@@ -38,24 +38,56 @@ async function commandSources() {
     return sources;
 }
 
-export async function commandPackage(output) {
+// What the package has for Node: beside each declaration a file that passes on the function which has the code.
+async function forNode(write, output, sources) {
+    for (const [path, { rules, native }] of sources) {
+        if (rules === null) continue;
+        const names = [...new Set(Object.keys(rules).map(name => name.split(".")[0]))], from = slashed(relative(dirname(join(output, "src", path)), native));
+        await write("src/" + path.replace(/ts$/, "mjs"), `export { ${names.join(", ")} } from "${from}";\n`);
+    }
+    await write("package.json", JSON.stringify({ name: "tsonic-mojo", private: true, type: "module", dependencies: { "@tsonic/node-js": "0.1.0" } }, null, 4) + "\n");
+    await symlink(join(root, "node_modules"), join(output, "node_modules"));
+}
+
+// The module of the package in whose place a file of `platform` stands.
+const replaced = new Map([["bytes", "backend/libraries/bytes"], ["format", "backend/src/platform/format"]]);
+
+// What it has for Mojo: the files of `platform` in the place of the declarations, and the native files.
+async function forMojo(write, sources) {
+    const packages = new Set([""]);
+    const native = async (path, file) => {
+        await write("src/" + path, await readFile(file));
+        for (let folder = posix.dirname(path); folder !== "."; folder = posix.dirname(folder)) packages.add(folder + "/");
+    };
+    for (const file of await readdir(join(root, "platform"))) {
+        const [name, ending] = file.split(/\.(.*)/s), path = replaced.get(name) ?? "frontend/platform/" + name;
+        if (ending === "mojo") await native(path + ".mojo", join(root, "platform", file));
+        if (ending !== "ts") continue;
+        const rules = join(root, "platform", name + ".rules.json");
+        if (!sources.has(path + ".ts")) throw new Error("Nothing declares platform/" + file);
+        sources.set(path + ".ts", { text: placed(path + ".ts", await readFile(join(root, "platform", file), "utf8")), rules: existsSync(rules) ? JSON.parse(await readFile(rules, "utf8")) : null });
+    }
+    for (const file of (await readdir(join(root, "libraries"))).filter(name => name.endsWith(".mojo"))) await native("backend/libraries/" + file, join(root, "libraries", file));
+    for (const folder of packages) await write(`src/${folder}__init__.mojo`, "");
+}
+
+export async function commandPackage(target, output) {
     const write = async (path, content) => {
         await mkdir(dirname(join(output, path)), { recursive: true });
         await writeFile(join(output, path), content, { flag: "wx" });
     };
-    for (const [path, { text, rules, native }] of await commandSources()) {
+    const sources = await commandSources();
+    if (target === "js") await forNode(write, output, sources);
+    else await forMojo(write, sources);
+    for (const [path, { text, rules }] of sources) {
         await write("src/" + path, text);
-        if (rules === null) continue;
-        const names = [...new Set(Object.keys(rules).map(name => name.split(".")[0]))], from = slashed(relative(dirname(join(output, "src", path)), native));
-        await write("src/" + path.replace(/ts$/, "rules.json"), JSON.stringify(rules, null, 4) + "\n");
-        await write("src/" + path.replace(/ts$/, "mjs"), `export { ${names.join(", ")} } from "${from}";\n`);
+        if (rules !== null) await write("src/" + path.replace(/ts$/, "rules.json"), JSON.stringify(rules, null, 4) + "\n");
     }
-    await write("package.json", JSON.stringify({ name: "tsonic-mojo", private: true, type: "module", dependencies: { "@tsonic/node-js": "0.1.0" } }, null, 4) + "\n");
-    await write("tsonic.json", '{ "main": "src/backend/command/main.ts", "targets": ["js"] }\n');
-    await symlink(join(root, "node_modules"), join(output, "node_modules"));
+    await write("tsonic.json", JSON.stringify({ main: "src/backend/command/main.ts", targets: [target] }) + "\n");
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    if (process.argv.length !== 3) throw new Error("Usage: node scripts/command-package.mjs NEW_DIRECTORY");
-    await commandPackage(resolve(process.argv[2]));
+    const [, , target, output] = process.argv;
+    if (process.argv.length !== 4 || !["js", "mojo"].includes(target)) throw new Error("Usage: node scripts/command-package.mjs js|mojo NEW_DIRECTORY");
+    await commandPackage(target, resolve(output));
 }

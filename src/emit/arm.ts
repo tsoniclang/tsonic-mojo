@@ -66,12 +66,21 @@ export function widenValue(link: mut<Link>, from: TypeId, to: TypeId, value: Exp
     return inUnion(link, to, parts);
 }
 
+// A value as the union with `null` that has it.
+export function someValue(link: mut<Link>, from: TypeId, to: TypeId, value: ExpressionId): ExpressionId {
+    const given = from.same(to) ? value : widenValue(link, from, to, value);
+    return onlyArm(link.program, to) !== null && !from.same(to) ? inUnion(link, to, given) : given;
+}
+
+// `null` as this union.
+export function missingValue(link: mut<Link>, to: TypeId): ExpressionId {
+    const none = onlyArm(link.program, to) !== null ? link.tree.expressions.add(absent) : noArm(link);
+    return inUnion(link, to, none);
+}
+
 // The value of a union with `null`, or absence: Optional[T](value) if there else Optional[T](None).
 export function maybeValue(link: mut<Link>, from: TypeId, to: TypeId, there: ExpressionId, value: ExpressionId): ExpressionId {
-    const narrow = onlyArm(link.program, to) !== null;
-    let given = from.same(to) ? value : widenValue(link, from, to, value);
-    if (narrow && !from.same(to)) given = inUnion(link, to, given);
-    const none = narrow ? link.tree.expressions.add(absent) : noArm(link);
-    const missing = inUnion(link, to, none);
+    const given = someValue(link, from, to, value);
+    const missing = missingValue(link, to);
     return link.tree.expressions.add(new Choice(there, given, missing));
 }

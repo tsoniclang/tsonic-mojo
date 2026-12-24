@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), environment = ".pixi/envs/default";
 
-export function input(content) { return content; }
 export function program() { return "tsonic-mojo " + JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version; }
 export function runtime() { return join(root, "dist/mojo"); }
 

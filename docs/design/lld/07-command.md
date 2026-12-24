@@ -68,9 +68,25 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 
 ## 6. How the command is built
 
-- `src`, `libraries` and `command` are written in Tsonic. The only code outside of the language is `libraries/tool`, with one file for each platform, and the platform files of the shared compiler.
+- `src`, `libraries` and `command` are written in Tsonic. Code outside of the language is only in `libraries/tool`, with one file for each platform, and in `platform`.
 - **Until this backend can compile the compiler**, Node builds and runs the command.
-- **After it**, the same sources are compiled by it: `tsonic-mojo build` in this repository, then `mojo build`. The result is `bin/tsonic-mojo` in the package for pixi. No file is written a second time for this.
+- **After it**, the same sources are compiled by it: `tsonic-mojo build` in the package that `scripts/command-package.mjs` writes, then `mojo build`. The result is `bin/tsonic-mojo` in the package for pixi.
+- **`platform`** has for Mojo what the shared compiler and `src` declare and leave to the platform. The package has these files in the place of the declarations, with the same names. What the language can say is written in Tsonic, and only the rest has a native file.
+
+| File of `platform` | In Tsonic | Native |
+| --- | --- | --- |
+| `core`, `words`, `choice` | everything | |
+| `list` | a class around `T[]` | |
+| `names` | a `Map<string, uint32>` and the texts in their order | |
+| `unicode` | a text is built as a list of parts, because the last part can be taken away again | |
+| `input`, `bytes` | the bytes of a file, `uint8[]`. `bytes` makes an input from them (`@libraries/bytes`). | |
+| `utf8` | the limits, and the answer | whether bytes are UTF-8 |
+| `strings` | | a unit is a byte. A position inside of a character is none. |
+| `ieee` | the pair of words | the bits of a float |
+| `wide` | the pair of words | whole numbers of any size: a sign and a `List[UInt32]`, the lowest word first. Division is the one of Knuth (volume 2, 4.3.1, algorithm D). |
+| `format` | | numbers as text, with `runtime/number_text` |
+
+- **Columns.** The shared compiler counts places in units of 16 bits on every platform. Until it does this by itself with the units of the platform, a source for the finished command has to be ASCII outside of comments and texts that are not looked into. Its own sources are.
 - The finished command needs neither Node nor npm (principle 6 in part 13).
 - **What a program needs to run.** A finished program needs four shared libraries of Mojo, together 6.2 MB, which the package `mojo` installs. They are not ours to change or to deliver.
 

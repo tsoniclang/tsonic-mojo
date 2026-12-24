@@ -1,7 +1,4 @@
 // What only the platform can do for the command. `tool.mjs` has the code for Node, and `tool.mojo` that for the finished command.
-import type { InputBytes } from "@platform/input";
-
-export declare function input(content: owned<uint8[]>): InputBytes;
 // The program and its version.
 export declare function program(): string;
 // The folder in which the package `tsonic_runtime` stands, with the files that an output can need.

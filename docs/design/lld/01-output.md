@@ -181,6 +181,20 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       tool.rules.json         the statements about them
     compiler/
       target.d.ts             the declarations of what `src/index.ts` exports, for a caller in JavaScript
+    platform/                 what the shared compiler leaves to the platform, for Mojo (part 7, section 6)
+      bytes.ts                an input of the compiler from the bytes of a file
+      choice.ts               one of two values
+      core.ts                 failures of the compiler itself
+      format.ts               numbers as text
+      ieee.ts                 the bits of a float
+      input.ts                the bytes of a file
+      list.ts                 a list with rows
+      names.ts                numbers for texts
+      strings.ts              units and characters of a text
+      unicode.ts              building a text
+      utf8.ts                 a text from bytes
+      wide.ts                 whole numbers of any size
+      words.ts                a hash of two words
     scripts/                  building with the released compiler
       build.mjs               builds `dist`
       command-package.mjs     the command, `libraries`, `src` and the shared compiler as one package of Tsonic

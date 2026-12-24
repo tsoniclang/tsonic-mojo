@@ -11,13 +11,6 @@ comptime free: Int32 = -1
 comptime gone: Int32 = -2
 
 
-def valueof[T: Movable](var value: Optional[T]) -> T:
-    """The value of an `Optional` that is known to have one."""
-    var inside = value.unsafe_take()
-    nothingleft(value^)
-    return inside^
-
-
 def nothingleft[T: Movable](var value: Optional[T]):
     value^.deinit_assert_empty()
 

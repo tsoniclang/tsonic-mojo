@@ -1,3 +1,4 @@
+import type { Id } from "@base/id";
 import { BuiltInTarget, type Call } from "@core/call";
 import type { Find } from "@core/compute";
 import type { OperationId } from "@core/operation";
@@ -9,16 +10,18 @@ import type { TypeId } from "@types/type-rows";
 import { loanForm } from "../layout/loan.js";
 import { onlyArm } from "../layout/union.js";
 import { runtimeExcludekey, runtimeFlatoption, runtimeGetcopy, runtimeIncludekey, runtimeLookvalue, runtimeNeedentry, runtimeNothingleft,
-    runtimePutentry, runtimePutplanned, runtimeReplaceentry, runtimeValueof } from "../runtime/catalog.js";
+    runtimePutentry, runtimePutplanned, runtimeReplaceentry, runtimeTakeOption } from "../runtime/catalog.js";
+import { Binding } from "../tree/binding.js";
 import { intrinsicOptional } from "../tree/intrinsic.js";
 import { absent } from "../tree/literal.js";
 import { operatorGreaterEqual, operatorIsNot } from "../tree/operator.js";
-import { Evaluate } from "../tree/statement.js";
+import { Assign, Evaluate, Variable } from "../tree/statement.js";
+import type { Type } from "../tree/type.js";
 import { runtimeCall, runtimeCall2 } from "./apply.js";
-import { maybeValue } from "./arm.js";
+import { maybeValue, missingValue, someValue } from "./arm.js";
 import { branch } from "./control.js";
 import { planned, released } from "./ending.js";
-import { binary, type ExpressionId, integer, invoke0, method0, method1, method2, take, typeValue } from "./expression.js";
+import { binary, type ExpressionId, integer, invoke0, method0, method1, method2, reference, take, typeValue } from "./expression.js";
 import { type Frame, Result } from "./frame.js";
 import type { Link } from "./link.js";
 import { finish, give, input, operand, plainCall } from "./operand.js";
@@ -43,6 +46,45 @@ function present(link: mut<Link>, entry: ExpressionId): ExpressionId {
     return binary(link.tree, operatorGreaterEqual, entry, zero);
 }
 
+// `kept is not None`
+function filled(link: mut<Link>, kept: ExpressionId): ExpressionId {
+    const none = link.tree.expressions.add(absent);
+    return binary(link.tree, operatorIsNot, kept, none);
+}
+
+// Ends an optional without a value. Mojo wants an end on every path if the value has a planned release.
+function ended(frame: mut<Frame>, kept: ExpressionId): void {
+    const empty = take(frame.link.tree, kept);
+    const nothing = runtimeCall(frame.link, runtimeNothingleft, empty);
+    frame.statement(new Evaluate(nothing, true));
+}
+
+// The same for a value with a planned release:
+//     var result: U
+//     if kept is not None: result = U(takeoption(kept^))
+//     else: nothingleft(kept^); result = U(None)
+function emptied(frame: mut<Frame>, element: TypeId, to: TypeId, found: ExpressionId, type: Id<Type>): ExpressionId {
+    const kept = frame.keep(found, type);
+    const there = filled(frame.link, kept);
+    const binding = frame.link.tree.bindings.add(new Binding(null));
+    const union = valueType(frame.link, to);
+    frame.statement(new Variable(binding, union, null));
+    const target = reference(frame.link.tree, binding);
+    const full = take(frame.link.tree, kept);
+    const inner = runtimeCall(frame.link, runtimeTakeOption, full);
+    const some = someValue(frame.link, element, to, inner);
+    frame.enter();
+    frame.statement(new Assign(target, some));
+    const yes = frame.leave();
+    frame.enter();
+    ended(frame, kept);
+    const missing = missingValue(frame.link, to);
+    frame.statement(new Assign(target, missing));
+    const no = frame.leave();
+    branch(frame, there, yes, no);
+    return take(frame.link.tree, target);
+}
+
 // The value of a map in the union that the operation gives, from an `Optional` of the value.
 function given(frame: mut<Frame>, source: Source, operation: Call, map: TypeId, found: ExpressionId): ExpressionId {
     const element = source.program.types.argument(map, 1);
@@ -52,12 +94,11 @@ function given(frame: mut<Frame>, source: Source, operation: Call, map: TypeId, 
     const only = onlyArm(source.program, to);
     if (only !== null && only.same(element) && !frame.link.layout.boxes.has(element)) return found;
     if (only !== null && to.same(element)) return runtimeCall(frame.link, runtimeFlatoption, found);
-    if (frame.link.layout.releasing.has(element)) return frame.link.refuse("a value with a planned release out of a map with unions");
     const inside = valueType(frame.link, element);
     const type = typeOf1(frame.link, intrinsicOptional, inside);
+    if (frame.link.layout.releasing.has(element)) return emptied(frame, element, to, found, type);
     const kept = frame.keep(found, type);
-    const none = frame.link.tree.expressions.add(absent);
-    const there = binary(frame.link.tree, operatorIsNot, kept, none);
+    const there = filled(frame.link, kept);
     const value = method0(frame.link.tree, kept, "unsafe_take");
     return maybeValue(frame.link, element, to, there, value);
 }
@@ -72,7 +113,7 @@ function put(frame: mut<Frame>, source: Source, id: OperationId, operation: Call
 
 // The old value of a map goes to its release by steps:
 //     var old = replaceentry(m, k, v)
-//     if old is not None: release_2(valueof(old^), loop)
+//     if old is not None: release_2(takeoption(old^), loop)
 function change(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, map: TypeId): void {
     const value = source.program.types.argument(map, 1);
     const place = plainCall(frame, source, id, operation, runtimeReplaceentry);
@@ -80,17 +121,14 @@ function change(frame: mut<Frame>, source: Source, id: OperationId, operation: C
     const type = typeOf1(frame.link, intrinsicOptional, inside);
     const old = frame.keep(place, type);
     const taken = take(frame.link.tree, old);
-    const inner = runtimeCall(frame.link, runtimeValueof, taken);
+    const inner = runtimeCall(frame.link, runtimeTakeOption, taken);
     const end = released(frame.link, value, inner, frame.loop);
-    const none = frame.link.tree.expressions.add(absent);
-    const there = binary(frame.link.tree, operatorIsNot, old, none);
+    const there = filled(frame.link, old);
     frame.enter();
     frame.statement(new Evaluate(end, true));
     const yes = frame.leave();
     frame.enter();
-    const again = take(frame.link.tree, old);
-    const nothing = runtimeCall(frame.link, runtimeNothingleft, again);
-    frame.statement(new Evaluate(nothing, true));
+    ended(frame, old);
     const no = frame.leave();
     branch(frame, there, yes, no);
 }
