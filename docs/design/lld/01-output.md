@@ -170,6 +170,8 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       command/
       cost.test.mjs           ours against Mojo written by hand
       cost/
+        basics/               one group of functions, in Tsonic and by hand
+        probes/               the programs of the measurements
       support/
         blocks.c              counts blocks of the heap
         build.mjs             `mojo build` with limits for memory, time and processes
