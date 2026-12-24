@@ -159,7 +159,7 @@ For a planned type Mojo refuses a program that forgets a release or makes it twi
 - Operations one after the other that have the same list on failure share one `try`.
 - The list at the end of several ways is written once for each way. A list with more than four steps becomes a function of the module.
 - A list belongs to an edge of an operation: `completed`, `failed`, `closed`, `left`, `released`, and `yes`, `no`, `ended` for those that branch. `emit/release` takes it from the edge and never works it out.
-- **A result that nobody gets**, because a finalizer leaves by itself, is released where the plan says. Mojo has only jumps to the end of blocks, so the release stands in the branch that replaces the result.
+- **A result that nobody gets.** If a release fails on the way of a `return`, the caller gets the error, and the result that is already stored has to be released. The exit `(return, released)` has a list of its own for this. It is written in the `except` around the releases of the scopes that are left: first the rest of these releases, then this list, then the error goes on. Its flag is cleared with the release. The result is a planned value or lies in `MaybeUninit` storage, so Mojo does not end it earlier.
 
 **Flags.** An owner that is there only on some ways is kept in `MaybeUninit` storage beside a `Bool`. The facts `flags` say when the `Bool` changes. A release reads it. At the end of the scope the storage is given up with `unsafe_forget`, so Mojo still checks that it is not forgotten (P1). For automatic values no flag is needed, because Mojo frees them on each way.
 
