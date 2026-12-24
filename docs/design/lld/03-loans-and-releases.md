@@ -53,6 +53,7 @@ The form depends on the closed type and on the access. It is the same in an inpu
 | number, `boolean`, `Index<N>`, a union of only these and `null` | the value | pointer |
 | other union | loan of a union ([section 4](#4-loans-of-unions)) | pointer to the whole union |
 | `Slice<T>` | view | view |
+| function, interface | the two pointers of the value, as a value ([part 4](04-functions.md#6-function-values)) | pointer to the variable with the value |
 | a loan, such as the content of a variable of the type `borrow<T>` or `mut<T>` | the same loan, for reading | pointer to the variable |
 | everything else | pointer | pointer |
 
@@ -93,9 +94,9 @@ It never gets a stronger loan than its type has.
 | --- | --- |
 | `int32 \| null` | `Optional[Int32]`, the value |
 | `V \| null` | `Optional[Pointer[V, wildcard]]`, 8 bytes |
-| `Slice<T> \| null` | `Optional[Span[T, wildcard]]` |
+| `Shape \| null` with an interface, or a function type | `Optional` of its loan |
 | `A \| B`, `A \| B \| null`, `A \| int32` | `UnionLoan[wildcard]`: a word and the tag |
-| the same with a `Slice<T>` as an arm | `WideLoan[wildcard]`: two words and the tag |
+| the same with a function type or an interface as an arm | `WideLoan[wildcard]`: three words and the tag |
 
     struct UnionLoan[r: ImmOrigin](ImplicitlyCopyable, TrivialRegisterPassable):
         var word: UInt64        # a pointer to the arm, or the bits of a number
@@ -103,7 +104,7 @@ It never gets a stronger loan than its type has.
 
 - The tag is that of the arm in the whole program ([part 2](02-values.md#4-absence-and-unions)), and absence is 0 without a meaning of the word. So one struct of `runtime/place` serves every union. Its parameter `r` keeps the owner alive, also if no field uses it (P26).
 - **It is made** from a stored union by reading the tag and taking the address of the arm. The tag cannot change while the loan lives. An operation that lends a union for change gives the pointer to the whole union, and when it is lent on for reading, the loan is made in the same way.
-- **`Widen` of a loan** is nothing between two such unions. From a single type or from `V | null` it adds the tag, which is a constant or 0. So the address of the arm stays: two loans of one object are equal, and `x.n.store(5)` on an `Atomic` behind `x: A | B` changes the object itself (P26).
+- **`Widen` of a loan** is nothing between two such unions, or adds words that nobody reads. From a single type or from `V | null` it adds the tag, which is a constant or 0. After a test the destination can be `V | null`: then it is the loan of the arm, or `None` for the tag 0. So the address of the arm stays: two loans of one object are equal, and `x.n.store(5)` on an `Atomic` behind `x: A | B` changes the object itself (P26).
 - **A test** compares the tag, and the loan of the arm is the word.
 - A record, an array or a slice with a union inside is lent as a whole and never widened. The loan of the union is made when the field or the element is lent.
 - An input of the type `A | B` for reading is passed as this struct of two words. A call through it took 1.37 ns, and one with a reference to the stored union 1.26 (P26).
@@ -168,11 +169,11 @@ A place that was moved out and is filled again is followed by Mojo for variables
 | nothing to do | numbers, `boolean`, loans, arrays and classes of these | a plain struct |
 | automatic | text, lists, maps, `Shared` and boxes of values without a hook; classes, records, unions and arrays of these | `Movable`, with the destructor of Mojo |
 | of a library | structs of a Mojo package that have no form of the language, such as a file | the struct as it is. Its destructor is right, but the plan says when: `_ = file^` stands where the release is due (P28). |
-| planned | everything whose release runs a function of the program, can fail, or releases a part that is planned or of a library; tasks, sequences, guards; function types and interfaces of which some value in the program owns something | `not Deinitable`, with a function `release` |
+| planned | everything whose release runs a function of the program, can fail, or releases a part that is planned or of a library; tasks, sequences, guards; interfaces, because an owned value has its object in a block; function types of which some value in the program owns something | `not Deinitable`, with a function `release` |
 
 Mojo destroys a value after its last use and not at the end of the scope (P1). For the planned group the moment and the order are part of the language, so a destructor of Mojo would run too early. Nobody can see when the memory of a text is freed, so the automatic group is left to Mojo, which does it at the earliest moment.
 
-**A type is planned as a whole.** A struct of Mojo either is `not Deinitable` or is not, for all its values. If one closure of a function type owns something, every value of this type has a release. The value says whether there is anything to do: an environment begins with the function that releases it, or with none, and an interface value has a table with a release that does something, or nothing ([part 4](04-functions.md#6-function-values)).
+**A type is planned as a whole.** A struct of Mojo either is `not Deinitable` or is not, for all its values. If one closure of a function type owns something, every value of this type has a release. The value says whether there is anything to do: an environment begins with the function that releases it, or with none ([part 4](04-functions.md#6-function-values)). An owned interface value always has its object. A loan of either has a struct of its own, which has no release.
 
 For a planned type Mojo refuses a program that forgets a release or makes it twice, on every way: end, early return, loop, error (P1). So a mistake in the plan or in this backend is found by `mojo build`. The struct is declared `not Deinitable else "…"`, and the text names the type and says that it is a defect of the compiler.
 
@@ -230,7 +231,7 @@ Order of hooks and parts, "exactly once" and the rule for errors are those of `C
 | one body for each rule G1 to G7 that breaks it, made by hand from rows, and the check refuses it | output |
 | a loan for change in a local, passed on, and stored in a class; the caller sees the change | programs |
 | a loan of a number, returned through two functions and kept in a class | programs |
-| the programs of section 4: a loan of `A` returned as `A \| B`, a local of this type, `===` of both, an `Atomic` changed behind `A \| B`, an arm that is a number, absence, a field and an element of a slice with a union | programs |
+| the programs of section 4: a loan of `A` returned as `A \| B`, a local of this type, `===` of both, an `Atomic` changed behind `A \| B`, an arm that is a number, absence, a field and an element of a slice with a union; a class, an interface value and a function that are returned as a loan of a union with an interface or a function type; a union that gets narrower | programs |
 | `borrow<V \| null>` from every source of section 4, also passed on as an input | programs |
 | a closure made in each round of a loop and called after it; one that changes its own capture | programs |
 | an owner of a library whose last use is before the end of its scope | libraries |

@@ -60,6 +60,7 @@ The [tests](lld/08-tests.md) are part 8.
 | all other values | released by Mojo | nobody can see when | [3](lld/03-loans-and-releases.md#7-releases) |
 | a loan as an input | a reference: `x: T`, `mut x: T` | native | [3](lld/03-loans-and-releases.md#3-which-form-a-loan-gets) |
 | a loan for reading of a number | the value | nobody can change the place meanwhile, and a number has no address that a program can see | [3](lld/03-loans-and-releases.md#3-which-form-a-loan-gets) |
+| a loan for reading of a function or an interface value | its two pointers, as a value | A class can be lent as an interface where no interface value is stored (P26). | [4](lld/04-functions.md#7-interface-values) |
 | a loan for reading of a union | the union of the loans of its arms: a tag and a pointer to the arm, `Optional[Pointer[V]]` for `V \| null` | A loan of `A` becomes one of `A \| B` without a copy, so the object keeps its address (P26). | [3](lld/03-loans-and-releases.md#4-loans-of-unions) |
 | any other loan in a variable, a field, a capture, a result | a `Pointer` with a wildcard origin, one for reading and one for change | exact origins refuse programs that are proved, such as `swap(row[i], row[j])`. The machine code is the same (P8). | [3](lld/03-loans-and-releases.md#2-the-forms-of-a-loan) |
 | absence | `Optional` | native | [2](lld/02-values.md#4-absence-and-unions) |

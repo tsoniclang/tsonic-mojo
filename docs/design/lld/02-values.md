@@ -34,8 +34,8 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 | `Map<K, V>`, `Set<K>` | `OrderedMap[K, V]` of the runtime | `Dict[K, V]`, `Set[K]` |
 | `T \| null` | `Optional[T]` | the same |
 | other unions | a struct with words and a tag | `Variant` |
-| function | two pointers: environment and code | a parameter with a closure type, or the same |
-| interface | two pointers: object and table | a trait as a parameter, or the same |
+| function | two pointers: environment and code. A loan for reading has the same two and owns nothing. | a parameter with a closure type, or the same |
+| interface | two pointers: object and table. A loan for reading has the same two and owns nothing. | a trait as a parameter, or the same |
 | `null` alone | `NoneType`. A slot of this type has no variable. | the same |
 | `void`, `never` as a result | no result. A call that gives `never` ends its block. | the same |
 | loan for reading of a number, a truth value, or a union of only these | the value | the same |
@@ -76,7 +76,7 @@ There is one struct or function for each closed instance, and no parameters of M
 - **The tag** is 0 for absence. Otherwise it is a number that belongs to the type of the arm in the whole program, so it stays the same when a value goes into a wider union. `A | B` and `A | B | null` have one struct.
 - The tag is a `UInt32` for every union. The words are aligned to 8 bytes, so a smaller number would save nothing.
 - The runtime has functions for a pointer to an arm, for taking the arm out, and for giving up the storage.
-- `Widen` of an owned value moves the words and the tag into the wider struct, and from `T | null` it writes the tag of `T` or 0. If the form is the same, it is nothing. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-of-unions).
+- `Widen` of an owned value moves the words and the tag into the struct of the destination, and from `T | null` it writes the tag of `T` or 0. After a test the destination can have fewer arms, also only `T | null`. If the form is the same, it is nothing. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-of-unions).
 - A union of only numbers and truth values has the trait `ImplicitlyCopyable`, because its bits are the whole value.
 - **A test** is `x is not None` or a comparison of the tag. A test with several arms, such as `has<{ name: string }>(x)`, compares the tag with each of them, or with the first and the last if they follow each other.
 

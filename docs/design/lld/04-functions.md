@@ -130,7 +130,8 @@ Two pointers: the environment, and a function that gets the environment as its f
         var code: def(Pointer[Head, wildcard], mut Loop, Int32) raises Failure thin -> Int32
 
 - **Every environment begins with a `Head`**: the function that releases it, or none. So a release finds in the value whether there is something to do. All values of one function type have the same form, wherever their environments are (P27).
-- **Environment in the frame**: a struct in a local variable, no block, and a `Head` without a function. Two things must hold: the closure does not outlive the function that makes it, and no second environment of the same place is alive when it is made. The second fails in a loop that keeps its closures:
+- **A loan for reading** of a function value is a struct of its own with the same two pointers. It is copied as bits, never released, and needs no address of the value. `mut<F>` is a pointer to the variable, because another function can be stored there.
+- **Environment in the frame**: a struct in a local variable, no block. If Mojo releases all captures by itself, its `Head` has no function. If one is planned, the struct lies in `MaybeUninit` storage, and its `Head` has the function that releases the captures when the plan releases the function value. Two things must hold: the closure does not outlive the function that makes it, and no second environment of the same place is alive when it is made. The second fails in a loop that keeps its closures:
 
       for (const k of keys) list.add(move((): int32 => k));      // as many environments as rounds
 
@@ -157,8 +158,13 @@ Two pointers: the object, and a table of functions that exists once for each cla
 
     value.table[].draw(value.object, loop, 3)
 
-- If the value owns its object, the object is in a block, and `release` in the table releases object and block. If it has a loan, the pointer goes to the place, and the value has a second table of the same class and interface, whose `release` does nothing. So here too the value says what there is to release.
-- **From a slice.** A slice as `Indexed<T>` has no object that a pointer could name, because a loan of it is the view itself. If `delivery` has a slice for an interface type, the values of this type have a third word, the count, and each function of their tables gets it after the object. An array and a list do not use it. So no view is stored anywhere, and the value can leave the function as far as the loan can.
+- If the value owns its object, the object is in a block, and `release` in the table releases object and block. This struct is `not Deinitable`.
+- **A loan for reading** is a struct of its own with the same two pointers. Its object is the place that is lent, and it is copied as bits and never released. From an owned value it is made by reading both pointers. So nothing is stored for a loan, and it can leave the function, also as an arm of a union:
+
+      function either(a: Tile): borrow<Shape | Dot, a> { return a; }
+
+- `mut<Shape>` is a pointer to the variable with the owned value, because another class can be stored there.
+- **From a slice.** A slice as `Indexed<T>` has no object that a pointer could name, because a loan of it is the view itself. If `delivery` has a slice for an interface type, the loans of this type have a third word, the count, and each function of their tables gets it after the object. An array and a list do not use it.
 - A function in a table takes the object as an address without a type and gives it the access of its receiver.
 - An interface as a bound of a type parameter needs none of this: the instance is closed and calls the function directly.
 - Traits of Mojo are not used, because a trait has no value that hides its type.
@@ -321,7 +327,7 @@ After an empty match `findAll`, `replaceAll` and `split` go on by one character.
 | all checks of numbers at the limits of each type, with `-O0` and `-O3` | runtime |
 | calls, function values, loops, divisions against Mojo written by hand | cost |
 | the engine against a list of patterns, texts, matches and groups, also random ones. The list is made with a version of Node that has Unicode 17.0, and by hand from the edition where the two differ. The shared cases of `patterns` run with the others. | runtime |
-| a declared function that cannot fail as a value; closures made in a loop and called after it; one function type with an environment in the frame, one in a block and a declared function, each released; an interface value from an array, a list and a slice, also returned | programs |
+| a declared function that cannot fail as a value; closures made in a loop and called after it; one in the frame that owns a value with a hook; one function type with an environment in the frame, one in a block and a declared function, each released; an interface value from an array, a list and a slice, also returned | programs |
 | `UnpackList` with and without a tail and with gaps, of owners with a hook | programs |
 | a pattern in its own callback, a callback that fails and the next use, two loops over `findAll` in turns | programs |
 
