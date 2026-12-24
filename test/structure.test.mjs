@@ -57,19 +57,6 @@ test("no authored file is longer than 600 lines", async () => {
     assert.deepEqual(over, [], "files over 600 lines");
 });
 
-// A file that is not finished says so in one of its first lines, and docs/work.md has a row for it.
-const unfinished = /^(\/\/|#) Structure only: /m;
-
-test("the page of work has a row for every file that is not finished", async () => {
-    const open = [];
-    for (const path of (await Promise.all(folders.map(filesOf))).flat()) {
-        const first = (await readFile(path, "utf8")).split("\n").slice(0, 12).join("\n");
-        if (unfinished.test(first)) open.push(path);
-    }
-    const listed = [...(await readFile("docs/work.md", "utf8")).matchAll(/^\| `([^` ]+\.(?:ts|mjs|mojo))` \|/gm)].map(([, path]) => path);
-    assert.deepEqual(listed.sort(), open.sort());
-});
-
 test("the tables of Unicode are the ones that the script writes", async () => {
     const { file, source } = await import("../scripts/unicode.mjs");
     assert.equal(await readFile(file, "utf8") === source(), true, "run node scripts/unicode.mjs");

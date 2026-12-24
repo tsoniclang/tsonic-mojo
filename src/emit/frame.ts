@@ -321,7 +321,7 @@ export class Frame {
     }
 
     leave(this: mut<Frame>): IdList<Statement> {
-        if (this.pending() !== 0 && !this.link.refused()) throw new Error("A value that nothing uses");
+        if (this.pending() !== 0) throw new Error("A value that nothing uses");
         const base = this.base();
         this.truncate(base);
         this.bases.pop();
@@ -331,7 +331,7 @@ export class Frame {
 
     // The statements of a body that is complete.
     finish(this: mut<Frame>): Block {
-        if (!this.link.refused() && (this.starts.count() !== 0 || rowCount(this.open) !== 0)) throw new Error("The body is not complete");
+        if (this.starts.count() !== 0 || rowCount(this.open) !== 0) throw new Error("The body is not complete");
         return this.link.tree.block(this.statements);
     }
 }

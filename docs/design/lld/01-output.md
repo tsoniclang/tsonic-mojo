@@ -387,7 +387,6 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 - Storage that can be empty is `MaybeUninit` of Mojo. A variable of this kind has to be given up on every way out, so it is a `Space`, a struct around it whose destructor does this.
 - The names and types of the functions stand in the files. A name is unique in the whole runtime, because a module of the output imports it without its file, and is one word without `_`.
 - What can fail has `place: StaticString` as its last input and raises `Failure` with a text of `fault`. Counts and positions of the language are `UInt32`.
-- A function without a body calls `missing` of `fault`, and `runtime/catalog` marks it. Then the program that needs it is refused with MOJO_UNSUPPORTED.
 
 ## 8. Selection
 

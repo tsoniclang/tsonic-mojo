@@ -8,7 +8,6 @@ import type { Origin } from "@core/origin";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
-import { type Refusal, siteOf, unsupported } from "@program/refusal";
 import type { ModuleId } from "@source/project";
 import type { TypeId } from "@types/type-rows";
 import type { Layout } from "../layout/layout.js";
@@ -20,7 +19,7 @@ import { typesModule } from "../selection/structs.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, Invoke, Reference } from "../tree/expression.js";
 import { Import, type Item } from "../tree/item.js";
-import { absent, TextLiteral } from "../tree/literal.js";
+import { TextLiteral } from "../tree/literal.js";
 import type { Run } from "../tree/run.js";
 import { Tree } from "../tree/tree.js";
 import { Type, type TypeName } from "../tree/type.js";
@@ -43,12 +42,8 @@ export class Link {
     readonly program: borrow<Program, program>;
     readonly layout: borrow<Layout, layout>;
     readonly names: borrow<OutputNames, names>;
-    // What is written now, for a refusal.
-    origin: Origin | null;
     // Whether the types belong to a struct, whose fields cannot name a wildcard.
     inside: boolean;
-    // The first thing of the program that this target does not have.
-    refusal: Refusal | null;
     // Null for a module that is none of the program.
     private readonly module: ModuleId | null;
     // Whether this is the module with the records and unions.
@@ -81,9 +76,7 @@ export class Link {
         this.tree = new Tree();
         this.program = program;
         this.layout = layout;
-        this.origin = null;
         this.inside = false;
-        this.refusal = null;
         this.names = names;
         this.module = module;
         this.shared = shared;
@@ -117,7 +110,6 @@ export class Link {
 
     // A function, a type or a constant of the runtime.
     runtime(this: mut<Link>, needed: RuntimeName): Id<Binding> {
-        if (!needed.written) this.refuse(needed.name);
         const position = this.runtimeNames.intern(needed.name);
         if (position === null) throw new Error("Too many names of the runtime");
         if (position < this.runtimeBindings.count()) return this.runtimeBindings.at(position);
@@ -287,18 +279,6 @@ export class Link {
         const binding = this.runtime(name);
         return this.plain(binding);
     }
-
-    // The program needs something that is not written yet. The result stands for it, because nothing of the output is used.
-    refuse(this: mut<Link>, what: string): Id<Expression> {
-        if (this.refusal === null) {
-            const origin = this.origin;
-            const site = origin === null ? null : siteOf(this.program, origin);
-            this.refusal = unsupported("MOJO", what, site);
-        }
-        return this.tree.expressions.add(absent);
-    }
-
-    refused(): boolean { return this.refusal !== null; }
 
     // Where something is in the source, as a failure names it.
     place(this: mut<Link>, origin: Origin): Id<Expression> {

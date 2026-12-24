@@ -73,11 +73,6 @@ def missinggroup(place: StaticString) -> Failure:
     return Failure("The pattern has no such group", place)
 
 
-def missing(name: StaticString) -> Never:
-    """The body of a function of the runtime that is not written yet. `catalog.ts` marks it, so no program calls it."""
-    abort(String("not written yet: ") + name)
-
-
 def wrongarm() -> Never:
     """A union has an arm that its type does not have. Nothing of the arm was read."""
     abort("A defect of the compiler: a union without this arm")

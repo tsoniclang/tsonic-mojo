@@ -315,7 +315,7 @@ export function writeSteps(link: mut<Link>): void {
     for (let position: uint32 = 0; position < link.program.types.count(); position += 1) {
         const type = new Id<TypeRow>(position);
         const number = link.layout.steps.at(type);
-        if (number === null || !used(link, type) || link.refused()) continue;
+        if (number === null || !used(link, type)) continue;
         if (link.layout.releaseLooped(type)) looped = true;
         writeStep(link, type, number);
         writeRelease(link, type, number);

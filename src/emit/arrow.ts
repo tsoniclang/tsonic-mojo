@@ -38,5 +38,5 @@ function writeCode(link: mut<Link>, program: Program, layout: Layout, id: Closur
 // An arrow of the program: what it captures, and its code.
 export function writeClosure(link: mut<Link>, program: Program, layout: Layout, id: ClosureId): void {
     if (captureCount(program, id) !== 0) writeEnvironment(link, id);
-    if (!link.refused()) writeCode(link, program, layout, id);
+    writeCode(link, program, layout, id);
 }

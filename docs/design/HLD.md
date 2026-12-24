@@ -116,9 +116,7 @@ What the backend cannot translate ends with a code, a message and the place in t
 | --- | --- | --- |
 | MOJO_LINK | an external operation has no link or two, its package has changed, a native file does not have the declared function, two versions of a package are needed, or a type lacks a trait that a parameter of a library needs | `selection/links` |
 | MOJO_EXPORT | the selected functions are none, or two have one name in one module | `selection/exports` |
-| MOJO_LIMIT | a type is larger than Mojo allows. No such limit is known today. | `layout` |
 | MOJO_VERSION | the installed Mojo is not the pinned one, or there is none | `command/target` |
-| MOJO_UNSUPPORTED | the program uses something that is not written yet. The message names it. | the file that would write it |
 
 **Limits of the platform**
 

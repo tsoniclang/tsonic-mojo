@@ -238,7 +238,6 @@ A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes i
 
 - `Int` of Mojo has the width of the platform. Counts of the language are `uint32`. The specification names no error for a list or a text with more elements, and no check is made for it.
 - `layout/union` computes the number of words with `size_of` of Mojo as a `comptime` value, so no size is computed twice.
-- A value has no limit in Mojo that we know of. If `mojo build` has one, the target refuses the type with MOJO_LIMIT at its first use. None is known today.
 
 ## 13. Tests
 

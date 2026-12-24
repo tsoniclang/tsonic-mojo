@@ -4,11 +4,10 @@ What is open, in which order it is written, and how it is checked. The design do
 
 ## 1. How to go on
 
-1. Take the first open file of the lowest slice in [section 2](#2-open-files). Its first lines say what it owns, which section of the design and which file of `tsonic-js` it follows, the steps in their order, and the cases that prove it.
+1. Take the first row of [section 2](#2-open-files).
 2. If the design needs a change, change it first.
-3. Write the file. Every function has its signature already, and every caller is connected. A part that is not written stays a `link.refuse("name")`, in a runtime file `missing("name")`. So the branch always compiles, and a program that needs the part gets MOJO_UNSUPPORTED with the name.
-4. When nothing is left, remove the instructions from the first lines, keep what the file owns, and remove its row here. `test/structure.test.mjs` compares the rows with the files.
-5. Test after a large piece of work, not after each change.
+3. Write the code. The backend refuses nothing that the shared compiler accepts, so a part that is missing is a defect and not a message.
+4. Test after a large piece of work, not after each change.
 
 | Command | What it does |
 | --- | --- |
@@ -45,19 +44,12 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 | 5 | Unions, absence, fixed arrays, destructuring, constants of them. **Done.** | the shared cases about them |
 | 6 | Lists, slices, positions, floats as text, maps and sets, loops over all of these. **Done.** | the shared cases about them, and the cost against programs by hand |
 | 7 | Function values, interface values, `Shared`, `Weak`, `Atomic`, `Mutex`. **Done.** | a program with threads from a native file runs under both checkers |
-| 8 | Tasks, sequences, async generators, `for await`, `Pending`, the entry that waits. **Done**; the runtime test for two waits on one descriptor and closed pipes covers what the page lists only in part. | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests) |
+| 8 | Tasks, sequences, async generators, `for await`, `Pending`, the entry that waits. **Done**. | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests) |
 | 9 | The engine for patterns. **Done.** | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns |
 | 10 | The reader of packages, native files, `Unknown`, the command. **Done.** | `tsonic-mojo build` builds a program that uses `std` and a small package from pixi |
 | 11 | The compiler compiles itself with this backend; the native command. The output is equal. Open: the test of the finished command, the places that still refuse something, and the complete run. | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) |
 
 ## 4. The shared compiler
-
-**What is still asked for.** Everything else that this target asked for is built, and the files that need it use it: `Refusal`, `siteOf` and `unsupported` of `@program/refusal` in `emit`, `project` and `selection`, `Callers`, `Releasing` and `TypeContents` in `layout/layout`, `Stays` in `layout/environment`, `Frames` in `layout/suspended`, `SharedOwners` in `layout/thread`, `lateNesting` in `emit/source`.
-
-| Id | Question | Needed for | State |
-| --- | --- | --- | --- |
-
-Built and not used here yet: `Supply` of `@program/supply`, which finds the link of each external function. `selection/links` still compares ids itself and changes in slice 10, together with the links that the reader of packages gives.
 
 **Generics of this version.** `Program` has closed instances only, so most of it needs nothing here.
 
@@ -124,7 +116,7 @@ Built and not used here yet: `Supply` of `@program/supply`, which finds the link
 | The optimizer uses "no overlap" of `mut` inputs in a way that the proof does not cover | rule G4; programs with loans run with `-O0`, `-O3` and the address checker and must give the same output. The address checker alone is not enough (P18, P25). |
 | A release or a move gets between a loan and its use, because an operation is written later than in core | rule G3 compares the finished statements with the order of core |
 | Mojo's own compiler fails on unusual output, as `mojo doc` did once | output stays plain: no parameters except origins, no nested functions except closures for libraries |
-| Compile time: 41,000 lines need 28 to 33 s, and 12 s after a change of one function (P13). The compiler itself will have more. | tests join many cases into one program; the steps of patterns are measured before slice 9 is finished |
+| Compile time: 41,000 lines need 28 to 33 s, and 12 s after a change of one function (P13). The compiler itself will have more. | tests join many cases into one program; `-O3` needs less time and memory than `-O0`, and `--num-threads` limits the memory |
 | A finished program needs four shared libraries of Mojo | Whether they can be linked into the program, and what their license allows, has to be read before a release. It does not change the design. |
 | ARM and macOS: the data of `pthread` has another size there | a table for each platform in `runtime/loop` and `runtime/mutex`; until it is tested only Linux x64 is named as supported |
 

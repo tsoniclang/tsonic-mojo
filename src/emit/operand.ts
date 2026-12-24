@@ -130,7 +130,7 @@ export function declare(frame: mut<Frame>, source: Source, slot: SlotId, value: 
 // Puts the result of the current operation where its slot is.
 export function give(frame: mut<Frame>, source: Source, variables: Variables, slot: SlotId, result: Result): void {
     const value = result.value;
-    if (source.named(slot) !== null || frame.link.refused()) return;
+    if (source.named(slot) !== null) return;
     if (source.empty(slot)) {
         if (!result.late) frame.statement(new Evaluate(value, true));
         return;

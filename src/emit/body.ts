@@ -95,7 +95,6 @@ export class Writer {
 
     private block(this: mut<Writer>, block: Block): void {
         for (let position: uint32 = 0; position < block.count; position += 1) {
-            if (this.frame.link.refused()) return;
             // Nothing after an operation that does not end is reached, and only that would use the open expressions.
             if (position !== 0 && !this.ends(block, position - 1)) {
                 while (this.frame.pending() !== 0) this.frame.pop();
@@ -134,7 +133,6 @@ export class Writer {
         const row = this.source.code.body.rows.operations.at(id);
         const operation = row.operation;
         this.frame.current = id;
-        this.frame.link.origin = row.origin;
         if (is<Scope>(operation)) return this.scope(operation.mark, operation.body);
         if (is<Choose>(operation) || is<Loop>(operation) || is<Protect>(operation)) {
             this.scopes.close(this.frame);
@@ -153,7 +151,6 @@ export class Writer {
         const fields = this.plan.literals.fields(id);
         if (fields === null) this.take(operation);
         else this.frame.take(fields);
-        if (this.frame.link.refused()) return;
         this.simple(id, operation);
         this.scopes.flags.completed(this.frame, id);
     }
@@ -191,7 +188,7 @@ export class Writer {
     private scope(this: mut<Writer>, scope: ScopeId, block: Block): void {
         this.scopes.flags.declare(this.frame, this.source, scope);
         this.block(block);
-        if (block.count === 0 || this.frame.link.refused()) return;
+        if (block.count === 0) return;
         this.scopes.end(this.frame, scope, this.source.code.body.rows.operation(block, block.count - 1));
     }
 
@@ -219,7 +216,6 @@ export class Writer {
         const height = this.frame.height;
         const yes = this.part(id, wayYes, choose.yes);
         const no = this.part(id, wayNo, choose.no);
-        if (this.frame.link.refused()) return;
         merge(this.frame, test, height, move(yes), move(no));
     }
 
@@ -262,7 +258,6 @@ export class Writer {
         else this.depart(loop.step);
         const body = this.frame.leave();
         this.jumps.leave();
-        if (this.frame.link.refused()) return;
         const whole = this.jumps.declared(this.frame, loop.mark, body);
         repeat(this.frame, whole);
         this.further();
@@ -376,7 +371,6 @@ export class Writer {
         const body = this.frame.leave();
         this.jumps.leave();
         if (protect.finalizer !== null) this.scopes.finalizers.close();
-        if (this.frame.link.refused()) return;
         const handler = protect.handler;
         const completes = this.completes(protect.body) || (handler !== null && this.completes(handler.body));
         const left = this.scopes.finalizers.left(id);
@@ -462,7 +456,6 @@ export class Writer {
     // An operation with a point, or with points in its blocks.
     private suspended(this: mut<Writer>, id: OperationId, operation: Operation): void {
         this.frame.current = id;
-        this.frame.link.origin = this.source.code.body.rows.operations.at(id).origin;
         this.scopes.close(this.frame);
         if (is<Start | Await | Yield | Advance>(operation)) return this.point(id, operation);
         this.take(operation);
@@ -486,7 +479,6 @@ export class Writer {
         this.group(id, new Variable(flag, type, no));
         const first = this.part(id, wayYes, choose.yes);
         const second = this.part(id, wayNo, choose.no);
-        if (this.frame.link.refused()) return;
         const inside = this.points(choose.yes);
         const again = reference(this.frame.link.tree, flag);
         let test = again;

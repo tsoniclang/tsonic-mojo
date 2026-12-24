@@ -3,7 +3,6 @@ import { TextConstant } from "@core/constant";
 import type { InstanceId, ModuleConstantId } from "@core/key";
 import { type borrow, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
-import type { Refusal } from "@program/refusal";
 import type { ModuleId } from "@source/project";
 import { kindSequence, kindUnion } from "@types/domains";
 import { homeKept } from "../layout/constant.js";
@@ -56,8 +55,7 @@ function writeStructs(link: mut<Link>, program: Program, layout: Layout, names: 
         const own = row.module;
         const here = own === null ? module === null : module !== null && own.same(module);
         const kind = link.program.types.kind(row.type);
-        if (!here || link.refused()) continue;
-        link.origin = null;
+        if (!here) continue;
         if (dispatched(kind)) writeDispatch(link, row.type);
         else if (kind.same(kindSequence)) writeSequence(link, row.type);
         else if (kind.same(kindUnion)) writeUnion(link, row.type);
@@ -65,9 +63,7 @@ function writeStructs(link: mut<Link>, program: Program, layout: Layout, names: 
     }
 }
 
-function finished(link: owned<Link>, runtime: mut<RuntimeFiles>): Tree | Refusal {
-    const refusal = link.refusal;
-    if (refusal !== null) return refusal;
+function finished(link: owned<Link>, runtime: mut<RuntimeFiles>): Tree {
     link.finish(runtime);
     const empty = new Tree();
     const tree = move(link.tree);
@@ -76,32 +72,32 @@ function finished(link: owned<Link>, runtime: mut<RuntimeFiles>): Tree | Refusal
 }
 
 // Writes one output module, and adds the runtime files that it uses.
-export function emitModule(program: Program, layout: Layout, names: OutputNames, file: uint32, runtime: mut<RuntimeFiles>): Tree | Refusal {
+export function emitModule(program: Program, layout: Layout, names: OutputNames, file: uint32, runtime: mut<RuntimeFiles>): Tree {
     const module: borrow<OutputModule> = names.modules.at(file);
     let link = new Link(program, layout, names, module.module, false);
     writeStructs(link, program, layout, names, module.module);
     for (let position: uint32 = 0; position < module.constants.count(); position += 1) {
-        if (!link.refused()) writeConstant(link, program, module.constants.at(position));
+        writeConstant(link, program, module.constants.at(position));
     }
     for (let position: uint32 = 0; position < module.functions.count(); position += 1) {
-        if (!link.refused()) writeFunction(link, program, layout, module.functions.at(position));
+        writeFunction(link, program, layout, module.functions.at(position));
     }
     for (let position: uint32 = 0; position < module.closures.count(); position += 1) {
-        if (!link.refused()) writeClosure(link, program, layout, module.closures.at(position));
+        writeClosure(link, program, layout, module.closures.at(position));
     }
     return finished(move(link), runtime);
 }
 
 // Writes the module with what belongs to no module of the program: the structs of records and unions, and the releases by steps.
-export function emitTypes(program: Program, layout: Layout, names: OutputNames, runtime: mut<RuntimeFiles>): Tree | Refusal {
+export function emitTypes(program: Program, layout: Layout, names: OutputNames, runtime: mut<RuntimeFiles>): Tree {
     let link = new Link(program, layout, names, null, true);
     writeStructs(link, program, layout, names, null);
-    if (!link.refused()) writeSteps(link);
+    writeSteps(link);
     return finished(move(link), runtime);
 }
 
 // Writes the module with a branch for each frame of the program.
-export function emitFrames(program: Program, layout: Layout, names: OutputNames, runtime: mut<RuntimeFiles>): Tree | Refusal {
+export function emitFrames(program: Program, layout: Layout, names: OutputNames, runtime: mut<RuntimeFiles>): Tree {
     let link = new Link(program, layout, names, null, false);
     writeFrames(link);
     return finished(move(link), runtime);
