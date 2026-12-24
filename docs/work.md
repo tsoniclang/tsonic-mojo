@@ -44,6 +44,7 @@ Slices 7 and 8 can change places. Slice 10 needs only slices 2 to 7.
 | `selection/diagnostic` | MOJO_LINK and MOJO_EXPORT | five codes ([HLD, section 5](design/HLD.md#5-limits-and-refusals)) |
 | `project/options` | the comment gives the results of other targets as the reason for `contract=off` | the reason is VALUES.md: each operation rounds once |
 | `test/cases.test.mjs` | the comment names `docs/design/work.md` | `docs/work.md` |
+| `test/structure.test.mjs` | checks neither the links between the pages of `docs` nor their length | both ([part 8](design/lld/08-tests.md#5-structure)) |
 | `layout/type` | name of the file | `layout/shape`, the common name |
 | `emit/failure`, `runtime/failure.mojo` | names of the files | `emit/fault`, `runtime/fault.mojo`, the common names |
 
