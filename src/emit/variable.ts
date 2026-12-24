@@ -9,7 +9,7 @@ import type { OperationId, OperationRow } from "@core/operation";
 import { Parts } from "@core/parts";
 import { ElementStep, type PlaceId } from "@core/place";
 import { type Continuation, Either, type ScopeExit } from "@core/release";
-import { InputSlot, isResult, type Slot, type SlotId, SlotUse } from "@core/slot";
+import { InputSlot, isResult, isTemporary, type Slot, type SlotId, SlotUse } from "@core/slot";
 import { Write } from "@core/transfer";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
 import { type Outline, Spot } from "@program/outline";
@@ -34,6 +34,8 @@ export class Variables {
     private direct: Uint32Vector;
     // One for the error of a handler, which the `except` declares.
     private caught: Uint32Vector;
+    // One for a temporary that is declared outside of the block that fills it.
+    private spread: Uint32Vector;
     // Where each slot is used.
     mentions: Mentions;
     // Whether the operation does its part of a use after its point.
@@ -49,10 +51,13 @@ export class Variables {
         this.reads = zeros(count);
         this.direct = zeros(count);
         this.caught = zeros(count);
+        this.spread = zeros(count);
         this.mentions = new Mentions();
         this.behind = false;
         this.operations(source, outline, levels, literals);
         for (let position: uint32 = 0; position < source.code.facts.exits.count(); position += 1) this.exit(source, levels, releases, new Id<ScopeExit>(position));
+        const left = this.left(source, outline, levels);
+        this.outlast(source, outline, levels, left);
         for (let position: uint32 = 0; position < count; position += 1) if (this.first(source, levels, position)) this.starts.replace(position, 1);
         this.results(source, outline);
     }
@@ -166,6 +171,39 @@ export class Variables {
         }
         this.mention(levels, slot, spot);
     }
+
+    // One for each block out of which a loan goes, in a slot that is declared further out.
+    private left(source: Source, outline: Outline, levels: Levels): Uint32Vector {
+        const rows: borrow<BodyRows> = source.code.body.rows;
+        let blocks = zeros(outline.count());
+        for (let position: uint32 = 0; position < this.mentions.count(); position += 1) {
+            const slot = this.mentions.slot(position);
+            const row = rows.slots.at(slot);
+            if (!this.mentions.behind(position) || isResult(row) || (row.content.owned() && !source.layout.reads(row.type))) continue;
+            const home = this.blocks.at(slot.position) - 1;
+            for (let spot = this.mentions.spot(position); spot.block !== home; spot = levels.around(spot)) blocks.replace(spot.block, 1);
+        }
+        return move(blocks);
+    }
+
+    // A temporary that is lent there has to be there as long as the loan.
+    private outlast(this: mut<Variables>, source: Source, outline: Outline, levels: Levels, left: Uint32Vector): void {
+        for (let position: uint32 = 0; position < this.blocks.count(); position += 1) {
+            const id = new Id<Slot>(position);
+            const slot = source.slot(id);
+            if (this.blocks.at(position) === 0 || !isTemporary(slot) || !slot.content.owned() || !source.holds(id)) continue;
+            const limit = levels.level(outline, outline.scope(slot.scope));
+            let spot = new Spot(this.blocks.at(position) - 1, this.positions.at(position));
+            while (spot.block !== limit && left.at(spot.block) !== 0) spot = levels.around(spot);
+            if (spot.block + 1 === this.blocks.at(position)) continue;
+            this.spread.replace(position, 1);
+            this.blocks.replace(position, spot.block + 1);
+            this.positions.replace(position, spot.position);
+        }
+    }
+
+    // Whether the slot is declared outside of the block that fills it, because a loan of it leaves the block.
+    outlasts(slot: SlotId): boolean { return this.spread.at(slot.position) !== 0; }
 
     // Whether the first operation that writes the slot is where the slot is declared.
     private first(source: Source, levels: Levels, slot: uint32): boolean {

@@ -59,7 +59,7 @@ export class Homes {
         }
         for (let position: uint32 = 0; position < count; position += 1) {
             if (!variables.lasting(source, new Id<Slot>(position))) this.fields.replace(position, 0);
-            if (this.fields.at(position) !== 0) this.stores.replace(position, 2);
+            if (this.fields.at(position) !== 0 || variables.outlasts(new Id<Slot>(position))) this.stores.replace(position, 2);
         }
     }
 

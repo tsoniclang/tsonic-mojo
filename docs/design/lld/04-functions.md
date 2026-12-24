@@ -120,6 +120,18 @@ Only `emit/source` asks this, once for each body. Whether an address, a copy or 
 
 **Slots.** A slot is one variable, declared where it is first written. If branches write it, it is declared before them without a value, and Mojo checks that every way fills it. A slot that nothing reads has no variable.
 
+**A temporary that is lent out of a block.** In `(when ? name.split("/")[0] : name).split(".")` the list of the first arm is lent, and the loan is used behind the branch. The list belongs to the full expression, but Mojo ends a variable with its block. So if a loan leaves a block, the lent temporaries of the block are declared further out, at most in the scope that they have in core. Only one way fills them, so each is a `Keep`.
+
+```mojo
+var t_5 = Keep[List[String]]()
+var t_3: Pointer[String, ImmUnsafeAnyOrigin]
+if when:
+    t_5.fill(splittext(name, "/", place))
+    t_3 = lend(t_5.at().unsafe_get(0))
+else:
+    t_3 = lend(name)
+```
+
 ## 5. Calls and results
 
 | Input | Declared | At the call |
