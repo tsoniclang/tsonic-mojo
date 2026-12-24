@@ -22,7 +22,7 @@ import { maybeValue } from "./arm.js";
 import { binary, type ExpressionId, integer, list, method1 } from "./expression.js";
 import { type Frame, literal, Result } from "./frame.js";
 import { counted, viewed } from "./list.js";
-import { give, movedOut, operand, taken } from "./operand.js";
+import { give, movedOut, operand, still, taken } from "./operand.js";
 import { field, Spot } from "./place.js";
 import type { Source } from "./source.js";
 import { contentType, valueType } from "./typing.js";
@@ -34,28 +34,26 @@ function typeOf(source: Source, value: Taken): TypeId {
     return source.slot(value).type;
 }
 
-// var one = value; a = one.a^; b = one.b^
+// var one = value; a = takefrom(one.a); b = takefrom(one.b); forget(one^). If all parts are numbers, they are read, and nothing is moved.
 function fields(frame: mut<Frame>, source: Source, variables: Variables, operation: Unpack): void {
     const type = typeOf(source, operation.value);
     const form = valueType(frame.link, type);
     const value = taken(frame, source, operation.value);
     const object = frame.keep(value, form);
-    // Mojo follows the fields of an object that it releases by itself.
-    const followed = !frame.link.layout.releasing.has(type);
+    let empties = false;
     for (let position: uint32 = 0; position < operation.parts.count; position += 1) {
         const slot = source.code.body.rows.pool.at(operation.parts, position);
         const spot = field(frame.link, source, new Spot(object, type, ownedPassing), position);
-        const kept = followed || !spot.content.owned() || plainType(source.program, spot.type);
-        const part = kept ? owned(frame, spot) : runtimeCall(frame.link, runtimeTakefrom, spot.value);
+        const moves = spot.content.owned() && !still(source.program, spot.type);
+        if (moves) empties = true;
+        const part = moves ? runtimeCall(frame.link, runtimeTakefrom, spot.value) : spot.value;
         give(frame, source, variables, slot, new Result(part, false));
     }
-    if (followed) return;
+    if (!empties) return;
     const gone = movedOut(frame.link, type, object);
     const end = runtimeCall(frame.link, runtimeForget, gone);
     frame.statement(new Evaluate(end, true));
 }
-
-function owned(frame: mut<Frame>, spot: Spot): ExpressionId { return spot.content.owned() ? movedOut(frame.link, spot.type, spot.value) : spot.value; }
 
 // An array or a list under a name, while its elements are given away.
 class Elements implements ImplicitlyCopyable {

@@ -6,7 +6,7 @@ import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { emptyField, fieldAt, fieldRun } from "../layout/class.js";
 import type { Layout } from "../layout/layout.js";
-import { runtimeFailure, runtimePlaceas, runtimePlanned } from "../runtime/catalog.js";
+import { runtimeFailure, runtimePlaceas, runtimePlanned, runtimeValueas } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, receiver } from "../tree/expression.js";
 import { intrinsicUInt8 } from "../tree/intrinsic.js";
@@ -17,8 +17,9 @@ import { conventionEnd, conventionMake, conventionRead, Outcome, type Type } fro
 import { applied } from "./apply.js";
 import { instanceBody } from "./body.js";
 import { ending, Endings, planned } from "./ending.js";
-import { type ExpressionId, invoke, member, reference, take } from "./expression.js";
+import { type ExpressionId, invoke, member, reference } from "./expression.js";
 import type { Link } from "./link.js";
+import { movedOut } from "./operand.js";
 import { changesLoans, contentType, loopInput, readsLoans, valueType, whichType } from "./typing.js";
 
 // The head of the struct of a type.
@@ -84,7 +85,11 @@ export function loopParameter(link: mut<Link>, inputs: mut<IdList<Parameter>>): 
 export function endField(link: mut<Link>, endings: mut<Endings>, name: string, type: TypeId, loop: ExpressionId | null): void {
     const self = link.tree.expressions.add(receiver);
     const place = member(link.tree, self, name);
-    const value = take(link.tree, place);
+    const moved = movedOut(link, type, place);
+    // A step of the program takes the value with the wildcards for its loans.
+    const loans = link.layout.steps.at(type) !== null && (readsLoans(link, type) || changesLoans(link, type));
+    const form = valueType(link, type);
+    const value = loans ? applied(link, runtimeValueas, form, moved) : moved;
     const statement = ending(link, type, value, loop);
     const throws = link.layout.releasing.throws(type);
     endings.add(link, statement, throws);

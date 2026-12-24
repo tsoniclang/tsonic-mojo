@@ -1,6 +1,6 @@
 # Arrays and lists as slices, and the parts of a slice.
 
-from .fault import Failure, bounds
+from .fault import Failure, bounds, wrongorder
 from .place import Around, Change, Read
 
 
@@ -32,7 +32,9 @@ def checkindex(at: UInt32, count: UInt32, place: StaticString) raises Failure:
 def partof[
     T: AnyType, mutable: Bool, //, O: Origin[mut=mutable]
 ](view: Span[T, O], start: UInt32, end: UInt32, place: StaticString) raises Failure -> Span[T, O]:
-    if start > end or Int(end) > len(view):
+    if start > end:
+        raise wrongorder(place)
+    if Int(end) > len(view):
         raise bounds(place)
     return view.unsafe_subspan(offset=Int(start), length=Int(end - start))
 

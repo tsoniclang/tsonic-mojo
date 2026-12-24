@@ -2,6 +2,7 @@ import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
 import { Call } from "@core/call";
+import { Test } from "@core/compute";
 import type { OperationRow } from "@core/operation";
 import { ArmStep, type Place, type PlaceId } from "@core/place";
 import { ByFlag, Either, type ReleaseList, type ReleaseListId, type ReleaseStep } from "@core/release";
@@ -23,11 +24,18 @@ export class Spaces {
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
             const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
             if (is<Call>(operation) && !code.facts.operations.at(new Id<OperationRow>(position)).completes) endless = true;
+            if (is<Test>(operation)) this.tested(code.body.rows, releasing, operation.place);
             if (is<Move>(operation)) this.part(code.body.rows, operation.place);
         }
         if (endless) this.planned(code, releasing);
         // Mojo follows each field of the object that a constructor makes.
         if (object !== null) this.marks.replace(object.position, 0);
+    }
+
+    // Where a question says that no arm with a release is there, the plan has no release, but Mojo wants one of a variable.
+    private tested(this: mut<Spaces>, rows: BodyRows, releasing: Releasing, id: PlaceId): void {
+        const place = rows.places.at(id);
+        if (place.steps.count === 0 && releasing.has(place.type)) this.mark(rows, id);
     }
 
     // Mojo wants to see the release of an owner also before a call that never ends.

@@ -183,6 +183,7 @@ export const runtimeExchangeplace = new RuntimeName(placeFile, "exchangeplace", 
 export const runtimeTakeOption = new RuntimeName(placeFile, "takeoption", true, false);
 export const runtimeFlatoption = new RuntimeName(placeFile, "flatoption", true, false);
 export const runtimeForget = new RuntimeName(placeFile, "forget", true, false);
+export const runtimeValueas = new RuntimeName(placeFile, "valueas", true, false);
 export const runtimeOnwards = new RuntimeName(placeFile, "onwards", true, false);
 export const runtimeWhich = new RuntimeName(placeFile, "Which", true, false);
 export const runtimeSpace = new RuntimeName(placeFile, "Space", true, false);

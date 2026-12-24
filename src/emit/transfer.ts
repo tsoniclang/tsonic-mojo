@@ -14,7 +14,7 @@ import { runtimeCopymaybe, runtimeFillplace, runtimeTakearm, runtimeTakeOption }
 import { Assign, Evaluate, Protect, type Statement } from "../tree/statement.js";
 import { applied, runtimeCall, runtimeCall2 } from "./apply.js";
 import { inUnion } from "./arm.js";
-import { type ExpressionId, method0, method1, take } from "./expression.js";
+import { type ExpressionId, method0, method1 } from "./expression.js";
 import { type Frame, holding, literal, Result } from "./frame.js";
 import type { Link } from "./link.js";
 import { assign, followed, give, heldAs, movedOut, onward, stored, taken, whole } from "./operand.js";
@@ -107,7 +107,11 @@ function write(frame: mut<Frame>, source: Source, variables: Variables, operatio
     }
     const target = placeSpot(frame, source, operation.place);
     const value = taken(frame, source, operation.value);
-    put(frame, target, value);
+    const made = is<Id<Slot>>(root) && source.object !== null && root.same(source.object);
+    if (made || !target.content.owned() || !frame.link.layout.releasing.has(target.type)) return put(frame, target, value);
+    // The place is empty: the plan has released what was there. An assignment of Mojo would release it once more.
+    const filled = runtimeCall2(frame.link, runtimeFillplace, target.value, value);
+    frame.statement(new Evaluate(filled, true));
 }
 
 // Stores a value in a place that has one. A loan is stored as what the field holds.
@@ -151,7 +155,7 @@ export function replace(frame: mut<Frame>, source: Source, operation: Write, rel
     const type = contentType(frame.link, row.type, ownedPassing);
     const given = taken(frame, source, operation.value);
     const kept = frame.keep(given, type);
-    const value = take(frame.link.tree, kept);
+    const value = movedOut(frame.link, row.type, kept);
     const root = row.root;
     const space = is<Id<Slot>>(root) && row.steps.count === 0 ? frame.space(root) : null;
     let store: Statement = new Evaluate(value, false);

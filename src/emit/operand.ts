@@ -41,7 +41,7 @@ export function followed(tree: Tree, value: ExpressionId): boolean {
 }
 
 // A type whose values Mojo copies like numbers, so that it knows no move of them.
-function still(program: Program, type: TypeId): boolean { return plainType(program, type) || dispatched(program.types.kind(type)); }
+export function still(program: Program, type: TypeId): boolean { return plainType(program, type) || dispatched(program.types.kind(type)); }
 
 // `x^`, or the value out of a place that Mojo does not follow. The moves of a few types are not written.
 export function movedOut(link: mut<Link>, type: TypeId, place: ExpressionId): ExpressionId {
@@ -137,7 +137,7 @@ function apart(frame: mut<Frame>, target: ExpressionId, value: ExpressionId, typ
     const variable = variableOf(frame.link.tree, target);
     const inside = variable !== null && reads(frame.link.tree, value, variable);
     // A list that is written out gets its type only from a variable.
-    const list = variable === null && is<ListLiteral>(frame.link.tree.expressions.at(value));
+    const list = !is<Reference>(frame.link.tree.expressions.at(target)) && is<ListLiteral>(frame.link.tree.expressions.at(value));
     if (!inside && !list && !frame.link.calls(value, runtimeJoin)) return value;
     const kept = frame.keep(value, type);
     return frame.link.tree.expressions.add(new Take(kept));

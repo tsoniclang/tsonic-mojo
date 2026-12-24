@@ -104,6 +104,14 @@ def forget[T: Movable](var value: T):
 
 
 @always_inline
+def valueas[S: Movable, //, T: Movable](var value: S) -> T:
+    """The same value with the wildcards for its loans."""
+    var result = takefrom(Pointer(to=value).unsafe_bitcast[T]()[])
+    forget(value^)
+    return result^
+
+
+@always_inline
 def onwards[T: Movable](var value: T) -> T:
     """Gives a new value a place of its own before it goes on."""
     return value^
