@@ -50,6 +50,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         number.mojo           division, conversions, checked arithmetic
         number_text.mojo      numbers as text, and back
         pattern.mojo          `RegExp`, `Match` and their operations
+        pattern_matches.mojo  the sequence of `findAll`
         pattern_search.mojo   the search of a pattern in a text
         pattern_steps.mojo    from the text of a pattern to its steps
         place.mojo            the functions that make a loan
@@ -217,6 +218,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
         join.mjs              many cases as one program
+        patterns.mjs          the list for the engine of patterns
         turns.mjs             the runtime for the shared cases
         program.mjs           compiles the sources of a folder and writes the output
 
@@ -341,7 +343,8 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `task` | `Pending`, `Sender`, `Signal`, `Work` | `inbox`, `loop`, `fault` |
 | `frame` | `Base`, `Keep`, `Task`, `AsyncSequence`, a step and the close of a frame | `block`, `loop`, `place`, `task`, `fault` |
 | `unknown` | `Unknown` and its questions | `number_text` |
-| `pattern`, `pattern_steps`, `pattern_search` | [part 4](04-functions.md#13-regular-expressions) | `text`, `position`, `unicode`, `list`, `fault`, `frame` |
+| `pattern`, `pattern_steps`, `pattern_search` | [part 4](04-functions.md#13-regular-expressions) | `text`, `position`, `unicode`, `fault`, `place` |
+| `pattern_matches` | [part 4](04-functions.md#13-regular-expressions) | `pattern`, `frame`. Apart from `pattern`, so that a program without `findAll` does not contain the loop. |
 | `pattern_reader` | the reader of patterns of the shared compiler, translated by this backend into `dist`. It is no file of `src`. Only `new RegExp` needs it. | `text`, `list`, `fault` |
 
 - A file knows no type of a program. Functions that depend on a type get it as a parameter.

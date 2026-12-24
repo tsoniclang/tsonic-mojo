@@ -13,13 +13,15 @@ import type { Scalar } from "@types/value";
 import { fieldAt } from "../layout/class.js";
 import { homeKept, homeStatic } from "../layout/constant.js";
 import { loanForm } from "../layout/loan.js";
-import { runtimeChanged, runtimeInfinity32, runtimeInfinity64, runtimeLend, runtimeNan32, runtimeNan64 } from "../runtime/catalog.js";
+import { concat } from "../platform/format.js";
+import { runtimeChanged, runtimeInfinity32, runtimeInfinity64, runtimeLend, runtimeLiteralpattern, runtimeNan32,
+    runtimeNan64 } from "../runtime/catalog.js";
 import type { Binding } from "../tree/binding.js";
 import { type Expression, Specialize } from "../tree/expression.js";
 import { ConstantItem } from "../tree/item.js";
 import { absent, FloatLiteral, IntegerLiteral } from "../tree/literal.js";
 import { operatorNegate } from "../tree/operator.js";
-import type { Type } from "../tree/type.js";
+import { TextName, type Type } from "../tree/type.js";
 import { newObject, runtimeCall, runtimeCalls } from "./apply.js";
 import { widenValue } from "./arm.js";
 import { plainFunction } from "./dispatch.js";
@@ -61,6 +63,21 @@ function scalar(link: mut<Link>, value: Scalar): ExpressionId {
     return link.tree.expressions.add(new IntegerLiteral(0, value.bits.low, false));
 }
 
+// literalpattern["a+", "i"](), whose table is computed while the program is built.
+function literalPattern(link: mut<Link>, pattern: PatternConstant): ExpressionId {
+    const value = pattern.value;
+    const flags = concat(value.flags.ignoresCase ? "i" : "", concat(value.flags.everyLine ? "m" : "", value.flags.dotAll ? "s" : ""));
+    let types = new IdList<Type>();
+    const first = link.plain(new TextName(value.text));
+    types.append(first);
+    const second = link.plain(new TextName(flags));
+    types.append(second);
+    const run = link.tree.types.run(types);
+    const callee = link.runtime(runtimeLiteralpattern);
+    const special = link.tree.expressions.add(new Specialize(callee, run));
+    return invoke0(link.tree, special);
+}
+
 // A constant where it is used, as a new value.
 export function constantValue(link: mut<Link>, program: Program, id: ConstantId): ExpressionId {
     const constant = program.rows.constants.at(id);
@@ -75,7 +92,7 @@ export function constantValue(link: mut<Link>, program: Program, id: ConstantId)
         const number = link.names.callables.constant(id);
         return plainFunction(link, constant.type, number);
     }
-    if (is<PatternConstant>(constant)) return link.refuse("a pattern");
+    if (is<PatternConstant>(constant)) return literalPattern(link, constant);
     throw new Error("A body of an instance has a constant of a template");
 }
 

@@ -45,6 +45,7 @@ const taskFile = new RuntimeFile("task");
 const frameFile = new RuntimeFile("frame");
 const unknownFile = new RuntimeFile("unknown");
 const patternFile = new RuntimeFile("pattern");
+const patternMatchesFile = new RuntimeFile("pattern_matches");
 
 export const runtimeFailure = new RuntimeName(faultFile, "Failure", true, false);
 export const runtimeBounds = new RuntimeName(faultFile, "bounds", true, true);
@@ -314,24 +315,27 @@ export const runtimeExactfloat = new RuntimeName(unknownFile, "exactfloat", true
 export const runtimeUnknownabsent = new RuntimeName(unknownFile, "unknownabsent", true, false);
 
 export const runtimeRegExp = new RuntimeName(patternFile, "RegExp", true, false);
+export const runtimeLiteralpattern = new RuntimeName(patternFile, "literalpattern", true, false);
 export const runtimeMatch = new RuntimeName(patternFile, "Match", true, false);
-export const runtimeMatches = new RuntimeName(patternFile, "Matches", false, false);
-export const runtimeBuildpattern = new RuntimeName(patternFile, "buildpattern", false, true);
-export const runtimeTestpattern = new RuntimeName(patternFile, "testpattern", false, false);
-export const runtimeSearchpattern = new RuntimeName(patternFile, "searchpattern", false, false);
-export const runtimeSearchfrom = new RuntimeName(patternFile, "searchfrom", false, true);
-export const runtimeSwapfirst = new RuntimeName(patternFile, "swapfirst", false, false);
-export const runtimeSwapevery = new RuntimeName(patternFile, "swapevery", false, false);
-export const runtimeDividetext = new RuntimeName(patternFile, "dividetext", false, false);
-export const runtimeMatchtext = new RuntimeName(patternFile, "matchtext", false, false);
-export const runtimeMatchstart = new RuntimeName(patternFile, "matchstart", false, false);
-export const runtimeMatchend = new RuntimeName(patternFile, "matchend", false, false);
-export const runtimeGrouptext = new RuntimeName(patternFile, "grouptext", false, true);
-export const runtimeGroupstart = new RuntimeName(patternFile, "groupstart", false, true);
-export const runtimeGroupend = new RuntimeName(patternFile, "groupend", false, true);
-export const runtimeNamedtext = new RuntimeName(patternFile, "namedtext", false, true);
-export const runtimeNamedstart = new RuntimeName(patternFile, "namedstart", false, true);
-export const runtimeNamedend = new RuntimeName(patternFile, "namedend", false, true);
+export const runtimeTestpattern = new RuntimeName(patternFile, "testpattern", true, false);
+export const runtimeSearchpattern = new RuntimeName(patternFile, "searchpattern", true, false);
+export const runtimeSearchfrom = new RuntimeName(patternFile, "searchfrom", true, true);
+export const runtimeRewriting = new RuntimeName(patternFile, "Rewriting", true, false);
+export const runtimeSwapfirst = new RuntimeName(patternFile, "swapfirst", true, false);
+export const runtimeSwapevery = new RuntimeName(patternFile, "swapevery", true, false);
+export const runtimeDividetext = new RuntimeName(patternFile, "dividetext", true, false);
+export const runtimeMatchtext = new RuntimeName(patternFile, "matchtext", true, false);
+export const runtimeMatchstart = new RuntimeName(patternFile, "matchstart", true, false);
+export const runtimeMatchend = new RuntimeName(patternFile, "matchend", true, false);
+export const runtimeGrouptext = new RuntimeName(patternFile, "grouptext", true, true);
+export const runtimeGroupstart = new RuntimeName(patternFile, "groupstart", true, true);
+export const runtimeGroupend = new RuntimeName(patternFile, "groupend", true, true);
+export const runtimeNamedtext = new RuntimeName(patternFile, "namedtext", true, true);
+export const runtimeNamedstart = new RuntimeName(patternFile, "namedstart", true, true);
+export const runtimeNamedend = new RuntimeName(patternFile, "namedend", true, true);
+
+export const runtimeMatches = new RuntimeName(patternMatchesFile, "Matches", true, false);
+export const runtimeFindall = new RuntimeName(patternMatchesFile, "findall", true, false);
 
 // All files that a file imports, directly or through others, with a blank between them. A test compares this with the files.
 export function filesFor(file: RuntimeFile): string {
@@ -350,6 +354,7 @@ export function filesFor(file: RuntimeFile): string {
     if (file.same(loopFile)) return "block count fault frame inbox place poller pool task";
     if (file.same(taskFile)) return "block count fault frame inbox loop place poller pool";
     if (file.same(frameFile)) return "block count fault inbox loop place poller pool task";
-    if (file.same(patternFile)) return "fault position text unicode";
+    if (file.same(patternFile)) return "fault pattern_search pattern_steps place position text unicode";
+    if (file.same(patternMatchesFile)) return "block count fault frame inbox loop pattern pattern_search pattern_steps place poller pool position task text unicode";
     return "";
 }

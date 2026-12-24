@@ -221,7 +221,7 @@ A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes i
 | number, truth value, `null` | written in place | the value |
 | text | written in place, which makes no block (P10) | in a name before the call. If the loan can leave the function (`LoanFlow`), the text is a constant of the last row. |
 | array, class, record, union that has only numbers inside | a `comptime` value of the module, in static memory through `global_constant` | a pointer to there (P28) |
-| every other one: with a text or a list inside, or a list itself | in a block that the loop of the thread keeps | a pointer to there (P28) |
+| every other one: a pattern, a list, or one with a text or a list inside | in a block that the loop of the thread keeps | a pointer to there (P28) |
 
 - `global_constant` takes only types whose copy is one of the bits, so no `String` and no `List` (P28).
 - **The last row.** Mojo has no variables outside of functions. The [loop](05-tasks-and-threads.md#5-the-loop-of-a-thread) has a place for each of these constants. `loop.keep(k, make)` makes the value at the first use, where `make` is the function with the name of the constant and `k` its position in the program, and gives a loan of it, and the end of the loop releases it. So a table of texts is made once, and a loan of a row can leave the function that found it. A function that reaches such a constant gets the loop as an input.
@@ -230,7 +230,7 @@ A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes i
 - A filled array whose elements are mostly equal is `changed(Array[T, N](), [positions], [values])`, which Mojo computes at compile time for a constant of a module.
 - A constant of the source has its written name.
 - A function as a constant, also one made by `code`, is a function value with the empty environment ([part 4](04-functions.md#6-function-values)).
-- A pattern is in [part 4](04-functions.md#13-regular-expressions).
+- A pattern is a call that gives a pointer to its table, which is in static memory. Only a pattern with a name is in the last row, because a loan of it can leave a function: [part 4](04-functions.md#13-regular-expressions).
 
 ## 12. Sizes
 

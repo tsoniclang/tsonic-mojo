@@ -24,7 +24,7 @@ How a verified body becomes a function of Mojo: `src/emit` without the bodies th
 | `emit/control` | the text of branches and loops, and the ways out of loops that are not the innermost | releases |
 | `emit/parts` | `Unpack`, `UnpackList`, `Split` | |
 | `layout/raising` | which operations and bodies can end with an error | |
-| `emit/pattern`, `runtime/pattern`, `pattern_steps`, `pattern_search` | patterns | the grammar of a pattern |
+| `emit/pattern`, `runtime/pattern`, `pattern_matches`, `pattern_steps`, `pattern_search` | patterns | the grammar of a pattern |
 | `emit/module`, `emit/link` | what a module contains and imports | names, which the printer chooses |
 
 `build`, `array`, `constant`, `union`, `list`, `map`, `text`, `shared`, `unknown` and `struct` are in [part 2](02-values.md#1-files), `transfer`, `place`, `grant`, `release` and `flags` in [part 3](03-loans-and-releases.md#1-files), the files for bodies that wait in [part 5](05-tasks-and-threads.md#1-files), `library` in [part 6](06-libraries.md#1-files).
@@ -333,20 +333,36 @@ The instruction can be reached only through `__mlir_op`, which Mojo calls unstab
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| `runtime/pattern_steps` | from the text of a pattern and its flags to a list of steps | whether the pattern is right |
+| `runtime/pattern_steps` | from the text of a pattern and its flags to its table | whether the pattern is right |
 | `runtime/pattern_search` | one search from a place in a text | what is done with the match |
 | `runtime/pattern` | `RegExp`, `Match`, and the operations of part 19 | |
+| `runtime/pattern_matches` | the frame of `findAll` | |
 | `runtime/unicode` | the characters of each property, and the simple case folding, of Unicode 17.0 | |
 | `emit/pattern` | the calls, and the constants of the literals | |
 
-**Steps.** A pattern becomes a list of steps of a fixed size: a character, a set, the start and the end of a group, a fork with the way that is tried first, a counter of a repetition, a reference back, a look ahead or behind, `^`, `$`, `\b`, the end. A set is a sorted list of ranges. The ranges of a property are taken from `unicode` and not copied. With `i` the characters of the pattern are folded here, and those of the text in the search. A group behind a look behind is written for the other direction, as the edition says.
+**Steps.** A pattern becomes one table of `Int32`: four numbers at the front (the number of groups, the number of registers, the flags, the place of the names), then the steps, then the names of the groups. A step is a kind and its numbers, and every distance in it counts from its own place. So the steps of a part can be moved as they are, and a part around it is written after it.
 
-**Search.** It goes from character to character on the bytes of UTF-8, never into the middle of one. It tries the ways in the order of the edition and goes back to the last fork when one fails. The forks that are open are in a list on the heap, so neither a long text nor 256 nested groups need a deep native stack. A repetition that matched nothing ends, as the edition says. Some patterns need very long for some texts, which part 19 allows.
+| Step | Does |
+| --- | --- |
+| a character, a set, any character | takes one character. Each has a form that goes backwards, for a look behind. |
+| the start and the end of a group | writes a register |
+| a fork, a jump | alternatives, in their order |
+| a run | a greedy repetition of one step that takes a character: it takes all it can, and gives them back one by one. It needs one entry in the list of forks, for any length. |
+| the beginning, the head and the end of a repetition | all other repetitions, with one register for the count and one for the place where the round began. The head sets the groups of the round to "took no part". |
+| a reference back, `^`, `$`, `\b`, `\B` | as the edition says |
+| the beginning and the end of a look | the end of a positive look gives up the forks inside of it and keeps its groups. The end of a negative one goes back to the beginning, and the way fails. |
+| the end | a match |
 
-**`RegExp`** is a pointer to the steps, a pointer to the names of the groups, and the number of groups.
+- **A set** has 128 bits for the characters of ASCII, where the answer is complete, then sorted ranges, then references to the ranges of properties in `unicode`, which are not copied.
+- **With `i`** a character of the pattern is folded here and one of the text in the search. The ranges of a set get the folded form of each character that has another one. In a look behind the parts of a sequence are written in the opposite order, as the edition says.
 
-- **A literal** is computed when the program is built: its steps are a `comptime` value of the module, in static memory. A program does not read the text of a literal while it runs. The same form ran with a small list of steps (P24). Literals with the same text and flags are one constant.
-- **`new RegExp(text, flags)`** makes the steps at run time, in a block that `ArcPointer` of Mojo counts. It is atomic, because a `RegExp` can go to another thread. Copying a literal counts nothing.
+**Search.** It goes from character to character on the bytes of UTF-8, never into the middle of one. It tries the ways in the order of the edition and goes back to the last fork when one fails. The open forks and the previous values of the registers are in one list on the heap, so neither a long text nor 256 nested groups need a deep native stack. A repetition that matched nothing ends, as the edition says. If the pattern begins with a character, the search looks for its first byte. Some patterns need very long for some texts, which part 19 allows.
+
+**`RegExp`** is a pointer to the table, and the owner of the table if it is on the heap.
+
+- **A literal** is computed when the program is built: `literalpattern["ab+c", "i"]()` has its table as a `comptime` value in static memory. A program does not read the text of a literal while it runs. The same form ran with a small list of steps (P24). Literals with the same text and flags are one constant, because they are one instance of this function.
+- **A pattern with a name outside of functions** is kept by the loop like a text ([part 2](02-values.md#11-constants)), because a loan of it can leave a function.
+- **`new RegExp(text, flags)`** makes the table at run time, in a block that `ArcPointer` of Mojo counts. It is atomic, because a `RegExp` can go to another thread. Copying a literal counts nothing.
 - **Right or wrong** is decided by the reader of the compiler, `src/patterns`. For a literal the check has done it. For `new RegExp` the runtime needs the same reader. It is written in Tsonic, and the build of this repository translates it with this backend into `dist/runtime/pattern_reader.mojo`. Only programs with `builtRegExp` contain it. `pattern_steps` gets a pattern that is right.
 
 **`Match`** has the text that was searched, start and end in bytes, a list with the ranges of the groups, which is empty and has no block if the pattern has none, and the `RegExp` for the names. The text of a group is made when it is asked for.
@@ -354,9 +370,9 @@ The instruction can be reached only through `__mlir_op`, which Mojo calls unstab
 | Operation | Function of the runtime |
 | --- | --- |
 | `r.test(t)`, `r.find(t)`, `r.find(t, from)` | `test`, `search`. With a position first the check that it belongs to the text. What stands before it can be seen by `^`, `\b` and a look behind. |
-| `r.findAll(t)` | a sequence of the runtime that owns text, pattern and place, and searches only when the next item is asked for |
+| `r.findAll(t)` | a frame of the runtime with the number 0, which owns text, pattern and place, and searches only when the next item is asked for. The struct of `Sequence<Match>` knows it beside the generators of the program. |
 | `t.replace`, `t.replaceAll` with a text | the parts between and the new text, joined once |
-| the same with a function | the function is called for each match in order. If it fails, the error goes on. |
+| the same with a function | a loop in the program over `Rewriting`, a type of the runtime with the text, the place and the parts so far: `next` finds a match, `put` takes the text for it, `finish` gives the result. The program calls the function between them, because the runtime cannot call a function value. If it fails, the error goes on. |
 | `t.split(r)` | the parts without the groups |
 | `m.text`, `m.start`, `m.end` | a new text; positions |
 | `m.group`, `groupStart`, `groupEnd` with a number or a name | the range, or absence; the fault `Group` if the pattern has no such group |
@@ -364,8 +380,6 @@ The instruction can be reached only through `__mlir_op`, which Mojo calls unstab
 After an empty match `findAll`, `replaceAll` and `split` go on by one character.
 
 **Limits.** 256 nested and 32,767 groups, which the reader checks. A text has no limit of its own.
-
-**Until the engine is there**, the first pattern of a program is refused with MOJO_UNSUPPORTED at its place.
 
 ## 14. Tests
 
@@ -376,7 +390,7 @@ After an empty match `findAll`, `replaceAll` and `split` go on by one character.
 | the table of section 4, and each shared program with every operand in a name | programs, cases |
 | all checks of numbers at the limits of each type, with `-O0` and `-O3` | runtime |
 | calls, function values, loops, divisions against Mojo written by hand | cost |
-| the engine against a list of patterns, texts, matches and groups, also random ones. The list is made with a version of Node that has Unicode 17.0, and by hand from the edition where the two differ. The shared cases of `patterns` run with the others. | runtime |
+| the engine against a list of patterns, texts, matches and groups, also random ones. `test/support/patterns` writes the list with a version of Node that has Unicode 17.0. Node also finds matches between the two halves of a character, which the edition does not allow, so the list asks for each place by itself. The shared cases of `patterns` run with the others. | runtime |
 | a declared function that cannot fail as a value; closures made in a loop and called after it; one in the frame that owns a value with a hook; one function type with an environment in the frame, one in a block and a declared function, each released; an interface value from an array, a list and a slice, also returned | programs |
 | `UnpackList` with and without a tail and with gaps, of owners with a hook | programs |
 | a pattern in its own callback, a callback that fails and the next use, two loops over `findAll` in turns | programs |

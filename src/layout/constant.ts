@@ -1,7 +1,7 @@
 import type { Graph } from "@base/graph";
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import { AggregateConstant, type ConstantId, FilledConstant } from "@core/constant";
+import { AggregateConstant, type ConstantId, FilledConstant, PatternConstant } from "@core/constant";
 import type { ModuleConstantKey } from "@core/key";
 import { type ImplicitlyCopyable, is, move, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
@@ -48,7 +48,7 @@ export class Bits {
         const row = program.rows.constants.at(id);
         if (is<AggregateConstant>(row)) return this.has(row.type) ? homeStatic : homeKept;
         if (is<FilledConstant>(row)) return this.has(row.type) ? homeStatic : homeKept;
-        return homeInline;
+        return is<PatternConstant>(row) ? homeKept : homeInline;
     }
 
     // By constant: one if it is a constant of a module that the loop keeps. A function that reads it needs the loop.

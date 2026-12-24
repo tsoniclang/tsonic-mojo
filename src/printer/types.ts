@@ -1,13 +1,14 @@
-import type { Id } from "@base/id";
+import { Id } from "@base/id";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import { decimal } from "../platform/format.js";
 import type { Binding } from "../tree/binding.js";
 import { Intrinsic, NumberName } from "../tree/intrinsic.js";
 import type { Run } from "../tree/run.js";
 import type { Tree } from "../tree/tree.js";
-import { ComputedName, type Convention, conventionPlace, CountName, OriginName, Signature, TruthName, type Type } from "../tree/type.js";
+import { ComputedName, type Convention, conventionPlace, CountName, type OriginName, Signature, TextName, TruthName,
+    type Type } from "../tree/type.js";
 import { Names } from "./names.js";
-import { identifier } from "./words.js";
+import { identifier, quote } from "./words.js";
 import { Writer } from "./writer.js";
 
 // The text of a module while it grows, with the names in it. Types are printed here.
@@ -33,6 +34,7 @@ export class TypePrinter {
         else if (is<Signature>(name)) this.signature(name);
         else if (is<CountName>(name)) this.out.text(decimal(name.value));
         else if (is<TruthName>(name)) this.out.text(name.value ? "True" : "False");
+        else if (is<TextName>(name)) quote(this.out, name.value);
         else if (is<Intrinsic>(name)) this.intrinsic(name.name);
         else this.word(name);
         if (row.inputs.count !== 0) this.types(row.inputs);

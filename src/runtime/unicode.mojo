@@ -73,6 +73,8 @@ def lowercode(code: UInt32, mut into: List[UInt32]):
 
 def foldcode(code: UInt32) -> UInt32:
     """The character that stands for all that are the same with the flag `i`."""
+    if code < 128:
+        return code - 32 if 97 <= code <= 122 else code
     var row = rowof(folding, code, 0, folding.byte_length() // 6, 6)
     return codeat(folding, row + 3) if row >= 0 and codeat(folding, row) == code else code
 
@@ -97,10 +99,13 @@ struct PropertySet(ImplicitlyCopyable, RegisterPassable):
         return codeat(sets, (self.start + range) * 6 + 3)
 
 
-def propertyset(kind: Int, name: String) -> PropertySet:
-    """The set of a name that is right. The kind is 0 for a category, 1 for a property, 2 for a script, 3 for the scripts that use it."""
+def propertyset(kind: Int, name: String) -> Optional[PropertySet]:
+    """The set of a name, or nothing if this kind does not have it. The kind is 0 for a category, 1 for a property, 2 for a script, 3 for the scripts that use it."""
     var bytes = names.as_bytes()
-    var at = names.find(String("|", kind, name, "=")).value() + name.byte_length() + 3
+    var found = names.find(String("|", kind, name, "="))
+    if not found:
+        return None
+    var at = found.value() + name.byte_length() + 3
     var start = 0
     var number = 0
     while bytes.unsafe_get(at) != 124:

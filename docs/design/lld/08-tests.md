@@ -13,6 +13,7 @@ The tests run after a piece of work is written, not after each change.
 | `support/program` | compiles the sources of a folder and writes the output | `mojo build` |
 | `support/join` | many cases as one program | |
 | `support/turns` | the change of the runtime for the shared cases: a body that waits always goes on in a later turn | |
+| `support/patterns` | patterns, texts and what Node finds, for `runtime/pattern.mojo` | |
 | `support/blocks.c` | counts blocks of the heap | |
 | `pending.txt` | the shared cases that need something that is not built | |
 

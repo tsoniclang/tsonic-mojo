@@ -25,17 +25,13 @@ What is open, in which order it is written, and how it is checked. The design do
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 
-**The next step.** 2,650 of the 2,677 shared cases with calls are emitted. In the complete run of 2026-12-25, 2,641 of them gave their results. The 9 others have 4 causes in the releases that can fail and in owners that Mojo sees as abandoned. The 27 that are not emitted need patterns, which come next.
+**The next step.** All shared cases with calls run and give their results, except one, which needs `new RegExp`. Left of slice 8 are programs of its own for tasks. Then come slice 10, slice 11 and the rules G1 to G7.
 
 ## 2. Open files
 
 | File | Slice | Left to write | Waits for |
 | --- | ---: | --- | --- |
 | `src/emit/grant.ts` | 7 | the rules G1 to G7 | `emit/struct`, `emit/view` |
-| `src/runtime/pattern_steps.mojo` | 9 | from a pattern to steps |  |
-| `src/runtime/pattern_search.mojo` | 9 | the search | `runtime/pattern_steps` |
-| `src/runtime/pattern.mojo` | 9 | the operations | `runtime/pattern_search` |
-| `src/emit/pattern.ts` | 9 | inputs that are left out, a replacement with a function | `runtime/pattern`, `emit/closure` |
 | `libraries/document.ts` | 10 | the reader of `mojo doc` |  |
 | `libraries/signatures.ts` | 10 | types and origins as trees |  |
 | `libraries/forms.ts` | 10 | forms of inputs and results | `libraries/signatures` |
@@ -50,7 +46,7 @@ The files of `src` are written in the language that the released compiler knows:
 | `test/libraries.test.mjs` | 10 | the cases | `libraries/describe` |
 | `libraries/tool.mojo` | 11 | the platform for the finished command | slice 10 |
 
-`src/emit/constant.ts` still refuses a pattern, and `src/selection/native.ts` gives no native file yet. `node test/support/cases.mjs` shows how many cases wait for each.
+`src/emit/pattern.ts` refuses `new RegExp` until slice 11 has the platform in Mojo, with which `scripts/pattern-reader.mjs` can translate the reader of the shared compiler. `src/selection/native.ts` gives no native file yet. `node test/support/cases.mjs` shows how many cases wait for each.
 
 ## 3. Slices
 
@@ -66,7 +62,7 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 | 6 | Lists, slices, positions, floats as text, maps and sets, loops over all of these | the shared cases about them, and the cost against programs by hand |
 | 7 | Function values, interface values, `Shared`, `Weak`, `Atomic`, `Mutex` | a program with threads from a native file runs under both checkers |
 | 8 | Tasks, sequences, async generators, `for await`, `Pending`, the entry that waits | the proofs of [part 5](design/lld/05-tasks-and-threads.md#12-tests) |
-| 9 | The engine for patterns | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns |
+| 9 | The engine for patterns. **Done**, except `new RegExp`, which waits for slice 11. | the proofs of [part 4](design/lld/04-functions.md#14-tests) for patterns |
 | 10 | The reader of packages, native files, `Unknown`. Command, options and manifest are there. | `tsonic-mojo build` builds a program that uses `std` and a small package from pixi |
 | 11 | The compiler compiles itself with this backend; the native command | the two proofs at the end of [part 7](design/lld/07-command.md#7-tests) |
 

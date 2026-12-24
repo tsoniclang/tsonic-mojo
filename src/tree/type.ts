@@ -18,6 +18,13 @@ export class TruthName implements ImplicitlyCopyable {
     constructor(value: boolean) { this.value = value; }
 }
 
+// A text as an input of a function that is computed when the program is built.
+export class TextName implements ImplicitlyCopyable {
+    readonly value: string;
+
+    constructor(value: string) { this.value = value; }
+}
+
 // A parameter of the struct in which the type stands, written `Self.r`.
 class OriginName implements ImplicitlyCopyable {
     readonly name: string;
@@ -75,7 +82,7 @@ export class Signature implements ImplicitlyCopyable {
     }
 }
 
-export type TypeName = Intrinsic | NumberName | CountName | TruthName | OriginName | ComputedName | Signature | Id<Binding>;
+export type TypeName = Intrinsic | NumberName | CountName | TruthName | TextName | OriginName | ComputedName | Signature | Id<Binding>;
 
 // A type of Mojo, such as `Int32` or `List[Int32]`. The inputs stand in brackets.
 export class Type implements ImplicitlyCopyable {
