@@ -114,6 +114,33 @@ def times[D: DType](left: Scalar[D], right: Scalar[D], place: StaticString) rais
     return result
 
 
+def power[D: DType](base: Scalar[D], exponent: UInt32) -> Scalar[D]:
+    """Wraps. There are at most two products for each bit of the exponent."""
+    var result = Scalar[D](1)
+    var factor = base
+    var rest = exponent
+    while rest != 0:
+        if rest & 1 != 0:
+            result *= factor
+        rest >>= 1
+        factor *= factor
+    return result
+
+
+def powerchecked[D: DType](base: Scalar[D], exponent: UInt32, place: StaticString) raises Failure -> Scalar[D]:
+    var result = Scalar[D](1)
+    var factor = base
+    var rest = exponent
+    while rest != 0:
+        if rest & 1 != 0:
+            result = times(result, factor, place)
+        rest >>= 1
+        # A square that is still needed is not bigger than the result.
+        if rest != 0:
+            factor = times(factor, factor, place)
+    return result
+
+
 @always_inline
 def negative[D: DType](value: Scalar[D], place: StaticString) raises Failure -> Scalar[D]:
     return minus(Scalar[D](0), value, place)

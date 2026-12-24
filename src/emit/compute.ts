@@ -4,14 +4,14 @@ import type { OperationId } from "@core/operation";
 import type { SlotId } from "@core/slot";
 import { NumericDomain } from "@names/standard";
 import { Error, is, type mut } from "@platform/core";
-import { compareIdentity, compareText, compareTruth, NumericOperation, PlainSubject } from "@types/operators";
-import { runtimeSameobject } from "../runtime/catalog.js";
+import { compareIdentity, compareText, NumericOperation, PlainSubject, positions } from "@types/operators";
+import { runtimeCompareplaces, runtimeSameobject, runtimeSameplace } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
-import { type BinaryOperator, operatorEqual } from "../tree/operator.js";
-import { runtimeCall2 } from "./apply.js";
+import { type BinaryOperator, operatorEqual, operatorNotEqual } from "../tree/operator.js";
+import { runtimeCall2, runtimeCall3 } from "./apply.js";
 import { negated } from "./control.js";
-import { binary, type ExpressionId, invoke1 } from "./expression.js";
+import { binary, type ExpressionId, integer, invoke1 } from "./expression.js";
 import { type Frame, literal, Result } from "./frame.js";
 import type { Link } from "./link.js";
 import { bound } from "./list.js";
@@ -33,15 +33,28 @@ function identical(link: mut<Link>, operator: BinaryOperator, left: ExpressionId
     return operator.text === operatorEqual.text ? same : negated(link.tree, same);
 }
 
-function compared(frame: mut<Frame>, source: Source, operation: Compare): ExpressionId {
+// The places of two equal texts: `sameplace(a, b, place)`, or `compareplaces(a, b, place) < 0`.
+function ordered(link: mut<Link>, operator: BinaryOperator, left: ExpressionId, right: ExpressionId, place: ExpressionId): ExpressionId {
+    const equal = operator.same(operatorEqual);
+    if (equal || operator.same(operatorNotEqual)) {
+        const same = runtimeCall3(link, runtimeSameplace, left, right, place);
+        return equal ? same : negated(link.tree, same);
+    }
+    const order = runtimeCall3(link, runtimeCompareplaces, left, right, place);
+    const none = integer(link.tree, 0);
+    return binary(link.tree, operator, order, none);
+}
+
+function compared(frame: mut<Frame>, source: Source, id: OperationId, operation: Compare): ExpressionId {
     const subject = operation.subject;
     const left = operand(frame, source, operation.left);
     const right = operand(frame, source, operation.right);
     const operator = relation(operation.relation);
     if (is<NumericDomain>(subject)) return operands(frame.link, subject, operator, left, right);
     if (is<PlainSubject>(subject) && subject.same(compareIdentity)) return identical(frame.link, operator, left, right);
-    if (is<PlainSubject>(subject) && !subject.same(compareText) && !subject.same(compareTruth)) {
-        return frame.link.refuse("a comparison of these values");
+    if (positions(subject)) {
+        const place = frame.link.place(source.code.body.rows.operations.at(id).origin);
+        return ordered(frame.link, operator, left, right, place);
     }
     if (!subject.same(compareText) || !literal(frame.link.tree, left) || !literal(frame.link.tree, right)) {
         return binary(frame.link.tree, operator, left, right);
@@ -75,7 +88,7 @@ function resultSlot(operation: Arithmetic | Unary | Compare | Not | Convert): Sl
 }
 
 function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Arithmetic | Unary | Compare | Not | Convert): ExpressionId {
-    if (is<Compare>(operation)) return compared(frame, source, operation);
+    if (is<Compare>(operation)) return compared(frame, source, id, operation);
     if (is<Not>(operation)) {
         const value = operand(frame, source, operation.operand);
         return negated(frame.link.tree, value);

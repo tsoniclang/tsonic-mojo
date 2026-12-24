@@ -3,7 +3,7 @@ import { Binary, Choice, type Expression, Invoke, type ListLiteral, Load, Member
     type TypeValue, Unary } from "../tree/expression.js";
 import type { Intrinsic } from "../tree/intrinsic.js";
 import { type AbsentLiteral, FloatLiteral, IntegerLiteral, type TextLiteral, type TruthLiteral } from "../tree/literal.js";
-import { accessStrength, choiceStrength, primaryStrength, relationStrength } from "../tree/precedence.js";
+import { accessStrength, choiceStrength, powerStrength, primaryStrength, relationStrength } from "../tree/precedence.js";
 import { floatStrength, integerStrength } from "./numbers.js";
 
 export function strength(row: Expression): uint32 {
@@ -20,9 +20,10 @@ export function strength(row: Expression): uint32 {
 
 function whole(_row: Reference | Receiver | Specialize | TypeValue | Intrinsic | TextLiteral | TruthLiteral | AbsentLiteral | ListLiteral): uint32 { return primaryStrength; }
 
-// `a < b < c` compares twice in Mojo, so a comparison inside another one always has parentheses.
+// `a < b < c` compares twice in Mojo, and `a ** b ** c` begins on the right. So each of them has parentheses inside another one.
 export function leftStrength(parent: Binary): uint32 {
-    return parent.operator.strength === relationStrength ? relationStrength + 1 : parent.operator.strength;
+    const own = parent.operator.strength;
+    return own === relationStrength || own === powerStrength ? own + 1 : own;
 }
 
 export function rightStrength(parent: Binary): uint32 { return parent.operator.strength + 1; }

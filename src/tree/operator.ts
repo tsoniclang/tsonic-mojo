@@ -1,5 +1,5 @@
 import type { ImplicitlyCopyable, uint32 } from "@platform/core";
-import { andStrength, bitAndStrength, bitOrStrength, bitXorStrength, notStrength, orStrength, productStrength, relationStrength,
+import { andStrength, bitAndStrength, bitOrStrength, bitXorStrength, notStrength, orStrength, powerStrength, productStrength, relationStrength,
     shiftStrength, sumStrength, unaryStrength } from "./precedence.js";
 
 class BinaryOperator implements ImplicitlyCopyable {
@@ -37,6 +37,7 @@ export const operatorMultiply = new BinaryOperator("*", productStrength, true);
 export const operatorDivide = new BinaryOperator("/", productStrength, true);
 export const operatorFloorDivide = new BinaryOperator("//", productStrength, true);
 export const operatorModulo = new BinaryOperator("%", productStrength, true);
+export const operatorPower = new BinaryOperator("**", powerStrength, true);
 export const operatorBitAnd = new BinaryOperator("&", bitAndStrength, true);
 export const operatorBitOr = new BinaryOperator("|", bitOrStrength, true);
 export const operatorBitXor = new BinaryOperator("^", bitXorStrength, true);

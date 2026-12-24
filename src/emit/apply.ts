@@ -6,7 +6,7 @@ import { emptyField } from "../layout/class.js";
 import type { RuntimeName } from "../runtime/catalog.js";
 import { type Expression, Specialize } from "../tree/expression.js";
 import type { Type } from "../tree/type.js";
-import { type ExpressionId, integer, invoke, invoke1, invoke2, named, reference, typeValue } from "./expression.js";
+import { type ExpressionId, integer, invoke, invoke1, invoke2, invoke3, named, reference, typeValue } from "./expression.js";
 import type { Link } from "./link.js";
 import { valueType } from "./typing.js";
 
@@ -40,6 +40,12 @@ export function runtimeCall2(link: mut<Link>, name: RuntimeName, first: Expressi
     const binding = link.runtime(name);
     const callee = reference(link.tree, binding);
     return invoke2(link.tree, callee, first, second);
+}
+
+export function runtimeCall3(link: mut<Link>, name: RuntimeName, first: ExpressionId, second: ExpressionId, third: ExpressionId): ExpressionId {
+    const binding = link.runtime(name);
+    const callee = reference(link.tree, binding);
+    return invoke3(link.tree, callee, first, second, third);
 }
 
 export function runtimeCalls(link: mut<Link>, name: RuntimeName, inputs: IdList<Expression>): ExpressionId {

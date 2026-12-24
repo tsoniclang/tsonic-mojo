@@ -3,14 +3,16 @@ import { IdList } from "@base/id-list";
 import type { ClosureBuild } from "@core/build";
 import { type Call, ValueTarget } from "@core/call";
 import { CallableConstant, type Constant, type ConstantId } from "@core/constant";
+import type { BodyId, ClosureKey, InstanceKey } from "@core/key";
 import type { OperationId } from "@core/operation";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
-import { runtimeNewobject, runtimeNoobject, runtimeObjectof } from "../runtime/catalog.js";
+import { runtimeKnown, runtimeNewobject, runtimeNoobject, runtimeObjectof } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
-import { runtimeCall } from "./apply.js";
-import { captured, environmentType } from "./environment.js";
+import { applied, runtimeCall } from "./apply.js";
+import { objectName } from "./dispatch.js";
+import { captureCount, captured, environmentType } from "./environment.js";
 import { type ExpressionId, integer, invoke, invoke0, invoke2, member, reference, typeValue } from "./expression.js";
 import { type Frame, Result } from "./frame.js";
 import type { Link } from "./link.js";
@@ -64,7 +66,24 @@ export function giveLoop(frame: Frame, inputs: mut<IdList<Expression>>, looped: 
     inputs.append(loop);
 }
 
-// f.call(loop, a, b)
+// The function behind a value that the compiler has followed. Its environment and the loop are its first inputs.
+function knownFunction(frame: mut<Frame>, source: Source, body: BodyId, value: ExpressionId, inputs: mut<IdList<Expression>>): ExpressionId {
+    if (is<Id<InstanceKey>>(body)) {
+        giveLoop(frame, inputs, source.layout.looped(source.layout.bodies.instance(body)));
+        const binding = frame.link.instance(body);
+        return reference(frame.link.tree, binding);
+    }
+    if (captureCount(source.program, body) !== 0) {
+        const type = environmentType(frame.link, body);
+        const object = member(frame.link.tree, value, objectName);
+        inputs.append(applied(frame.link, runtimeKnown, type, object));
+    }
+    giveLoop(frame, inputs, source.layout.looped(source.layout.bodies.closure(body)));
+    const binding = frame.link.closure(body);
+    return reference(frame.link.tree, binding);
+}
+
+// f.call(loop, a, b), or a direct call if it is known which function the value is
 export function valueCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
     const target = operation.target;
     if (!is<ValueTarget>(target)) throw new Error("Expected a call of a function value");
@@ -72,13 +91,18 @@ export function valueCall(frame: mut<Frame>, source: Source, variables: Variable
     const type = is<Id<Constant>>(callee) ? callableType(source.program, callee) : source.slot(callee).type;
     const value = taken(frame, source, callee);
     let inputs = new IdList<Expression>();
-    giveLoop(frame, inputs, source.layout.valueLooped(type));
+    const known = target.known;
+    const body = is<Id<InstanceKey>>(known) || is<Id<ClosureKey>>(known) ? known : null;
+    let method: ExpressionId = value;
+    if (body === null) {
+        giveLoop(frame, inputs, source.layout.valueLooped(type));
+        method = member(frame.link.tree, value, "call");
+    } else method = knownFunction(frame, source, body, value, inputs);
     for (let position: uint32 = 0; position < operation.inputs.count; position += 1) {
         const given = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
         const input = source.program.types.input(type, position);
         inputs.append(passed(frame, source, given, input.type, input.access));
     }
-    const method = member(frame.link.tree, value, "call");
     const result = invoke(frame.link.tree, method, inputs);
     finish(frame, source, variables, id, result);
 }

@@ -11,15 +11,15 @@ import { modeChecked, NumericOperation, type Relation, relationEqual, relationGr
     relationLessEqual } from "@types/operators";
 import { numberType } from "../layout/shape.js";
 import { runtimeDivide, runtimeDivideChecked, runtimeLeft, runtimeLeftChecked, runtimeMinus, runtimeModulo, type RuntimeName, runtimeNarrow,
-    runtimeNegative, runtimePlus, runtimeQuotient, runtimeRemainder, runtimeRemainder32, runtimeRemainder64, runtimeRight, runtimeTimes,
-    runtimeWhole } from "../runtime/catalog.js";
+    runtimeNegative, runtimePlus, runtimePower, runtimePowerchecked, runtimeQuotient, runtimeRemainder, runtimeRemainder32, runtimeRemainder64,
+    runtimeRight, runtimeTimes, runtimeWhole } from "../runtime/catalog.js";
 import { type Expression, Specialize } from "../tree/expression.js";
 import { Intrinsic, numberFloat32, numberFloat64, numberInt16, numberInt32, numberInt64, numberInt8, type NumberName, numberUInt16,
     numberUInt32, numberUInt64, numberUInt8 } from "../tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral } from "../tree/literal.js";
 import { type BinaryOperator, operatorAdd, operatorBitAnd, operatorBitOr, operatorBitXor, operatorComplement, operatorDivide, operatorEqual,
     operatorFloorDivide, operatorGreater, operatorGreaterEqual, operatorLess, operatorLessEqual, operatorModulo, operatorMultiply,
-    operatorNegate, operatorNotEqual, operatorShiftLeft, operatorShiftRight, operatorSubtract } from "../tree/operator.js";
+    operatorNegate, operatorNotEqual, operatorPower, operatorShiftLeft, operatorShiftRight, operatorSubtract } from "../tree/operator.js";
 import type { Type } from "../tree/type.js";
 import { binary, type ExpressionId, invoke, invoke1, reference, unary } from "./expression.js";
 import { literal } from "./frame.js";
@@ -87,6 +87,7 @@ function runtime(link: mut<Link>, name: RuntimeName, first: ExpressionId, second
 function symbol(operator: NumericOperator): BinaryOperator {
     if (operator.same(opAdd)) return operatorAdd;
     if (operator.same(opSubtract)) return operatorSubtract;
+    if (operator.same(opPower)) return operatorPower;
     if (operator.same(opMultiply)) return operatorMultiply;
     if (operator.same(opBitAnd)) return operatorBitAnd;
     if (operator.same(opBitOr)) return operatorBitOr;
@@ -148,8 +149,11 @@ function shifted(link: mut<Link>, operation: NumericOperation, left: ExpressionI
 // The result of an operation with two operands. `place` is null if it cannot fail.
 export function arithmetic(link: mut<Link>, operation: NumericOperation, left: ExpressionId, right: ExpressionId, place: ExpressionId | null): ExpressionId {
     const operator = operation.operator;
-    if (operator.same(opPower)) return link.refuse("the operator **");
     if (floating(operation.domain)) return decimalNumber(link, operation, left, right);
+    if (operator.same(opPower)) {
+        const base = typed(link, operation.domain, left);
+        return runtime(link, place === null ? runtimePower : runtimePowerchecked, base, right, place);
+    }
     if (shift(operator)) return shifted(link, operation, left, right, place);
     if (operator.same(opDivide) || operator.same(opRemainder)) return divided(link, operation, left, right, place);
     if (place === null) return operands(link, operation.domain, symbol(operator), left, right);

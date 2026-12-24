@@ -188,23 +188,61 @@ function valueOf(line) {
     return kind === "none" ? null : kind === "text" ? Buffer.from(rest.split(",").filter(Boolean).map(Number)).toString() : kind === "truth" ? rest === "1" : number(kind, rest);
 }
 
+const start = "from std.sys import argv\nfrom support import begin, show, thrown\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.place import lend\n";
+
+// Builds the program with the calls of these cases. A case that Mojo refuses is taken out, with its first error, and the others are
+// built again.
+function builtWithout(folder, rows, refused) {
+    for (;;) {
+        const used = rows.filter(row => !refused.has(row.i));
+        const lines = used.map(row => "    if first <= " + row.position + ":\n    " + row.line).join("");
+        write(folder, "main.mojo", start + used.map(row => row.head).join("") + used.map(row => row.body).join("") +
+            "\n\ndef main() raises:\n    var first = Int(argv()[1])\n" + lines);
+        try {
+            return buildMojo(join(folder, "main.mojo"), ["-I", folder]);
+        } catch (failure) {
+            const before = refused.size;
+            for (const [, i, text] of (failure.output ?? "").matchAll(/\/case_(\d+)(?:_types\.mojo|\/).*? (?:error|warning): (.*)/g)) if (!refused.has(Number(i))) refused.set(Number(i), "Mojo refuses it: " + text);
+            if (refused.size === before) throw failure;
+        }
+    }
+}
+
+// Runs all calls. If one ends the program, the next case goes on in a new one.
+function runEach(program, rows, refused) {
+    const found = new Map(), used = rows.filter(row => !refused.has(row.i));
+    for (let first = 0; first < used.length;) {
+        const { code, out, errors } = limited(program, [String(used[first].position)]);
+        const parts = out.split(/^call \d+\n/m).slice(1).map(part => part.split("\n").filter(Boolean));
+        parts.forEach((lines, i) => found.set(used[first + i].position, lines));
+        first += parts.length;
+        if (code === 0 && first === used.length) return found;
+        if (parts.length === 0) throw new Error("the program ended with " + code + " before a call\n" + errors.slice(0, 4000));
+        const { i } = used[first - 1];
+        refused.set(i, "the program ended with " + code + " " + errors.slice(0, 300));
+        while (first < used.length && used[first].i === i) first += 1;
+    }
+    return found;
+}
+
 // `outputs` are { files, exports, calls }. The answer has the results of the calls of each one.
 export async function runJoined(outputs) {
-    const folder = scratch("cases"), rows = [];
+    const folder = scratch("cases"), rows = [], refused = new Map();
     cpSync(runtime, join(folder, "tsonic_runtime"), { recursive: true, filter: path => !path.endsWith(".ts") });
     outputs.forEach((output, i) => {
         for (const file of output.files) {
             const own = file.path.startsWith("tsonic_program/") ? file.path.replace("tsonic_program", "case_" + i) : file.path === "tsonic_types.mojo" ? "case_" + i + "_types.mojo" : null;
             if (own !== null) write(folder, own, file.text.replaceAll("tsonic_program.", "case_" + i + ".").replaceAll("from tsonic_types import", "from case_" + i + "_types import"));
         }
-        for (const call of output.calls) rows.push({ i, ...writeCall(output, "case_" + i, call, rows.length) });
+        try {
+            for (const call of output.calls) rows.push({ i, position: rows.length, ...writeCall(output, "case_" + i, call, rows.length) });
+        } catch (error) {
+            refused.set(i, "the test cannot call it: " + error.message);
+        }
     });
     write(folder, "support.mojo", support);
-    write(folder, "main.mojo", "from std.memory import bitcast\nfrom support import begin, show, thrown\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.place import lend\n" + rows.map(row => row.head).join("") + rows.map(row => row.body).join("") +
-        "\n\ndef main():\n" + rows.map(row => row.line).join(""));
-    const { code, out, errors } = limited(buildMojo(join(folder, "main.mojo"), ["-I", folder]), []);
-    const found = out.split(/^call \d+\n/m).slice(1).map(part => part.split("\n").filter(Boolean));
-    if (code !== 0 || found.length !== rows.length) throw new Error("the program ended with " + code + " after " + found.length + " of " + rows.length + " calls\n" + errors.slice(0, 4000));
-    const results = await Promise.all(found.map(lines => resultOf(lines)));
-    return outputs.map((_, i) => rows.flatMap((row, position) => row.i === i ? [results[position]] : []));
+    const program = builtWithout(folder, rows, refused);
+    const found = runEach(program, rows, refused);
+    const results = new Map(await Promise.all([...found].map(async ([position, lines]) => [position, await resultOf(lines)])));
+    return outputs.map((output, i) => refused.has(i) ? output.calls.map(() => ({ throws: refused.get(i) })) : rows.filter(row => row.i === i).map(row => results.get(row.position)));
 }

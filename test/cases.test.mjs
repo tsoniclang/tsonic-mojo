@@ -22,6 +22,6 @@ test("the output of every shared case gives the results of its calls", async con
     const runAll = rows => runJoined(rows.map(({ output, calls }) => ({ ...output, calls })));
     const { ran, wrong } = await runCalls(compiler(api, emit), await calledCases(), { runAll, pending });
     context.diagnostic(ran + " cases ran, " + pending.length + " wait for a file that is not finished");
-    assert.deepEqual(wrong, []);
+    assert.equal(wrong.length, 0, wrong.map(text => JSON.stringify(text) + ",").join("\n"));
     assert.ok(ran > 0);
 });
