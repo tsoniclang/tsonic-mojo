@@ -32,10 +32,6 @@ The files of `src` are written in the language that the released compiler knows:
 | File | Slice | Left to write | Waits for |
 | --- | ---: | --- | --- |
 | `src/emit/grant.ts` | 7 | the rules G1 to G7 | `emit/struct`, `emit/view` |
-| `src/emit/suspend.ts` | 8 | frames, `step`, waits, items | slices 4 to 7 |
-| `src/emit/resume.ts` | 8 | the way back to a point | `emit/suspend` |
-| `src/emit/closing.ts` | 8 | `close` of a frame | `emit/suspend` |
-| `src/runtime/sequence.mojo` | 8 | all functions | `emit/suspend` |
 | `src/runtime/pattern_steps.mojo` | 9 | from a pattern to steps |  |
 | `src/runtime/pattern_search.mojo` | 9 | the search | `runtime/pattern_steps` |
 | `src/runtime/pattern.mojo` | 9 | the operations | `runtime/pattern_search` |

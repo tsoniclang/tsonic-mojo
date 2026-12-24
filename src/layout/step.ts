@@ -1,6 +1,7 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { uint32 } from "@platform/core";
+import type { Reached } from "@program/callers";
 import type { Program } from "@program/program";
 import { kindArray, kindGuard, kindList, kindMap, kindShared } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
@@ -17,14 +18,15 @@ export function insideOf(program: Program, type: TypeId): TypeId | null {
     return kind.same(kindList) || kind.same(kindArray) || kind.same(kindShared) ? program.types.argument(type, 0) : null;
 }
 
-// The types that are released by steps, because their depth is not limited or because they are containers in containers. All
-// others have a release that is called.
+// The types that are released by steps: because their depth is not limited, because they are containers in containers, or
+// because they are containers of values whose release needs the loop. All others have a release that is called.
 export class Steps {
     // By type: its number, or zero.
     private numbers: Uint32Vector;
     private last: uint32;
 
-    constructor(program: Program, releasing: Releasing) {
+    // `tasks` and `kept` say what needs the loop.
+    constructor(program: Program, releasing: Releasing, tasks: Reached, kept: Reached) {
         this.numbers = zeros(program.types.count());
         this.last = 0;
         let marks = zeros(program.types.count());
@@ -33,7 +35,7 @@ export class Steps {
             if (program.types.open(type) || !releasing.has(type)) continue;
             const inside = insideOf(program, type);
             if (releasing.group(type) !== null) marks.replace(position, 1);
-            else if (inside !== null && releasing.has(inside) && !called(program, releasing, inside)) {
+            else if (inside !== null && releasing.has(inside) && (tasks.release(inside) || kept.release(inside) || !called(program, releasing, inside))) {
                 marks.replace(position, 1);
                 marks.replace(inside.position, 1);
             }

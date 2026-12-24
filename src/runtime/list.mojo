@@ -51,6 +51,21 @@ def resizeplanned[T: Planned & Copyable](mut list: List[T], count: UInt32, value
         list.append(value.copy())
 
 
+def resizecut[T: Copyable](mut list: List[T], count: UInt32, value: T) -> List[T]:
+    """The elements that are too many, for a release by steps."""
+    var rest: List[T] = []
+    if Int(count) >= len(list):
+        list.reserve(Int(count))
+        while len(list) < Int(count):
+            list.append(value.copy())
+        return rest^
+    rest.reserve(len(list) - Int(count))
+    while len(list) > Int(count):
+        rest.append(list.pop())
+    rest.reverse()
+    return rest^
+
+
 # Appending. `room` is the number of single elements that still come after these.
 
 

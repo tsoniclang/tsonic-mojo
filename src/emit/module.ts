@@ -5,7 +5,7 @@ import { type borrow, is, move, type mut, type owned, type uint32 } from "@platf
 import type { Program } from "@program/program";
 import type { Refusal } from "@program/refusal";
 import type { ModuleId } from "@source/project";
-import { kindUnion } from "@types/domains";
+import { kindSequence, kindUnion } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
 import { homeKept } from "../layout/constant.js";
 import type { Layout } from "../layout/layout.js";
@@ -19,12 +19,15 @@ import { type Parameter, Routine } from "../tree/routine.js";
 import { Return, type Statement } from "../tree/statement.js";
 import { Tree } from "../tree/tree.js";
 import { Outcome } from "../tree/type.js";
-import { instanceBody } from "./body.js";
+import { activation } from "./activation.js";
+import { writeClosure } from "./arrow.js";
 import { constantValue } from "./constant.js";
 import { writeDispatch } from "./dispatch.js";
-import { writeClosure } from "./environment.js";
 import type { ExpressionId } from "./expression.js";
+import { writeFrames } from "./frames.js";
 import { Link } from "./link.js";
+import { instanceBody } from "./routine.js";
+import { writeSequence } from "./sequence.js";
 import { writeSteps } from "./step.js";
 import { writeStruct } from "./struct.js";
 import { valueType } from "./typing.js";
@@ -32,7 +35,8 @@ import { writeUnion } from "./variant.js";
 
 function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: InstanceId): void {
     const binding = link.instance(id);
-    const routine = instanceBody(link, program, layout, id, new IdList<Parameter>());
+    const waits = link.names.frames.has(layout.bodies.instance(id));
+    const routine = waits ? activation(link, program, layout, layout.bodies.instance(id)) : instanceBody(link, program, layout, id, new IdList<Parameter>());
     link.item(new FunctionItem(binding, routine));
 }
 
@@ -68,6 +72,7 @@ function writeStructs(link: mut<Link>, program: Program, layout: Layout, names: 
         if (!here || link.refused()) continue;
         link.origin = null;
         if (dispatched(kind)) writeDispatch(link, row.type);
+        else if (kind.same(kindSequence)) writeSequence(link, row.type);
         else if (kind.same(kindUnion)) writeUnion(link, row.type);
         else writeStruct(link, program, layout, row.type);
     }
@@ -86,7 +91,7 @@ function finished(link: owned<Link>, runtime: mut<RuntimeFiles>): Tree | Refusal
 // Writes one output module, and adds the runtime files that it uses.
 export function emitModule(program: Program, layout: Layout, names: OutputNames, file: uint32, runtime: mut<RuntimeFiles>): Tree | Refusal {
     const module: borrow<OutputModule> = names.modules.at(file);
-    let link = new Link(program, layout, names, module.module);
+    let link = new Link(program, layout, names, module.module, false);
     writeStructs(link, program, layout, names, module.module);
     for (let position: uint32 = 0; position < module.constants.count(); position += 1) {
         if (!link.refused()) writeConstant(link, program, module.constants.at(position));
@@ -102,8 +107,15 @@ export function emitModule(program: Program, layout: Layout, names: OutputNames,
 
 // Writes the module with what belongs to no module of the program: the structs of records and unions, and the releases by steps.
 export function emitTypes(program: Program, layout: Layout, names: OutputNames, runtime: mut<RuntimeFiles>): Tree | Refusal {
-    let link = new Link(program, layout, names, null);
+    let link = new Link(program, layout, names, null, true);
     writeStructs(link, program, layout, names, null);
     if (!link.refused()) writeSteps(link);
+    return finished(move(link), runtime);
+}
+
+// Writes the module with a branch for each frame of the program.
+export function emitFrames(program: Program, layout: Layout, names: OutputNames, runtime: mut<RuntimeFiles>): Tree | Refusal {
+    let link = new Link(program, layout, names, null, false);
+    writeFrames(link);
     return finished(move(link), runtime);
 }

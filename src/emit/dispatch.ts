@@ -6,11 +6,11 @@ import type { CallSignature } from "@core/signature";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import { rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
-import { kindNever } from "@types/domains";
+import { kindNever, kindSlice } from "@types/domains";
 import type { PassingMode, TypeId } from "@types/type-rows";
 import { plainType } from "../layout/shape.js";
 import { memberName, releaseName } from "../layout/view.js";
-import { runtimeFailure, runtimeKnown, runtimeTakeobject } from "../runtime/catalog.js";
+import { runtimeFailure, runtimeKnown, runtimeKnownview, runtimeNoobject, runtimeTakeobject } from "../runtime/catalog.js";
 import type { Callable } from "../selection/callables.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, receiver } from "../tree/expression.js";
@@ -20,17 +20,19 @@ import { operatorEqual } from "../tree/operator.js";
 import { Parameter, Routine } from "../tree/routine.js";
 import { Evaluate, If, Return, type Statement } from "../tree/statement.js";
 import { type Convention, conventionEnd, conventionRead, Outcome, type Type } from "../tree/type.js";
-import { applied } from "./apply.js";
-import { ending } from "./ending.js";
+import { applied, applied2 } from "./apply.js";
+import { ending, structForm } from "./ending.js";
 import { endsLooped, endsPlanned, environmentType } from "./environment.js";
-import { binary, type ExpressionId, integer, invoke, load, member, method0, method1, reference, take } from "./expression.js";
+import { binary, type ExpressionId, integer, invoke, invoke0, invoke2, load, member, method0, method1, reference, take,
+    typeValue } from "./expression.js";
 import type { Link } from "./link.js";
-import { loopParameter, structForm } from "./struct.js";
-import { inputForm, pointerTo, resultType, valueType } from "./typing.js";
+import { inputForm, loopParameter, pointerTo, resultType, valueType } from "./typing.js";
 
 
 export const codeName = "code";
 export const objectName = "object";
+// Beside the first element of a slice.
+const countName = "count";
 
 // The signature of a function that an interface asks for: the one of the first class behind it, or null if there is none.
 export function requirement(link: Link, type: TypeId, position: uint32): CallSignature | null {
@@ -180,6 +182,12 @@ function calling(link: mut<Link>, type: TypeId): Method {
 // The object of an interface value as the receiver of a function.
 function received(dispatch: mut<Dispatch>, concrete: TypeId, owned: boolean): ExpressionId {
     const object = dispatch.part(objectName);
+    if (dispatch.link.program.types.kind(concrete).same(kindSlice)) {
+        const element = dispatch.link.program.types.argument(concrete, 0);
+        const inside = valueType(dispatch.link, element);
+        const count = dispatch.part(countName);
+        return applied2(dispatch.link, runtimeKnownview, inside, object, count);
+    }
     const form = valueType(dispatch.link, concrete);
     const place = applied(dispatch.link, owned ? runtimeTakeobject : runtimeKnown, form, object);
     return owned ? place : load(dispatch.link.tree, place, true);
@@ -190,7 +198,7 @@ function requiring(link: mut<Link>, type: TypeId, position: uint32, signature: C
     const result = givenType(link, signature.result, signature.content.owned(), signature.content.mutable());
     const rows = link.names.callables.of(type);
     let dispatch = new Dispatch(link);
-    if (dispatch.link.layout.requirementLooped(type, position)) dispatch.takesLoop();
+    if (dispatch.link.layout.requirementLooped(dispatch.link.program, type, position)) dispatch.takesLoop();
     for (let input: uint32 = 1; input < signature.inputs.count; input += 1) {
         const row = dispatch.link.program.rows.inputs.at(dispatch.link.program.rows.pool.at(signature.inputs, input));
         const form = row.type;
@@ -265,6 +273,7 @@ export function writeDispatch(link: mut<Link>, type: TypeId): void {
     const pointer = pointerTo(link, nothing, false);
     link.inside = false;
     fields.append(link.tree.fields.add(new StructField(objectName, pointer)));
+    if (link.layout.views.counts(type)) fields.append(link.tree.fields.add(new StructField(countName, code)));
     let methods = new IdList<Method>();
     const used = rowCount(link.names.callables.of(type)) !== 0;
     if (used && seen === null) {
@@ -285,4 +294,20 @@ export function writeDispatch(link: mut<Link>, type: TypeId): void {
     const all = link.tree.fields.run(fields);
     const functions = link.tree.methods.run(methods);
     link.item(new StructItem(binding, form, all, functions));
+}
+
+// Function_3(1, object): the value of a function type or of an interface.
+export function valueOf(link: mut<Link>, type: TypeId, number: uint32, object: ExpressionId): ExpressionId {
+    const form = valueType(link, type);
+    const callee = typeValue(link.tree, form);
+    const code = integer(link.tree, number);
+    return invoke2(link.tree, callee, code, object);
+}
+
+// A function that has captured nothing.
+export function plainFunction(link: mut<Link>, type: TypeId, number: uint32): ExpressionId {
+    const binding = link.runtime(runtimeNoobject);
+    const callee = reference(link.tree, binding);
+    const nothing = invoke0(link.tree, callee);
+    return valueOf(link, type, number, nothing);
 }

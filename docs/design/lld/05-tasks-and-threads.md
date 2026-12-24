@@ -1,6 +1,6 @@
 # 5. Tasks, sequences and threads
 
-How a body that waits becomes a struct with a step, and what runs it. The rules of the language are in [part 9](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/09-concurrency.md) and [part 15](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/15-iteration-and-async.md) of the specification.
+How a body that waits becomes a frame with a step, and what runs it. The rules of the language are in [part 9](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/09-concurrency.md) and [part 15](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/15-iteration-and-async.md) of the specification.
 
 The coroutines of Mojo are not used. Their types are private since 1.1.0, and the release notes of 1.2.0 mark `__async` and `__await` as unstable. So the form is one that is written by hand in Mojo: a struct with a state.
 
@@ -8,58 +8,76 @@ The coroutines of Mojo are not used. Their types are private since 1.1.0, and th
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| `layout/suspended` | for each slot with a task or a sequence whether its frame lies in place or in a block | the steps |
-| `emit/suspend` | the frame: its fields, the function `step`, a wait, the step of a loop over a sequence | |
-| `emit/resume` | the way back to a point of suspension | |
-| `emit/closing` | closing a frame at each of its states | when somebody closes |
-| `runtime/loop` | the loop of a thread: tokens, the inbox, descriptors, times, what it keeps | |
+| `selection/frames` | the name and the number of each frame: of a body that waits, and of an external function that gives a task | the frames |
+| `emit/point` | the points of a body in their order, and which blocks and operations contain some | the statements |
+| `emit/mention` | where a body uses each slot, before or behind a point | |
+| `emit/home` | what stores each slot: a variable, a `Space`, a `Keep`, a field of the frame | when it is filled |
+| `emit/resume` | the way back to a point: groups of statements and their tests | |
+| `emit/suspend` | `Start`, `Await`, `Yield`, `Advance` | |
+| `emit/field` | the names, types and first values of the fields of a frame | what is a field |
+| `emit/activation` | the struct of a frame, its `step`, and the function of the source that makes it | the body |
+| `emit/sequence` | the struct of `Sequence<T>` with a branch for each generator | |
+| `emit/guard` | the statements around the body of a `try` with a finalizer | the finalizer |
+| `emit/finalizer` | the ways that lead through a finalizer, and how each goes on behind it | |
+| `emit/frames` | the module `tsonic_frames` with `stepframes`, `closeframes` and `newloop` | |
+| `runtime/frame` | `Base`, `Keep`, one step and the close of a frame, `Task`, `AsyncSequence` | |
+| `runtime/loop` | the loop of a thread: the queue of frames, tokens, the inbox, descriptors, times, what it keeps | |
 | `runtime/pool` | the threads for `loop.work` | |
-| `runtime/task` | a task in a block; `Pending`, `Sender` and `Work` for native code | |
-| `runtime/sequence` | a sequence in a block with its table | |
+| `runtime/task` | `Pending`, `Sender`, `Signal` and `Work` for native code | |
 | `project/start` | the start of the program | |
 
 ## 2. The frame
 
-Each body that can wait is a struct, the **frame**, with a function `step`:
+Each body that can wait has a struct, the **frame**, and a function with its code:
 
-    struct Rows(Movable, not Deinitable):
-        var state: UInt8          # 0 not started, 255 ended, else the number of a suspension
-        var closing: Bool
-        var n: UInt32             # inputs and slots that live across a suspension
-        var tx: MaybeUninit[Tx]
-        var item: MaybeUninit[String]    # the result, or the item that waits to be taken
-        def step(mut self, mut loop: Loop) raises Failure -> …
+    struct load_frame(Suspended):
+        var base: Base[String]           # number, state, what it waits for, who waits for it, the error, the result or the item
+        var name: Keep[String]           # inputs and slots that live across a point
+        var tx: Keep[Tx]
+        def step(mut self, mut loop: Loop) raises Failure -> Step: return load_step(placeas[load_frame](self), loop)
+        def drop(mut self, mut loop: Loop) raises Failure: …      # a planned result that nobody took
 
-- A field is a slot that `live` of `Program` names for some suspension, a flag that is read later, or the sequence of a loop. Every other slot is an ordinary variable of `step`.
-- An owner is in `MaybeUninit`, because Mojo cannot follow whether it is filled. The plan lists all of its ends, also those of an owner without a hook, which it marks `plain`.
-- A value that is copied by itself, such as a text or a record of texts, has no end in the plan, because nobody can see it. Its field is valid from the beginning and empty at first: `String()`, or an `Optional`. Mojo releases it with the frame.
-- The frame of a `Sequence` is an ordinary value and can be moved between two steps. The frame of an async body is made at the place where it stays ([section 3](#3-where-a-frame-lies)) and does not move.
-- **No loan of the caller crosses a suspension** ([part 9, section 6](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/09-concurrency.md#6-threads)). The one loan that may live across an `await` is that of a temporary without a name, as in `use(new P(1), await step())`. The frame keeps the temporary and every projection that was evaluated, such as an index. After the suspension the loan is made again from these. A call that computed the index does not run again. This ran with a frame that was moved in between (P18).
-- **A loop that waits.** The loan of a loop, and a name that is a part of its item, may live across a suspension if the body owns the source. `live` names the slots of the place, such as the source and the index. The frame keeps them, and the loan is made again from them after the suspension.
-- **Inputs that are copied.** An async body copies an input of a type that is copied by itself into a slot of its own before anything else runs. This is in core, and the slot is a field like every other.
-- **Methods and arrows.** The receiver or the environment is an input of the first part, which runs inside the call. It is no field of the frame. Two tasks of one arrow have two frames, and both read the captures only in their first part.
+    def load_step(mut frame: load_frame, mut loop: Loop) raises Failure -> Step: …
 
-| | `step` gives |
-| --- | --- |
-| task | `True`: finished, the result is in the frame; `False`: waits |
-| sequence | `True`: an item; `False`: the end |
-| async sequence | 0 waits, 1 an item, 2 the end |
-| all | an error by `raises` |
+    def load(mut loop: Loop, var name: String) -> Task[String]:
+        var at = makeframe(load_frame(base=Base[String](), name=Keep[String](), tx=Keep[Tx]()), 4)
+        placeat[load_frame](at).name.fill(name^)
+        runframe[load_frame](at, loop)
+        return Task[String](at)
 
-**The way back.** Mojo has no `goto`, so a step begins at the top and skips to its place. The written loops and branches stay. A block that contains the suspension skips what is before it, and a branch that contains it is taken without asking its condition:
+- **A frame lies in a block of its own** from its first step to its end and never moves. So a pointer into it stays valid while the body waits, and no loan has to be made again. The language guarantees that nothing changes the place of such a loan ([part 9, section 6](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/09-concurrency.md#6-threads)). The price is one block for each call. A frame inside the frame of its caller would save it, but needs a second form of every rule in this part, so there is none.
+- **The function of the source** makes the empty frame in its block, moves the inputs into its fields there, and runs the first part: with `runframe`, or with `beginsequence` for a body that does not need the loop. A loan of the caller is a pointer in the frame that only the first part uses. The environment of an arrow is such an input.
+- **What is a field** (`emit/home`): each input, each flag, and each slot that is used on both sides of a point. A point has two sides: what it takes is before it, and what it gives is behind it. An operation with blocks that contain points counts as both. The slots of `live` are fields too, such as the owner of a loan. Every other slot is a variable of `step`.
+- **A field is a `Keep`**: storage and a `Bool` that says whether something is in it. What is left in it ends with the frame, except a planned value, which the plan takes out on every way. A slot that would be a `Space` as a variable ([part 3](03-loans-and-releases.md)) is a `Space` as a field, because the plan knows whether it is full.
+- `step` is generic in nothing. It gives `stepwaits`, `stepitem` or `stepends`, and an error by `raises`.
+- A struct whose fields have loans has origins as parameters, like the environment of an arrow ([part 4](04-functions.md#6-function-values)). `load_step` takes it with the wildcards.
+
+**Points.** `Start`, `Await`, `Yield` and an `Advance` that waits are the points of a body. They have the numbers 1, 2, … in the order in which the body is written. `state` is the number where the body goes on.
+
+**The way back.** Mojo has no `goto`, so a step begins at the top and skips to its place. The written loops and branches stay. In a block with points the statements between two points are one group:
 
     # for (let i = 0; i < n; i += 1) { check(i); yield text(i); }
+    var resume = frame.base.head.state
     while True:
         if resume == 0:
-            if not (self.i < self.n): break
-            check(self.i)
-            self.item.unsafe_write(text(self.i))
-            self.state = 1
-            return True
-        resume = 0
-        self.i += 1
+            if not (frame.i.at() < frame.n.at()): break
+            check(frame.i.at())
+            frame.base.value.fill(text(frame.i.at()))
+            frame.base.head.state = 1
+            return stepitem
+        if resume == 1:
+            if frame.base.head.closing: raise closed()
+            resume = 0
+        frame.i.at() += 1
 
-`resume` is 0 again as soon as the place is reached. The other form, one loop over numbered states, was measured with the same generator (P11):
+- A group before a point has the test `resume == 0`. The last group of a block has none, because `resume` is 0 by then.
+- A branch with points computes its test before it, into a variable that is `False` first. It is taken if the test is true or if `resume` is one of its points: `if test or 2 <= resume <= 3`.
+- An operation with points that is followed by another point is skipped if `resume` is larger than its last one.
+- A `try` is entered again. The `try` around a group ([part 3](03-loans-and-releases.md#7-releases)) ends with the group.
+- A handler with points stands behind its `try`: the `except` keeps the error and sets a variable, and the block behind it is taken like a branch.
+- A step of a loop that contains a point is written once, behind an inner loop with one round for the body, and `continue` leaves this inner loop.
+
+The other form, one loop over numbered states, was measured with the same generator (P11):
 
 | ns for each round, 200 million rounds | |
 | --- | ---: |
@@ -70,7 +88,7 @@ Each body that can wait is a struct, the **frame**, with a function `step`:
 
 The optimizer can still see the loop in the first form. So this backend needs the suspensions of a body and what lives across each, and not a body that is already cut into states.
 
-## 3. Where a frame lies
+## 3. Tasks and frames by number
 
 A task makes progress without being awaited. In this example A must go on although `main` waits for B:
 
@@ -78,114 +96,122 @@ A task makes progress without being awaited. In this example A must go on althou
     await waitFor(event);                    // B
     await move(a);
 
-If only the chain that is awaited were stepped, A would never signal. So there are two places, and the choice must not be visible.
+So what a task waits for knows the task, and not the one who has the `Task`. `Task<T>` is `Task[T]`: the address of the frame. It can be moved, returned and stored.
 
-**A task of its own**, in general. The frame is made in a block. The `Task<T>` is a small value with the pointer to the block. It can be moved, returned and stored; the block stays where it is. What the task waits for knows the task, and not the one who has the `Task`.
+The loop does not know the type of a frame. Mojo refuses the address of a function in a circle of functions ([part 4](04-functions.md#6-function-values)), so the frame has a number, and one generated module that the program never uses has two functions with a branch for each:
 
-**In the frame of the caller**, if nobody can tell the difference. All of this must hold:
+    def stepframes(at: Address, mut loop: Loop):
+        var number = headat(at).number
+        if number == 4: return runframe[load_frame](at, loop)
+        …
+    def closeframes(at: Address, mut loop: Loop) raises Failure: …
+    def newloop() -> Loop: return Loop(stepframes, closeframes)
 
-1. The function that made the task is known: exactly one call of a known instance fills the slot.
-2. The `Task` is only awaited or closed by this body. It is not passed on, stored or returned.
-3. It does not live across another suspension than its own `await`. So whenever it waits, its caller waits for it, and there is no moment in which it could go on alone.
-4. The functions do not await each other in a circle. The frames would contain themselves. `layout/box` looks for circles over frames as it does for classes, and one call of each circle gets a block.
+`start.mojo` makes the loop with `newloop`, and so does code of Mojo that calls an exported function.
 
-`await load(i)` fulfils this, and so does a task in a local that is awaited before anything else is. `a` in the example does not, because of rule 3.
-
-**Sequences** lie in place if they are known, else in a block with a table: step, take, close. This costs one block for each sequence and a call through a pointer for each item. An **async sequence** runs only when it is asked, so a known one lies in the frame of its loop, also across other suspensions of the body. A task that is started inside of it follows the rules above.
-
-Frames in one frame that are never alive together share a field with the size of the largest.
+**An external function that gives a task** returns a `Pending[T]` ([section 9](#9-results-from-other-threads)). The call makes a task of it: `answers(number, sleep(loop, ms), loop, place)`. Its frame `Answer[T]` is written in the runtime and has a number of its own for each function.
 
 ## 4. Await
 
-A task that has ended does not wait: the body goes on at once.
+    frame.base.head.inner = task^.leave()
+    resume = 2
+    if resume == 2:
+        if frame.base.head.closing: …; raise closed()
+        if waits(frame.base.head, 2): return stepwaits
+        resume = 0
+    var text = received[String](frame.base.head, loop)
 
 - **Calling an async function** runs its first part inside the call, up to its first real wait. If it ends there, the frame has the result.
-- **`await`** first looks whether the task has ended. If it has, the result or the error is taken and the body goes on in the same step, without the loop and without an entry. A loop with a million `await` of ended tasks is a loop.
-- **If it has not ended**, `step` stores its state, notes in the task who waits for it, and returns `False` up to the loop.
-- **A task that ends** makes the one that waits for it go on, on the same thread and without an entry in the queue. The loop does this and not the task: `step` returns, and the loop then steps the one that waits. So a chain of tasks that end after each other needs no growing stack.
+- **`await`** first looks whether the task has ended. If it has, the body goes on in the same step, without the loop. A loop with a million `await` of ended tasks is a loop.
+- **If it has not ended**, `waits` stores the state, notes in the inner frame who waits for it, and `step` returns up to the loop.
+- **A task that ends** puts the frame that waits for it into the queue of the loop. The loop steps it with its next turn. So a chain of tasks that end after each other needs no growing stack.
+- `received` takes the result or raises the error, and frees the block.
 
 The specification does not say which of two tasks that are both ready goes on first. A program must not rely on the order that follows from this section.
 
-| Five async functions that await each other, ns for all five (P17) | |
-| --- | ---: |
-| **one frame, going on at once** | **25 to 44** |
-| one frame, each result through a queue, one step for each outcome | 50 |
-| one frame, each result through a queue, from the outermost frame each time | 206 to 223 |
-| five tasks of their own, each result through a queue | 176 to 194 |
-
-Each number contains one run of the loop. The steps alone take 1.4 to 1.5 ns (P11). Five tasks of their own that go on at once were not measured with a loop.
-
-**A real wait** always ends outside of the program: a timer, another thread, a library. Its outcome is the only thing that comes through the queue.
+**A real wait** always ends outside of the program: a timer, another thread, a library. Its outcome comes through the inbox.
 
 ## 5. The loop of a thread
 
 Each thread that runs async code has one `Loop`. When nothing can go on, the thread sleeps.
 
-    struct Loop:   places: slot -> { turn, frame, step }     the tasks that wait for something outside
-                   inbox:  outcomes in the order in which they arrive, with one lock
-                   times:  a heap of the times that are waited for
-                   kept:   constants and states of libraries, made at their first use
+    struct Loop:   step, close: the functions for a frame by its number
+                   ready:   the frames that can go on, in their order
+                   places:  slot -> { turn, waiter }     what waits for something outside
+                   inbox:   outcomes in the order in which they arrive, with one lock
+                   times:   a heap of the times that are waited for
+                   kept:    constants and states of libraries, made at their first use
     struct Token:  slot, turn
 
+- **One turn** of the loop steps one frame of `ready`, or handles one entry of the inbox, which puts the frame that waits for it into `ready`.
 - **An entry** in the inbox is a token with a result, an error, or only a sign. The loop takes all entries out in one step of the lock, and handles them in the order in which they arrived.
 - **A token** names one wait of one task. It is not an address. `turn` of the slot goes up when a wait begins, when its outcome is delivered, and when the task ends or is closed. A token is good only while its `turn` is the one of the slot. So a wait gets exactly one outcome. A second wake for it, a wake for an earlier wait of the same live task, and a wake after a close find another number and do nothing, also if the slot has a new task by then (P22).
-- **`step` is a number.** Mojo refuses the address of a function in a circle of functions ([part 4](04-functions.md#6-function-values)). So `emit/dispatch` writes one function that steps the frame with a number, and `start.mojo` gives it to the loop. The program itself never uses an address of a function.
-- **One step for each outcome.** `frame` and `step` in the place lead to the innermost frame that waits. If it ends, they are set to the frame around it, or to the task that waits for this one. So going on does not begin at the outermost frame each time. The frame around it then asks again, as with `rows.step(loop)` in [section 8](#8-async-sequences). If the inner frame has an answer that nobody has taken, which is an item, the end or an error, its `step` gives this answer and does not go on to the next one.
 - **A sender on the same thread**, such as a library that calls back during a call, puts its entry into the inbox like every other. No task goes on inside a call of the program.
 - **The loop is an input.** Mojo has no variables outside of functions. A function gets the loop as a hidden first input if it can start a task, also in a release, or if it reaches a constant that the loop keeps ([part 2](02-values.md#11-constants)), both also through what it calls. `Program` says which functions these are. The function that calls a function value or an interface value has it if one of its branches needs it ([part 4](04-functions.md#6-function-values)).
-- **An exported function** that needs the loop has it as a visible first input: `def load(mut loop: Loop, name: String)`. Code of Mojo makes a `Loop` for its thread and passes it. So such a function cannot be called without one.
+- **An exported function** that needs the loop has it as a visible first input: `def load(mut loop: Loop, name: String)`. Code of Mojo makes a loop for its thread with `newloop` and passes it. So such a function cannot be called without one.
 - **Sleeping** is in [section 9](#9-results-from-other-threads). A sender writes to the `eventfd` after its entry is in the inbox, so a wake before the sleep is not lost. The lock of the inbox is `pthread_mutex_t`. Mojo's library has none.
 - **What several threads change** is reached only through a raw address, and never lies in a struct that a function gets as `mut`. For Mojo `mut self` says that nobody else touches these bytes: at `-O1` a call of `next(mut self)` got all 72 bytes of the pool by value and wrote them back at its end, with an owner count and a lock that other threads had changed in between. So a lock and a condition have a block of their own, and the state that a lock protects is a struct beside the counts.
 
-**When the loop may sleep.** The loop counts what it waits for: descriptors, times and senders. Each is counted before the call that began it returns, and it ends once: by its outcome or by the close of its wait. A sender cannot be lost, because one that goes away gives an error. If a task is left and nothing is counted, nothing can bring the outcome, and the loop reports it as an error of the program ([section 11](#11-an-entry-that-waits)).
+**When the loop may sleep.** The loop counts what it waits for: descriptors, times and senders. Each is counted before the call that began it returns, and it ends once: by its outcome or by the close of its wait. A sender cannot be lost, because one that goes away gives an error. If a task is left, no frame is ready and nothing is counted, nothing can bring the outcome, and the loop reports it as an error of the program ([section 11](#11-an-entry-that-waits)).
 
 **The end.** The loop closes the inbox and takes everything out, in one step. The values are released after the lock is given back, because a release can run code of the program. Then the states of the libraries are released, the last one first, and the constants after them.
 
 ## 6. Closing
 
-Closing has two passes.
+`endframe` closes a frame in two passes.
 
-1. **From the outer frame to the inner one: nothing is delivered any more.** `closing` is set in each frame, and `turn` of each task on the way goes up. No code of the program runs in this pass. After it, no outcome can reach a frame that is about to go away, whatever the cleanup does.
-2. **From the inner frame to the outer one: the cleanup.** A frame first closes what it waits for, with all of its cleanup, and only then runs its own. An item that is ready and not taken is released before the cleanup of its generator.
+1. **From the outer frame to the inner one: nothing is delivered any more.** `closing` is set in each frame, nobody waits for it, and it leaves the queue. No code of the program runs in this pass.
+2. **From the inner frame to the outer one: the cleanup.** `closeframe` first closes what the frame waits for, with all of its cleanup. Then it releases an item or a result that nobody took. Then it steps the frame once more, which goes to its point as always, and frees the block.
 
-- The cleanup is the way `closed` of the plan: it passes the handlers around the suspension, runs the finalizers and releases what is there, also owners without a hook, because Mojo does not follow the frame. CLOSE01 of the shared compiler guarantees that it does not wait.
+At a point, a frame that is closing writes the releases of the way `closed` and raises the failure `closed()`, which nobody sees outside of `closeframe`:
+
+- The list is the one of the exits up to the next finalizer around the point. The finalizer runs, and what follows it is behind it ([part 4](04-functions.md#11-errors)).
+- **It passes every handler.** An `except` whose body contains a point begins with `if frame.base.head.closing: raise failure^`. A handler without points inside belongs to a finalizer or to what a finalizer calls and works as always. CLOSE01 of the shared compiler guarantees that the cleanup does not wait.
 - A request that is open while a sequence closes gets the end, and no item.
-- An error of the inner frame is on its way while the outer one cleans up. The last one goes to whoever closed.
+- An error of the inner frame is kept while the outer one cleans up. The last one goes to whoever closed.
 - A chain of tasks in which each one has the next closes by nested calls, because each close runs a body. This is the exception to the rule for [deep structures](03-loans-and-releases.md#9-deep-structures): at a great depth the native stack ends, and with it the program, as in every recursion that is too deep. Such a chain arises only if a program puts each task into the next one, as in `t = link(move(t))`. One that comes from calls was made with the same depth of stack.
 
-| State | In the frame | Close |
-| --- | --- | --- |
-| not started | `state` 0 | releases the inputs in reverse order |
-| waits for a task | the number of the `await` | closes the inner frame completely, then the cleanup of the body. An open request gets the end. |
-| item ready, not taken | the number of the `yield`, and a `Bool` says that `item` is filled | releases the item, then the cleanup |
-| waits at a `yield` | the same number, `item` is empty | the cleanup |
-| ended | 255 | nothing |
-
-Ran with the address checker (P11): the end, items that wait, `break`, an error of a load, close before the start, close at an `await`, close with an item that was not taken, and `step` after the end. In each case the cleanup ran once, or not at all if nothing had started.
+| State | Close |
+| --- | --- |
+| a sequence that was not asked | the point `Start`: releases the inputs |
+| waits for a task | closes the inner frame completely, then the cleanup of the body |
+| an item that nobody took | releases it, then the cleanup |
+| waits at a `yield` | the cleanup |
+| ended | releases a result that nobody took |
 
 ## 7. Sequences
 
-- Nothing runs before the first `step`. `close` before it releases the inputs in reverse order.
-- An item belongs to the frame until `take`. After an error the state is "ended".
-- **`yield*`** is a loop over the inner sequence in the generator that passes each item on by a move. The inner sequence lies in the frame of the outer one.
+- Nothing of the body runs before the first request. The function of the source runs up to `Start`, which is the first point.
+- `Sequence<T>` is a generated struct with the address of a frame, and with a branch for each generator of this type in the program, as a function type has one for each function. With one generator the call is direct and Mojo can write its body in place.
+
+      struct Sequence_2(Movable, not Deinitable):
+          var at: Address
+          def next(deinit self) raises Failure -> Optional[Address]: …      # nothing at the end
+          def release(deinit self) raises Failure: …
+
+- An `Advance` takes the sequence, asks, and gives it back with an item:
+
+      var found = rows^.next()
+      if found is None: break
+      rows = Sequence_2(found.unsafe_value())
+      var row = takeitem[String](found.unsafe_value())
+
+- After the end or an error the frame is gone. `Sequence<T>` has the loop as an input of `next` and `release` if one of its generators needs it.
+- **`yield*`** is a loop over the inner sequence in the generator that passes each item on by a move.
 - The loop that asks for the items is in [part 4](04-functions.md#9-loops-over-values).
 
 ## 8. Async sequences
 
-An async generator (`asyncSequenceForm`) is one frame with both kinds of suspension. Its step is an `Advance` with `waits`. The frame lies in the frame of the loop, and `for await` steps it:
+`AsyncSequence<T>` is `AsyncSequence[T]`, the address of a frame with both kinds of points. An `Advance` that waits is a point:
 
-    while True:
-        found = rows.step(loop)
-        if found == 0:                 # waits
-            self.state = 1
-            return False
-        if found == 2: break           # the end
-        var row = rows.take()
-        …
+    asks(frame.base.head, rows^.leave(), loop)        # one step of the sequence
+    resume = 3
+    if resume == 3: …                                 # as in section 4
+    var found = arrived(frame.base.head, loop)
 
-- **Items that are ready at once** are a loop in the caller and no call inside a call. 100,000 of them needed no growing stack and no block (P11).
-- An item is asked for only by `step`, so the next one is never prepared early, and a second request while one is open cannot be written. `SequenceBusy` can arise only for callers outside of Tsonic. An exported async sequence checks its state and raises it.
-- An error while closing goes to the one who closes. The state is "ended" before the cleanup begins.
+- **Items that are ready at once** are a loop in the caller. 100,000 of them need no growing stack.
+- An item is asked for only by an `Advance`, so the next one is never prepared early, and a second request while one is open cannot be written.
+- An error while closing goes to the one who closes.
 
 ## 9. Results from other threads
 
@@ -278,7 +304,7 @@ On Linux a process (`pidfd_open`), a signal (`signalfd`) and a change of a folde
 - **Who is first decides.** A sender asks under the lock whether the inbox is open, and puts its result in, in the same step. From then on the loop owns the result. The end of the loop closes the inbox under the same lock. So each result has exactly one owner at every moment.
 - Closing does not wait for an operation outside. A sender never gets a pointer to a frame.
 
-**Tried** (P17): the example of [section 3](#3-where-a-frame-lies), and 20,000 rounds in which a task is closed while another thread sends its item. The four outcomes all occurred: taken, closed with the wake already in the queue, item came late, loop was gone. The slot was used again at once and never got a wrong wake. Every item was released exactly once, also under the address checker and the thread checker. These programs had a queue for ready tasks beside the inbox, which this design does not have any more. The tokens are the same.
+**Tried** (P17): the example of [section 3](#3-tasks-and-frames-by-number), and 20,000 rounds in which a task is closed while another thread sends its item. The four outcomes all occurred: taken, closed with the wake already in the queue, item came late, loop was gone. The slot was used again at once and never got a wrong wake. Every item was released exactly once, also under the address checker and the thread checker. 
 
 ## 10. Threads
 
@@ -292,26 +318,22 @@ The language starts no thread. A native file or a library does, with what Mojo o
 
 `project/start` writes `start.mojo` through the ordinary tree and printer:
 
-    startModule(files: mut<RuntimeFiles>, module: string, name: string, fails: boolean, waits: boolean): MojoFile
+    startModule(files: mut<RuntimeFiles>, module: string, name: string, entry: Entry): MojoFile
 
 The signature of the entry says whether it gives a task, not the form of its body: a plain function can give one too.
 
 | `main` | Start |
 | --- | --- |
-| `main(): void` | calls it, with a loop if it needs one. Every task that it started has ended or was closed when it returns. The program ends then, also if a library has registered work. |
-| `main(): Task<void>` | makes the loop, calls it once, runs the loop until the task has ended, takes its outcome once |
+| `main(): void` | `program()`, or `program(loop)` if it needs the loop. Every task that it started has ended or was closed when it returns. The program ends then, also if a library has registered work. |
+| `main(): Task<void>` | `finish(program(loop), loop, place)` runs the loop until the task has ended, and takes its outcome |
 
-    create the loop
-    try
-        entry = program(loop)
-        loop.run(entry^)
-    on failure
-        keep the failure
-    end the waits, handle what only the owner may release, close and release what is left
-    report the last failure, if any
+    def main():
+        var loop = newloop()
+        try:
+            finish(program(loop), loop, "src/main.ts:1:1")
+        except failure:
+            report(failure)
 
-- A failure is protected if `fails` or `waits` is true, because a task can fail after a call that did not.
-- If the call itself fails, there is no task to close.
 - **An error that nobody caught** is written as `Error: <text>` with its place to the error output, and the exit code is 1. `main` of Mojo could only raise its own `Error`. The report comes after the cleanup, because it ends the process. A failure after a wait gives the same text, place and code as one before it.
 - **A wait that nothing can end** ([section 5](#5-the-loop-of-a-thread)) is reported in the same way. As long as a registration is there, the program sleeps without a limit of time.
 - A library as output has no start file.

@@ -6,33 +6,20 @@ import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { emptyField, fieldAt, fieldRun } from "../layout/class.js";
 import type { Layout } from "../layout/layout.js";
-import { runtimeFailure, runtimePlaceas, runtimePlanned, runtimeValueas } from "../runtime/catalog.js";
+import { runtimeFailure, runtimePlaceas } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
-import { type Expression, receiver } from "../tree/expression.js";
+import { receiver } from "../tree/expression.js";
 import { intrinsicUInt8 } from "../tree/intrinsic.js";
-import { type CopyForm, copyNever, copyWritten, Method, StructEnd, StructField, StructForm, StructItem } from "../tree/item.js";
+import { copyNever, copyWritten, Method, StructField, StructItem } from "../tree/item.js";
 import { Parameter, Routine } from "../tree/routine.js";
 import { Evaluate } from "../tree/statement.js";
 import { conventionEnd, conventionMake, conventionRead, Outcome, type Type } from "../tree/type.js";
 import { applied } from "./apply.js";
-import { instanceBody } from "./body.js";
-import { ending, Endings, planned } from "./ending.js";
-import { type ExpressionId, invoke, member, reference } from "./expression.js";
+import { endField, Endings, hooked, structForm } from "./ending.js";
+import type { ExpressionId } from "./expression.js";
 import type { Link } from "./link.js";
-import { movedOut } from "./operand.js";
-import { changesLoans, contentType, loopInput, readsLoans, valueType, whichType } from "./typing.js";
-
-// The head of the struct of a type.
-export function structForm(link: mut<Link>, type: TypeId, copies: CopyForm): StructForm {
-    let end: StructEnd | null = null;
-    if (link.layout.releasing.has(type)) {
-        const plain = planned(link, type);
-        const trait = plain ? link.runtime(runtimePlanned) : null;
-        const error = plain && link.layout.releasing.throws(type) ? link.runtimeType(runtimeFailure) : null;
-        end = new StructEnd(trait, error);
-    }
-    return new StructForm(readsLoans(link, type), changesLoans(link, type), copies, end);
-}
+import { instanceBody } from "./routine.js";
+import { changesLoans, contentType, loopParameter, readsLoans, valueType, whichType } from "./typing.js";
 
 // The fields in the order of the program. A class without fields has one byte, so that every object has an address of its own.
 function fields(link: mut<Link>, type: TypeId): IdList<StructField> {
@@ -58,41 +45,6 @@ function object(link: mut<Link>, type: TypeId): ExpressionId {
     if (!readsLoans(link, type) && !changesLoans(link, type)) return self;
     const form = valueType(link, type);
     return applied(link, runtimePlaceas, form, self);
-}
-
-// The call of a hook.
-export function hooked(link: mut<Link>, hook: InstanceId, value: ExpressionId, loop: ExpressionId | null): ExpressionId {
-    const binding = link.instance(hook);
-    const callee = reference(link.tree, binding);
-    let inputs = new IdList<Expression>();
-    if (link.layout.looped(link.layout.bodies.instance(hook))) {
-        if (loop === null) return link.refuse("a hook that needs the loop");
-        inputs.append(loop);
-    }
-    inputs.append(value);
-    return invoke(link.tree, callee, inputs);
-}
-
-// The loop of the thread as an input.
-export function loopParameter(link: mut<Link>, inputs: mut<IdList<Parameter>>): ExpressionId {
-    const binding = link.tree.bindings.add(new Binding("loop"));
-    const form = loopInput(link);
-    inputs.append(link.tree.parameters.add(new Parameter(form.convention, binding, form.type)));
-    return reference(link.tree, binding);
-}
-
-// The end of a field with a planned release.
-export function endField(link: mut<Link>, endings: mut<Endings>, name: string, type: TypeId, loop: ExpressionId | null): void {
-    const self = link.tree.expressions.add(receiver);
-    const place = member(link.tree, self, name);
-    const moved = movedOut(link, type, place);
-    // A step of the program takes the value with the wildcards for its loans.
-    const loans = link.layout.steps.at(type) !== null && (readsLoans(link, type) || changesLoans(link, type));
-    const form = valueType(link, type);
-    const value = loans ? applied(link, runtimeValueas, form, moved) : moved;
-    const statement = ending(link, type, value, loop);
-    const throws = link.layout.releasing.throws(type);
-    endings.add(link, statement, throws);
 }
 
 // def release(deinit self) raises Failure: the hook, then the planned fields, the last one first. Mojo releases the others at the end.

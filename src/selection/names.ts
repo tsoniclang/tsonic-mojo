@@ -11,6 +11,7 @@ import { concat } from "../platform/format.js";
 import { Callables } from "./callables.js";
 import { ClosureNames } from "./closures.js";
 import { Constructors } from "./constructors.js";
+import { FrameNames } from "./frames.js";
 import type { FunctionLinks } from "./links.js";
 import { OutputModules } from "./modules.js";
 import { OutputStructs } from "./structs.js";
@@ -25,6 +26,7 @@ export class OutputNames {
     readonly constructors: Constructors;
     readonly closures: ClosureNames;
     readonly callables: Callables;
+    readonly frames: FrameNames;
     // By instance and by module constant. Null if the output does not have it.
     private instances: List<string | null>;
     private constants: List<string | null>;
@@ -52,6 +54,7 @@ export class OutputNames {
         }
         this.closures = new ClosureNames(program, reach, bodies, names);
         this.callables = new Callables(program, reach, bodies);
+        this.frames = new FrameNames(program, reach, bodies, names);
         this.structs = move(structs);
         this.constructors = move(constructors);
     }

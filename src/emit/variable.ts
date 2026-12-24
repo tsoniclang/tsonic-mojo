@@ -3,19 +3,20 @@ import type { IdList } from "@base/id-list";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
 import { Begin, Complete } from "@core/build";
-import { Leave, Protect, ReturnExit } from "@core/control";
-import { Inputs, partSlots, resultOf } from "@core/inputs";
+import { type Exit, Leave, Protect, ReturnExit } from "@core/control";
+import { Inputs, partSlots, resultOf, returnedTo } from "@core/inputs";
 import type { OperationId, OperationRow } from "@core/operation";
 import { Parts } from "@core/parts";
 import { ElementStep, type PlaceId } from "@core/place";
 import { type Continuation, Either, type ScopeExit } from "@core/release";
-import { isResult, type Slot, type SlotId, SlotUse } from "@core/slot";
+import { InputSlot, isResult, type Slot, type SlotId, SlotUse } from "@core/slot";
 import { Write } from "@core/transfer";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
 import { type Outline, Spot } from "@program/outline";
 import type { Releases } from "@program/releases";
 import type { Levels } from "./level.js";
 import type { Literals } from "./literal.js";
+import { Mentions } from "./mention.js";
 import type { Source } from "./source.js";
 
 // Finds for every slot whether it has a variable, and where that is declared: in the innermost block that contains every
@@ -32,6 +33,10 @@ export class Variables {
     private direct: Uint32Vector;
     // One for the error of a handler, which the `except` declares.
     private caught: Uint32Vector;
+    // Where each slot is used.
+    mentions: Mentions;
+    // Whether the operation does its part of a use after its point.
+    private behind: boolean;
 
     constructor(source: Source, outline: Outline, levels: Levels, releases: Releases, literals: Literals) {
         const rows: borrow<BodyRows> = source.code.body.rows;
@@ -43,13 +48,15 @@ export class Variables {
         this.reads = zeros(count);
         this.direct = zeros(count);
         this.caught = zeros(count);
-        this.operations(source, levels, literals);
+        this.mentions = new Mentions();
+        this.behind = false;
+        this.operations(source, outline, levels, literals);
         for (let position: uint32 = 0; position < source.code.facts.exits.count(); position += 1) this.exit(source, levels, releases, new Id<ScopeExit>(position));
         for (let position: uint32 = 0; position < count; position += 1) if (this.first(source, levels, position)) this.starts.replace(position, 1);
         this.results(source, outline);
     }
 
-    private operations(this: mut<Variables>, source: Source, levels: Levels, literals: Literals): void {
+    private operations(this: mut<Variables>, source: Source, outline: Outline, levels: Levels, literals: Literals): void {
         const rows: borrow<BodyRows> = source.code.body.rows;
         let inputs = new Inputs();
         for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
@@ -64,20 +71,38 @@ export class Variables {
             }
             if (is<Begin>(operation) && part) continue;
             inputs.read(rows, operation);
+            this.behind = false;
             const object = part && is<Write>(operation) ? source.place(operation.place).root : null;
             for (let input: uint32 = 0; input < inputs.count(); input += 1) {
                 const slot = inputs.at(input).slot;
                 if (object === null || !is<Id<Slot>>(object) || !object.same(slot)) this.use(source, levels, slot, spot);
             }
+            this.behind = true;
             const handler = is<Protect>(operation) ? operation.handler : null;
             if (handler !== null) this.caught.replace(handler.error.position, 1);
             const result = resultOf(operation);
             if (result !== null) this.write(levels, result, id);
+            const back = returnedTo(operation);
+            if (back !== null) this.mention(levels, back, spot);
+            if (is<Leave>(operation)) this.through(source, outline, levels, id, operation.exit);
             if (is<Parts>(operation)) this.fill(levels, partSlots(rows, operation), id);
             if (!is<Write>(operation)) continue;
             const place = source.place(operation.place);
             const root = place.root;
             if (is<Id<Slot>>(root) && place.steps.count === 0) this.write(levels, root, id);
+        }
+    }
+
+    // A result that passes a finalizer is there behind it.
+    private through(this: mut<Variables>, source: Source, outline: Outline, levels: Levels, id: OperationId, exit: Exit): void {
+        const value = is<ReturnExit>(exit) ? exit.value : null;
+        if (value === null) return;
+        let block = outline.spot(id).block;
+        while (block !== 0) {
+            const owner = new Id<OperationRow>(outline.owner(block) - 1);
+            const around = source.code.body.rows.operations.at(owner).operation;
+            if (is<Protect>(around) && around.finalizer !== null && !outline.last(block)) this.mention(levels, value, levels.operation(owner));
+            block = outline.spot(owner).block;
         }
     }
 
@@ -89,6 +114,7 @@ export class Variables {
     private exit(this: mut<Variables>, source: Source, levels: Levels, releases: Releases, id: Id<ScopeExit>): void {
         const exit = source.code.facts.exits.at(id);
         const spot = levels.operation(exit.edge.operation);
+        this.behind = true;
         this.list(source, levels, releases, releases.of(exit.releases), spot);
         this.list(source, levels, releases, releases.of(source.code.facts.operations.at(exit.edge.operation).previous), spot);
     }
@@ -104,6 +130,7 @@ export class Variables {
     }
 
     private mention(this: mut<Variables>, levels: Levels, slot: SlotId, spot: Spot): void {
+        this.mentions.add(slot, spot, this.behind);
         const block = this.blocks.at(slot.position);
         const joined = block === 0 ? spot : levels.join(new Spot(block - 1, this.positions.at(slot.position)), spot);
         this.blocks.replace(slot.position, joined.block + 1);
@@ -168,8 +195,19 @@ export class Variables {
 
     // Whether the slot has a variable of its own. An input has the one of the function.
     declared(source: Source, slot: SlotId): boolean {
-        if (!is<SlotUse>(source.slot(slot).role) || this.caught.at(slot.position) !== 0 || this.returned(slot) || !this.read(slot)) return false;
-        return !source.nested(slot) && source.named(slot) === null && !source.pin(slot);
+        return this.caught.at(slot.position) === 0 && !source.nested(slot) && this.held(source, slot);
+    }
+
+    // Whether something has to hold the value, also of a temporary.
+    private held(source: Source, slot: SlotId): boolean {
+        if (!is<SlotUse>(source.slot(slot).role) || this.returned(slot) || !this.read(slot)) return false;
+        return source.named(slot) === null && !source.pin(slot);
+    }
+
+    // Whether the slot can be a field of a frame.
+    lasting(source: Source, slot: SlotId): boolean {
+        if (is<InputSlot>(source.slot(slot).role)) return true;
+        return this.held(source, slot) && (this.caught.at(slot.position) !== 0 || this.at(slot) !== null);
     }
 
     // Whether the variable is declared together with its first value.

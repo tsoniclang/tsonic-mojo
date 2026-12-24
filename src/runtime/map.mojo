@@ -1,13 +1,21 @@
 # The map of the language: its entries keep the order in which they were added.
 
 from .fault import Failure, missingkey
-from .place import Around, Planned, Read, fillplace, lend, takefrom
+from .block import Releases, addressof
+from .place import Around, Planned, Read, fillplace, forget, lend, takefrom
 
 comptime MapKey = Hashable & Equatable & Copyable & Deinitable
 
 # In the table: no entry, and an entry that is gone.
 comptime free: Int32 = -1
 comptime gone: Int32 = -2
+
+
+def valueof[T: Movable](var value: Optional[T]) -> T:
+    """The value of an `Optional` that is known to have one."""
+    var inside = value.unsafe_take()
+    nothingleft(value^)
+    return inside^
 
 
 def nothingleft[T: Movable](var value: Optional[T]):
@@ -182,6 +190,10 @@ struct OrderedMap[K: MapKey, V: Movable](
         self.gaps = 0
         self.used = 0
 
+    def leave(deinit self):
+        """The end of a map whose values were released in their places."""
+        self.values^.deinit_with(forget[Optional[Self.V]])
+
     def spent(deinit self):
         """The end of a map without entries."""
         self.values^.deinit_with(nothingleft[Self.V])
@@ -225,6 +237,28 @@ def putplanned[K: MapKey, V: Planned](mut map: OrderedMap[K, V], var key: K, var
         old^.release()
     finally:
         fillplace(place, value^)
+
+
+def replaceentry[K: MapKey, V: Movable](mut map: OrderedMap[K, V], var key: K, var value: V) -> Optional[V]:
+    """The old value, for a release by steps."""
+    return map.replace(key^, value^)
+
+
+def stepmap[K: MapKey, V: Movable](ref map: OrderedMap[K, V], mut releases: Releases, step: UInt32):
+    """The last entry first. The part is one more than the number of entries that are left."""
+    var left = len(map.keys) if releases.part == 0 else Int(releases.part) - 1
+    while left > 0 and map.keys.unsafe_get(left - 1) is None:
+        left -= 1
+    if left == 0:
+        forgetmap(map)
+        return
+    releases.again(UInt32(left))
+    releases.into(addressof(map.values.unsafe_get(left - 1).unsafe_value()), step)
+
+
+def forgetmap[K: MapKey, V: Movable](ref map: OrderedMap[K, V]):
+    """The end of a map whose values are gone."""
+    takefrom(map).leave()
 
 
 def clearentries[K: MapKey, V: Movable & Deinitable](mut map: OrderedMap[K, V]):

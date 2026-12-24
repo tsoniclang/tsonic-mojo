@@ -1,9 +1,12 @@
 # The loop of a thread: what it waits for, and what it keeps. A thread has one, and only this thread uses it.
 
 from std.memory.alloc import unsafe_alloc
+from std.os import abort
 from std.time import perf_counter_ns
 
+from .block import Address
 from .fault import Failure
+from .frame import headat
 from .inbox import Drop, InboxShare, Letter, Raw, Token
 from .poller import Poller
 from .pool import PoolShare
@@ -27,15 +30,17 @@ struct Timer(ImplicitlyCopyable, Movable):
         self.token = token
 
 
-struct Waiter(ImplicitlyCopyable, Movable):
-    """What goes on when a wait has ended: a step of the innermost frame that waits."""
+comptime StepFrame = def(Address, mut Loop) thin -> None
+comptime CloseFrame = def(Address, mut Loop) raises Failure thin -> None
 
-    var frame: Raw
-    var step: def(Raw, mut Loop) raises Failure thin -> None
 
-    def __init__(out self, frame: Raw, step: def(Raw, mut Loop) raises Failure thin -> None):
-        self.frame = frame
-        self.step = step
+def noframe(at: Address, mut loop: Loop):
+    """For a program without frames."""
+    abort("a defect of the compiler: a frame that the loop does not know")
+
+
+def noend(at: Address, mut loop: Loop) raises Failure:
+    noframe(at, loop)
 
 
 struct Block(Movable):
@@ -102,7 +107,8 @@ struct Place(Movable):
     # Where its time is in the heap, or -1.
     var spot: Int
     var letter: Optional[Letter]
-    var waiter: Optional[Waiter]
+    # The frame that waits here.
+    var waiter: Optional[Address]
     var called: Optional[Called]
 
     def __init__(out self):
@@ -148,6 +154,13 @@ struct Outside(Movable):
 
 
 struct Loop(Movable):
+    # The functions that step and close a frame by its number. The program itself uses no address of a function, because Mojo
+    # refuses that in a circle.
+    var step: StepFrame
+    var close: CloseFrame
+    # The frames that can go on, in their order, and how many of them had their turn. An entry that was closed is empty.
+    var ready: List[Optional[Address]]
+    var resumed: Int
     var places: List[Place]
     var free: List[UInt32]
     # How many waits have no answer yet.
@@ -165,7 +178,11 @@ struct Loop(Movable):
     var numbers: List[UInt32]
     var kept: List[Block]
 
-    def __init__(out self):
+    def __init__(out self, step: StepFrame = noframe, close: CloseFrame = noend):
+        self.step = step
+        self.close = close
+        self.ready = {}
+        self.resumed = 0
         self.places = {}
         self.free = {}
         self.waiting = 0
@@ -300,8 +317,35 @@ struct Loop(Movable):
         place.waiter = None
         place.called = None
 
+    # Frames.
+
+    def queue(mut self, at: Address):
+        """The frame goes on in a later turn."""
+        headat(at).spot = len(self.ready)
+        self.ready.append(at)
+
+    def unqueue(mut self, spot: Int):
+        if spot >= 0:
+            self.ready[spot] = None
+
+    def resume(mut self) -> Bool:
+        """One step of the next frame that can go on. False if there is none."""
+        while self.resumed < len(self.ready):
+            var next = self.ready[self.resumed]
+            self.resumed += 1
+            if self.resumed == len(self.ready):
+                self.ready.clear()
+                self.resumed = 0
+            if next:
+                headat(next.value()).spot = -1
+                self.step(next.value(), self)
+                return True
+        return False
+
     def turn(mut self) raises Failure -> Bool:
-        """Handles one answer, and sleeps until there is one. False if nothing outside is waited for."""
+        """One step of a frame, or one answer. Sleeps until there is one. False if nothing outside is waited for."""
+        if self.resume():
+            return True
         while len(self.answers) == 0:
             if self.waiting == 0:
                 return False
@@ -347,7 +391,7 @@ struct Loop(Movable):
         self.waiting -= 1
         var waiter = place.waiter
         if waiter:
-            waiter.value().step(waiter.value().frame, self)
+            self.queue(waiter.value())
 
     def run(mut self, token: Token) raises Failure:
         """A handler is not in its place while it runs, so it can cancel itself."""

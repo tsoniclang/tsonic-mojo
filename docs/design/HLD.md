@@ -68,8 +68,8 @@ The [tests](lld/08-tests.md) are part 8.
 | any other loan in a variable, a field, a capture, a result | a `Pointer` with a wildcard origin, one for reading and one for change | exact origins refuse programs that are proved, such as `swap(row[i], row[j])`. The machine code is the same (P8). | [3](lld/03-loans-and-releases.md#2-the-forms-of-a-loan) |
 | absence | `Optional` | native | [2](lld/02-values.md#4-absence-and-unions) |
 | errors | `raises Failure` | a typed error of Mojo | [4](lld/04-functions.md#11-errors) |
-| `await` of a task that has ended | the body goes on at once | native, and faster than a queue: 25 to 44 ns against 50 ns for five nested functions (P17) | [5](lld/05-tasks-and-threads.md#4-await) |
-| frames | in the frame of the caller if nobody can tell the difference, else in a block | five nested ones in one frame need no block (P17) | [5](lld/05-tasks-and-threads.md#3-where-a-frame-lies) |
+| `await` of a task that has ended | the body goes on at once | native, and faster than a queue (P17) | [5](lld/05-tasks-and-threads.md#4-await) |
+| frames | in a block of their own from the first step to the end | a frame that never moves keeps the pointers into it. One block for each call that can wait | [5](lld/05-tasks-and-threads.md#2-the-frame) |
 | constants made of numbers, and patterns | `comptime` values in static memory | native | [2](lld/02-values.md#11-constants) |
 | constants with texts or lists | made once, kept by the loop of the thread | Mojo puts only values without a pointer into static memory (P28) | [2](lld/02-values.md#11-constants) |
 | the runtime | source that is copied | a compiled package works only with one version of Mojo | [1](lld/01-output.md#7-runtime) |

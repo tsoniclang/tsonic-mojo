@@ -21,8 +21,9 @@ export function structHead(text: mut<TypePrinter>, form: StructForm): void {
     text.out.text("(");
     const end = form.end;
     const planned = end === null ? null : end.trait;
-    if (planned === null) text.intrinsic("Movable");
-    else text.name(planned);
+    const trait = planned ?? form.frame;
+    if (trait === null) text.intrinsic("Movable");
+    else text.name(trait);
     const copies = form.copies.trait;
     if (copies !== null) {
         text.out.text(", ");

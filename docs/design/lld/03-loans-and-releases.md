@@ -11,6 +11,7 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 | `emit/transfer` | `Move`, `Copy`, `Borrow`, `Write` | |
 | `emit/place` | a place as an expression: field, element, arm, referent, payload | |
 | `emit/grant` | the rules G1 to G7 in a finished body | what `Program` states |
+| `emit/moved` | whether Mojo follows a place, and moves out of it | |
 | `emit/releases` | the lists of releases of a body, without the releases that do nothing | |
 | `emit/exits` | the exits of each operation, and which releases can fail | |
 | `emit/plan` | what is known about a body before it is written, also which slots are in a `Space` | |
@@ -203,7 +204,7 @@ For a planned type Mojo refuses a program that forgets a release or makes it twi
 - Operations one after the other that have the same list on failure share one `try`. The list of a failure has the releases of all scopes up to the next `try` of the program, the inner scope first. A variable that is declared in such a group is declared before its `try`. A statement with blocks of its own is not part of a group: its blocks have groups of their own, and its test gets a name before if it can fail.
 - Two operations with different lists are never in one statement: the first one gets a name. An owner that a list names always has a variable.
 - The list at the end of several ways is written once for each way.
-- **A way through a written `finally`.** `return`, `break` and `continue` run the finalizer first, and only then the scopes around it release. So a scope with something to release, out of which such a way leads, is one `try` with a `finally` that releases by flags. Every owner of this scope is then in a `Space`.
+- **A way through a finalizer of the program.** A list ends at the next finalizer around the operation. The rest of it is written behind the finalizer ([part 4](04-functions.md#11-errors)).
 - A list belongs to an edge of an operation: `completed`, `failed`, `closed`, `left`, `released`, and `yes`, `no`, `ended` for those that branch. `emit/release` takes it from the edge and never works it out.
 - **A result that nobody gets.** If a release fails on the way of a `return`, the caller gets the error, and the result that is already stored has to be released. The exit `(return, released)` has a list of its own for this. It is written in the `except` around the releases of the scopes that are left: first the rest of these releases, then this list, then the error goes on. Its flag is cleared with the release. The result is a planned value or lies in `MaybeUninit` storage, so Mojo does not end it earlier.
 
@@ -265,6 +266,8 @@ A chain of any length can be released: the release of a type that can contain it
 - A chain of a million nodes has a million entries in the list at once, 16 bytes each, and no native stack.
 - **A part of another group or of none** is released by a call, as everywhere else. A release that a hook starts comes from outside of the group and has a list of its own.
 - **A container in a container**, such as a list of lists of values with a hook, has numbers and steps too, also outside of a group. All other planned types have the function `release`.
+- **A container of values whose release needs the loop**, such as a list of tasks, has numbers and steps in the same way, so the runtime has no second form of its functions. The step of a type that needs the loop has it as a second input: `step_3(mut releases: Releases, mut loop: Loop)`. `runsteps(releases)` calls the steps without it, and `runlooped(releases, loop)` calls all of them. The step of a task is `takefrom(place).release(loop)`.
+- **An operation that takes elements out** of a list or a map gives them back if their type has steps, and the generated code releases them: `release_4(resizecut(xs, n, value), loop)`, and for a map the old value of `replace`.
 - **Numbers and not addresses.** Mojo 1.3.0 refuses a function whose address is needed to build the function itself, on any way through other functions ("function instantiation in parameter domain that recursively requires itself", P31). Direct calls in a circle are allowed. So a step is named by a number, as every other function that is chosen at run time ([part 4](04-functions.md#6-function-values)).
 - **Closing a chain of tasks** is not a release of this kind. It runs bodies of the program, and each body is a call ([part 5](05-tasks-and-threads.md#6-closing)).
 

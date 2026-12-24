@@ -9,7 +9,7 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 | `layout/shape` | the type of Mojo for each closed type | |
 | `layout/class` | fields of a class or a record in their order, traits, the byte of a class without fields | functions of the struct |
 | `layout/union` | when a union is `Optional`, when it has a tag; the tag of each arm; the number of words | tests as code |
-| `layout/box` | classes and frames that contain themselves, and at which field the pointer is | |
+| `layout/box` | classes that contain themselves, and at which field the pointer is | |
 | `layout/thread` | atomic or plain counts for each `Shared` | whether a value may go to another thread |
 | `layout/constant` | where a constant is: in place, in static memory, or kept by the loop | its text |
 | `layout/layout` | the answers of all files of the folder | |

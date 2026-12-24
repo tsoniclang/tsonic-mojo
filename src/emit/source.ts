@@ -1,7 +1,9 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Body, BodyRows } from "@core/body";
-import { resultOf } from "@core/inputs";
+import { Widen } from "@core/build";
+import type { BodyForm } from "@core/function";
+import { resultOf, returnedTo } from "@core/inputs";
 import type { OperationId, OperationRow } from "@core/operation";
 import { FieldStep, type Place, type PlaceId, SharedStep, TargetStep } from "@core/place";
 import { Either, type ReleaseStep } from "@core/release";
@@ -29,6 +31,7 @@ export class Source {
     // The number of the body in `BodyList`, and whether the loop of the thread is its first input.
     readonly body: uint32;
     readonly looped: boolean;
+    readonly form: BodyForm;
     // The object that a constructor makes, or null.
     readonly object: SlotId | null;
     private readonly nesting: Nesting;
@@ -36,6 +39,8 @@ export class Source {
     private names: Uint32Vector;
     // Temporaries in such places.
     private kept: Uint32Vector;
+    // Temporaries that a union takes over.
+    private arms: Uint32Vector;
     // Results of a `Pin`. They hold nothing.
     private pins: Uint32Vector;
 
@@ -46,10 +51,12 @@ export class Source {
         this.code = code;
         this.body = body;
         this.looped = layout.looped(body);
+        this.form = layout.bodies.form(program, body);
         this.object = constructed(code.body);
         this.nesting = lateNesting(layout.contents, code);
         this.names = zeros(count);
         this.kept = zeros(count);
+        this.arms = zeros(count);
         this.pins = zeros(count);
         for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) this.end(new Id<ReleaseStep>(position));
         const writes = resultCounts(code.body);
@@ -59,6 +66,10 @@ export class Source {
             if (is<Move>(operation)) this.keep(operation.place);
             if (is<Borrow>(operation)) this.stand(operation.place, false);
             else if (is<Copy>(operation)) this.stand(operation.place, true);
+            if (is<Widen>(operation) && is<Id<Slot>>(operation.value)) this.arms.replace(operation.value.position, 1);
+            // A sequence comes back into its slot.
+            const back = returnedTo(operation);
+            if (back !== null) this.kept.replace(back.position, 1);
             if (is<Pin>(operation)) this.pins.replace(operation.result.position, 1);
             else if (is<Borrow>(operation) && writes.at(operation.result.position) === 1) this.name(code.body.rows, operation);
         }
@@ -120,6 +131,12 @@ export class Source {
         return true;
     }
 
+    // A temporary that is a field of the frame is not written where it is used.
+    hold(this: mut<Source>, slot: SlotId): void { this.kept.replace(slot.position, 1); }
+
+    // Whether the body has a frame.
+    suspends(): boolean { return this.form.waits || this.form.yields; }
+
     slot(id: SlotId): Slot { return this.code.body.rows.slots.at(id); }
     place(id: PlaceId): Place { return this.code.body.rows.places.at(id); }
 
@@ -140,8 +157,14 @@ export class Source {
     }
 
     pin(id: SlotId): boolean { return this.pins.at(id.position) !== 0; }
+    // Whether nobody can see the copy in this temporary, because one call only reads it.
+    spare(id: OperationId, result: SlotId): boolean {
+        return this.code.facts.spare.at(id) && this.nested(result) && this.arms.at(result.position) === 0;
+    }
     // Whether nobody uses what the operation computes.
     spared(id: OperationId): boolean { return this.nesting.spares(id); }
+    // Whether an error can come out of the operation, also of a release.
+    fails(id: OperationId): boolean { return this.layout.raising.operation(this.body, id); }
     completes(id: OperationId): boolean { return this.code.facts.operations.at(id).completes; }
 }
 

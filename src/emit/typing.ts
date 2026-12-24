@@ -9,12 +9,15 @@ import { loanForm, loanMaybe, loanUnion, loanValue, loanView, loanWide } from ".
 import { foreign } from "../layout/release.js";
 import { typeName } from "../layout/shape.js";
 import { onlyArm } from "../layout/union.js";
-import { runtimeAsyncSequence, runtimeBox, runtimeGuard, runtimeLoop, runtimeMutex, RuntimeName, runtimeOrderedMap, runtimePresent,
-    runtimeSequence, runtimeShared, runtimeSpace, runtimeUnionLoan, runtimeWeak, runtimeWhich, runtimeWideLoan } from "../runtime/catalog.js";
+import { runtimeAsyncSequence, runtimeBox, runtimeGuard, runtimeKeep, runtimeLoop, runtimeMutex, RuntimeName, runtimeOrderedMap, runtimePresent,
+    runtimeShared, runtimeSpace, runtimeTask, runtimeUnionLoan, runtimeWeak, runtimeWhich, runtimeWideLoan } from "../runtime/catalog.js";
+import { Binding } from "../tree/binding.js";
 import { intrinsicArray, intrinsicChange, intrinsicList, intrinsicNoneType, intrinsicOptional, intrinsicPointer, intrinsicRead, intrinsicSpan,
     intrinsicUInt8 } from "../tree/intrinsic.js";
+import { Parameter } from "../tree/routine.js";
 import { type Convention, conventionChange, conventionOwn, conventionPlace, conventionRead, CountName, originChange, originRead, SignatureInput,
     TruthName, Type, type TypeName } from "../tree/type.js";
+import { type ExpressionId, reference } from "./expression.js";
 import type { Link } from "./link.js";
 
 // The forms of a type of the program: what `Link` knows them by.
@@ -47,8 +50,10 @@ function runtime2(link: mut<Link>, name: RuntimeName, first: Id<Type>, second: I
     return typeOf2(link, binding, first, second);
 }
 
-// The type of a variable that is empty on some ways.
-export function spaceType(link: mut<Link>, inside: Id<Type>): Id<Type> { return runtime1(link, runtimeSpace, inside); }
+// The type of a variable that is empty on some ways: one that knows whether something is in it, or one for which the plan knows it.
+export function storeType(link: mut<Link>, inside: Id<Type>, keeps: boolean): Id<Type> {
+    return runtime1(link, keeps ? runtimeKeep : runtimeSpace, inside);
+}
 
 // The origin of a loan: the wildcard, and in a struct its parameter.
 export function origin(link: mut<Link>, change: boolean): Id<Type> {
@@ -118,9 +123,9 @@ function made(link: mut<Link>, type: TypeId): Id<Type> {
 function container(link: mut<Link>, type: TypeId, kind: Kind): Id<Type> {
     if (kind.same(kindSlice)) return loanType(link, type, false);
     if (kind.same(kindCallable) || kind.same(kindInterface)) return dispatchType(link, type);
-    if (kind.same(kindTask)) {
-        link.refuse("a task");
-        return link.plain(intrinsicNoneType);
+    if (kind.same(kindSequence)) {
+        const binding = link.struct(type);
+        return link.plain(binding);
     }
     if (kind.same(kindArray)) return arrayType(link, type);
     const first = link.program.types.argument(type, 0);
@@ -167,7 +172,7 @@ function resource(link: mut<Link>, payload: TypeId, kind: Kind, inside: Id<Type>
         const from = origin(link, false);
         return runtime2(link, runtimeGuard, inside, from);
     }
-    if (kind.same(kindSequence)) return runtime1(link, runtimeSequence, inside);
+    if (kind.same(kindTask)) return runtime1(link, runtimeTask, inside);
     if (kind.same(kindAsyncSequence)) return runtime1(link, runtimeAsyncSequence, inside);
     throw new Error("A type without a form in Mojo");
 }
@@ -235,4 +240,12 @@ export function resultType(link: mut<Link>, type: TypeId, owned: boolean, change
 export function whichType(link: mut<Link>, number: uint32): Id<Type> {
     const count = link.plain(new CountName(number));
     return runtime1(link, runtimeWhich, count);
+}
+
+// The loop of the thread as an input.
+export function loopParameter(link: mut<Link>, inputs: mut<IdList<Parameter>>): ExpressionId {
+    const binding = link.tree.bindings.add(new Binding("loop"));
+    const form = loopInput(link);
+    inputs.append(link.tree.parameters.add(new Parameter(form.convention, binding, form.type)));
+    return reference(link.tree, binding);
 }

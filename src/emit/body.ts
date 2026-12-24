@@ -1,143 +1,98 @@
-import { Id } from "@base/id";
+import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Block } from "@core/block";
 import { Build, ClosureBuild, Complete } from "@core/build";
 import { Call } from "@core/call";
 import { Compute } from "@core/compute";
-import { Advance, Await, BreakExit, Choose, ContinueExit, Leave, Loop, Protect, ReturnExit, Scope, Start, Yield } from "@core/control";
-import { type EdgeWay, wayNo, wayYes } from "@core/edge";
+import { Advance, Await, BreakExit, Choose, ContinueExit, type Exit, type Finalizer, Leave, Loop, Protect, ReturnExit, Scope, Start, ThrowExit,
+    Yield } from "@core/control";
+import { type EdgeWay, wayEnded, wayNo, wayYes } from "@core/edge";
 import { Inputs } from "@core/inputs";
-import type { InstanceId } from "@core/key";
 import { type LoopId, rootScope, type ScopeId } from "@core/marks";
 import type { Operation, OperationId } from "@core/operation";
 import { Parts } from "@core/parts";
-import type { Slot, SlotId } from "@core/slot";
+import type { SlotId } from "@core/slot";
 import { Transfer, Write } from "@core/transfer";
-import type { Verified } from "@core/verified";
 import { type borrow, Error, is, move, type mut, type origins, type uint32 } from "@platform/core";
-import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
-import type { Program } from "@program/program";
-import { kindNever } from "@types/domains";
-import { ownedPassing, type TypeId } from "@types/type-rows";
-import type { Layout } from "../layout/layout.js";
-import { concat } from "../platform/format.js";
-import { runtimeFailure, runtimeUnreached } from "../runtime/catalog.js";
+import { runtimeUnreached } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
-import { receiver } from "../tree/expression.js";
-import { Parameter, Routine } from "../tree/routine.js";
-import { Evaluate, Handler, If, jumpBreak, jumpContinue, Protect as Guarded, Raise, Return, type Statement,
-    Variable } from "../tree/statement.js";
-import { Outcome, type Type } from "../tree/type.js";
+import { intrinsicBool } from "../tree/intrinsic.js";
+import { absent } from "../tree/literal.js";
+import { operatorEqual, operatorIs, operatorIsNot, operatorOr } from "../tree/operator.js";
+import { Assign, Evaluate, Handler, If, jumpBreak, jumpContinue, Protect as Guarded, Raise, Return, type Statement, Variable,
+    While } from "../tree/statement.js";
 import { build, complete, fieldValue } from "./build.js";
 import { call } from "./call.js";
 import { closure } from "./closure.js";
 import { compute } from "./compute.js";
-import { repeat } from "./control.js";
-import { invoke0, method1, reference, typeValue } from "./expression.js";
-import { canFail, fails } from "./fault.js";
-import { Frame, heldValue, holding } from "./frame.js";
-import { Jumps } from "./jump.js";
-import type { Levels } from "./level.js";
-import type { Link } from "./link.js";
-import { declare, heldAs, onward, operand, taken, whole } from "./operand.js";
+import { branch, repeat } from "./control.js";
+import { binary, type ExpressionId, integer, invoke0, method0, reference, take, truth } from "./expression.js";
+import { fails } from "./fault.js";
+import { exitOf, type Guard, roundOf } from "./finalizer.js";
+import { type Frame, heldAs, holding } from "./frame.js";
+import { guardedBody, waiting } from "./guard.js";
+import { Jumps, OpenLoop } from "./jump.js";
+import { onward } from "./moved.js";
+import { operand, taken, whole } from "./operand.js";
 import { ended, merge, type Part } from "./part.js";
 import { takeApart } from "./parts.js";
-import { Plan } from "./plan.js";
+import type { Plan } from "./plan.js";
+import type { PointRange } from "./point.js";
+import { Resume } from "./resume.js";
 import { Scopes } from "./scope.js";
-import { Source } from "./source.js";
-import { suspend } from "./suspend.js";
+import type { Source } from "./source.js";
+import { caught, Declarations, house } from "./store.js";
+import { answer, ask, conclude, headPart, item, leaveClosed, receive, wait } from "./suspend.js";
 import { replace, transfer } from "./transfer.js";
-import { contentType, inputForm, loopInput, spaceType } from "./typing.js";
 import type { Variables } from "./variable.js";
 
-// The variables that are declared before an operation without a value.
-class Declarations {
-    // One more than a slot, or zero.
-    private first: Uint32Vector;
-    private next: Uint32Vector;
-
-    constructor(source: Source, plan: Plan) {
-        const slots = source.code.body.rows.slots.count();
-        this.first = zeros(source.code.body.rows.operations.count());
-        this.next = zeros(slots);
-        const levels: borrow<Levels> = plan.levels;
-        for (let position = slots; position > 0; position -= 1) {
-            const slot = new Id<Slot>(position - 1);
-            const spot = plan.variables.at(slot);
-            if (spot === null || !plan.variables.declared(source, slot)) continue;
-            if (plan.variables.begins(slot) && !plan.spaces.has(slot)) continue;
-            const operation = levels.at(spot);
-            this.next.replace(slot.position, this.first.at(operation.position));
-            this.first.replace(operation.position, slot.position + 1);
-        }
-    }
-
-    before(operation: OperationId): uint32 { return this.first.at(operation.position); }
-    after(slot: uint32): uint32 { return this.next.at(slot); }
-}
-
-// Mojo reads the names of its conventions as such in front of an input, also in backticks.
-function inputName(wanted: string | null): string | null {
-    if (wanted === null) return null;
-    const taken = wanted === "read" || wanted === "imm" || wanted === "mut" || wanted === "out" || wanted === "deinit";
-    return taken ? concat(wanted, "_") : wanted;
-}
-
 // Translates the operations of one body in their order.
-class Writer {
+export class Writer {
     frame: mut<Frame, frame>;
     private readonly source: borrow<Source, source>;
     private readonly plan: borrow<Plan, plan>;
     private readonly declarations: Declarations;
     private scopes: origins<Scopes, source | plan>;
     private inputs: Inputs;
-    // The open loops, outermost first.
-    private loops: List<Loop>;
     private jumps: Jumps;
-    // How many finalizers are around the operation.
-    private finalizers: uint32;
+    // The way back to a point.
+    private resume: Resume;
 
     constructor(frame: mut<Frame>, source: Source, plan: Plan) {
+        this.resume = new Resume(frame, plan.points.count !== 0);
         this.frame = frame;
         this.source = source;
         this.plan = plan;
         this.declarations = new Declarations(source, plan);
         this.scopes = new Scopes(source, plan);
         this.inputs = new Inputs();
-        this.loops = createList<Loop>();
         this.jumps = new Jumps();
-        this.finalizers = 0;
-    }
-
-    parameters(this: mut<Writer>, looped: boolean, extra: IdList<Parameter>): IdList<Parameter> {
-        let result = new IdList<Parameter>();
-        for (let position: uint32 = 0; position < extra.count(); position += 1) result.append(extra.at(position));
-        if (looped) {
-            const binding = this.frame.link.tree.bindings.add(new Binding("loop"));
-            const form = loopInput(this.frame.link);
-            result.append(this.frame.link.tree.parameters.add(new Parameter(form.convention, binding, form.type)));
-            this.frame.loop = reference(this.frame.link.tree, binding);
-        }
-        const rows = this.source.code.body.inputs;
-        for (let position: uint32 = 0; position < rows.count; position += 1) {
-            const id = this.source.code.body.rows.pool.at(rows, position);
-            const slot = this.source.slot(id);
-            const binding = this.frame.link.tree.bindings.add(new Binding(inputName(this.source.wanted(id))));
-            const form = inputForm(this.frame.link, slot.type, slot.content);
-            this.frame.bind(id, binding, heldValue);
-            result.append(this.frame.link.tree.parameters.add(new Parameter(form.convention, binding, form.type)));
-        }
-        return move(result);
     }
 
     root(this: mut<Writer>): void {
         this.scopes.flags.name(this.frame);
-        this.housed();
+        if (!this.frame.suspends()) house(this.frame, this.source, this.plan.homes);
         const block = this.source.code.body.root;
+        if (this.plan.points.count !== 0) {
+            const state = headPart(this.frame, "state");
+            this.resume.declare(this.frame, state);
+        }
+        this.arrive(block);
         this.scope(rootScope(), block);
         this.scopes.close(this.frame);
+        this.depart(block);
     }
+
+    // A block of the output begins or ends. One with points is written in groups.
+    private arrive(this: mut<Writer>, block: Block): void {
+        if (this.points(block).any()) this.resume.enter(this.frame);
+    }
+
+    private depart(this: mut<Writer>, block: Block): void {
+        if (this.points(block).any()) this.resume.leave();
+    }
+
+    private points(block: Block): PointRange { return this.plan.points.inside(this.source.code.body, block); }
 
     private block(this: mut<Writer>, block: Block): void {
         for (let position: uint32 = 0; position < block.count; position += 1) {
@@ -149,8 +104,12 @@ class Writer {
             }
             const id = this.source.code.body.rows.operation(block, position);
             if (this.source.spared(id)) continue;
-            this.declare(id);
-            this.operation(id);
+            const operation = this.source.code.body.rows.operations.at(id).operation;
+            if (this.plan.points.within(id).any() && !is<Scope>(operation)) this.suspended(id, operation);
+            else {
+                this.declarations.write(this.frame, this.source, this.plan.homes, id);
+                this.operation(id);
+            }
         }
     }
 
@@ -160,40 +119,6 @@ class Writer {
     }
 
     private completes(block: Block): boolean { return block.count === 0 || this.ends(block, block.count - 1); }
-
-    private declare(this: mut<Writer>, id: OperationId): void {
-        for (let link = this.declarations.before(id); link !== 0; link = this.declarations.after(link - 1)) {
-            const slot = new Id<Slot>(link - 1);
-            if (this.plan.spaces.has(slot)) this.space(slot);
-            else declare(this.frame, this.source, slot, null);
-        }
-    }
-
-    // An input that is there only on some ways, or of which parts are moved out, goes into a `Space`.
-    private housed(this: mut<Writer>): void {
-        const rows = this.source.code.body.inputs;
-        for (let position: uint32 = 0; position < rows.count; position += 1) {
-            const slot = this.source.code.body.rows.pool.at(rows, position);
-            if (!this.plan.spaces.has(slot)) continue;
-            const given = whole(this.frame, this.source, slot);
-            this.space(slot);
-            const space = this.frame.space(slot);
-            if (space === null) throw new Error("A slot without its space");
-            const filled = method1(this.frame.link.tree, space, "fill", given);
-            this.frame.statement(new Evaluate(filled, true));
-        }
-    }
-
-    private space(this: mut<Writer>, slot: SlotId): void {
-        const row = this.source.slot(slot);
-        const inside = contentType(this.frame.link, row.type, row.content);
-        const type = spaceType(this.frame.link, inside);
-        const binding = this.frame.link.tree.bindings.add(new Binding(this.source.wanted(slot)));
-        const callee = typeValue(this.frame.link.tree, type);
-        const empty = invoke0(this.frame.link.tree, callee);
-        this.frame.statement(new Variable(binding, type, empty));
-        this.frame.bindSpace(slot, binding);
-    }
 
     // Takes the open expressions that the operation uses.
     private take(this: mut<Writer>, operation: Operation): void {
@@ -222,14 +147,13 @@ class Writer {
         if (is<Leave>(operation)) {
             this.scopes.leaving(this.frame, id);
             this.take(operation);
-            return this.leave(id, operation);
+            return this.leave(id, operation.exit);
         }
+        if (is<Advance>(operation)) return this.advance(id, operation);
         this.scopes.before(this.frame, id);
         const fields = this.plan.literals.fields(id);
         if (fields === null) this.take(operation);
         else this.frame.take(fields);
-        // Mojo 1.3.0 ends with a segmentation fault there.
-        if (this.finalizers !== 0 && is<Call>(operation) && !this.source.completes(id)) this.frame.link.refuse("a call in a finalizer that never returns");
         if (this.frame.link.refused()) return;
         this.simple(id, operation);
         this.scopes.flags.completed(this.frame, id);
@@ -237,8 +161,8 @@ class Writer {
 
     private structured(this: mut<Writer>, id: OperationId, operation: Choose | Loop | Protect): void {
         if (is<Choose>(operation)) this.choose(id, operation);
-        else if (is<Loop>(operation)) this.loop(operation);
-        else this.protect(operation);
+        else if (is<Loop>(operation)) this.loop(id, operation);
+        else this.protect(id, operation);
     }
 
     private simple(this: mut<Writer>, id: OperationId, operation: Operation): void {
@@ -254,7 +178,6 @@ class Writer {
         else if (is<ClosureBuild>(operation)) closure(this.frame, source, variables, operation);
         else if (is<Build>(operation)) build(this.frame, source, variables, operation);
         else if (is<Parts>(operation)) takeApart(this.frame, source, variables, id, operation);
-        else if (is<Start | Await | Yield | Advance>(operation)) suspend(this.frame, source, variables, id, operation);
         else throw new Error("Expected an operation without blocks");
     }
 
@@ -275,11 +198,13 @@ class Writer {
 
     private part(this: mut<Writer>, id: OperationId, way: EdgeWay, block: Block): Part {
         this.frame.enter();
+        this.arrive(block);
         this.scopes.flags.on(this.frame, id, way);
         this.block(block);
         // Such a way cannot be taken, and Mojo does not see that.
         if (this.completes(block) && !this.source.completes(id)) this.unreached();
         this.scopes.close(this.frame);
+        this.depart(block);
         return ended(this.frame);
     }
 
@@ -301,23 +226,63 @@ class Writer {
 
     private statements(this: mut<Writer>, block: Block): IdList<Statement> {
         this.frame.enter();
-        this.block(block);
-        this.scopes.close(this.frame);
+        this.inside(block);
         return this.frame.leave();
     }
 
-    private loop(this: mut<Writer>, loop: Loop): void {
-        appendRow(this.loops, loop);
-        this.frame.enter();
-        this.block(loop.body);
-        if (this.completes(loop.body)) this.block(loop.step);
+    private inside(this: mut<Writer>, block: Block): void {
+        this.arrive(block);
+        this.block(block);
         this.scopes.close(this.frame);
+        this.depart(block);
+    }
+
+    private include(this: mut<Writer>, statements: IdList<Statement>): void {
+        for (let position: uint32 = 0; position < statements.count(); position += 1) this.frame.include(statements.at(position));
+    }
+
+    private when(this: mut<Writer>, test: ExpressionId, statements: IdList<Statement>): void {
+        const yes = this.frame.link.tree.block(statements);
+        this.frame.statement(new If(test, yes, null));
+    }
+
+    private loop(this: mut<Writer>, id: OperationId, loop: Loop): void {
+        // A step with points is written once, behind a round of its own for the body.
+        const later = this.points(loop.step);
+        const round = later.any() ? roundOf(id) : null;
+        this.jumps.enter(new OpenLoop(loop.mark, loop.step, round));
+        this.frame.enter();
+        this.arrive(loop.body);
+        if (round !== null) {
+            if (!this.points(loop.body).any()) this.arrive(loop.step);
+            this.round(loop.body, round, later);
+        } else this.block(loop.body);
+        if (round !== null || this.completes(loop.body)) this.block(loop.step);
+        this.scopes.close(this.frame);
+        if (this.points(loop.body).any()) this.depart(loop.body);
+        else this.depart(loop.step);
         const body = this.frame.leave();
-        popRow(this.loops);
+        this.jumps.leave();
         if (this.frame.link.refused()) return;
         const whole = this.jumps.declared(this.frame, loop.mark, body);
         repeat(this.frame, whole);
         this.further();
+    }
+
+    // The body of a loop, which a `continue` leaves. It is skipped on the way to a point in the step.
+    private round(this: mut<Writer>, block: Block, mark: LoopId, later: PointRange): void {
+        this.jumps.enter(new OpenLoop(mark, null, null));
+        let inside = this.statements(block);
+        this.jumps.leave();
+        if (this.completes(block)) inside.append(this.frame.link.tree.addStatement(jumpBreak));
+        const whole = this.jumps.declared(this.frame, mark, inside);
+        this.frame.enter();
+        const all = this.frame.link.tree.block(whole);
+        this.frame.statement(new While(null, all));
+        this.further();
+        const rounds = this.frame.leave();
+        const test = this.resume.before(this.frame, later.first);
+        this.when(test, rounds);
     }
 
     // Behind a loop: the jumps that go further out.
@@ -325,69 +290,272 @@ class Writer {
         for (let position: uint32 = 0; position < this.jumps.count(); position += 1) {
             const jump = this.jumps.passing(position);
             if (jump === null) continue;
-            const step = rowAt(this.loops, rowCount(this.loops) - 1).step;
-            const arrives = this.innermost(jump.loop);
+            const arrives = this.jumps.innermost(jump.loop);
             if (arrives) this.jumps.arrive(position);
-            let rest = arrives && jump.again ? this.statements(step) : new IdList<Statement>();
+            const step = this.jumps.loop(jump.loop).step;
+            let rest = arrives && jump.again && step !== null ? this.statements(step) : new IdList<Statement>();
             rest.append(this.frame.link.tree.addStatement(arrives && jump.again ? jumpContinue : jumpBreak));
             const test = reference(this.frame.link.tree, jump.flag);
-            const yes = this.frame.link.tree.block(rest);
-            this.frame.statement(new If(test, yes, null));
+            this.when(test, rest);
         }
     }
 
-    private protect(this: mut<Writer>, protect: Protect): void {
-        const inside = this.statements(protect.body);
-        const body = this.frame.link.tree.block(inside);
-        // Mojo refuses a handler that nothing reaches.
-        const handler = fails(this.source.code, protect.body) ? protect.handler : null;
+    // The statements before an operation with points. `declared` is a variable that they fill.
+    private group(this: mut<Writer>, id: OperationId, declared: Statement | null): void {
+        if (this.plan.points.within(id).any()) this.resume.group(this.frame, declared);
+    }
+
+    private protect(this: mut<Writer>, id: OperationId, protect: Protect): void {
         const finalizer = protect.finalizer;
-        if (handler === null && finalizer === null) {
-            for (let position: uint32 = 0; position < inside.count(); position += 1) this.frame.include(inside.at(position));
-            return;
-        }
-        let caught: Handler | null = null;
-        if (handler !== null) {
-            const binding = this.frame.link.tree.bindings.add(new Binding(this.source.wanted(handler.error)));
-            this.frame.bind(handler.error, binding, heldValue);
-            const handled = this.statements(handler.body);
-            caught = new Handler(binding, this.frame.link.tree.block(handled));
-        }
-        if (finalizer === null) return this.frame.statement(new Guarded(body, caught, null));
-        this.finalizers += 1;
-        const last = this.statements(finalizer.body);
-        this.finalizers -= 1;
-        // A finalizer that leaves replaces an error too, but Mojo wants to see where the error ends.
-        if (handler === null && !this.completes(finalizer.body) && fails(this.source.code, protect.body)) {
-            const nothing = this.frame.link.tree.bindings.add(new Binding("failure"));
-            const none = new IdList<Statement>();
-            caught = new Handler(nothing, this.frame.link.tree.block(none));
-        }
-        const end = this.frame.link.tree.block(last);
-        this.frame.statement(new Guarded(body, caught, end));
+        if (finalizer !== null) return this.finalized(id, protect, finalizer);
+        this.group(id, null);
+        this.handled(protect);
     }
 
-    private leave(this: mut<Writer>, id: OperationId, leave: Leave): void {
-        const exit = leave.exit;
-        if (is<ReturnExit>(exit)) return this.leaveBody(id, exit.value);
-        if (is<BreakExit>(exit)) {
-            if (!this.innermost(exit.loop)) return this.jumps.start(this.frame, exit.loop, false);
-            return this.frame.statement(jumpBreak);
+    // `try` with `except`. A handler with points stands behind it.
+    private handled(this: mut<Writer>, protect: Protect): void {
+        const inside = this.statements(protect.body);
+        // Mojo refuses a handler that nothing reaches.
+        const handler = fails(this.source, protect.body) ? protect.handler : null;
+        if (handler === null) return this.include(inside);
+        const later = this.points(handler.body);
+        const binding = this.frame.link.tree.bindings.add(new Binding(this.source.wanted(handler.error)));
+        const body = this.frame.link.tree.block(inside);
+        this.frame.enter();
+        // A body that is closed passes every handler.
+        if (this.points(protect.body).any()) this.pass(binding);
+        caught(this.frame, this.source, this.plan.homes, handler.error, binding);
+        const flag = this.frame.link.tree.bindings.add(new Binding("caught"));
+        if (later.any()) {
+            const name = reference(this.frame.link.tree, flag);
+            const yes = truth(this.frame.link.tree, true);
+            this.frame.statement(new Assign(name, yes));
+        } else this.inside(handler.body);
+        const rest = this.frame.leave();
+        const row = new Guarded(body, new Handler(binding, this.frame.link.tree.block(rest)), null);
+        if (!later.any()) return this.frame.statement(row);
+        const type = this.frame.link.plain(intrinsicBool);
+        const no = truth(this.frame.link.tree, false);
+        this.frame.statement(new Variable(flag, type, no));
+        let first = new IdList<Statement>();
+        first.append(this.frame.link.tree.addStatement(row));
+        const before = this.resume.before(this.frame, later.first);
+        this.when(before, first);
+        const name = reference(this.frame.link.tree, flag);
+        const among = this.resume.among(this.frame, later);
+        const test = binary(this.frame.link.tree, operatorOr, name, among);
+        const last = this.statements(handler.body);
+        this.when(test, last);
+        // Mojo does not see that one of the two always leaves.
+        if (!this.completes(protect.body) && !this.completes(handler.body)) this.unreached();
+    }
+
+    // if frame.base.head.closing: raise failure^
+    private pass(this: mut<Writer>, failure: Id<Binding>): void {
+        const test = headPart(this.frame, "closing");
+        const error = reference(this.frame.link.tree, failure);
+        const raised = take(this.frame.link.tree, error);
+        let inside = new IdList<Statement>();
+        inside.append(this.frame.link.tree.addStatement(new Raise(raised)));
+        this.when(test, inside);
+    }
+
+    // `try` with a finalizer, which stands behind it once. What leaves the body waits in `way` and `error`.
+    private finalized(this: mut<Writer>, id: OperationId, protect: Protect, finalizer: Finalizer): void {
+        const last = this.points(finalizer.body);
+        const ends = this.completes(finalizer.body);
+        const guard = this.scopes.open(this.frame, id, this.jumps.depth(), ends, last.any());
+        if (last.any()) waiting(this.frame, guard, false);
+        this.group(id, null);
+        this.jumps.enter(new OpenLoop(roundOf(id), null, null));
+        this.frame.enter();
+        if (protect.handler === null) this.inside(protect.body);
+        else this.handled(protect);
+        const body = this.frame.leave();
+        this.jumps.leave();
+        this.scopes.finalizers.close();
+        if (this.frame.link.refused()) return;
+        const handler = protect.handler;
+        const completes = this.completes(protect.body) || (handler !== null && this.completes(handler.body));
+        const left = this.scopes.finalizers.left(id);
+        const kept = guardedBody(this.frame, guard, body, left, completes);
+        const whole = this.jumps.declared(this.frame, roundOf(id), kept);
+        if (!last.any() && ends) waiting(this.frame, guard, this.scopes.finalizers.numbered(id));
+        const round = this.frame.link.tree.block(whole);
+        this.frame.enter();
+        if (left) this.frame.statement(new While(null, round));
+        else this.include(whole);
+        const once = this.frame.leave();
+        if (last.any()) {
+            const before = this.resume.before(this.frame, last.first);
+            this.when(before, once);
+        } else this.include(once);
+        const end = this.statements(finalizer.body);
+        this.include(end);
+        if (ends) this.behind(id, guard);
+    }
+
+    // Behind a finalizer each way goes on as if it began here.
+    private behind(this: mut<Writer>, id: OperationId, guard: Guard): void {
+        const error = guard.error;
+        const way = guard.way;
+        if (error !== null) {
+            this.frame.enter();
+            this.scopes.failed(this.frame, guard);
+            const kept = method0(this.frame.link.tree, error, "unsafe_take");
+            this.frame.statement(new Raise(kept));
+            const inside = this.frame.leave();
+            const none = this.frame.link.tree.expressions.add(absent);
+            const failed = binary(this.frame.link.tree, operatorIsNot, error, none);
+            this.when(failed, inside);
         }
-        if (is<ContinueExit>(exit)) {
-            if (!this.innermost(exit.loop)) return this.jumps.start(this.frame, exit.loop, true);
-            // Mojo goes on with the test, so the step comes first.
-            const step = rowAt(this.loops, rowCount(this.loops) - 1).step;
-            this.block(step);
-            return this.frame.statement(jumpContinue);
+        for (let position: uint32 = 0; position < this.scopes.finalizers.count(); position += 1) {
+            const row = this.scopes.finalizers.row(position);
+            if (way === null || row.fails || !row.protect.same(id)) continue;
+            this.frame.enter();
+            this.scopes.further(this.frame, row.edge.operation, id);
+            const exit = exitOf(this.source.code.body, row.edge.operation);
+            this.goOn(row.edge.operation, exit);
+            const inside = this.frame.leave();
+            const number = integer(this.frame.link.tree, row.number);
+            const binaryRow = binary(this.frame.link.tree, operatorEqual, way, number);
+            this.when(binaryRow, inside);
         }
+        if (!this.source.completes(id)) this.unreached();
+    }
+
+    // Whether a way out leads through the finalizer.
+    private passes(guard: Guard, exit: Exit): boolean {
+        if (is<BreakExit>(exit)) return this.jumps.around(exit.loop) < guard.depth;
+        if (is<ContinueExit>(exit)) return this.jumps.around(exit.loop) < guard.depth;
+        return true;
+    }
+
+    private leave(this: mut<Writer>, id: OperationId, exit: Exit): void {
+        if (!is<ThrowExit>(exit)) return this.goOn(id, exit);
         const error = taken(this.frame, this.source, exit.error);
         this.frame.statement(new Raise(error));
     }
 
-    private innermost(loop: LoopId): boolean { return rowAt(this.loops, rowCount(this.loops) - 1).mark.same(loop); }
+    // `return`, `break` or `continue`: to the next finalizer, or to the target.
+    private goOn(this: mut<Writer>, id: OperationId, exit: Exit): void {
+        const guard = this.scopes.finalizers.around();
+        if (guard !== null && this.passes(guard, exit)) {
+            this.scopes.waits(this.frame, guard, id);
+            return this.jumps.out(this.frame, roundOf(guard.protect));
+        }
+        if (is<ReturnExit>(exit)) return this.leaveBody(id, exit.value);
+        if (is<BreakExit>(exit)) return this.jumps.out(this.frame, exit.loop);
+        if (!is<ContinueExit>(exit)) throw new Error("Expected a way that is no error");
+        const loop = this.jumps.loop(exit.loop);
+        const round = loop.round;
+        if (round !== null) return this.jumps.out(this.frame, round);
+        if (!this.jumps.innermost(exit.loop)) return this.jumps.start(this.frame, exit.loop, true);
+        // Mojo goes on with the test, so the step comes first.
+        const step = loop.step;
+        if (step !== null) this.block(step);
+        this.frame.statement(jumpContinue);
+    }
+
+    // An operation with a point, or with points in its blocks.
+    private suspended(this: mut<Writer>, id: OperationId, operation: Operation): void {
+        this.frame.current = id;
+        this.frame.link.origin = this.source.code.body.rows.operations.at(id).origin;
+        this.scopes.close(this.frame);
+        if (is<Start | Await | Yield | Advance>(operation)) return this.point(id, operation);
+        this.take(operation);
+        if (is<Choose>(operation)) this.chooseAgain(id, operation);
+        else if (is<Loop>(operation)) {
+            this.group(id, null);
+            this.loop(id, operation);
+        } else if (is<Protect>(operation)) this.protect(id, operation);
+        this.scopes.flags.completed(this.frame, id);
+        this.resume.behind(this.frame, this.plan.points.follows(id) ? this.plan.points.within(id).last : null);
+    }
+
+    // A branch with points is taken by its test, or on the way to one of them.
+    private chooseAgain(this: mut<Writer>, id: OperationId, choose: Choose): void {
+        const value = operand(this.frame, this.source, choose.test);
+        const flag = this.frame.link.tree.bindings.add(new Binding("taken"));
+        const name = reference(this.frame.link.tree, flag);
+        this.frame.statement(new Assign(name, value));
+        const type = this.frame.link.plain(intrinsicBool);
+        const no = truth(this.frame.link.tree, false);
+        this.group(id, new Variable(flag, type, no));
+        const first = this.part(id, wayYes, choose.yes);
+        const second = this.part(id, wayNo, choose.no);
+        if (this.frame.link.refused()) return;
+        const inside = this.points(choose.yes);
+        const again = reference(this.frame.link.tree, flag);
+        let test = again;
+        if (inside.any()) {
+            const among = this.resume.among(this.frame, inside);
+            test = binary(this.frame.link.tree, operatorOr, again, among);
+        }
+        branch(this.frame, test, first.statements, second.statements);
+    }
+
+    // Start, Await, Yield, or an Advance that waits.
+    private point(this: mut<Writer>, id: OperationId, operation: Start | Await | Yield | Advance): void {
+        const number = this.plan.points.within(id).first;
+        this.take(operation);
+        const source: borrow<Source> = this.source;
+        const waits = ask(this.frame, source, operation, number);
+        if (waits) {
+            const forward = this.resume.set(this.frame, number);
+            this.frame.statement(forward);
+        }
+        this.resume.group(this.frame, null);
+        this.frame.enter();
+        this.frame.enter();
+        this.scopes.closed(this.frame, id);
+        leaveClosed(this.frame);
+        const closing = this.frame.leave();
+        const part = headPart(this.frame, "closing");
+        this.when(part, closing);
+        if (waits) wait(this.frame, number);
+        const over = this.resume.set(this.frame, 0);
+        this.frame.statement(over);
+        const inside = this.frame.leave();
+        const here = this.resume.at(this.frame, number);
+        this.when(here, inside);
+        this.resume.behind(this.frame, null);
+        this.declarations.write(this.frame, this.source, this.plan.homes, id);
+        if (is<Advance>(operation)) return this.advance(id, operation);
+        if (is<Await>(operation)) {
+            this.scopes.before(this.frame, id);
+            receive(this.frame, this.source, this.plan.variables, operation);
+        }
+        this.scopes.flags.completed(this.frame, id);
+    }
+
+    // The next item of a sequence. At its end the loop is left, and the sequence is gone.
+    private advance(this: mut<Writer>, id: OperationId, operation: Advance): void {
+        this.scopes.before(this.frame, id);
+        if (!operation.waits) this.take(operation);
+        const source: borrow<Source> = this.source;
+        const found = answer(this.frame, source, operation);
+        this.scopes.close(this.frame);
+        this.scopes.flags.restore(this.frame);
+        this.frame.enter();
+        this.scopes.flags.on(this.frame, id, wayEnded);
+        this.block(operation.end);
+        this.scopes.close(this.frame);
+        const end = this.frame.leave();
+        this.frame.current = id;
+        const none = this.frame.link.tree.expressions.add(absent);
+        const binaryRow = binary(this.frame.link.tree, operatorIs, found, none);
+        this.when(binaryRow, end);
+        item(this.frame, this.source, this.plan.variables, operation, found);
+        this.scopes.flags.completed(this.frame, id);
+    }
 
     private leaveBody(this: mut<Writer>, id: OperationId, result: SlotId | null): void {
+        if (this.frame.suspends()) {
+            const value = result === null ? null : this.result(result);
+            conclude(this.frame, this.source, value);
+            return;
+        }
         if (result === null || this.source.object !== null) {
             // At the end of the function nothing has to be written.
             const root = this.source.code.body.root;
@@ -395,57 +563,21 @@ class Writer {
             if (!end) this.frame.statement(new Return(null));
             return;
         }
+        const value = this.result(result);
+        this.frame.statement(new Return(value));
+    }
+
+    private result(this: mut<Writer>, result: SlotId): ExpressionId {
         const row = this.source.slot(result);
         const output = this.source.code.body.result;
-        if (output === null || !output.type.same(row.type)) {
-            this.frame.link.refuse("a result of another type that a finalizer replaces");
-            return;
-        }
+        if (output === null || !output.type.same(row.type)) return this.frame.link.refuse("a result of another type");
         const held = heldAs(this.frame.link, row.type, row.content);
         if (this.plan.variables.returned(result)) {
             const last = this.frame.pop();
             const whole = row.content.owned() ? onward(this.frame.link, row.type, last.value) : last.value;
-            const given = holding(this.frame.link, whole, held);
-            return this.frame.statement(new Return(given));
+            return holding(this.frame.link, whole, held);
         }
         const kept = whole(this.frame, this.source, result);
-        const value = holding(this.frame.link, kept, held);
-        this.frame.statement(new Return(value));
+        return holding(this.frame.link, kept, held);
     }
-}
-
-// The type of the result, or null if there is none. `output` is the one in the source.
-function given(frame: mut<Frame>, source: Source, output: TypeId): Id<Type> | null {
-    const result = source.code.body.result;
-    if (result !== null) return contentType(frame.link, result.type, result.content);
-    // Mojo has to know that nothing goes on after a call of a function that never returns.
-    return source.program.types.kind(output).same(kindNever) ? contentType(frame.link, output, ownedPassing) : null;
-}
-
-// The function of the output for a function of the program. `extra` are the inputs that the source does not have.
-export function instanceBody(link: mut<Link>, program: Program, layout: Layout, id: InstanceId, extra: IdList<Parameter>): Routine {
-    const code: borrow<Verified> = program.rows.instances.at(id).code;
-    const source = new Source(program, layout, code, layout.bodies.instance(id));
-    const result = program.rows.instances.at(id).signature.result;
-    let frame = new Frame(link, code.body.rows.slots.count());
-    const plan = new Plan(source);
-    return writeBody(frame, source, plan, result, extra);
-}
-
-// The function of the output for a body. `output` is the type of its result in the source.
-export function writeBody(frame: mut<Frame>, source: Source, plan: Plan, output: TypeId, extra: IdList<Parameter>): Routine {
-    let writer = new Writer(frame, source, plan);
-    const inputs = writer.parameters(source.looped, extra);
-    const result = source.code.body.result;
-    const object = source.object;
-    if (object !== null) {
-        const self = writer.frame.link.tree.expressions.add(receiver);
-        writer.frame.settle(object, self);
-    }
-    writer.root();
-    const type = result === null || object === null ? given(writer.frame, source, output) : null;
-    const body = writer.frame.finish();
-    const parameters = writer.frame.link.tree.parameters.run(inputs);
-    const error = canFail(source.code) ? writer.frame.link.runtimeType(runtimeFailure) : null;
-    return new Routine(parameters, new Outcome(type, error), body);
 }

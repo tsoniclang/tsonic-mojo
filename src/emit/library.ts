@@ -6,14 +6,16 @@
 // Steps: 1. a list of conversions in `FunctionLink`; 2. `converted` for `Int`, `StringSpan`, `Optional`; 3. the error of a library as our
 // `Failure`; 4. functions as inputs; 5. values with a planned release.
 // Proved by: test/libraries, test/programs/fault for external functions of C.
-import type { Id } from "@base/id";
+import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { Call } from "@core/call";
 import type { ExternalKey } from "@core/key";
 import type { OperationId } from "@core/operation";
 import { Error, is, type mut, type uint32 } from "@platform/core";
+import { runtimeAnswers } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
-import { invoke, reference } from "./expression.js";
+import { runtimeCalls } from "./apply.js";
+import { integer, invoke, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { finish, input } from "./operand.js";
 import type { Source } from "./source.js";
@@ -26,7 +28,18 @@ export function libraryCall(frame: mut<Frame>, source: Source, variables: Variab
     const binding = frame.link.external(target);
     const callee = reference(frame.link.tree, binding);
     let inputs = new IdList<Expression>();
+    const loop = frame.loop;
+    const number = frame.link.names.frames.answer(target);
+    if (loop !== null && number !== null) inputs.append(loop);
     for (let position: uint32 = 0; position < operation.inputs.count; position += 1) inputs.append(input(frame, source, operation, position));
     const value = invoke(frame.link.tree, callee, inputs);
-    finish(frame, source, variables, id, value);
+    if (number === null || loop === null) return finish(frame, source, variables, id, value);
+    // answers(7, sleep(loop, ms), loop, "src/main.ts:3:5")
+    let parts = new IdList<Expression>();
+    parts.append(integer(frame.link.tree, number));
+    parts.append(value);
+    parts.append(loop);
+    parts.append(frame.link.place(source.code.body.rows.operations.at(id).origin));
+    const task = runtimeCalls(frame.link, runtimeAnswers, parts);
+    finish(frame, source, variables, id, task);
 }

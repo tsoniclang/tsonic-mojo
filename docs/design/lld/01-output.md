@@ -43,6 +43,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         object.mojo           objects whose type only a number says
         inbox.mojo            what arrives from other threads, and the lock
         list.mojo             what a list needs beside those of Mojo
+        frame.mojo            the frame of a body that waits, tasks and async sequences
         loop.mojo             the loop of a thread
         map.mojo              the map in the order of its keys
         mutex.mojo            lock and guard
@@ -55,7 +56,6 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         poller.mojo           waiting for descriptors
         pool.mojo             the threads for blocking work
         position.mojo         places in a text
-        sequence.mojo         sequences in a block
         shared.mojo           `Shared` and `Weak`
         slice.mojo            parts of a list
         task.mojo             results from native code, tasks in a block
@@ -69,16 +69,17 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         environment.ts        the environment of each closure: in the frame or in a block
         layout.ts             the answers of all files
         loan.ts               the form of each loan, and which types contain one
+        raising.ts            which operations and bodies can end with an error
         release.ts            which types Mojo releases by itself
         shape.ts              the type of Mojo for a closed type
         step.ts               which types are released by steps, and the number of each
-        suspended.ts          whether the frame of a task or a sequence lies in place or in a block
         thread.ts             how the owners of a `Shared` are counted
         union.ts              tag, size and arms of a union
         view.ts               the classes behind each interface
       selection/              what is emitted, into which file, under which name
         constructors.ts       which functions are constructors, and of which struct
         exports.ts            the functions that a caller of the output can use
+        frames.ts             the names and numbers of the frames
         links.ts              external operations and what implements them
         modules.ts            which module becomes which file
         callables.ts          the numbers of the functions in each function type and of the classes behind each interface
@@ -89,26 +90,33 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         structs.ts            which classes, records and unions the output has, and in which file
         taken.ts              the names that are taken in several places
       emit/                   from operations to the tree
+        activation.ts         the frame of a body that waits, its step, and the function that makes it
         apply.ts              calls of functions of the runtime
         arm.ts                an owned value as an arm of a union
         array.ts              arrays and lists from their elements
+        arrow.ts              the code of an arrow
         body.ts               one body, operation by operation
         build.ts              classes, records, absence
         call.ts               calls: inputs, conventions, results
-        closing.ts            closing a frame that waits
         closure.ts            function values and calls of them
         compute.ts            arithmetic, comparisons and tests as an operation
         constant.ts           constants in place and of a module
         control.ts            branches and loops
         ending.ts             how one value ends: a call of its release
         dispatch.ts           the structs of function types and interfaces, with their branches
-        environment.ts        the struct of what an arrow has captured, and its code
+        environment.ts        the struct of what an arrow has captured
         hidden.ts             the step of a function type or of an interface
+        home.ts               what stores each slot: a variable, a `Space`, a `Keep`, a field
+        incoming.ts           the inputs of a function and their names
         expression.ts         short names for making rows of the tree
         fault.ts              whether an operation can fail
+        field.ts              the fields of the frame of a body that waits
+        finalizer.ts          the ways through a finalizer, and how they go on behind it
         flags.ts              owners that are there only on some ways
         frame.ts              the state of one body: names, open expressions, statements
+        frames.ts             the module that steps and closes a frame by its number
         grant.ts              checks the rules for loans in a finished body
+        guard.ts              the statements around the body of a `try` with a finalizer
         handler.ts            the `try` around statements that release the same when they fail
         jump.ts               ways out of an outer loop
         level.ts              the blocks of the output, and the innermost one around two operations
@@ -117,7 +125,9 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         list.ts               operations of lists and slices
         literal.ts            objects that are written with all fields at once
         map.ts                operations of maps and sets
+        mention.ts            where a body uses each slot
         module.ts             one output module
+        moved.ts              moves out of a place
         number.ts             arithmetic, comparison, conversion and their checks
         operand.ts            an operand at its use, or a name before
         part.ts               a complete block with the value that it ends with
@@ -125,15 +135,20 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         pattern.ts            operations of patterns
         place.ts              a place as an expression of Mojo
         plan.ts               the releases of a body that do something, and which slot needs a flag
+        point.ts              the points where a body waits
         release.ts            the lists of releases of a body
         resume.ts             the way back to a point of suspension
+        routine.ts            the function of a body
         scope.ts              which releases belong to each way out
+        sequence.ts           the struct of `Sequence<T>` with its branches
         shared.ts             `Shared`, `Weak`, `Atomic`, `Mutex`
         source.ts             the body that is translated, with the answers about its slots
         space.ts              slots whose owner Mojo cannot follow, and how they are declared
+        stepped.ts            the step that is written now, and the end of a part in it
         step.ts               the steps of a release of any depth
+        store.ts              the variables before an operation, and the ones that Mojo cannot follow
         struct.ts             the struct of a class or a record with its functions
-        suspend.ts            the frame of a task or a sequence
+        suspend.ts            waits, items, and requests of a sequence
         text.ts               texts from parts, operations on texts
         transfer.ts           moves, copies, loans, stores
         typing.ts             the type of Mojo for a value, a loan, an input and a function value
@@ -203,6 +218,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
         join.mjs              many cases as one program
+        turns.mjs             the runtime for the shared cases
         program.mjs           compiles the sources of a folder and writes the output
 
 No authored file is longer than 600 lines, and 500 is preferred. A file is split by its subjects and not at a number of lines. `unicode.mojo` is generated and has its data in few long rows.
@@ -239,14 +255,13 @@ An answer that is the same for every backend is given by the shared compiler. No
 | which loans, functions and interface values a type contains; types that contain themselves in storage | `TypeContents` | `layout/loan`, `layout/box` |
 | whether a value can be copied | `copies` | `layout/release`, `emit/union` |
 | what a release does; whether it does something or can fail; which releases come back to their type | `cleanup`, `Releasing` | `layout/release`, `emit/release` |
-| when what is released | `exits`, `replaced`, `continuations`, `flags` | `emit/release`, `emit/flags` |
+| when what is released | `exits`, `replaced`, `continuations`, `flags` | `emit/release`, `emit/flags`, `emit/finalizer` |
 | what can fail, and what ends | `fails`, `completes` | `emit/fault`, `emit/control` |
 | which temporaries can be written at their use, and which operations are left out | `lateNesting`, `spares` | `emit/source` |
-| what lives across a suspension | `live` | `emit/suspend` |
+| what lives across a suspension | `live` | `emit/home` |
 | from where a loan can come and what is done through it | `LoanFlow` | `layout/loan` |
 | functions behind an interface | `delivery`, `interfaceLayout` | `layout/view`, `emit/dispatch` |
 | whether an environment or an object stays in the function that makes it | `Stays` | `layout/environment` |
-| who made a task or a sequence, and whether its frame lies in that of the caller | `Frames` | `layout/suspended` |
 | who reaches the start of a task, or a constant that the loop keeps | `Callers` | `emit/call` |
 | whether an owner of a `Shared` can reach another thread | `SharedOwners` | `layout/thread` |
 | external operations | `externals` with ids | `selection/links` |
@@ -324,10 +339,10 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `poller` | the waits for descriptors with `epoll` | `inbox` |
 | `loop` | `Loop`, times, `Handler` and `Timer`, constants and states that are made once | `inbox`, `poller`, `pool`, `task`, `fault` |
 | `pool` | the threads for blocking work | `inbox`, `task` |
-| `task` | `Task` in a block; `Pending`, `Sender`, `Signal`, `Work` | `inbox`, `loop`, `fault` |
-| `sequence` | `Sequence` and `AsyncSequence` in a block | `loop`, `fault` |
+| `task` | `Pending`, `Sender`, `Signal`, `Work` | `inbox`, `loop`, `fault` |
+| `frame` | `Base`, `Keep`, `Task`, `AsyncSequence`, a step and the close of a frame | `block`, `loop`, `place`, `task`, `fault` |
 | `unknown` | `Unknown` and its questions | `number_text` |
-| `pattern`, `pattern_steps`, `pattern_search` | [part 4](04-functions.md#13-regular-expressions) | `text`, `position`, `unicode`, `list`, `fault`, `sequence` |
+| `pattern`, `pattern_steps`, `pattern_search` | [part 4](04-functions.md#13-regular-expressions) | `text`, `position`, `unicode`, `list`, `fault`, `frame` |
 | `pattern_reader` | the reader of patterns of the shared compiler, translated by this backend into `dist`. It is no file of `src`. Only `new RegExp` needs it. | `text`, `list`, `fault` |
 
 - A file knows no type of a program. Functions that depend on a type get it as a parameter.

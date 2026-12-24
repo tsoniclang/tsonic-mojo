@@ -29,6 +29,18 @@ def known[T: AnyType](object: Pointer[NoneType, _]) -> Pointer[T, Change]:
     return object.unsafe_bitcast[T]().unsafe_mut_cast[True]().unsafe_origin_cast[Change]()
 
 
+@always_inline
+def viewobject[T: AnyType](view: Span[T, _]) -> Pointer[NoneType, Read]:
+    """The first element of a slice without its type. The count is stored beside it."""
+    return view.unsafe_ptr().unsafe_mut_cast[False]().unsafe_bitcast[NoneType]().unsafe_origin_cast[Read]()
+
+
+@always_inline
+def knownview[T: AnyType](object: Pointer[NoneType, _], count: UInt32) -> Span[T, Read]:
+    """The slice with its own type."""
+    return Span[T, Read](unsafe_ptr=object.unsafe_bitcast[T]().unsafe_mut_cast[False]().unsafe_origin_cast[Read](), length=Int(count))
+
+
 def takeobject[T: Movable](object: Pointer[NoneType, _]) -> T:
     """The object out of its block, which is freed."""
     var at = known[T](object).unsafe_origin_cast[MutUntrackedOrigin]()

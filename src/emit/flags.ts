@@ -7,16 +7,15 @@ import type { ScopeId } from "@core/marks";
 import type { OperationId } from "@core/operation";
 import { ByFlag, Either, type Flag, type FlagChange, type FlagId, type ReleaseStep, type ScopeExit } from "@core/release";
 import type { Run } from "@core/run";
-import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
+import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Releases } from "@program/releases";
 import { Binding } from "../tree/binding.js";
-import { Choice, type Expression } from "../tree/expression.js";
-import { TruthLiteral } from "../tree/literal.js";
+import { Choice, type Expression, Reference } from "../tree/expression.js";
 import { intrinsicBool } from "../tree/intrinsic.js";
+import { TruthLiteral } from "../tree/literal.js";
 import { Assign, Variable } from "../tree/statement.js";
-import type { Tree } from "../tree/tree.js";
-import { type ExpressionId, reference } from "./expression.js";
+import { type ExpressionId, reference, truth } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Source } from "./source.js";
 
@@ -40,6 +39,8 @@ class FlagEdge implements ImplicitlyCopyable {
 
 // The variables of the flags, and the assignments on their edges.
 export class Flags {
+    // By flag: its variable, or its field in the frame of a body that waits.
+    private names: IdList<Expression>;
     private bindings: IdList<Binding>;
     // Whether a release of this program reads the flag. The others have no variable.
     private used: Uint32Vector;
@@ -56,6 +57,7 @@ export class Flags {
     private values: IdList<Expression>;
 
     constructor(source: Source, releases: Releases) {
+        this.names = new IdList<Expression>();
         this.bindings = new IdList<Binding>();
         this.edges = createList<FlagEdge>();
         this.first = zeros(source.code.body.rows.operations.count());
@@ -147,7 +149,13 @@ export class Flags {
     // Before anything else is written.
     name(this: mut<Flags>, frame: mut<Frame>): void {
         for (let position: uint32 = 0; position < this.used.count(); position += 1) {
-            this.bindings.append(frame.link.tree.bindings.add(new Binding("there")));
+            const binding = frame.link.tree.bindings.add(new Binding("there"));
+            this.bindings.append(binding);
+            const type = frame.link.plain(intrinsicBool);
+            const no = truth(frame.link.tree, false);
+            const known = this.used.at(position) === 0 ? null : frame.field("there", type, no);
+            const name = known ?? reference(frame.link.tree, binding);
+            this.names.append(name);
         }
     }
 
@@ -156,12 +164,16 @@ export class Flags {
         for (let next = this.begins.at(scope.position); next !== 0; next = this.rest.at(next - 1)) {
             const flag = source.code.facts.flags.at(new Id<Flag>(next - 1));
             const value = frame.link.tree.expressions.add(new TruthLiteral(flag.start));
-            const type = frame.link.plain(intrinsicBool);
-            frame.statement(new Variable(this.bindings.at(next - 1), type, value));
+            const name = this.names.at(next - 1);
+            if (!is<Reference>(frame.link.tree.expressions.at(name))) frame.statement(new Assign(name, value));
+            else {
+                const type = frame.link.plain(intrinsicBool);
+                frame.statement(new Variable(this.bindings.at(next - 1), type, value));
+            }
         }
     }
 
-    value(tree: mut<Tree>, flag: FlagId): ExpressionId { return reference(tree, this.bindings.at(flag.position)); }
+    value(flag: FlagId): ExpressionId { return this.names.at(flag.position); }
 
     // The assignments for one way out of the operation.
     on(frame: mut<Frame>, operation: OperationId, way: EdgeWay): void {
@@ -180,12 +192,12 @@ export class Flags {
     }
 
     private set(frame: mut<Frame>, edge: FlagEdge): void {
-        const target = this.value(frame.link.tree, edge.flag);
+        const target = this.value(edge.flag);
         let value = frame.link.tree.expressions.add(new TruthLiteral(edge.value));
         const unless = edge.unless;
         if (unless !== null) {
-            const other = this.value(frame.link.tree, unless);
-            const old = this.value(frame.link.tree, edge.flag);
+            const other = this.value(unless);
+            const old = this.value(edge.flag);
             value = frame.link.tree.expressions.add(new Choice(other, old, value));
         }
         frame.statement(new Assign(target, value));
@@ -201,7 +213,7 @@ export class Flags {
             link = edge.next;
             if (!edge.way.same(wayFailed) && !edge.way.same(wayClosed)) continue;
             const binding = frame.link.tree.bindings.add(new Binding(null));
-            const old = this.value(frame.link.tree, edge.flag);
+            const old = this.value(edge.flag);
             const type = frame.link.plain(intrinsicBool);
             frame.statement(new Variable(binding, type, old));
             this.flags.append(edge.flag);
@@ -214,7 +226,7 @@ export class Flags {
     // Takes back what `before` has set, because the operation has neither failed nor been closed.
     restore(this: mut<Flags>, frame: mut<Frame>): void {
         for (let position = this.flags.count(); position > 0; position -= 1) {
-            const target = this.value(frame.link.tree, this.flags.at(position - 1));
+            const target = this.value(this.flags.at(position - 1));
             frame.statement(new Assign(target, this.values.at(position - 1)));
         }
         this.flags.clear();

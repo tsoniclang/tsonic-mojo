@@ -14,7 +14,7 @@ import { codeName, objectName } from "./dispatch.js";
 import { ending } from "./ending.js";
 import { captureCount, captureName, captureSlot, environmentType } from "./environment.js";
 import { binary, type ExpressionId, integer, load, member } from "./expression.js";
-import type { Step } from "./step.js";
+import type { Step } from "./stepped.js";
 import { valueType } from "./typing.js";
 
 
@@ -40,7 +40,7 @@ function object(step: mut<Step>, statements: mut<IdList<Statement>>, concrete: T
     }
     const form = valueType(step.link, concrete);
     const value = applied(step.link, runtimeTakeobject, form, given);
-    const statement = ending(step.link, concrete, value, null);
+    const statement = ending(step.link, concrete, value, step.loop);
     statements.append(step.link.tree.addStatement(statement));
 }
 

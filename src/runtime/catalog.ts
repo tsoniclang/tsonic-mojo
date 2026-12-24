@@ -42,7 +42,7 @@ const sharedFile = new RuntimeFile("shared");
 const mutexFile = new RuntimeFile("mutex");
 const loopFile = new RuntimeFile("loop");
 const taskFile = new RuntimeFile("task");
-const sequenceFile = new RuntimeFile("sequence");
+const frameFile = new RuntimeFile("frame");
 const unknownFile = new RuntimeFile("unknown");
 const patternFile = new RuntimeFile("pattern");
 
@@ -156,7 +156,8 @@ export const runtimeNextplace = new RuntimeName(positionFile, "nextplace", true,
 export const runtimePreviousplace = new RuntimeName(positionFile, "previousplace", true, false);
 export const runtimeCodeatplace = new RuntimeName(positionFile, "codeatplace", true, false);
 
-export const runtimeAddress = new RuntimeName(blockFile, "address", true, false);
+export const runtimeAddress = new RuntimeName(blockFile, "Address", true, false);
+export const runtimeAddressof = new RuntimeName(blockFile, "addressof", true, false);
 export const runtimePlaceat = new RuntimeName(blockFile, "placeat", true, false);
 export const runtimeBox = new RuntimeName(blockFile, "Box", true, false);
 export const runtimeLendmaybebox = new RuntimeName(blockFile, "lendmaybebox", true, false);
@@ -198,6 +199,7 @@ export const runtimeClearplanned = new RuntimeName(listFile, "clearplanned", tru
 export const runtimeShrinkplanned = new RuntimeName(listFile, "shrinkplanned", true, false);
 export const runtimeResizelist = new RuntimeName(listFile, "resizelist", true, false);
 export const runtimeResizeplanned = new RuntimeName(listFile, "resizeplanned", true, false);
+export const runtimeResizecut = new RuntimeName(listFile, "resizecut", true, false);
 export const runtimeAppendcopied = new RuntimeName(listFile, "appendcopied", true, false);
 export const runtimeAppendlist = new RuntimeName(listFile, "appendlist", true, false);
 export const runtimeAppendarray = new RuntimeName(listFile, "appendarray", true, false);
@@ -220,12 +222,16 @@ export const runtimeFirstpart = new RuntimeName(sliceFile, "firstpart", true, fa
 export const runtimeSecondpart = new RuntimeName(sliceFile, "secondpart", true, false);
 export const runtimeExchangeat = new RuntimeName(sliceFile, "exchangeat", true, true);
 
+export const runtimeValueof = new RuntimeName(mapFile, "valueof", true, false);
+export const runtimeNothingleft = new RuntimeName(mapFile, "nothingleft", true, false);
 export const runtimeOrderedMap = new RuntimeName(mapFile, "OrderedMap", true, false);
 export const runtimeNeedentry = new RuntimeName(mapFile, "needentry", true, true);
 export const runtimeGetcopy = new RuntimeName(mapFile, "getcopy", true, false);
 export const runtimeLookvalue = new RuntimeName(mapFile, "lookvalue", true, false);
 export const runtimePutentry = new RuntimeName(mapFile, "putentry", true, false);
 export const runtimePutplanned = new RuntimeName(mapFile, "putplanned", true, false);
+export const runtimeReplaceentry = new RuntimeName(mapFile, "replaceentry", true, false);
+export const runtimeStepmap = new RuntimeName(mapFile, "stepmap", true, false);
 export const runtimeClearentries = new RuntimeName(mapFile, "clearentries", true, false);
 export const runtimeClearmap = new RuntimeName(mapFile, "clearmap", true, false);
 export const runtimeReleasemap = new RuntimeName(mapFile, "releasemap", true, false);
@@ -237,6 +243,8 @@ export const runtimeObjectof = new RuntimeName(objectFile, "objectof", true, fal
 export const runtimeNoobject = new RuntimeName(objectFile, "noobject", true, false);
 export const runtimeNewobject = new RuntimeName(objectFile, "newobject", true, false);
 export const runtimeKnown = new RuntimeName(objectFile, "known", true, false);
+export const runtimeViewobject = new RuntimeName(objectFile, "viewobject", true, false);
+export const runtimeKnownview = new RuntimeName(objectFile, "knownview", true, false);
 export const runtimeTakeobject = new RuntimeName(objectFile, "takeobject", true, false);
 export const runtimeNofunction = new RuntimeName(objectFile, "nofunction", true, false);
 
@@ -264,8 +272,34 @@ export const runtimeLoop = new RuntimeName(loopFile, "Loop", true, false);
 
 export const runtimePending = new RuntimeName(taskFile, "Pending", true, false);
 
-export const runtimeSequence = new RuntimeName(sequenceFile, "Sequence", false, false);
-export const runtimeAsyncSequence = new RuntimeName(sequenceFile, "AsyncSequence", false, false);
+export const runtimeKeep = new RuntimeName(frameFile, "Keep", true, false);
+export const runtimeBase = new RuntimeName(frameFile, "Base", true, false);
+export const runtimeStep = new RuntimeName(frameFile, "Step", true, false);
+export const runtimeStepwaits = new RuntimeName(frameFile, "stepwaits", true, false);
+export const runtimeStepitem = new RuntimeName(frameFile, "stepitem", true, false);
+export const runtimeStepends = new RuntimeName(frameFile, "stepends", true, false);
+export const runtimeStepped = new RuntimeName(frameFile, "Stepped", true, false);
+export const runtimeSuspended = new RuntimeName(frameFile, "Suspended", true, false);
+export const runtimeHeadat = new RuntimeName(frameFile, "headat", true, false);
+export const runtimeMakeframe = new RuntimeName(frameFile, "makeframe", true, false);
+export const runtimeClosed = new RuntimeName(frameFile, "closed", true, false);
+export const runtimeBeginsequence = new RuntimeName(frameFile, "beginsequence", true, false);
+export const runtimeRunframe = new RuntimeName(frameFile, "runframe", true, false);
+export const runtimeCloseframe = new RuntimeName(frameFile, "closeframe", true, false);
+export const runtimeWaits = new RuntimeName(frameFile, "waits", true, false);
+export const runtimeAsks = new RuntimeName(frameFile, "asks", true, false);
+export const runtimeReceived = new RuntimeName(frameFile, "received", true, false);
+export const runtimeArrived = new RuntimeName(frameFile, "arrived", true, false);
+export const runtimeTakeitem = new RuntimeName(frameFile, "takeitem", true, false);
+export const runtimeTask = new RuntimeName(frameFile, "Task", true, false);
+export const runtimeAsyncSequence = new RuntimeName(frameFile, "AsyncSequence", true, false);
+export const runtimeNextitem = new RuntimeName(frameFile, "nextitem", true, false);
+export const runtimeNextitemlooped = new RuntimeName(frameFile, "nextitemlooped", true, false);
+export const runtimeEndsequence = new RuntimeName(frameFile, "endsequence", true, false);
+export const runtimeEndsequencelooped = new RuntimeName(frameFile, "endsequencelooped", true, false);
+export const runtimeAnswer = new RuntimeName(frameFile, "Answer", true, false);
+export const runtimeAnswers = new RuntimeName(frameFile, "answers", true, true);
+export const runtimeFinish = new RuntimeName(frameFile, "finish", true, true);
 
 export const runtimeUnknown = new RuntimeName(unknownFile, "Unknown", true, false);
 export const runtimeAbsentvalue = new RuntimeName(unknownFile, "absentvalue", true, false);
@@ -309,13 +343,13 @@ export function filesFor(file: RuntimeFile): string {
     if (file.same(blockFile)) return "count fault place";
     if (file.same(listFile)) return "fault place slice";
     if (file.same(sliceFile)) return "fault place";
-    if (file.same(mapFile)) return "fault place";
+    if (file.same(mapFile)) return "block count fault place";
     if (file.same(objectFile)) return "block count fault place";
     if (file.same(sharedFile)) return "block count fault place";
     if (file.same(mutexFile)) return "fault place";
-    if (file.same(loopFile)) return "fault inbox poller pool task";
-    if (file.same(taskFile)) return "fault inbox loop poller pool";
-    if (file.same(sequenceFile)) return "fault inbox loop poller pool task";
+    if (file.same(loopFile)) return "block count fault frame inbox place poller pool task";
+    if (file.same(taskFile)) return "block count fault frame inbox loop place poller pool";
+    if (file.same(frameFile)) return "block count fault inbox loop place poller pool task";
     if (file.same(patternFile)) return "fault position text unicode";
     return "";
 }

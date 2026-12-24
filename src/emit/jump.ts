@@ -1,9 +1,10 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
+import type { Block as CoreBlock } from "@core/block";
 import type { LoopId } from "@core/marks";
 import { type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
-import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
+import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import { Binding } from "../tree/binding.js";
 import { intrinsicBool } from "../tree/intrinsic.js";
 import { Assign, jumpBreak, type Statement, Variable } from "../tree/statement.js";
@@ -27,14 +28,53 @@ class Jump implements ImplicitlyCopyable {
 
 export type { Jump };
 
+// A loop of the output that is open: one of the program, or one with a single round.
+export class OpenLoop implements ImplicitlyCopyable {
+    readonly mark: LoopId;
+    // What a `continue` runs first. Null for a single round.
+    readonly step: CoreBlock | null;
+    // The round around the body, which `continue` leaves. Null if the step stands behind the body as it is.
+    readonly round: LoopId | null;
+
+    constructor(mark: LoopId, step: CoreBlock | null, round: LoopId | null) {
+        this.mark = mark;
+        this.step = step;
+        this.round = round;
+    }
+}
+
 export class Jumps {
+    // The open loops, outermost first.
+    private loops: List<OpenLoop>;
     private rows: List<Jump>;
     // By row: one while a loop between the jump and its loop is being written.
     private open: Uint32Vector;
 
     constructor() {
+        this.loops = createList<OpenLoop>();
         this.rows = createList<Jump>();
         this.open = new Uint32Vector(0xffff_ffff);
+    }
+
+    enter(this: mut<Jumps>, loop: OpenLoop): void { appendRow(this.loops, loop); }
+    leave(this: mut<Jumps>): void { popRow(this.loops); }
+
+    // How many loops are open, and how many are around this one.
+    depth(): uint32 { return rowCount(this.loops); }
+
+    around(mark: LoopId): uint32 {
+        let position: uint32 = 0;
+        while (!rowAt(this.loops, position).mark.same(mark)) position += 1;
+        return position;
+    }
+
+    loop(mark: LoopId): OpenLoop { return rowAt(this.loops, this.around(mark)); }
+    innermost(mark: LoopId): boolean { return rowAt(this.loops, rowCount(this.loops) - 1).mark.same(mark); }
+
+    // `break`, also out of a loop further out.
+    out(this: mut<Jumps>, frame: mut<Frame>, loop: LoopId): void {
+        if (this.innermost(loop)) return frame.statement(jumpBreak);
+        this.start(frame, loop, false);
     }
 
     count(): uint32 { return rowCount(this.rows); }

@@ -8,34 +8,30 @@ import type { OperationId } from "@core/operation";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
-import { runtimeKnown, runtimeNewobject, runtimeNoobject, runtimeObjectof } from "../runtime/catalog.js";
+import { runtimeKnown, runtimeNewobject, runtimeObjectof } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { applied, runtimeCall } from "./apply.js";
-import { objectName } from "./dispatch.js";
-import { captureCount, captured, environmentType } from "./environment.js";
-import { type ExpressionId, integer, invoke, invoke0, invoke2, member, reference, typeValue } from "./expression.js";
+import { objectName, plainFunction, valueOf } from "./dispatch.js";
+import { captureCount, captureName, captureSlot, environmentType } from "./environment.js";
+import { type ExpressionId, invoke, member, named, reference, typeValue } from "./expression.js";
 import { type Frame, Result } from "./frame.js";
-import type { Link } from "./link.js";
-import { finish, give, passed, taken } from "./operand.js";
+import { finish, give, passed, stored, taken } from "./operand.js";
 import type { Source } from "./source.js";
-import { valueType } from "./typing.js";
 import type { Variables } from "./variable.js";
 
 
-// Function_3(1, object): the value of a function type or of an interface.
-export function valueOf(link: mut<Link>, type: TypeId, number: uint32, object: ExpressionId): ExpressionId {
-    const form = valueType(link, type);
-    const callee = typeValue(link.tree, form);
-    const code = integer(link.tree, number);
-    return invoke2(link.tree, callee, code, object);
-}
-
-// A function that has captured nothing.
-export function plainFunction(link: mut<Link>, type: TypeId, number: uint32): ExpressionId {
-    const binding = link.runtime(runtimeNoobject);
-    const callee = reference(link.tree, binding);
-    const nothing = invoke0(link.tree, callee);
-    return valueOf(link, type, number, nothing);
+// add_captures(count=lend(count), name=name^)
+function captured(frame: mut<Frame>, source: Source, operation: ClosureBuild): ExpressionId {
+    let inputs = new IdList<Expression>();
+    for (let position: uint32 = 0; position < operation.captures.count; position += 1) {
+        const value = source.code.body.rows.captures.at(source.code.body.rows.pool.at(operation.captures, position)).value;
+        const slot = captureSlot(source.program, operation.body, position);
+        const given = stored(frame, source, value, slot.type, slot.content);
+        inputs.append(named(frame.link.tree, captureName(source.program, operation.body, position), given));
+    }
+    const type = environmentType(frame.link, operation.body);
+    const callee = typeValue(frame.link.tree, type);
+    return invoke(frame.link.tree, callee, inputs);
 }
 
 // Function_3(1, objectof(environment)) with the environment in the frame, or Function_3(1, newobject(add_captures(…))).

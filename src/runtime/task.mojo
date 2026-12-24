@@ -2,9 +2,10 @@
 
 from std.memory.alloc import unsafe_alloc
 
+from .block import Address
 from .fault import Failure
 from .inbox import InboxShare, Letter, Raw, Token
-from .loop import Loop, Waiter, waitssender, waitssignal
+from .loop import Loop, waitssender, waitssignal
 
 
 trait Work(Deinitable, Movable):
@@ -107,7 +108,7 @@ struct Pending[T: Deinitable & Movable](Movable, not Deinitable else "take or cl
     def ready(self, loop: Loop) -> Bool:
         return not self.token or loop.places[Int(self.token.value().slot)].arrived
 
-    def wait(self, mut loop: Loop, waiter: Waiter):
+    def wait(self, mut loop: Loop, waiter: Address):
         """Says what goes on when the result is there."""
         loop.places[Int(self.token.value().slot)].waiter = waiter
 

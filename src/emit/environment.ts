@@ -1,31 +1,22 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { Body } from "@core/body";
-import type { ClosureBuild } from "@core/build";
-import type { Closure } from "@core/function";
 import type { ClosureId } from "@core/key";
 import type { Slot } from "@core/slot";
-import type { Verified } from "@core/verified";
 import type { borrow, mut, uint32 } from "@platform/core";
 import type { Program } from "@program/program";
-import type { Layout } from "../layout/layout.js";
 import { concat, decimal } from "../platform/format.js";
 import { runtimeFailure } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
-import type { Expression } from "../tree/expression.js";
-import { copyNever, FunctionItem, Method, StructEnd, StructField, StructForm, StructItem } from "../tree/item.js";
+import { copyNever, Method, StructEnd, StructField, StructForm, StructItem } from "../tree/item.js";
 import { Parameter, Routine } from "../tree/routine.js";
 import { conventionEnd, conventionRead, Outcome, Type } from "../tree/type.js";
-import { writeBody } from "./body.js";
-import { Endings } from "./ending.js";
-import { type ExpressionId, invoke, load, member, named, reference, typeValue } from "./expression.js";
-import { behind, Frame } from "./frame.js";
+import { endField, Endings } from "./ending.js";
+import { type ExpressionId, load, member, reference } from "./expression.js";
+import { behind, type Frame, heldAs } from "./frame.js";
 import type { Link } from "./link.js";
-import { heldAs, stored } from "./operand.js";
-import { Plan } from "./plan.js";
-import { Source } from "./source.js";
-import { endField, loopParameter } from "./struct.js";
-import { changesLoans, contentType, origin, pointerTo, readsLoans } from "./typing.js";
+import type { Source } from "./source.js";
+import { changesLoans, contentType, loopParameter, origin, pointerTo, readsLoans } from "./typing.js";
 
 
 // The name of a capture in the source.
@@ -123,7 +114,7 @@ function releasing(link: mut<Link>, id: ClosureId): Method {
 }
 
 // The struct with a field for each capture.
-function writeEnvironment(link: mut<Link>, id: ClosureId): void {
+export function writeEnvironment(link: mut<Link>, id: ClosureId): void {
     let rows = new IdList<StructField>();
     link.inside = true;
     for (let position: uint32 = 0; position < captureCount(link.program, id); position += 1) {
@@ -139,57 +130,35 @@ function writeEnvironment(link: mut<Link>, id: ClosureId): void {
         const method = releasing(link, id);
         methods.append(link.tree.methods.add(method));
     }
-    const form = new StructForm(lends(link, id, false), lends(link, id, true), copyNever, planned ? new StructEnd(null, null) : null);
+    const form = new StructForm(lends(link, id, false), lends(link, id, true), copyNever, planned ? new StructEnd(null, null) : null, null);
     const fields = link.tree.fields.run(rows);
     const functions = link.tree.methods.run(methods);
     link.item(new StructItem(binding, form, fields, functions));
 }
 
-// def add_closure(env: Pointer[add_captures[…], MutUnsafeAnyOrigin], n: Int32) raises Failure -> Int32
-function writeCode(link: mut<Link>, program: Program, layout: Layout, id: ClosureId): void {
-    const closure: borrow<Closure> = program.rows.closures.at(id);
-    const code: borrow<Verified> = closure.code;
-    const source = new Source(program, layout, code, layout.bodies.closure(id));
-    const plan = new Plan(source);
-    const callee = link.closure(id);
-    let frame = new Frame(link, code.body.rows.slots.count());
-    let extra = new IdList<Parameter>();
-    if (captureCount(program, id) !== 0) {
-        const given = frame.link.tree.bindings.add(new Binding("captured"));
-        const target = environmentType(frame.link, id);
-        const form = pointerTo(frame.link, target, true);
-        extra.append(frame.link.tree.parameters.add(new Parameter(conventionRead, given, form)));
-        const pointer = reference(frame.link.tree, given);
-        for (let position: uint32 = 0; position < captureCount(program, id); position += 1) {
-            const slot = code.body.rows.pool.at<Slot>(code.body.captures, position);
-            const row = source.slot(slot);
-            const all = load(frame.link.tree, pointer, true);
-            const field = member(frame.link.tree, all, captureName(program, id, position));
-            const held = heldAs(frame.link, row.type, row.content);
-            const place = behind(frame.link.tree, field, held);
-            frame.settle(slot, place);
-        }
+// What a body uses for its captures: the fields behind a pointer to the environment.
+export function settleCaptures(frame: mut<Frame>, source: Source, id: ClosureId, pointer: ExpressionId): void {
+    for (let position: uint32 = 0; position < captureCount(source.program, id); position += 1) {
+        const slot = source.code.body.rows.pool.at<Slot>(source.code.body.captures, position);
+        const row = source.slot(slot);
+        const all = load(frame.link.tree, pointer, true);
+        const field = member(frame.link.tree, all, captureName(source.program, id, position));
+        const held = heldAs(frame.link, row.type, row.content);
+        const place = behind(frame.link.tree, field, held);
+        frame.settle(slot, place);
     }
-    const routine = writeBody(frame, source, plan, closure.signature.result, extra);
-    link.item(new FunctionItem(callee, routine));
 }
 
-// An arrow of the program: what it captures, and its code.
-export function writeClosure(link: mut<Link>, program: Program, layout: Layout, id: ClosureId): void {
-    if (captureCount(program, id) !== 0) writeEnvironment(link, id);
-    if (!link.refused()) writeCode(link, program, layout, id);
+// Pointer[add_captures[…], MutUnsafeAnyOrigin]
+export function environmentPointer(link: mut<Link>, id: ClosureId): Id<Type> {
+    const target = environmentType(link, id);
+    return pointerTo(link, target, true);
 }
 
-// add_captures(count=lend(count), name=name^)
-export function captured(frame: mut<Frame>, source: Source, operation: ClosureBuild): ExpressionId {
-    let inputs = new IdList<Expression>();
-    for (let position: uint32 = 0; position < operation.captures.count; position += 1) {
-        const value = source.code.body.rows.captures.at(source.code.body.rows.pool.at(operation.captures, position)).value;
-        const slot = captureSlot(source.program, operation.body, position);
-        const given = stored(frame, source, value, slot.type, slot.content);
-        inputs.append(named(frame.link.tree, captureName(source.program, operation.body, position), given));
-    }
-    const type = environmentType(frame.link, operation.body);
-    const callee = typeValue(frame.link.tree, type);
-    return invoke(frame.link.tree, callee, inputs);
+// The environment as an input of the function.
+export function capturedInput(link: mut<Link>, id: ClosureId, extra: mut<IdList<Parameter>>): ExpressionId {
+    const given = link.tree.bindings.add(new Binding("captured"));
+    const form = environmentPointer(link, id);
+    extra.append(link.tree.parameters.add(new Parameter(conventionRead, given, form)));
+    return reference(link.tree, given);
 }

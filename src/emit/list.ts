@@ -10,7 +10,7 @@ import type { TypeId } from "@types/type-rows";
 import { onlyArm } from "../layout/union.js";
 import { runtimeAppendarray, runtimeAppendcopied, runtimeAppendlist, runtimeCheckindex, runtimeClearentries, runtimeClearmap,
     runtimeClearplanned, runtimeExchangeat, runtimeExchangeplace, type RuntimeName, runtimePartfrom, runtimePartof, runtimePoplast,
-    runtimeRemoveat, runtimeResizelist, runtimeResizeplanned, runtimeViewarray, runtimeViewlist } from "../runtime/catalog.js";
+    runtimeRemoveat, runtimeResizecut, runtimeResizelist, runtimeResizeplanned, runtimeViewarray, runtimeViewlist } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { type Intrinsic, intrinsicInt, intrinsicLen, intrinsicUInt32 } from "../tree/intrinsic.js";
 import { operatorNotEqual } from "../tree/operator.js";
@@ -90,14 +90,16 @@ function clear(frame: mut<Frame>, source: Source, operation: Call): ExpressionId
     const callee = typeValue(frame.link.tree, form);
     const empty = invoke0(frame.link.tree, callee);
     const old = runtimeCall2(frame.link, runtimeExchangeplace, place, empty);
-    return released(frame.link, type, old, null);
+    return released(frame.link, type, old, frame.loop);
 }
 
 function resize(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
-    const element = source.program.types.argument(inputType(source, operation, 0), 0);
+    const type = inputType(source, operation, 0);
+    const element = source.program.types.argument(type, 0);
     const plain = !frame.link.layout.releasing.has(element);
-    if (!plain && !planned(frame.link, element)) return frame.link.refuse("a smaller list of elements that need the loop");
-    return called(frame, source, operation, plain ? runtimeResizelist : runtimeResizeplanned);
+    if (plain || planned(frame.link, element)) return called(frame, source, operation, plain ? runtimeResizelist : runtimeResizeplanned);
+    const rest = called(frame, source, operation, runtimeResizecut);
+    return released(frame.link, type, rest, frame.loop);
 }
 
 // The runtime function with the inputs in their order.

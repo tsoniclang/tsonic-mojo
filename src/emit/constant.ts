@@ -22,7 +22,7 @@ import { operatorNegate } from "../tree/operator.js";
 import type { Type } from "../tree/type.js";
 import { newObject, runtimeCall, runtimeCalls } from "./apply.js";
 import { widenValue } from "./arm.js";
-import { plainFunction } from "./closure.js";
+import { plainFunction } from "./dispatch.js";
 import { type ExpressionId, integer, invoke0, list, load, named, reference, text, truth, typeValue, unary } from "./expression.js";
 import type { Link } from "./link.js";
 import { signed } from "./number.js";

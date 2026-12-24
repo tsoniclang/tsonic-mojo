@@ -5,6 +5,8 @@ import type { OperationId, OperationRow } from "@core/operation";
 import type { SlotId } from "@core/slot";
 import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
+import type { PassingMode, TypeId } from "@types/type-rows";
+import { loanForm } from "../layout/loan.js";
 import { runtimeLend, runtimeLendmut } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
@@ -13,7 +15,8 @@ import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree
 import { type Statement, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import type { Type } from "../tree/type.js";
-import { type ExpressionId, invoke1, load, method0, reference } from "./expression.js";
+import { type ExpressionId, invoke1, load, member, method0, reference } from "./expression.js";
+import { FrameFields } from "./field.js";
 import type { Link } from "./link.js";
 
 // How many expressions can be inside each other. A deeper one gets a name.
@@ -71,6 +74,12 @@ export function literal(tree: Tree, value: ExpressionId): boolean {
 // Whether Mojo has to be told the type before it converts the expression to an `Optional`.
 export function bare(tree: Tree, value: ExpressionId): boolean { return literal(tree, value) || is<ListLiteral>(tree.expressions.at(value)); }
 
+// How a slot or a field holds something of this type.
+export function heldAs(link: Link, type: TypeId, content: PassingMode): Held {
+    if (content.owned() || loanForm(link.program, type, content.mutable()).whole) return heldValue;
+    return content.mutable() ? heldChange : heldRead;
+}
+
 // The place behind a name with a pointer, or the name.
 export function behind(tree: mut<Tree>, name: ExpressionId, held: Held): ExpressionId {
     return held.same(heldValue) ? name : load(tree, name, held.same(heldChange));
@@ -92,11 +101,13 @@ export class Frame {
     link: mut<Link>;
     // The loop of the thread, or null if the function does not have it.
     loop: ExpressionId | null;
+    // The fields of the frame of a body that waits.
+    fields: FrameFields;
     // The operation that is translated.
     current: OperationId;
     // By slot: one more than the expression that stands for it, or zero.
     private variables: Uint32Vector;
-    // By slot: one more than the binding of its `Space`, or zero.
+    // By slot: one more than the expression of its `Space` or `Keep`, or zero.
     private spaces: Uint32Vector;
     private statements: IdList<Statement>;
     // Where the statements and the open expressions of each open block begin.
@@ -114,6 +125,7 @@ export class Frame {
     constructor(link: mut<Link>, slots: uint32) {
         this.link = link;
         this.loop = null;
+        this.fields = new FrameFields(slots);
         this.current = new Id<OperationRow>(0);
         this.variables = zeros(slots);
         this.spaces = zeros(slots);
@@ -128,6 +140,18 @@ export class Frame {
         this.late = true;
     }
 
+    // Whether the body waits or gives a sequence.
+    suspends(): boolean { return this.fields.frame !== null; }
+
+    // A new field of the frame, or null if the body has none.
+    field(this: mut<Frame>, wanted: string, type: Id<Type>, value: ExpressionId): ExpressionId | null {
+        const frame = this.fields.frame;
+        if (frame === null) return null;
+        const name = this.fields.add(wanted, type, value);
+        const self = reference(this.link.tree, frame);
+        return member(this.link.tree, self, name);
+    }
+
     // What stands for a slot: its variable, the place behind the pointer in it, or a field of an environment.
     settle(this: mut<Frame>, slot: SlotId, value: ExpressionId): void { this.variables.replace(slot.position, value.position + 1); }
 
@@ -138,19 +162,18 @@ export class Frame {
         this.settle(slot, value);
     }
 
-    // A slot in a `Space` that is empty on some ways.
-    bindSpace(this: mut<Frame>, slot: SlotId, binding: Id<Binding>): void {
-        this.spaces.replace(slot.position, binding.position + 1);
-        const name = reference(this.link.tree, binding);
-        const place = method0(this.link.tree, name, "at");
+    // A slot in a `Space` or in a `Keep`: a variable, or a field of a frame.
+    bindSpace(this: mut<Frame>, slot: SlotId, space: ExpressionId, held: Held): void {
+        this.spaces.replace(slot.position, space.position + 1);
+        const inside = method0(this.link.tree, space, "at");
+        const place = behind(this.link.tree, inside, held);
         this.settle(slot, place);
     }
 
-    // The `Space` of a slot, or null.
-    space(this: mut<Frame>, slot: SlotId): ExpressionId | null {
-        const binding = this.spaces.at(slot.position);
-        if (binding === 0) return null;
-        return reference(this.link.tree, new Id<Binding>(binding - 1));
+    // The `Space` or the `Keep` of a slot, or null.
+    space(slot: SlotId): ExpressionId | null {
+        const space = this.spaces.at(slot.position);
+        return space === 0 ? null : new Id<Expression>(space - 1);
     }
 
     variable(slot: SlotId): ExpressionId {

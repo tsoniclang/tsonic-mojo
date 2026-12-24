@@ -14,7 +14,7 @@ import { ending } from "./ending.js";
 import { type ExpressionId, method0 } from "./expression.js";
 import type { Flags } from "./flags.js";
 import type { Frame } from "./frame.js";
-import { followed, movedOut } from "./operand.js";
+import { followed, movedOut } from "./moved.js";
 import { placeSpot } from "./place.js";
 import type { Source } from "./source.js";
 
@@ -91,7 +91,7 @@ function release(frame: mut<Frame>, source: Source, plan: Lists, id: Id<ReleaseS
     const condition = step.when;
     if (!is<ByFlag>(condition)) return call;
     let body = new IdList<Statement>();
-    const flag = plan.flags.value(frame.link.tree, condition.flag);
+    const flag = plan.flags.value(condition.flag);
     // The flag can be read again after a release on the exit of an inner scope.
     if (plan.flags.readAgain(id)) {
         const no = frame.link.tree.expressions.add(new TruthLiteral(false));
@@ -116,7 +116,7 @@ function append(frame: mut<Frame>, source: Source, plan: Lists, chain: mut<Chain
         const second = releaseList(frame, source, plan, plan.releases.of(step.second));
         const yes = frame.link.tree.block(first);
         const no = frame.link.tree.block(second);
-        const flag = plan.flags.value(frame.link.tree, step.flag);
+        const flag = plan.flags.value(step.flag);
         chain.add(frame.link.tree, new If(flag, yes, second.count() === 0 ? null : no), throws);
     }
 }

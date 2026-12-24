@@ -1,25 +1,29 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
+import type { InstanceId } from "@core/key";
 import { move, type mut, type uint32 } from "@platform/core";
-import { kindArray, kindGuard, kindList, kindMap, kindMutex, kindShared, steps } from "@types/domains";
+import { kindArray, kindGuard, kindList, kindMap, kindMutex, kindSequence, kindShared, produces } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
 import { ownStruct } from "../layout/class.js";
 import { foreign } from "../layout/release.js";
 import { insideOf } from "../layout/step.js";
 import { dispatched, onlyArm } from "../layout/union.js";
 import { concat, decimal } from "../platform/format.js";
-import { runtimeFailure, type RuntimeName, runtimeReleasearray, runtimeReleaselist, runtimeReleasemap, runtimeReleasemaybe,
-    runtimeReleaseshared } from "../runtime/catalog.js";
+import { runtimeFailure, type RuntimeName, runtimePlanned, runtimeReleasearray, runtimeReleaselist, runtimeReleasemap, runtimeReleasemaybe,
+    runtimeReleaseshared, runtimeValueas } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
+import { type Expression, receiver } from "../tree/expression.js";
 import { intrinsicOptional } from "../tree/intrinsic.js";
+import { type CopyForm, StructEnd, StructForm } from "../tree/item.js";
 import { absent } from "../tree/literal.js";
 import { operatorIsNot } from "../tree/operator.js";
 import { Assign, Evaluate, Handler, If, Protect, Raise, type Statement, Variable } from "../tree/statement.js";
-import { runtimeCall } from "./apply.js";
-import { binary, type ExpressionId, invoke1, method0, method1, reference, take } from "./expression.js";
+import { applied, runtimeCall } from "./apply.js";
+import { binary, type ExpressionId, invoke, invoke1, invoke2, member, method0, method1, reference, take } from "./expression.js";
 import type { Link } from "./link.js";
-import { typeOf1 } from "./typing.js";
+import { movedOut } from "./moved.js";
+import { changesLoans, readsLoans, typeOf1, valueType } from "./typing.js";
 
 // The name of the function that releases a value by steps.
 export function stepRelease(number: uint32): string { return concat("release_", decimal(number)); }
@@ -28,6 +32,7 @@ export function stepRelease(number: uint32): string { return concat("release_", 
 export function planned(link: Link, type: TypeId): boolean {
     if (!link.layout.releasing.has(type) || link.layout.releaseLooped(type) || link.layout.steps.at(type) !== null) return false;
     const kind = link.program.types.kind(type);
+    if (kind.same(kindSequence)) return !link.sequenceLooped(type);
     return ownStruct(link.program, type) || dispatched(kind) || kind.same(kindGuard);
 }
 
@@ -45,18 +50,17 @@ export function released(link: mut<Link>, type: TypeId, value: ExpressionId, loo
     const looped = link.layout.releaseLooped(type);
     const step = link.layout.steps.at(type);
     if (step !== null) {
-        if (looped) return link.refuse("a release by steps that needs the loop");
         const name = link.common(stepRelease(step));
         const callee = reference(link.tree, name);
-        return invoke1(link.tree, callee, value);
+        return loop !== null && looped ? invoke2(link.tree, callee, value, loop) : invoke1(link.tree, callee, value);
     }
     const kind = link.program.types.kind(type);
     if (ownStruct(link.program, type) || dispatched(kind) || kind.same(kindGuard)) {
         return loop !== null && looped ? method1(link.tree, value, "release", loop) : method0(link.tree, value, "release");
     }
-    if (steps(kind)) {
-        if (loop === null) return link.refuse("a release that needs the loop");
-        return method1(link.tree, value, "close", loop);
+    if (produces(kind)) {
+        if (kind.same(kindSequence) && !link.sequenceLooped(type)) return method0(link.tree, value, "release");
+        return loop === null ? link.refuse("a release that needs the loop") : method1(link.tree, value, "release", loop);
     }
     if (kind.same(kindMutex)) {
         const inside = link.program.types.argument(type, 0);
@@ -71,7 +75,7 @@ export function released(link: mut<Link>, type: TypeId, value: ExpressionId, loo
 export function containerRelease(link: mut<Link>, type: TypeId, inside: TypeId, value: ExpressionId): ExpressionId {
     const name = container(link, type);
     if (name === null) return link.refuse("the release of this value");
-    return planned(link, inside) ? runtimeCall(link, name, value) : link.refuse("a release in a container that needs the loop");
+    return planned(link, inside) ? runtimeCall(link, name, value) : link.refuse("the release of this container");
 }
 
 // The statement that ends an owner. What Mojo releases by itself is only taken out of its place.
@@ -146,4 +150,43 @@ function kept(link: mut<Link>, step: Id<Statement>, pending: Id<Binding>): Id<St
     store.append(link.tree.addStatement(new Assign(target, value)));
     const handler = new Handler(failure, link.tree.block(store));
     return link.tree.addStatement(new Protect(body, handler, null));
+}
+
+// The end of a field with a planned release.
+export function endField(link: mut<Link>, endings: mut<Endings>, name: string, type: TypeId, loop: ExpressionId | null): void {
+    const self = link.tree.expressions.add(receiver);
+    const place = member(link.tree, self, name);
+    const moved = movedOut(link, type, place);
+    // A step of the program takes the value with the wildcards for its loans.
+    const loans = link.layout.steps.at(type) !== null && (readsLoans(link, type) || changesLoans(link, type));
+    const form = valueType(link, type);
+    const value = loans ? applied(link, runtimeValueas, form, moved) : moved;
+    const statement = ending(link, type, value, loop);
+    const throws = link.layout.releasing.throws(type);
+    endings.add(link, statement, throws);
+}
+
+// The call of a hook.
+export function hooked(link: mut<Link>, hook: InstanceId, value: ExpressionId, loop: ExpressionId | null): ExpressionId {
+    const binding = link.instance(hook);
+    const callee = reference(link.tree, binding);
+    let inputs = new IdList<Expression>();
+    if (link.layout.looped(link.layout.bodies.instance(hook))) {
+        if (loop === null) return link.refuse("a hook that needs the loop");
+        inputs.append(loop);
+    }
+    inputs.append(value);
+    return invoke(link.tree, callee, inputs);
+}
+
+// The head of the struct of a type.
+export function structForm(link: mut<Link>, type: TypeId, copies: CopyForm): StructForm {
+    let end: StructEnd | null = null;
+    if (link.layout.releasing.has(type)) {
+        const plain = planned(link, type);
+        const trait = plain ? link.runtime(runtimePlanned) : null;
+        const error = plain && link.layout.releasing.throws(type) ? link.runtimeType(runtimeFailure) : null;
+        end = new StructEnd(trait, error);
+    }
+    return new StructForm(readsLoans(link, type), changesLoans(link, type), copies, end, null);
 }

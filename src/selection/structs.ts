@@ -13,7 +13,7 @@ import type { BodyList } from "@program/body-list";
 import type { Program } from "@program/program";
 import type { Reach } from "@program/reach";
 import type { ModuleId } from "@source/project";
-import { kindCallable, kindRecord, kindUnion } from "@types/domains";
+import { kindCallable, kindRecord, kindSequence, kindUnion } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { ownStruct } from "../layout/class.js";
 import { dispatched } from "../layout/union.js";
@@ -23,10 +23,10 @@ import type { TakenNames } from "./taken.js";
 // The module with the structs of records and unions, which belong to no module of the program.
 export const typesModule = "tsonic_types";
 
-// The struct of a type of the program: a class, a record, a union, a function type or an interface.
+// The struct of a type of the program: a class, a record, a union, a function type, an interface or a sequence.
 export class StructName implements ImplicitlyCopyable {
     readonly type: TypeId;
-    // Null for a record, a union and a function type.
+    // Null for a record, a union, a function type and a sequence.
     readonly module: ModuleId | null;
     readonly name: string;
 
@@ -109,11 +109,13 @@ export class OutputStructs {
         let records: uint32 = 0;
         let unions: uint32 = 0;
         let callables: uint32 = 0;
+        let sequences: uint32 = 0;
         for (let position: uint32 = 0; position < this.used.count(); position += 1) {
             const type = new Id<TypeRow>(position);
             if (this.used.at(position) === 0 || program.types.open(type)) continue;
             const kind = program.types.kind(type);
-            if (!dispatched(kind) && !ownStruct(program, type)) continue;
+            const sequence = kind.same(kindSequence);
+            if (!sequence && !dispatched(kind) && !ownStruct(program, type)) continue;
             const origin = declared(program, type);
             if (origin !== null) {
                 const module = program.site(origin).module;
@@ -122,6 +124,9 @@ export class OutputStructs {
             } else if (kind.same(kindCallable)) {
                 callables += 1;
                 this.add(new StructName(type, null, concat("Function_", decimal(callables))));
+            } else if (sequence) {
+                sequences += 1;
+                this.add(new StructName(type, null, concat("Sequence_", decimal(sequences))));
             } else if (kind.same(kindRecord)) {
                 records += 1;
                 this.add(new StructName(type, null, concat("Record_", decimal(records))));

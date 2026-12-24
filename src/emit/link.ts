@@ -29,6 +29,14 @@ import { Type, type TypeName } from "../tree/type.js";
 // outside of a struct.
 const typeForms: uint32 = 6;
 
+// `main.ts:3:9`
+export function placeText(program: Program, origin: Origin): string {
+    const site = program.site(origin);
+    const position = program.position(site.module, site.start);
+    const line = concat(concat(program.rows.modules.at(site.module).path, ":"), decimal(position.line + 1));
+    return concat(concat(line, ":"), decimal(position.column + 1));
+}
+
 // One output module while it is written: its tree, and a binding for everything that a body refers to.
 export class Link {
     tree: Tree;
@@ -41,8 +49,10 @@ export class Link {
     inside: boolean;
     // The first thing of the program that this target does not have.
     refusal: Refusal | null;
-    // Null for the module with the records and unions.
+    // Null for a module that is none of the program.
     private readonly module: ModuleId | null;
+    // Whether this is the module with the records and unions.
+    private readonly shared: boolean;
     private imports: List<Import>;
     private items: List<Item>;
     private runtimeNames: TextIndex;
@@ -55,6 +65,9 @@ export class Link {
     private externals: Uint32Vector;
     private closures: Uint32Vector;
     private environments: Uint32Vector;
+    // By body: its frame, and the function with its code.
+    private frames: Uint32Vector;
+    private steps: Uint32Vector;
     // By type of the program and by form: one more than the type of the output, or zero.
     private types: Uint32Vector;
     // By type of the program: one more than the binding of its struct.
@@ -63,7 +76,7 @@ export class Link {
     private libraryBindings: IdList<Binding>;
     private readonly nothing: Run<Type>;
 
-    constructor(program: Program, layout: Layout, names: OutputNames, module: ModuleId | null) {
+    constructor(program: Program, layout: Layout, names: OutputNames, module: ModuleId | null, shared: boolean) {
         this.tree = new Tree();
         this.program = program;
         this.layout = layout;
@@ -72,6 +85,7 @@ export class Link {
         this.refusal = null;
         this.names = names;
         this.module = module;
+        this.shared = shared;
         this.imports = createList<Import>();
         this.items = createList<Item>();
         this.runtimeNames = new TextIndex(0xffff_fff0);
@@ -83,6 +97,8 @@ export class Link {
         this.externals = zeros(program.rows.externals.count());
         this.closures = zeros(program.rows.closures.count());
         this.environments = zeros(program.rows.closures.count());
+        this.frames = zeros(layout.bodies.count);
+        this.steps = zeros(layout.bodies.count);
         this.types = zeros(program.types.count() * typeForms);
         this.structs = zeros(program.types.count());
         this.libraryNames = new TextIndex(0xffff_fff0);
@@ -154,6 +170,32 @@ export class Link {
         return binding;
     }
 
+    // The struct of the frame of a body that waits, and the function with its code.
+    frame(this: mut<Link>, body: uint32): Id<Binding> {
+        const known = this.frames.at(body);
+        if (known !== 0) return new Id<Binding>(known - 1);
+        const row = this.names.frames.at(body);
+        const binding = this.own(row.module, row.name);
+        this.frames.replace(body, binding.position + 1);
+        return binding;
+    }
+
+    step(this: mut<Link>, body: uint32): Id<Binding> {
+        const known = this.steps.at(body);
+        if (known !== 0) return new Id<Binding>(known - 1);
+        const row = this.names.frames.at(body);
+        const binding = this.own(row.module, row.step);
+        this.steps.replace(body, binding.position + 1);
+        return binding;
+    }
+
+    // Whether one of the generators of a type of a sequence needs the loop.
+    sequenceLooped(type: TypeId): boolean {
+        const rows = this.names.frames.of(type);
+        for (let position: uint32 = 0; position < rowCount(rows); position += 1) if (this.layout.looped(rowAt(rows, position).body)) return true;
+        return this.layout.releaseLooped(type);
+    }
+
     constant(this: mut<Link>, id: ModuleConstantId): Id<Binding> {
         const known = this.constants.at(id.position);
         if (known !== 0) return new Id<Binding>(known - 1);
@@ -200,7 +242,7 @@ export class Link {
 
     // A function in the module with the records and unions, which also has what belongs to no module of the program.
     common(this: mut<Link>, name: string): Id<Binding> {
-        if (this.module !== null) return this.library(typesModule, name);
+        if (!this.shared) return this.library(typesModule, name);
         const position = this.libraryNames.intern(name);
         if (position === null) throw new Error("Too many names of a library");
         if (position === this.libraryBindings.count()) this.libraryBindings.append(this.tree.bindings.add(new Binding(name)));
@@ -219,7 +261,7 @@ export class Link {
 
     private where(this: mut<Link>, module: ModuleId | null, name: string): Id<Binding> {
         if (module !== null) return this.own(module, name);
-        return this.module === null ? this.tree.bindings.add(new Binding(name)) : this.use(typesModule, name, name);
+        return this.shared ? this.tree.bindings.add(new Binding(name)) : this.use(typesModule, name, name);
     }
 
     // A type without parts.
@@ -259,12 +301,9 @@ export class Link {
 
     refused(): boolean { return this.refusal !== null; }
 
-    // Where something is in the source, as a failure names it: `main.ts:3:9`.
+    // Where something is in the source, as a failure names it.
     place(this: mut<Link>, origin: Origin): Id<Expression> {
-        const site = this.program.site(origin);
-        const position = this.program.position(site.module, site.start);
-        const line = concat(concat(this.program.rows.modules.at(site.module).path, ":"), decimal(position.line + 1));
-        return this.tree.expressions.add(new TextLiteral(concat(concat(line, ":"), decimal(position.column + 1))));
+        return this.tree.expressions.add(new TextLiteral(placeText(this.program, origin)));
     }
 
     // The whole module: imports first, then everything else in the order in which it was added.

@@ -6,7 +6,10 @@ How a verified body becomes a function of Mojo: `src/emit` without the bodies th
 
 | File | Owns | Excludes |
 | --- | --- | --- |
+| `emit/routine` | the function of a body: its inputs, its result, its error | the statements |
+| `emit/incoming` | the inputs of a function and their names | |
 | `emit/body` | one body: its operations in their order, `Protect`, `Leave` | |
+| `emit/store` | the variables that stand before an operation, and those that Mojo cannot follow | which slots these are |
 | `emit/part` | a complete block with the value that it ends with | |
 | `emit/source` | the body and the answers about its slots: written at its use, only the name of a place, or a variable | |
 | `emit/level`, `emit/variable` | the blocks of the output, and the place where the variable of a slot is declared | |
@@ -15,15 +18,17 @@ How a verified body becomes a function of Mojo: `src/emit` without the bodies th
 | `emit/operand` | an operand as an expression, and where a result goes | how a place is written |
 | `emit/compute`, `emit/number` | arithmetic, comparison, conversion, their checks | places |
 | `emit/call` | conventions of the inputs, the result | which function: `Program` |
+| `emit/arrow`, `emit/environment` | the code of an arrow, and the struct of what it has captured | |
 | `emit/closure`, `layout/environment` | environments and function values | the captures, which are in `Program` |
 | `emit/view`, `layout/view` | interface values and their tables | the functions in them |
 | `emit/control` | the text of branches and loops, and the ways out of loops that are not the innermost | releases |
 | `emit/parts` | `Unpack`, `UnpackList`, `Split` | |
-| `emit/fault` | whether an operation can fail, and the place of a failure | written `try` |
+| `layout/raising` | which operations and bodies can end with an error | |
+| `emit/fault` | whether an error can leave a block | written `try` |
 | `emit/pattern`, `runtime/pattern`, `pattern_steps`, `pattern_search` | patterns | the grammar of a pattern |
 | `emit/module`, `emit/link` | what a module contains and imports | names, which the printer chooses |
 
-`build`, `array`, `constant`, `union`, `list`, `map`, `text`, `shared`, `unknown` and `struct` are in [part 2](02-values.md#1-files), `transfer`, `place`, `grant`, `release` and `flags` in [part 3](03-loans-and-releases.md#1-files), `suspend`, `resume` and `closing` in [part 5](05-tasks-and-threads.md#1-files), `library` in [part 6](06-libraries.md#1-files).
+`build`, `array`, `constant`, `union`, `list`, `map`, `text`, `shared`, `unknown` and `struct` are in [part 2](02-values.md#1-files), `transfer`, `place`, `grant`, `release` and `flags` in [part 3](03-loans-and-releases.md#1-files), the files for bodies that wait in [part 5](05-tasks-and-threads.md#1-files), `library` in [part 6](06-libraries.md#1-files).
 
 ## 2. Operations
 
@@ -56,11 +61,11 @@ Every operation of core has a row. An operation without a rule here is an intern
 | `Call` through an interface | `x.table[].draw(x.object, loop, a)` | view | 7 |
 | `Call` of an external function | the link with its conversions | library | [6.7](06-libraries.md#7-links-and-calls) |
 | `Call` of an operation of the language | the rows of part 2 for its type; patterns in 13 | list, map, text, shared, unknown, pattern | |
-| `Start`, `Await`, `Yield`, `Advance` | a step of a frame | suspend, resume | [part 5](05-tasks-and-threads.md) |
+| `Start`, `Await`, `Yield`, `Advance` | a point of a frame, or a request of a sequence | suspend, resume | [part 5](05-tasks-and-threads.md) |
 | `Scope` | nothing; its slots are declared inside | control | 8 |
 | `Choose` | `if`, `elif`, `else`, or a choice | control | 8 |
 | `Loop` | `while` | control | 8 |
-| `Protect` | `try`, `except`, `finally` | body | 11 |
+| `Protect` | `try`, `except`, and the finalizer behind it | body, finalizer | 11 |
 | `Leave` | `return`, `break`, `continue`, `raise` | body, scope | 8 |
 
 An operation that `spares` names has no output.
@@ -187,7 +192,7 @@ A number and a pointer: which class it is, and the object. Each interface that i
       function either(a: Tile): borrow<Shape | Dot, a> { return a; }
 
 - `mut<Shape>` is a pointer to the variable with the owned value, because another class can be stored there.
-- **From a slice.** A slice as `Indexed<T>` has no object that a pointer could name, because a loan of it is the view itself. If `delivery` has a slice for an interface type, the struct has a third field, the count.
+- **From a slice.** A slice as `Indexed<T>` has no object that a pointer could name, because a loan of it is the view itself. If `delivery` has a slice for an interface type, the struct has a third field, the count, and `object` is the address of the first element. For every other class behind this interface the count is 0.
 - A branch gives the object the access of the receiver.
 - An interface as a bound of a type parameter needs none of this: the instance is closed and calls the function directly.
 - Traits of Mojo are not used, because a trait has no value that hides its type.
@@ -219,20 +224,24 @@ A number and a pointer: which class it is, and the object. Each interface that i
 | interface value `Indexed<T>` | the same through the table | the same | one call through a pointer |
 | `string` | the next character in the bytes | the number of the character | not measured |
 | `Map`, `Set` | the next entry that is not a gap | pointers to key and value in the entry | 0.7 to 1.1 ns with 99 % gaps (P9) |
-| `Sequence<T>` | `step()`: `True` with an item, or `False` for the end; an error is `raises` | `take()` moves it out of the frame | 0.74 to 0.92 ns, by hand 0.66 to 0.71 (P11) |
-| `AsyncSequence<T>` | `step()`: waits, item, end | the same | [part 5](05-tasks-and-threads.md#8-async-sequences) |
+| `Sequence<T>` | `next()`: the sequence with an item, or nothing at the end; an error is `raises` | `takeitem` moves it out of the frame | 0.74 to 0.92 ns, by hand 0.66 to 0.71 (P11) |
+| `AsyncSequence<T>` | the same, after a wait | the same | [part 5](05-tasks-and-threads.md#8-async-sequences) |
 
-An absent item is an item: the answer of `step` says that there is one, not its value.
+An absent item is an item: the answer of `next` says that there is one, not its value.
 
 **Leaving a loop over a sequence.** The sequence is a planned value of the loop. After the end or an error of its own it is given up. On every other way the item is released first and then the sequence is closed, once:
 
     var rows = numbers(3)
     try:
-        while rows.step():
-            var row = rows.take()
+        while True:
+            var found = rows^.next()
+            if found is None: break
+            rows = Sequence_2(found.unsafe_value())
+            var row = takeitem[Row](found.unsafe_value())
             if row == stop:
                 row^.release()
-                break                  # then rows.close()
+                rows^.release()
+                break
             …
             row^.release()
     except failure:
@@ -254,31 +263,37 @@ These cannot fail, except for `Split` and a `Bound` beside them. Each is one pas
 
 ## 11. Errors
 
-- **`raises Failure`** is in the signature of every function that can fail, and `Program` says which those are. Others have no `raises`, so their calls need no `try`.
+- **`raises Failure`** is in the signature of every function that can fail. The facts of a body say it for operations. A release can fail too, because closing a task can, and for a type parameter only the closed types say whether it does. So `layout/raising` adds the releases that can fail and spreads them over the calls: to the caller, unless a handler is around the call. Others have no `raises`, so their calls need no `try`.
 - `Failure` has a text and the place in the source, such as `main.ts:3:9`. The text of a failure of the language is a constant, so raising it allocates nothing. No stack is recorded. `error.message` is a copy of the text.
 - A failure that every second call raises costs 1.6 ns, with the type `Error` of Mojo 4.4 ns (P10). That is the reason for a type of our own, beside the place in the source.
 - **An error of a library.** A function of Mojo raises `Error` or a type of its own. The call is in a `try`, and the handler makes a `Failure` with the text that the error writes about itself at that moment. Both kinds ran (P16). If the type of the error cannot be written as a text, the text is the name of the type.
 - **What nobody caught** is in [part 5](05-tasks-and-threads.md#11-an-entry-that-waits).
 
-**Written `try`.** `Protect` is `try` with `except`, `finally`, or both. The `finally` of Mojo runs once on every way: the end, an error, `return`, `break`, `continue`. A way out of the finalizer itself takes the place of the one that was on its way, as the language says. A result is computed before the finalizer runs. What the scopes around it release comes after the finalizer ([part 3](03-loans-and-releases.md#7-releases)).
+**Written `try`.** A `try` with a handler is `try` with `except`. The `finally` of Mojo is not used for a finalizer of the program: what the scopes around it release comes behind the finalizer and depends on the way that led there, a way out of the finalizer takes the place of the one that waits, and in a body that waits the finalizer can contain points. So each finalizer stands behind its `try` once, and the ways through it are kept in two variables (`emit/finalizer`):
 
-    try:
-        return read(file)
-    except failure:
-        …
-    finally:
-        …
+    var way: UInt32 = 0
+    var error: Optional[Failure] = None
+    while True:                            # one round, only if a way leaves the body
+        try:
+            …
+            way = 1; break                 # return
+        except failure:
+            error = failure^
+        break
+    …                                      # the finalizer
+    if error is not None:
+        a^.release()                       # the scopes further out, up to the next finalizer
+        raise error.unsafe_take()
+    if way == 1:
+        a^.release()
+        return result^
 
-A body that waits does not use `finally`, because its finalizer has to run in a step that begins at the top and skips to its place ([part 5](05-tasks-and-threads.md#2-the-frame)). There the way out is a number:
-
-    way = 0                            # 0 the end, 1 an error, 2 return, …
-    try:
-        …                              # a way out sets `way` and leaves the block
-    except failure:
-        way = 1
-        pending = failure^
-    …                                  # the finalizer, once
-    if way == 1: raise pending.unsafe_take()
+- `return`, `break` and `continue` of the body first release the scopes inside of the `try`, then set `way` and leave the loop with one round, as they leave every inner loop. The value of a `return` waits in the slot of the result.
+- `continuations` of `Verified` names the ways that wait. Those with the same releases further out and the same target have one number. An error has a number only if not all errors release the same behind the finalizer.
+- Behind the finalizer each way goes on as if it began there: to the next finalizer around it, or to its target.
+- If the finalizer never ends, nothing is written behind it. What waited is released by the lists of the ways out of the finalizer.
+- **Slots.** Mojo does not know which value goes with which way. A slot that is declared outside of such a `try` and gets a value or gives it away inside is a `Space` if its release is planned, and else a `Keep`.
+- If the finalizer has points, both variables are fields of the frame ([part 5](05-tasks-and-threads.md#2-the-frame)).
 
 ## 12. Numbers
 

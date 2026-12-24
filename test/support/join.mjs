@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildMojo, limited, scratch, said } from "./build.mjs";
 import { write } from "./program.mjs";
+import { waitAlways } from "./turns.mjs";
 
 const { called } = await import(new URL("../test/cases/values.mjs", import.meta.resolve("@tsonic/host/build")));
 
@@ -146,18 +147,22 @@ function shown(union, name) {
 
 function writeCall({ files, exports }, folder, row, position) {
     const { module, symbol, fails } = exports.find(entry => entry.name === row.call);
-    const { name, types, result } = signature(files, module, symbol), unions = unionsOf(files);
+    const { name, types, result: type } = signature(files, module, symbol), unions = unionsOf(files);
+    // A task runs to its end, and its result is what counts.
+    const waits = type?.startsWith("Task[") ?? false, inner = waits ? type.slice(5, -1) : type, result = inner === "NoneType" ? null : inner;
+    const frames = files.some(row => row.path === "tsonic_frames.mojo"), maker = frames ? "newloop_" + position : "Loop";
     // A function that can start a task, or that reads what the loop keeps, has the loop as its first input.
-    const loop = types[0] === "Loop" ? [{ before: "var loop = Loop()", input: "loop", union: null }] : [], own = types.slice(loop.length);
+    const loop = types[0] === "Loop" ? [{ before: "var loop = " + maker + "()", input: "loop", union: null }] : [], own = types.slice(loop.length);
     const inputs = [...loop, ...(row.with ?? []).map((value, i) => given(value, own[i], "input_" + i, unions))];
     const union = unions.find(found => found.name === result), alias = "call_" + position, printer = union === undefined ? "show" : "show_" + position;
     const names = new Set([...inputs.map(input => input.union), union?.name].filter(Boolean));
-    const run = alias + "(" + inputs.map(input => input.input).join(", ") + ")";
-    const lines = [...inputs.map(input => input.before).filter(Boolean), result === null ? run : printer + "(" + run + ")"];
-    const body = fails ? "    try:\n" + lines.map(line => "        " + line + "\n").join("") + "    except failure:\n        thrown(failure)\n" : lines.map(line => "    " + line + "\n").join("");
+    const started = alias + "(" + inputs.map(input => input.input).join(", ") + ")", run = waits ? "finish(" + started + ', loop, "test")' : started;
+    const lines = [...inputs.map(input => input.before).filter(Boolean), result === null ? (waits ? "_ = " : "") + run : printer + "(" + run + ")"];
+    const body = fails || waits ? "    try:\n" + lines.map(line => "        " + line + "\n").join("") + "    except failure:\n        thrown(failure)\n" : lines.map(line => "    " + line + "\n").join("");
     const renamed = [...names].reduce((text, used) => text.replaceAll(new RegExp("\\b" + used + "\\b", "g"), used + "_of_" + position), body);
     return {
         head: "from " + module.replace("tsonic_program", folder) + " import " + name + " as " + alias + "\n" +
+            (frames && loop.length !== 0 ? "from " + folder + "_frames import newloop as " + maker + "\n" : "") +
             [...names].map(used => "from " + folder + "_types import " + used + " as " + used + "_of_" + position + "\n").join(""),
         body: (union === undefined ? "" : shown({ ...union, name: union.name + "_of_" + position }, printer)) + "\n\ndef run_" + position + "():\n    begin(" + position + ")\n" + renamed,
         line: "    run_" + position + "()\n",
@@ -190,7 +195,7 @@ function valueOf(line) {
     return kind === "none" ? null : kind === "text" ? Buffer.from(rest.split(",").filter(Boolean).map(Number)).toString() : kind === "truth" ? rest === "1" : number(kind, rest);
 }
 
-const start = "from std.memory import bitcast\nfrom std.sys import argv\nfrom support import begin, show, thrown\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.loop import Loop\nfrom tsonic_runtime.place import lend\n";
+const start = "from std.memory import bitcast\nfrom std.sys import argv\nfrom support import begin, show, thrown\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.frame import finish\nfrom tsonic_runtime.loop import Loop\nfrom tsonic_runtime.place import lend\n";
 
 // Builds the program with the calls of these cases. A case that Mojo refuses is taken out, with its first error, and the others are
 // built again.
@@ -204,7 +209,7 @@ function builtWithout(folder, rows, refused) {
             return buildMojo(join(folder, "main.mojo"), ["-I", folder]);
         } catch (failure) {
             const before = refused.size;
-            for (const [, i, text] of (failure.output ?? "").split("\n").filter(line => !said.test(line)).join("\n").matchAll(/\/case_(\d+)(?:_types\.mojo|\/).*? (?:error|warning): (.*)/g)) if (!refused.has(Number(i))) refused.set(Number(i), "Mojo refuses it: " + text);
+            for (const [, i, text] of (failure.output ?? "").split("\n").filter(line => !said.test(line)).join("\n").matchAll(/\/case_(\d+)(?:_(?:types|frames)\.mojo|\/).*? (?:error|warning): (.*)/g)) if (!refused.has(Number(i))) refused.set(Number(i), "Mojo refuses it: " + text);
             if (process.env.TSONIC_ERRORS) console.log(failure.output);
             if (refused.size === before) throw failure;
         }
@@ -232,10 +237,11 @@ function runEach(program, rows, refused) {
 export async function runJoined(outputs) {
     const folder = scratch("cases"), rows = [], refused = new Map();
     cpSync(runtime, join(folder, "tsonic_runtime"), { recursive: true, filter: path => !path.endsWith(".ts") });
+    waitAlways(join(folder, "tsonic_runtime", "frame.mojo"));
     outputs.forEach((output, i) => {
         for (const file of output.files) {
-            const own = file.path.startsWith("tsonic_program/") ? file.path.replace("tsonic_program", "case_" + i) : file.path === "tsonic_types.mojo" ? "case_" + i + "_types.mojo" : null;
-            if (own !== null) write(folder, own, file.text.replaceAll("tsonic_program.", "case_" + i + ".").replaceAll("from tsonic_types import", "from case_" + i + "_types import"));
+            const own = file.path.startsWith("tsonic_program/") ? file.path.replace("tsonic_program", "case_" + i) : /^tsonic_(?:types|frames)\.mojo$/.test(file.path) ? file.path.replace("tsonic", "case_" + i) : null;
+            if (own !== null) write(folder, own, file.text.replaceAll("tsonic_program.", "case_" + i + ".").replaceAll(/^from tsonic_(types|frames) import/gm, "from case_" + i + "_$1 import"));
         }
         try {
             for (const call of output.calls) rows.push({ i, position: rows.length, ...writeCall(output, "case_" + i, call, rows.length) });

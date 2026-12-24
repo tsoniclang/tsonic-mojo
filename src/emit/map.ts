@@ -2,20 +2,23 @@ import { BuiltInTarget, type Call } from "@core/call";
 import type { Find } from "@core/compute";
 import type { OperationId } from "@core/operation";
 import { Error, is, type mut } from "@platform/core";
+import { kindMap } from "@types/domains";
 import { builtExclude, builtFirst, builtFollowing, builtFound, builtGet, builtHas, builtInclude, builtLook, builtMap, builtPut, builtReplace,
     builtSet, builtTake } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
 import { loanForm } from "../layout/loan.js";
 import { onlyArm } from "../layout/union.js";
-import { runtimeExcludekey, runtimeFlatoption, runtimeGetcopy, runtimeIncludekey, runtimeLookvalue, runtimeNeedentry, runtimePutentry,
-    runtimePutplanned } from "../runtime/catalog.js";
+import { runtimeExcludekey, runtimeFlatoption, runtimeGetcopy, runtimeIncludekey, runtimeLookvalue, runtimeNeedentry, runtimeNothingleft,
+    runtimePutentry, runtimePutplanned, runtimeReplaceentry, runtimeValueof } from "../runtime/catalog.js";
 import { intrinsicOptional } from "../tree/intrinsic.js";
 import { absent } from "../tree/literal.js";
 import { operatorGreaterEqual, operatorIsNot } from "../tree/operator.js";
+import { Evaluate } from "../tree/statement.js";
 import { runtimeCall, runtimeCall2 } from "./apply.js";
 import { maybeValue } from "./arm.js";
-import { planned } from "./ending.js";
-import { binary, type ExpressionId, integer, invoke0, method0, method1, method2, typeValue } from "./expression.js";
+import { branch } from "./control.js";
+import { planned, released } from "./ending.js";
+import { binary, type ExpressionId, integer, invoke0, method0, method1, method2, take, typeValue } from "./expression.js";
 import { type Frame, Result } from "./frame.js";
 import type { Link } from "./link.js";
 import { finish, give, input, operand, plainCall } from "./operand.js";
@@ -64,7 +67,32 @@ function put(frame: mut<Frame>, source: Source, id: OperationId, operation: Call
     const value = source.program.types.argument(map, 1);
     if (!frame.link.layout.releasing.has(value)) return plainCall(frame, source, id, operation, runtimePutentry);
     if (planned(frame.link, value)) return plainCall(frame, source, id, operation, runtimePutplanned);
-    return frame.link.refuse("a map of values that are released by steps or need the loop");
+    throw new Error("A map of values that are released by steps has a function of its own");
+}
+
+// The old value of a map goes to its release by steps:
+//     var old = replaceentry(m, k, v)
+//     if old is not None: release_2(valueof(old^), loop)
+function change(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, map: TypeId): void {
+    const value = source.program.types.argument(map, 1);
+    const place = plainCall(frame, source, id, operation, runtimeReplaceentry);
+    const inside = valueType(frame.link, value);
+    const type = typeOf1(frame.link, intrinsicOptional, inside);
+    const old = frame.keep(place, type);
+    const taken = take(frame.link.tree, old);
+    const inner = runtimeCall(frame.link, runtimeValueof, taken);
+    const end = released(frame.link, value, inner, frame.loop);
+    const none = frame.link.tree.expressions.add(absent);
+    const there = binary(frame.link.tree, operatorIsNot, old, none);
+    frame.enter();
+    frame.statement(new Evaluate(end, true));
+    const yes = frame.leave();
+    frame.enter();
+    const again = take(frame.link.tree, old);
+    const nothing = runtimeCall(frame.link, runtimeNothingleft, again);
+    frame.statement(new Evaluate(nothing, true));
+    const no = frame.leave();
+    branch(frame, there, yes, no);
 }
 
 // A loan of the value that can be missing.
@@ -109,6 +137,9 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: 
 export function mapCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
     const target = operation.target;
     if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
+    const element = source.program.types.kind(target.type).same(kindMap) ? source.program.types.argument(target.type, 1) : null;
+    const stepped = element !== null && frame.link.layout.releasing.has(element) && !planned(frame.link, element);
+    if (target.operation.same(builtPut) && stepped) return change(frame, source, id, operation, target.type);
     const value = valueOf(frame, source, id, operation, target);
     finish(frame, source, variables, id, value);
 }

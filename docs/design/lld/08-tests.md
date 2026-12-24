@@ -12,6 +12,7 @@ The tests run after a piece of work is written, not after each change.
 | `support/build` | `mojo build` with the limits of section 7 | |
 | `support/program` | compiles the sources of a folder and writes the output | `mojo build` |
 | `support/join` | many cases as one program | |
+| `support/turns` | the change of the runtime for the shared cases: a body that waits always goes on in a later turn | |
 | `support/blocks.c` | counts blocks of the heap | |
 | `pending.txt` | the shared cases that need something that is not built | |
 
@@ -39,6 +40,7 @@ The tests run after a piece of work is written, not after each change.
 - The joined program is built with the options of [part 1](01-output.md#9-files-of-a-build), as a user builds it.
 - **`pending.txt`** has the sorted names of the cases that are refused with MOJO_UNSUPPORTED. The test compares the lists as wholes: a case that is refused and not in the list, one that is in the list and runs, a name twice, and a name that does not exist fail. So a larger number of running cases cannot hide a lost one. The list is never made by a test run. It goes away when it is empty.
 - Every other refusal, a failure of `mojo build` and a wrong result always fail.
+- **When a waiting body goes on.** Mojo goes on at once if the task has ended ([part 5](05-tasks-and-threads.md)), and the language leaves this to the platform. In the shared cases nothing else than a task of the program is waited for. So with the runtime of a user no task of a case would be closed while it waits, and the cases that expect the errors of its cleanup would show nothing. `support/turns` changes the copy of `frame.mojo` for these cases: `waits` puts the body into the queue once also if the task has ended. So every point of a case is left and entered again. The programs and the tests of the runtime use the runtime as it is.
 - Each shared program also runs with every operand in a name. The trace must be the same.
 
 ## 4. Native runs

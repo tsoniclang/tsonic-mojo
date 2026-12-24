@@ -50,6 +50,17 @@ export class Levels {
 
     operation(id: OperationId): Spot { return new Spot(this.inside.at(id.position), this.ranks.at(id.position)); }
 
+    // The operations in the order in which they are written.
+    count(): uint32 { return this.order.count(); }
+    ordered(place: uint32): OperationId { return this.order.at(place); }
+
+    // The position in the block of what is at the spot, or of what it is in.
+    project(spot: Spot, block: uint32): Spot {
+        let at = spot;
+        while (at.block !== block) at = this.around(at);
+        return at;
+    }
+
     // The operation at a position.
     at(spot: Spot): OperationId { return this.order.at(spot.position); }
 

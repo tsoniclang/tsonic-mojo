@@ -6,23 +6,19 @@ import type { OperationId } from "@core/operation";
 import type { Operand, Taken } from "@core/place";
 import type { SlotId } from "@core/slot";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import type { Program } from "@program/program";
 import type { PassingMode, TypeId } from "@types/type-rows";
-import { loanForm } from "../layout/loan.js";
-import { plainType } from "../layout/shape.js";
-import { dispatched } from "../layout/union.js";
-import { runtimeJoin, runtimeLend, type RuntimeName, runtimeTakefrom } from "../runtime/catalog.js";
+import { runtimeForget, runtimeJoin, runtimeLend, type RuntimeName } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
-import { type Expression, Invoke, ListLiteral, Load, Member, Receiver, Reference, Take } from "../tree/expression.js";
+import { type Expression, Invoke, ListLiteral, Load, Member, Reference, Take } from "../tree/expression.js";
 import { Intrinsic, intrinsicString } from "../tree/intrinsic.js";
 import { Assign, Evaluate, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import type { Type } from "../tree/type.js";
 import { runtimeCall } from "./apply.js";
 import { constantLoan, constantValue } from "./constant.js";
-import { type ExpressionId, invoke, load, method0, method1, reference, take } from "./expression.js";
-import { behind, type Frame, type Held, heldChange, heldRead, heldValue, holding, Open, Result } from "./frame.js";
-import type { Link } from "./link.js";
+import { type ExpressionId, invoke, load, method0, method1, reference } from "./expression.js";
+import { behind, type Frame, type Held, heldAs, holding, Open, Result } from "./frame.js";
+import { movedOut, onward } from "./moved.js";
 import { placeValue, slotValue } from "./place.js";
 import type { Source } from "./source.js";
 import { contentType } from "./typing.js";
@@ -31,29 +27,6 @@ import type { Variables } from "./variable.js";
 // What an operation reads.
 export function operand(frame: mut<Frame>, source: Source, value: Operand): ExpressionId {
     return is<Id<Constant>>(value) ? constantValue(frame.link, source.program, value) : placeValue(frame, source, value);
-}
-
-// Whether Mojo follows what is in the place: a variable, a field of one, or one of the object that a constructor makes.
-export function followed(tree: Tree, value: ExpressionId): boolean {
-    let row: Expression = tree.expressions.at(value);
-    while (is<Member>(row)) row = tree.expressions.at(row.value);
-    return is<Reference>(row) || is<Receiver>(row);
-}
-
-// A type whose values Mojo copies like numbers, so that it knows no move of them.
-export function still(program: Program, type: TypeId): boolean { return plainType(program, type) || dispatched(program.types.kind(type)); }
-
-// `x^`, or the value out of a place that Mojo does not follow. The moves of a few types are not written.
-export function movedOut(link: mut<Link>, type: TypeId, place: ExpressionId): ExpressionId {
-    if (still(link.program, type)) return place;
-    return followed(link.tree, place) ? take(link.tree, place) : runtimeCall(link, runtimeTakefrom, place);
-}
-
-// An open expression goes on to what takes it over. If it got a name on the way, this is the last use of it.
-export function onward(link: mut<Link>, type: TypeId, value: ExpressionId): ExpressionId {
-    const row = link.tree.expressions.at(value);
-    if (still(link.program, type) || !is<Reference>(row)) return value;
-    return link.tree.bindings.at(row.binding).wanted === null ? take(link.tree, value) : value;
 }
 
 // The owner in a slot, which is empty afterwards. A loan can be used again.
@@ -79,12 +52,6 @@ export function seen(frame: mut<Frame>, source: Source, value: Taken): Expressio
 // What an operation takes over, or a loan that it gets.
 export function taken(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
     return is<Id<Constant>>(value) ? constantValue(frame.link, source.program, value) : whole(frame, source, value);
-}
-
-// How a slot or a field holds something of this type.
-export function heldAs(link: Link, type: TypeId, content: PassingMode): Held {
-    if (content.owned() || loanForm(link.program, type, content.mutable()).whole) return heldValue;
-    return content.mutable() ? heldChange : heldRead;
 }
 
 // What a place that stores it gets, such as a field: a pointer for a loan of this form.
@@ -169,12 +136,16 @@ export function give(frame: mut<Frame>, source: Source, variables: Variables, sl
     const held = heldAs(frame.link, row.type, row.content);
     if (source.nested(slot) || variables.returned(slot)) return frame.push(new Open(value, type, held, result.late));
     if (!variables.read(slot)) {
-        if (!result.late) frame.statement(new Evaluate(value, false));
+        // Nothing has to be released, for example `null` in a union with an owner.
+        const ended = row.content.owned() && frame.link.layout.releasing.has(row.type);
+        const unused = ended ? runtimeCall(frame.link, runtimeForget, value) : value;
+        if (!result.late || ended) frame.statement(new Evaluate(unused, ended));
         return;
     }
     const space = frame.space(slot);
     if (space !== null) {
-        const filled = method1(frame.link.tree, space, "fill", value);
+        const given = holding(frame.link, value, held);
+        const filled = method1(frame.link.tree, space, "fill", given);
         return frame.statement(new Evaluate(filled, true));
     }
     if (variables.beginsAt(slot, frame.current)) return declare(frame, source, slot, value);

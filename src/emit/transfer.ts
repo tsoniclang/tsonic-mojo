@@ -5,7 +5,7 @@ import { ArmStep } from "@core/place";
 import type { Slot } from "@core/slot";
 import { Borrow, Copy, Move, type Transfer, Write } from "@core/transfer";
 import { is, type mut, type uint32 } from "@platform/core";
-import { kindPosition, kindString } from "@types/domains";
+import { kindPosition, kindShared, kindString } from "@types/domains";
 import { ownedPassing, type TypeId } from "@types/type-rows";
 import { loanForm, loanMaybe, loanUnion, loanWide } from "../layout/loan.js";
 import { plainType } from "../layout/shape.js";
@@ -15,9 +15,10 @@ import { Assign, Evaluate, Protect, type Statement } from "../tree/statement.js"
 import { applied, runtimeCall, runtimeCall2 } from "./apply.js";
 import { inUnion } from "./arm.js";
 import { type ExpressionId, method0, method1 } from "./expression.js";
-import { type Frame, holding, literal, Result } from "./frame.js";
+import { type Frame, heldAs, holding, literal, Result } from "./frame.js";
 import type { Link } from "./link.js";
-import { assign, followed, give, heldAs, movedOut, onward, stored, taken, whole } from "./operand.js";
+import { followed, movedOut, onward } from "./moved.js";
+import { assign, give, stored, taken, whole } from "./operand.js";
 import { lentSpot, placeSpot, placeUntil, Spot } from "./place.js";
 import type { Source } from "./source.js";
 import { armType, contentType } from "./typing.js";
@@ -72,7 +73,8 @@ export function copied(link: mut<Link>, type: TypeId, value: ExpressionId): Expr
     // A place without a name in the source is moved by what takes the value, so the copy is written.
     const given = onward(link, type, value);
     if ((kind.same(kindString) || kind.same(kindPosition)) && given.same(value)) return value;
-    if (link.layout.steps.at(type) !== null) return link.refuse("a copy of a type that contains itself");
+    // A second owner of a `Shared` copies nothing.
+    if (link.layout.releasing.group(type) !== null && !kind.same(kindShared)) return link.refuse("a copy of a type that contains itself");
     return method0(link.tree, value, "copy");
 }
 
@@ -141,7 +143,7 @@ function copy(frame: mut<Frame>, source: Source, variables: Variables, operation
     if (source.named(operation.result) !== null) return;
     const spot = placeSpot(frame, source, operation.place);
     // The call that gets the copy only reads it. If the value waits for something else, it gets a name, and that is a copy.
-    const spare = source.code.facts.spare.at(frame.current) && source.nested(operation.result) && frame.late;
+    const spare = source.spare(frame.current, operation.result) && frame.late;
     const owned = source.slot(operation.result).content.owned();
     const value = spare || !owned ? spot.value : copyOf(frame.link, spot);
     const late = frame.late && value.same(spot.value);

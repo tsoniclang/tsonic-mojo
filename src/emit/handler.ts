@@ -46,17 +46,25 @@ export class Signatures {
 export class Attempts {
     // Zero outside of a `try`.
     signature: uint32;
+    // The number for the finalizer around it, or zero.
+    mark: uint32;
+    // Whether a `try` is open.
+    open: boolean;
     private start: uint32;
 
     constructor() {
         this.signature = 0;
+        this.mark = 0;
+        this.open = false;
         this.start = 0;
     }
 
-    begin(this: mut<Attempts>, frame: mut<Frame>, signature: uint32): void {
+    begin(this: mut<Attempts>, frame: mut<Frame>, signature: uint32, mark: uint32): void {
         // What is computed so far belongs before the `try`.
         frame.flush();
         this.signature = signature;
+        this.mark = mark;
+        this.open = true;
         this.start = frame.written();
     }
 
@@ -64,6 +72,8 @@ export class Attempts {
     end(this: mut<Attempts>, frame: mut<Frame>, releases: mut<IdList<Statement>>): void {
         const inside = frame.cut(this.start);
         this.signature = 0;
+        this.mark = 0;
+        this.open = false;
         if (inside.count() === 0) return;
         const body = hoisted(frame, inside);
         guard(frame, body, releases);

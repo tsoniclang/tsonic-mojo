@@ -18,14 +18,12 @@ import { Assign, Evaluate, If, Return, type Statement } from "../tree/statement.
 import { ComputedName, conventionEnd, conventionMake, conventionNamed, conventionRead, Outcome, Type } from "../tree/type.js";
 import { applied, applied2, runtimeCall, runtimeCall2 } from "./apply.js";
 import { noArm } from "./arm.js";
-import { ending } from "./ending.js";
+import { ending, structForm } from "./ending.js";
 import { binary, type ExpressionId, integer, invoke1, invoke2, load, member, method0, reference, typeValue } from "./expression.js";
-import { holding } from "./frame.js";
+import { heldAs, holding } from "./frame.js";
 import type { Link } from "./link.js";
-import { heldAs } from "./operand.js";
 import { lentSpot, Spot } from "./place.js";
-import { structForm } from "./struct.js";
-import { armType, loanType, typeOf1, typeOf2 } from "./typing.js";
+import { armType, loanType, loopParameter, typeOf1, typeOf2 } from "./typing.js";
 
 function own(link: mut<Link>, name: string): ExpressionId {
     const self = link.tree.expressions.add(receiver);
@@ -208,6 +206,8 @@ function copyingLoan(link: mut<Link>, type: TypeId): Method {
 
 // def release(deinit self) or def __deinit__(deinit self): the end of the arm that is there.
 function endingArm(link: mut<Link>, type: TypeId, planned: boolean): Method {
+    let inputs = new IdList<Parameter>();
+    const loop = planned && link.layout.releaseLooped(type) ? loopParameter(link, inputs) : null;
     let statements = new IdList<Statement>();
     for (let position: uint32 = 0; position < link.program.types.memberCount(type); position += 1) {
         const arm = link.program.types.member(type, position);
@@ -217,7 +217,7 @@ function endingArm(link: mut<Link>, type: TypeId, planned: boolean): Method {
         if (link.layout.releasing.has(arm)) {
             const place = stored(link, arm, words);
             const value = runtimeCall(link, runtimeTakefrom, place);
-            end = ending(link, arm, value, null);
+            end = ending(link, arm, value, loop);
         } else {
             const inside = armType(link, arm);
             const drop = applied(link, runtimeDroparm, inside, words);
@@ -228,7 +228,7 @@ function endingArm(link: mut<Link>, type: TypeId, planned: boolean): Method {
         add(link, statements, row);
     }
     const error = planned && link.layout.releasing.throws(type) ? link.runtimeType(runtimeFailure) : null;
-    const written = routine(link, new IdList<Parameter>(), new Outcome(null, error), statements);
+    const written = routine(link, inputs, new Outcome(null, error), statements);
     return new Method(planned ? "release" : "__deinit__", conventionEnd, null, written);
 }
 
@@ -262,7 +262,6 @@ export function writeUnion(link: mut<Link>, type: TypeId): void {
     methods.append(link.tree.methods.add(lent));
     const planned = link.layout.releasing.has(type);
     if (!bits && link.layout.steps.at(type) === null) {
-        if (link.layout.releaseLooped(type)) link.refuse("the release of a union that needs the loop");
         const end = endingArm(link, type, planned);
         methods.append(link.tree.methods.add(end));
     }

@@ -1,7 +1,7 @@
 # `Shared` and `Weak`: a block with the counts of `count` and the value. The step to zero comes first and closes `upgrade`, then the
 # value ends, and then the weak count of the strong owners. Whether the counts are atomic decides `layout/thread`.
 
-from .block import Address, Releases, address, freeblock, makeblock
+from .block import Address, Releases, addressof, freeblock, makeblock
 from .count import Counts, addowner, addunlessgone, leaveblock, leaveowner
 from .place import Planned, Read
 
@@ -101,4 +101,4 @@ def stepshared[T: Movable, atomic: Bool](ref owner: Shared[T, atomic], mut relea
     var block = owner.block
     if leaveowner[atomic](block.unsafe_bitcast[UInt32]()):
         releases.leave[atomic](block.unsafe_bitcast[NoneType]())
-        releases.into(address(block[].value), step)
+        releases.into(addressof(block[].value), step)

@@ -8,6 +8,7 @@ import type { Slot, SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
 import { is, type mut, type uint32 } from "@platform/core";
 import type { Outline } from "@program/outline";
+import type { Points } from "./point.js";
 import type { Source } from "./source.js";
 
 // Finds the objects that are written as one call with every field by name: `Begin`, one write of each field in any order,
@@ -20,7 +21,7 @@ export class Literals {
     // By `Complete` the first write, and by write the next one.
     private rest: Uint32Vector;
 
-    constructor(source: Source, outline: Outline) {
+    constructor(source: Source, outline: Outline, points: Points) {
         const count = source.code.body.rows.operations.count();
         this.marks = zeros(count);
         this.written = zeros(count);
@@ -30,17 +31,17 @@ export class Literals {
             const operation = source.code.body.rows.operations.at(id).operation;
             if (!is<Begin>(operation)) continue;
             const object = source.object;
-            if (object === null || !operation.result.same(object)) this.object(source, outline, id, operation.result);
+            if (object === null || !operation.result.same(object)) this.object(source, outline, points, id, operation.result);
         }
     }
 
-    private object(this: mut<Literals>, source: Source, outline: Outline, begin: OperationId, object: SlotId): void {
+    private object(this: mut<Literals>, source: Source, outline: Outline, points: Points, begin: OperationId, object: SlotId): void {
         let parts = new IdList<OperationRow>();
         let next: OperationId | null = begin;
         while (next !== null) {
             parts.append(next);
             next = outline.following(source.code.body.rows, next);
-            if (next === null) return;
+            if (next === null || points.within(next).any()) return;
             const operation = source.code.body.rows.operations.at(next).operation;
             if (is<Complete>(operation) && operation.object.same(object)) break;
             const field = is<Write>(operation) ? fieldOf(source, operation, object) : null;

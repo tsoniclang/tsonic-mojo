@@ -10,7 +10,7 @@ comptime Address = Pointer[NoneType, MutUntrackedOrigin]
 
 
 @always_inline
-def address[T: AnyType](ref place: T) -> Address:
+def addressof[T: AnyType](ref place: T) -> Address:
     """Where a value is, for a step of a release."""
     return Pointer(to=place).unsafe_mut_cast[True]().unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
 
@@ -139,7 +139,7 @@ struct Releases(Movable):
 def stepbox[T: Movable](ref box: Box[T], mut releases: Releases, step: UInt32):
     """The value in the block, then the block."""
     releases.into(box.block.unsafe_bitcast[NoneType](), 0)
-    releases.into(address(box.block[]), step)
+    releases.into(addressof(box.block[]), step)
 
 
 def stepblock(object: Pointer[NoneType, _], mut releases: Releases, step: UInt32):
@@ -156,7 +156,7 @@ def stepobject(object: Pointer[NoneType, _], mut releases: Releases, step: UInt3
 @always_inline
 def stepmaybe[T: Movable](ref place: Optional[T], mut releases: Releases, step: UInt32):
     if place is not None:
-        releases.into(address(place.unsafe_value()), step)
+        releases.into(addressof(place.unsafe_value()), step)
 
 
 @always_inline
@@ -172,9 +172,9 @@ def steplist[T: Movable](ref list: List[T], mut releases: Releases, step: UInt32
         takefrom(list).deinit_with(forget[T])
         return
     releases.again(left)
-    releases.into(address(list.unsafe_get(Int(left - 1))), step)
+    releases.into(addressof(list.unsafe_get(Int(left - 1))), step)
 
 
 def steparray[T: Movable, count: Int](ref array: Array[T, count], mut releases: Releases, step: UInt32):
     for i in range(count):
-        releases.into(address(array.unsafe_get(i)), step)
+        releases.into(addressof(array.unsafe_get(i)), step)

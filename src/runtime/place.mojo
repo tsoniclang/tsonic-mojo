@@ -125,14 +125,20 @@ struct Which[number: Int](TrivialRegisterPassable):
         pass
 
 
-struct Space[T: Movable](not Movable):
-    """The storage of a variable that is empty on some ways. The generated code knows when, and releases."""
+struct Space[T: Movable](Movable):
+    """The storage of a variable that is empty on some ways. The generated code knows when, and releases. It moves only with the frame
+    that contains it, and that is before something is in it."""
 
     var value: MaybeUninit[Self.T]
 
     @always_inline
     def __init__(out self):
         self.value = MaybeUninit[Self.T]()
+
+    @always_inline
+    def __init__(out self, *, deinit move: Self):
+        self.value = MaybeUninit[Self.T]()
+        move.value^.unsafe_forget()
 
     @always_inline
     def __deinit__(deinit self):
