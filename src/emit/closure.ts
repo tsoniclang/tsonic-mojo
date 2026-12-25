@@ -3,20 +3,22 @@ import { IdList } from "@base/id-list";
 import type { ClosureBuild } from "@core/build";
 import { type Call, ValueTarget } from "@core/call";
 import { CallableConstant, type Constant, type ConstantId } from "@core/constant";
-import type { BodyId, ClosureKey, InstanceKey } from "@core/key";
+import type { BodyId, ClosureId, ClosureKey, InstanceKey } from "@core/key";
 import type { OperationId } from "@core/operation";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { runtimeKnown, runtimeNewobject, runtimeObjectof } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
+import { Evaluate } from "../tree/statement.js";
 import { applied, runtimeCall } from "./apply.js";
 import { plainFunction, valueOf } from "./dispatch.js";
 import { objectName, captureCount, captureName, captureSlot, environmentType } from "./environment.js";
-import { type ExpressionId, invoke, member, named, reference, typeValue } from "./expression.js";
+import { type ExpressionId, invoke, invoke0, member, method0, method1, named, reference, typeValue } from "./expression.js";
 import { type Frame, Result } from "./frame.js";
 import { finish, give, passed, stored, taken } from "./operand.js";
 import type { Source } from "./source.js";
+import { storeType } from "./typing.js";
 import type { Variables } from "./variable.js";
 
 
@@ -34,6 +36,26 @@ function captured(frame: mut<Frame>, source: Source, operation: ClosureBuild): E
     return invoke(frame.link.tree, callee, inputs);
 }
 
+// Only the empty storage belongs at entry. Evaluate the captures here, on each visit.
+function inlineEnvironment(frame: mut<Frame>, id: ClosureId, value: ExpressionId): ExpressionId {
+    const type = environmentType(frame.link, id);
+    const outside = storeType(frame.link, type, true);
+    let inside = outside;
+    if (frame.suspends()) {
+        frame.link.inside = true;
+        const field = environmentType(frame.link, id);
+        inside = storeType(frame.link, field, true);
+        frame.link.inside = false;
+    }
+    const callee = typeValue(frame.link.tree, outside);
+    const empty = invoke0(frame.link.tree, callee);
+    const space = frame.enclosing("environment", inside, empty);
+    const filled = method1(frame.link.tree, space, "fill", value);
+    frame.statement(new Evaluate(filled, true));
+    frame.requireEnclosing(space);
+    return method0(frame.link.tree, space, "at");
+}
+
 // Function_3(1, objectof(environment)) with the environment in the frame, or Function_3(1, newobject(add_captures(…))).
 export function closure(frame: mut<Frame>, source: Source, variables: Variables, operation: ClosureBuild): void {
     const type = source.slot(operation.result).type;
@@ -44,11 +66,7 @@ export function closure(frame: mut<Frame>, source: Source, variables: Variables,
     }
     const environment = captured(frame, source, operation);
     const own = source.layout.environments.block(operation.body);
-    let place = environment;
-    if (!own) {
-        const form = environmentType(frame.link, operation.body);
-        place = frame.keep(environment, form);
-    }
+    const place = own ? environment : inlineEnvironment(frame, operation.body, environment);
     const object = runtimeCall(frame.link, own ? runtimeNewobject : runtimeObjectof, place);
     const value = valueOf(frame.link, type, number, object, null);
     give(frame, source, variables, operation.result, new Result(value, false));

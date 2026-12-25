@@ -12,7 +12,7 @@ import { loanForm } from "../layout/loan.js";
 import { runtimeLend, runtimeLendmut } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
-import { Choice, type Expression, ListLiteral, Load, Reference } from "../tree/expression.js";
+import { Choice, type Expression, ListLiteral, Load, Member, Reference } from "../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { type Statement, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
@@ -295,14 +295,35 @@ export class Frame {
     textPlace(this: mut<Frame>, id: ConstantId, type: Id<Type>, value: ExpressionId): ExpressionId {
         const known = this.texts.lookup(id.position, 0);
         if (known !== null) return new Id<Expression>(known);
-        let place = this.field("text", type, value);
-        if (place === null) {
-            const binding = this.link.tree.bindings.add(new Binding(null));
-            this.first.append(this.link.tree.addStatement(new Variable(binding, type, value)));
-            place = reference(this.link.tree, binding);
-        }
+        const place = this.enclosing("text", type, value);
         this.texts.insert(id.position, 0, place.position);
         return place;
+    }
+
+    // Storage that outlives any branch, loop and call of step.
+    enclosing(this: mut<Frame>, wanted: string, type: Id<Type>, initial: ExpressionId): ExpressionId {
+        const field = this.field(wanted, type, initial);
+        if (field !== null) return field;
+        const binding = this.link.tree.bindings.add(new Binding(null));
+        this.first.append(this.link.tree.addStatement(new Variable(binding, type, initial)));
+        return reference(this.link.tree, binding);
+    }
+
+    // Check the actual place before its address leaves this scope.
+    requireEnclosing(place: ExpressionId): void {
+        const row = this.link.tree.expressions.at(place);
+        const frame = this.fields.frame;
+        if (frame === null) {
+            if (is<Reference>(row) && this.first.count() !== 0) {
+                const last = this.link.tree.statementAt(this.first.at(this.first.count() - 1));
+                if (is<Variable>(last) && last.binding.same(row.binding)) return;
+            }
+        } else if (is<Member>(row) && this.fields.count() !== 0) {
+            const base = this.link.tree.expressions.at(row.value);
+            const field = this.fields.row(this.fields.count() - 1);
+            if (is<Reference>(base) && base.binding.same(frame) && field.name === row.name) return;
+        }
+        throw new Error("Expected storage at function entry or in the frame");
     }
 
     // Gives an expression a name, so that it can be used more than once.

@@ -22,7 +22,7 @@ import { counted } from "./list.js";
 import { finish, give, input, inputType, passed, taken } from "./operand.js";
 import { slotValue } from "./place.js";
 import type { Source } from "./source.js";
-import { contentType, inputForm, valueType } from "./typing.js";
+import { contentType, inputForm } from "./typing.js";
 import type { Variables } from "./variable.js";
 
 
@@ -50,17 +50,14 @@ function objectView(frame: mut<Frame>, source: Source, operation: InterfaceBuild
 }
 
 export function view(frame: mut<Frame>, source: Source, variables: Variables, operation: InterfaceBuild): void {
+    if (operation.access.mutable() || source.slot(operation.result).content.mutable()) {
+        throw new Error("A mutable loan needs an existing interface value");
+    }
     const type = source.slot(operation.result).type;
     const concrete = source.program.rows.deliveries.at(operation.delivery).concrete;
     const slice = source.program.types.kind(concrete).same(kindSlice);
     const value = slice ? sliceView(frame, source, operation, type, concrete) : objectView(frame, source, operation, type);
-    if (operation.access.owned() || !source.slot(operation.result).content.mutable()) {
-        return give(frame, source, variables, operation.result, new Result(value, false));
-    }
-    // Another class can be stored behind a loan for change, so it is a loan of a variable.
-    const form = valueType(frame.link, type);
-    const kept = frame.keep(value, form);
-    give(frame, source, variables, operation.result, new Result(kept, false));
+    give(frame, source, variables, operation.result, new Result(value, false));
 }
 
 // A call through an interface that no class of the program has. No value has this type, and nothing says the closed types of its
