@@ -8,14 +8,14 @@ import { shown } from "@command/package/sources";
 import { Plan } from "@command/project/plan";
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
-import { externalClasses, externals, linkBound, linkCallback, linkClass, linkFunction, linkNeeds, linkValue } from "../src/index";
+import { externalClasses, externals, linkBound, linkCallback, linkClass, linkFunction, linkNeeds, linkTrait, linkValue } from "../src/index";
 import { ExternalSite, ExternalType } from "../src/selection/native";
 import { MojoOptions } from "../src/selection/options";
 import { Reader } from "../libraries/describe";
 import { DocModule, documentOf } from "../libraries/document";
 import { has, modulePath } from "../libraries/homes";
 import { NativeLink } from "../libraries/links";
-import { Declaration, Expected, implement, structOf } from "../libraries/native";
+import { Declaration, Expected, implement, Member, structOf } from "../libraries/native";
 import { documentation, runtime } from "../libraries/tool";
 
 const code = "MOJO_LINK";
@@ -34,19 +34,6 @@ export function link(program: Program, plan: Plan, options: mut<MojoOptions>, re
     for (let position: uint32 = 0; position < rowCount(classes); position += 1) files.type(rowAt(classes, position), plan, options, output);
     const sites = externals(program);
     for (let position: uint32 = 0; position < rowCount(sites); position += 1) files.site(rowAt(sites, position), plan, options, output);
-}
-
-// `Box` and `fill` in the id of a member, `…#Box.fill`. The first one is empty for a function of the module.
-class Member {
-    readonly owner: string;
-    readonly name: string;
-
-    constructor(site: ExternalSite) {
-        const parts = site.id.split("#");
-        const names = parts[parts.count - 1].split("(")[0].split(".");
-        this.owner = names.count === 2 ? names[0] : "";
-        this.name = names.count === 2 && names[1] === "constructor" ? "__init__" : site.name;
-    }
 }
 
 // The native files of one package, as `mojo doc` describes them.
@@ -104,7 +91,10 @@ class Natives {
     }
 
     // Finds the module of a native file, or writes what is wrong with it.
-    private find(this: mut<Natives>, instance: string, source: string, start: uint32, name: string, plan: Plan, output: mut<Output>): string | null {
+    private find(this: mut<Natives>, site: ExternalType | ExternalSite, name: string, plan: Plan, output: mut<Output>): string | null {
+        const instance = site.instance;
+        const source = site.source;
+        const start = site.start;
         const native = plan.native(instance, source);
         if (native === null) return null;
         const path = fileOf(native);
@@ -127,7 +117,7 @@ class Natives {
     }
 
     type(this: mut<Natives>, row: ExternalType, plan: Plan, options: mut<MojoOptions>, output: mut<Output>): void {
-        const path = this.find(row.instance, row.source, row.start, row.name, plan, output);
+        const path = this.find(row, row.name, plan, output);
         if (path === null) return;
         const module = this.packages[row.instance].module(path);
         if (module === null) return;
@@ -145,12 +135,13 @@ class Natives {
                 for (const trait of struct.parameters[i].bound.split(" & ")) linkBound(options, row.id, i, trait);
             }
         }
+        if (struct !== null) for (const trait of struct.traits) linkTrait(options, row.id, trait);
         linkClass(options, row.id, this.packages[row.instance].path(path), row.name);
     }
 
     site(this: mut<Natives>, row: ExternalSite, plan: Plan, options: mut<MojoOptions>, output: mut<Output>): void {
-        const member = new Member(row);
-        const path = this.find(row.instance, row.source, row.start, member.owner === "" ? row.name : member.owner, plan, output);
+        const member = new Member(row.id, row.name);
+        const path = this.find(row, member.owner === "" ? row.name : member.owner, plan, output);
         if (path === null || !this.known.add(row.id)) return;
         const files: borrow<NativePackage> = this.packages[row.instance];
         const module: borrow<DocModule | null> = files.module(path);
@@ -167,5 +158,5 @@ function declarationOf(row: ExternalSite, member: Member): Declaration {
         const input = rowAt(row.inputs, position);
         inputs.add(new Expected(input.convention, input.type, input.callback, input.listOfCallbacks));
     }
-    return new Declaration(row.id, member.owner, member.name, row.method, row.fails, move(inputs), new Expected(row.result.convention, row.result.type, row.result.callback, false));
+    return new Declaration(member, row.method, row.fails, move(inputs), new Expected(row.result.convention, row.result.type, row.result.callback, false));
 }

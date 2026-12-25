@@ -28,9 +28,9 @@ def values[D: DType]() -> List[Scalar[D]]:
 def inside[D: DType](value: Int128) -> Bool: return exact(Scalar[D].min) <= value <= exact(Scalar[D].max)
 
 # The exact result or a failure of this text.
-def same[D: DType](mut r: Report, name: StaticString, made: Scalar[D], fault: String, wanted: Int128, fits: Bool, text: String):
-    if fits: r.expect(name, fault == "" and exact(made) == wanted)
-    else: r.expect(name, fault == text)
+def same[D: DType](mut r: Report, name: StaticString, made: Scalar[D], fault: String, expected: Tuple[Int128, Bool]):
+    if expected[1]: r.expect(name, fault == "" and exact(made) == expected[0])
+    else: r.expect(name, fault == "The result does not fit the type")
 
 def toward(a: Int128, b: Int128) -> Int128:
     var q = abs(a) // abs(b)
@@ -44,23 +44,23 @@ def pairs[D: DType](mut r: Report):
         var fault = String("")
         try: made = negative(a, "p")
         except e: fault = e.text
-        same(r, "negative", made, fault, -x, inside[D](-x), "The result does not fit the type")
+        same(r, "negative", made, fault, (-x, inside[D](-x)))
         for b in values[D]():
             var y = exact(b)
             made = 0; fault = ""
             try: made = plus(a, b, "p")
             except e: fault = e.text
-            same(r, "plus", made, fault, x + y, inside[D](x + y), "The result does not fit the type")
+            same(r, "plus", made, fault, (x + y, inside[D](x + y)))
             made = 0; fault = ""
             try: made = minus(a, b, "p")
             except e: fault = e.text
-            same(r, "minus", made, fault, x - y, inside[D](x - y), "The result does not fit the type")
+            same(r, "minus", made, fault, (x - y, inside[D](x - y)))
             made = 0; fault = ""
             # The product of two uint64 can need all 128 bits, so it is tested by division.
             var fits = inside[D](x * y) if bits < 64 or not D.is_unsigned() else y == 0 or a <= Scalar[D].max // b
             try: made = times(a, b, "p")
             except e: fault = e.text
-            same(r, "times", made, fault, x * y, fits, "The result does not fit the type")
+            same(r, "times", made, fault, (x * y, fits))
             made = 0; fault = ""
             try: made = divide(a, b, "p")
             except e: fault = e.text
@@ -77,7 +77,7 @@ def pairs[D: DType](mut r: Report):
             try: made = dividechecked(a, b, "p")
             except e: fault = e.text
             if b == 0: r.expect("checked divide by zero", fault == "Division by zero")
-            else: same(r, "checked divide", made, fault, toward(x, y), inside[D](toward(x, y)), "The result does not fit the type")
+            else: same(r, "checked divide", made, fault, (toward(x, y), inside[D](toward(x, y))))
         for count in range(bits + 3):
             made = 0; fault = ""
             try: made = left(a, UInt32(count), "p")
@@ -88,7 +88,7 @@ def pairs[D: DType](mut r: Report):
             try: made = leftchecked(a, UInt32(count), "p")
             except e: fault = e.text
             if count >= bits: r.expect("checked left", fault == "The shift count is out of range")
-            else: same(r, "checked left", made, fault, x * (Int128(1) << Int128(count)), inside[D](x * (Int128(1) << Int128(count))) if x >= 0 or count < 64 else False, "The result does not fit the type")
+            else: same(r, "checked left", made, fault, (x * (Int128(1) << Int128(count)), inside[D](x * (Int128(1) << Int128(count))) if x >= 0 or count < 64 else False))
             made = 0; fault = ""
             try: made = right(a, UInt32(count), "p")
             except e: fault = e.text
@@ -100,7 +100,7 @@ def narrowed[To: DType, From: DType](mut r: Report):
         var fault = String("")
         try: made = narrow[To](a, "p")
         except e: fault = e.text
-        same(r, "narrow", made, fault, exact(a), inside[To](exact(a)), "The result does not fit the type")
+        same(r, "narrow", made, fault, (exact(a), inside[To](exact(a))))
 
 def cut[To: DType, From: DType](mut r: Report):
     var power = Scalar[From](UInt64(1) << UInt64(bit_width_of[To]() - 1))

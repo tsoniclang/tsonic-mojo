@@ -23,7 +23,7 @@ The tests run after a piece of work is written, not after each change.
 | `support/signatures` | the kinds of types, the places of a signature, and which pairs the language refuses | the emission |
 | `support/join` | many cases as one program | |
 | `support/immediate` | exact results when an ended task is awaited on Mojo | cases that need a pending task |
-| `support/patterns` | patterns, texts and what Node finds, for `runtime/pattern.mojo` | |
+| `support/patterns` | patterns, texts and what Node finds, for `test/runtime/pattern.mojo` | |
 | `support/blocks.c` | counts blocks of the heap | |
 
 ## 2. Groups

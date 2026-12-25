@@ -42,6 +42,11 @@ export function linkNeeds(options: mut<MojoOptions>, raises: boolean, looped: bo
     options.links.needs(new Needs(raises, looped, state === "" ? null : state));
 }
 
+// A trait of the native struct itself.
+export function linkTrait(options: mut<MojoOptions>, id: string, trait: string): void {
+    options.links.trait(id, trait);
+}
+
 // One trait of a struct parameter, as the native file requires it.
 export function linkBound(options: mut<MojoOptions>, id: string, position: uint32, trait: string): void {
     if (!isUint32(position)) invalidRange("Invalid position");

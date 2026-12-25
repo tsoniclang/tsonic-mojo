@@ -13,11 +13,11 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 | `layout/thread` | atomic or plain counts for each `Shared` | whether a value may go to another thread |
 | `layout/constant` | where a constant is: in place, in static memory, or kept by the loop | its text |
 | `layout/layout` | the answers of all files of the folder | |
-| `emit/struct` | the struct of a class, a record or a union with its functions | layouts |
-| `emit/build`, `emit/array`, `emit/constant` | making objects, arrays and constants | |
-| `emit/union` | tests of an arm, `Widen`, the copy of a union | |
-| `emit/list`, `emit/map`, `emit/text`, `emit/unknown`, `emit/shared` | the operations of each type as calls | how they work |
-| `runtime/list`, `slice`, `map`, `text`, `position`, `number_text`, `unicode`, `shared`, `mutex`, `unknown`, `block` | how they work | types of a program |
+| `emit/types/struct` | the struct of a class, a record or a union with its functions | layouts |
+| `emit/operations/build`, `emit/values/array`, `emit/values/constant` | making objects, arrays and constants | |
+| `emit/values/union` | tests of an arm, `Widen`, the copy of a union | |
+| `emit/operations/list`, `emit/operations/map`, `emit/values/text`, `emit/values/unknown`, `emit/values/shared` | the operations of each type as calls | how they work |
+| `runtime/collections`, `runtime/text`, `runtime/numbers/number_text`, `runtime/sharing`, `runtime/storage/unknown` | how they work | types of a program |
 
 ## 2. The form of each type
 
@@ -61,12 +61,12 @@ There is one struct or function for each closed instance, and no parameters of M
 - **A record** is a struct like a class. One closed record type has one struct, whatever modules use it, and it stands in `tsonic_types.mojo`. Two records of the same type are therefore the same type in Mojo. The structs of a class and of a record have no functions of the program except constructors: a method is a function of its module, whose first input is the object.
 - **An object of a `@reference` class** is in place too: it has one owner, a move carries it to the new place, and two loans refer to the same object if their addresses are equal. While a loan exists the object cannot move.
 - **A class without fields** has one byte, because otherwise two objects could have the same address.
-- **Construction.** A constructor of the program is an `__init__` of the struct, and its body assigns `self.x` one by one. Mojo follows which are filled, also if the constructor fails between two of them (P9). Outside of `__init__` Mojo refuses a struct whose fields are filled one by one. In core this happens only for a written record and for an object without a constructor, and there nothing stands between the writes. So `Begin`, its writes and `Complete` become one call of the constructor that takes every field by name: `Point(x=1, y=2)`. `emit/literal` finds these groups. Core has computed all values before `Begin`, so nothing can come between them.
+- **Construction.** A constructor of the program is an `__init__` of the struct, and its body assigns `self.x` one by one. Mojo follows which are filled, also if the constructor fails between two of them (P9). Outside of `__init__` Mojo refuses a struct whose fields are filled one by one. In core this happens only for a written record and for an object without a constructor, and there nothing stands between the writes. So `Begin`, its writes and `Complete` become one call of the constructor that takes every field by name: `Point(x=1, y=2)`. `emit/slots/literal` finds these groups. Core has computed all values before `Begin`, so nothing can come between them.
 - **Several constructors.** Each is an instance with its own number. Mojo chooses an `__init__` by the types and the names of its inputs, and two of ours can have equal inputs in Mojo: two enums, or a loan and a copy of a number. So the first one is `__init__(out self, …)`, and every further one gets a first input that only names it: `__init__(out self, which: Which[1], …)`, called as `Point(Which[1](), …)`. `Which` has no fields and costs nothing. A constant has the values of all fields and not the inputs of a constructor. So a class with constructors that has constants gets one more, `__init__(out self, which: Which[n], var x: …, var y: …)`, which takes every field. Two methods or static functions with one name are functions of the module with a number in their name, like every other pair of functions.
 
 - **A struct with loans** has parameters for their origins ([part 3](03-loans-and-releases.md#2-the-forms-of-a-loan)). A function of the program gets such an object with the wildcards. So a constructor names them too, `def __init__(out self: View_1[Read], …)`, and a hook that `release` calls gets the object through a pointer to this type.
 
-**A type that contains itself** does so through an arm of a union, as in `@reference class Node { next: Node | null; … }`. The shared compiler refuses this for a class without `@reference` (SIG06). Without a union no such object could be made. So a type that can contain itself in place, through fields, records, arrays and unions, is in a block with one owner where it is an arm: `Box[T]` of `runtime/block`. `layout/box` finds these types. The rule is about the arm and not about the union, so a value keeps its form when its union gets wider. `Node | null` is `Optional[Box[Node]]` everywhere, in a field, a variable and a list, and a loan for change of it is a pointer like every other. By hand it would be `Optional[OwnedPointer[Node]]`, with the same block and the same 16 bytes (P9).
+**A type that contains itself** does so through an arm of a union, as in `@reference class Node { next: Node | null; … }`. The shared compiler refuses this for a class without `@reference` (SIG06). Without a union no such object could be made. So a type that can contain itself in place, through fields, records, arrays and unions, is in a block with one owner where it is an arm: `Box[T]` of `runtime/sharing/block`. `layout/box` finds these types. The rule is about the arm and not about the union, so a value keeps its form when its union gets wider. `Node | null` is `Optional[Box[Node]]` everywhere, in a field, a variable and a list, and a loan for change of it is a pointer like every other. By hand it would be `Optional[OwnedPointer[Node]]`, with the same block and the same 16 bytes (P9).
 
 ## 4. Absence and unions
 
@@ -85,7 +85,7 @@ There is one struct or function for each closed instance, and no parameters of M
 
 - **The tag** is 0 for absence. Otherwise it is a number that belongs to the type of the arm in the whole program, so it stays the same when a value goes into a wider union. `A | B` and `A | B | null` have one struct.
 - The tag is a `UInt32` for every union. The words are aligned to 8 bytes, so a smaller number would save nothing.
-- `UnionParts` of `runtime/arm` is a value on its way into a union: words and a tag. `armof(value, tag)` makes it from one arm, `maybearm` from `T | null`, `noarm` from `null`, and `open` from another union. The struct has one constructor, which takes it. `emit/variant` writes the struct, and `__deinit__` or `release` in it ends the arm that its tag names.
+- `UnionParts` of `runtime/storage/arm` is a value on its way into a union: words and a tag. `armof(value, tag)` makes it from one arm, `maybearm` from `T | null`, `noarm` from `null`, and `open` from another union. The struct has one constructor, which takes it. `emit/types/variant` writes the struct, and `__deinit__` or `release` in it ends the arm that its tag names.
 - `Widen` of an owned value is `Union_2(armof(x^, 7))` or `Union_2(x^.open())`. After a test the destination can have fewer arms, also only `T | null`: `optionalof[T](x^.open(), 7)`. If the form is the same, it is nothing. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-that-can-be-missing).
 - **From a value that is only `null`** a union needs nothing. What gave it, such as a call of a function whose result is `null`, still runs: it is a statement of its own at its place, and the union is `None` or `noarm`.
 - A union of only numbers and truth values has the trait `ImplicitlyCopyable`, because its bits are the whole value.
@@ -158,7 +158,7 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 
 **`Position`** has the text and the offset in bytes. A position of an unequal text fails with the fault of the language. The comparison of the texts is first one of the pointer and the count, and only if they differ one of the bytes.
 
-| Operation | Form, all in `runtime/position` |
+| Operation | Form, all in `runtime/text/position` |
 | --- | --- |
 | `start`, `end` | the text with the offset 0 or its count of bytes |
 | `find`, `findLast` | the search in the bytes; the position or `None` |
@@ -200,7 +200,7 @@ The specification allows a backend to leave out the check, or to store the offse
 
 `ArcPointer` of Mojo is not used, for two reasons. `ArcPointer.deinit_with(f)` releases a value that Mojo does not release by itself, but `f` cannot raise, and a release of the language can fail. And its counts are always atomic, which costs 3.3 ns for each step up and down (P10). Our counts are atomic unless `Program` proves for the whole program that no owner of this block leaves its thread. That a type is not `Sendable` is no such proof.
 
-**`Atomic`** is `Atomic[T]`. `load` and `store` are sequentially consistent, which is the default of Mojo. Only the counts of `Shared` use weaker orders. `Atomic` of Mojo asks for access for change in `store`, and in the language `a.store(v)` only reads `a`. The function `lendstate` of `runtime/place` gives this access, and it takes only an `Atomic` or a `Mutex` ([part 3](03-loans-and-releases.md#5-rules-for-loans), G2; P29).
+**`Atomic`** is `Atomic[T]`. `load` and `store` are sequentially consistent, which is the default of Mojo. Only the counts of `Shared` use weaker orders. `Atomic` of Mojo asks for access for change in `store`, and in the language `a.store(v)` only reads `a`. The function `lendstate` of `runtime/storage/place` gives this access, and it takes only an `Atomic` or a `Mutex` ([part 3](03-loans-and-releases.md#5-rules-for-loans), G2; P29).
 
 **`Mutex`.** Beside the value there are the number of the thread that has the lock (`pthread_self`), a number that changes with each release for which somebody waits, and how many threads wait. A second attempt of the same thread is noticed at once and gives the failure of the language (P15). A thread that has to wait tries for a short time and then sleeps in `futex` until the second number changes. On a platform without `futex` it gives its turn away and tries again. A guard is a planned value with a pointer to the mutex. The lock itself owns nothing of the operating system, so Mojo releases a mutex if it can release the value.
 

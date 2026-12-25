@@ -5,7 +5,7 @@ import type { Program } from "@program/rows/program";
 import { Reach } from "@program/targets/reach";
 import { Refusal } from "@program/targets/refusal";
 import { kindTask } from "@types/domains/domains";
-import { placeText } from "../emit/link.js";
+import { placeText } from "../emit/frame/link.js";
 import { emitFrames, emitModule, emitTypes } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";
@@ -66,7 +66,7 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
     const functions = selectLinks(program, reach.externals, reach.origins, options.links);
     if (is<Refusal>(functions)) return refused(functions);
     const layout = new Layout(program, functions.looped());
-    const invalid = checkArguments(program, layout, reach, options.links.required);
+    const invalid = checkArguments(program, layout, reach, options.links);
     if (invalid !== null) return refused(invalid);
     const names = new OutputNames(program, reach, layout, move(functions));
     let files = createList<MojoFile>();

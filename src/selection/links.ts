@@ -102,10 +102,22 @@ export class TypeBound implements ImplicitlyCopyable {
     }
 }
 
+// A trait that a native struct itself declares, independent of its parameter bounds.
+class Conformance implements ImplicitlyCopyable {
+    readonly id: string;
+    readonly trait: string;
+
+    constructor(id: string, trait: string) {
+        this.id = id;
+        this.trait = trait;
+    }
+}
+
 // The links that the caller gives, each with the id of its function or class.
 export class SuppliedLinks {
     bounds: List<Bound>;
     required: List<TypeBound>;
+    private traits: List<Conformance>;
     ids: List<string>;
     rows: List<FunctionLink>;
     conversions: Uint32Vector;
@@ -115,11 +127,24 @@ export class SuppliedLinks {
     constructor() {
         this.bounds = createList<Bound>();
         this.required = createList<TypeBound>();
+        this.traits = createList<Conformance>();
         this.ids = createList<string>();
         this.rows = createList<FunctionLink>();
         this.conversions = new Uint32Vector(0xffff_ffff);
         this.typeIds = new TextIndex(0xffff_fff0);
         this.types = createList<TypeLink>();
+    }
+
+    trait(this: mut<SuppliedLinks>, id: string, name: string): void {
+        appendRow(this.traits, new Conformance(id, name));
+    }
+
+    conforms(id: string, name: string): boolean {
+        for (let i: uint32 = 0; i < rowCount(this.traits); i += 1) {
+            const supplied = rowAt(this.traits, i);
+            if (supplied.id === id && supplied.trait === name) return true;
+        }
+        return false;
     }
 
     add(this: mut<SuppliedLinks>, id: string, module: string, owner: string | null, name: string): void {

@@ -1,7 +1,7 @@
 import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import { newLoopName } from "../emit/frames.js";
+import { newLoopName } from "../emit/types/frames.js";
 import { printModule } from "../printer/module.js";
 import { runtimeEndprogram, runtimeFinish, runtimeLoop, type RuntimeName, runtimeReport } from "../runtime/catalog.js";
 import { framesModule } from "../selection/frames.js";

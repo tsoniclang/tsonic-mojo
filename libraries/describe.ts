@@ -5,7 +5,7 @@ import { DocFunction, DocModule, documentOf } from "./document";
 import { find, versionOf } from "./find";
 import { Omission } from "./forms";
 import { freeName, functionId } from "./homes";
-import { NativeLink } from "./links";
+import { Before, NativeLink } from "./links";
 import { Overload, overloadsOf } from "./overloads";
 import { needsNothing, pinned } from "./standard";
 import { contentOf, documentation, searched } from "./tool";
@@ -20,14 +20,16 @@ export class DescribedFunction {
     readonly changes: boolean[];
     readonly condition: string | null;
 
-    constructor(id: string, name: string, native: string, text: string, fails: boolean, changes: owned<boolean[]>, condition: string | null) {
-        this.id = id;
-        this.name = name;
-        this.native = native;
-        this.text = text;
-        this.fails = fails;
+    constructor(home: string, row: DocFunction, overload: Overload, version: string) {
+        this.id = functionId(home, row.signature, overload.form);
+        this.name = freeName(row.name);
+        this.native = `${home}.${row.name}`;
+        this.text = `export declare function ${this.name}${overload.text};`;
+        this.fails = row.raises;
+        let changes: boolean[] = [];
+        for (const change of overload.changes) changes.add(change);
         this.changes = move(changes);
-        this.condition = condition;
+        this.condition = needsNothing(home, row.signature, version) ? null : condition(home, row, version);
     }
 }
 
@@ -182,21 +184,12 @@ function describe(library: Library, specifier: string, name: string, module: mut
             }
             for (const overload of overloads) {
                 if (overload.converts() !== converts || !known.add(overload.form)) continue;
-                add(library, home.path, row, overload, module, links);
+                const described = new DescribedFunction(home.path, row, overload, library.version);
+                let link = new NativeLink(described.id, home.path, "", row, new Before(0, false, ""));
+                for (const conversion of overload.conversions) link.conversions.add(conversion);
+                module.functions.add(move(described));
+                links.add(move(link));
             }
         }
     }
-}
-
-function add(library: Library, home: string, row: DocFunction, overload: Overload, module: mut<DescribedModule>, links: mut<NativeLink[]>): void {
-    const id = functionId(home, row.signature, overload.form);
-    const safe = needsNothing(home, row.signature, library.version);
-    const name = freeName(row.name);
-    let changes: boolean[] = [];
-    for (const change of overload.changes) changes.add(change);
-    let conversions: string[] = [];
-    for (const conversion of overload.conversions) conversions.add(conversion);
-    module.functions.add(new DescribedFunction(id, name, `${home}.${row.name}`, `export declare function ${name}${overload.text};`, row.raises,
-        move(changes), safe ? null : condition(home, row, library.version)));
-    links.add(new NativeLink(id, home, "", row.name, move(conversions), row.raises, false, ""));
 }

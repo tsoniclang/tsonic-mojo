@@ -3,7 +3,7 @@
 // Design: LLD 06 section 8.
 import { DocFunction, DocInput, DocModule, DocParameter, DocStruct } from "./document";
 import { has } from "./homes";
-import { CallbackLink, NativeLink } from "./links";
+import { Before, CallbackLink, NativeLink } from "./links";
 import { TypeText, typeText } from "./signatures";
 
 // An input or the result of a declaration as its native file has to write it. An empty type has no form there.
@@ -22,6 +22,21 @@ export class Expected {
     }
 }
 
+// `Box` and `fill` in the id of a member, `…#Box.fill`. The first one is empty for a function of the module.
+export class Member {
+    readonly id: string;
+    readonly owner: string;
+    readonly name: string;
+
+    constructor(id: string, name: string) {
+        this.id = id;
+        const parts = id.split("#");
+        const names = parts[parts.count - 1].split("(")[0].split(".");
+        this.owner = names.count === 2 ? names[0] : "";
+        this.name = names.count === 2 && names[1] === "constructor" ? "__init__" : name;
+    }
+}
+
 // A function without a body. `owner` is its class or empty, and `method` says whether the first input is its object.
 export class Declaration {
     readonly id: string;
@@ -32,10 +47,10 @@ export class Declaration {
     readonly inputs: Expected[];
     readonly result: Expected;
 
-    constructor(id: string, owner: string, name: string, method: boolean, fails: boolean, inputs: owned<Expected[]>, result: owned<Expected>) {
-        this.id = id;
-        this.owner = owner;
-        this.name = name;
+    constructor(member: Member, method: boolean, fails: boolean, inputs: owned<Expected[]>, result: owned<Expected>) {
+        this.id = member.id;
+        this.owner = member.owner;
+        this.name = member.name;
         this.method = method;
         this.fails = fails;
         this.inputs = move(inputs);
@@ -80,19 +95,6 @@ function fits(found: string, wanted: string, parameters: DocParameter[], chosen:
     const left = typeText(found);
     const right = typeText(wanted);
     return left !== null && right !== null && same(left, right, parameters, chosen);
-}
-
-// What stands before the inputs of the declaration.
-class Before {
-    readonly count: uint32;
-    readonly looped: boolean;
-    readonly state: string;
-
-    constructor(count: uint32, looped: boolean, state: string) {
-        this.count = count;
-        this.looped = looped;
-        this.state = state;
-    }
 }
 
 // `count` inputs of the function from `start` on are more than the declaration has: the loop, then one state. Null if they are
@@ -145,7 +147,7 @@ function linked(row: DocFunction, declaration: Declaration, module: DocModule, h
         }
         chosen.set("Self", actual.text());
     } else chosen.set("Self", declaration.owner);
-    let link = new NativeLink(declaration.id, home, declaration.owner, declaration.name, [], row.raises, ahead.looped, ahead.state);
+    let link = new NativeLink(declaration.id, home, declaration.owner, row, ahead);
     for (let position: uint32 = declaration.method ? 1 : 0; position < declaration.inputs.count; position += 1) {
         const input: borrow<DocInput> = row.inputs[ahead.count + position];
         const wanted: borrow<Expected> = declaration.inputs[position];

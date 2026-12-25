@@ -55,11 +55,11 @@ const replaced = new Map([["bytes", "backend/libraries/bytes"], ["format", "back
 // Puts the files of `platform` in the place of the declarations, and gives the native files by their path in the package.
 export async function onMojo(sources) {
     const native = new Map();
-    for (const file of await readdir(join(root, "platform"))) {
-        const [name, ending] = file.split(/\.(.*)/s), path = replaced.get(name) ?? "frontend/platform/" + name;
+    for (const file of (await readdir(join(root, "platform"), { recursive: true })).map(slashed)) {
+        const [name, ending] = posix.basename(file).split(/\.(.*)/s), path = replaced.get(name) ?? "frontend/platform/" + name;
         if (ending === "mojo") native.set(path + ".mojo", join(root, "platform", file));
         if (ending !== "ts") continue;
-        const rules = join(root, "platform", name + ".rules.json");
+        const rules = join(root, "platform", file.replace(/\.ts$/, ".rules.json"));
         if (!sources.has(path + ".ts")) throw new Error("Nothing declares platform/" + file);
         sources.set(path + ".ts", { text: placed(path + ".ts", await readFile(join(root, "platform", file), "utf8")), rules: existsSync(rules) ? JSON.parse(await readFile(rules, "utf8")) : null });
     }

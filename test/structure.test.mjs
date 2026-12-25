@@ -3,11 +3,12 @@ import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { checkMojo } from "./architecture/functions.mjs";
 import { listing, rules } from "./architecture/rules.ts";
 
 // The rules are those of the frontend. The installed `@tsonic/host` is a link to its checkout.
 const shared = name => import(new URL("../test/architecture/" + name, import.meta.resolve("@tsonic/host/build")));
-const [{ checkStructure, inspect }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
+const [{ checkStructure, checkFunctions, inspect }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
 
 const folders = ["src", "libraries", "compiler", "platform", "scripts", "command", "test"];
 
@@ -36,7 +37,7 @@ test("a folder imports only from earlier ones, and nothing is declared without a
 test("the rules refuse a later folder and a stage of the frontend that a program does not refer to", () => {
     const from = path => `import type { A } from "${path}";`;
     inspect(rules, "emit/a.ts", from("../selection/links.js") + from("@core/bodies/body"));
-    for (const [file, path] of [["selection/a.ts", "../emit/body.js"], ["printer/a.ts", "../layout/layout.js"],
+    for (const [file, path] of [["selection/a.ts", "../emit/body.js"], ["printer/a.ts", "../emit/slots/operand.js"], ["printer/a.ts", "../layout/layout.js"],
         ["tree/a.ts", "@core/bodies/body"], ["emit/a.ts", "@typing/check"], ["emit/a.ts", "@names/resolution/scopes"]]) {
         assert.throws(() => inspect(rules, file, from(path)), /imports/);
     }
@@ -65,6 +66,21 @@ test("every link of the designs leads somewhere", async () => {
     for (const page of pages) assert.ok(countLines(await readFile(page, "utf8")) <= 600, page);
 });
 
+test("at most twenty files per folder and five inputs and sixty lines per function", async () => {
+    const counts = new Map();
+    for (const file of (await Promise.all(folders.map(filesOf))).flat()) {
+        const folder = dirname(file);
+        counts.set(folder, (counts.get(folder) ?? 0) + 1);
+        if (/\.(mjs|ts|js)$/.test(file)) checkFunctions(file, await readFile(file, "utf8"));
+        if (file.endsWith(".mojo")) checkMojo(file, await readFile(file, "utf8"));
+    }
+    for (const [folder, count] of counts) assert.ok(count <= 20, folder + " has " + count + " files");
+    const args = "mut self, a: Tuple[Int, Int], b: Int, c: Int, d: Int, e: Int";
+    checkMojo("a", "def f[T: Movable, //](\n    " + args + "\n): pass");
+    assert.throws(() => checkMojo("a", "def f(" + args + ", g: Int): pass"), /6 inputs/);
+    assert.throws(() => checkMojo("a", "def f():\n" + "    pass\n".repeat(60)), /61 lines/);
+});
+
 test("no authored file is longer than 600 lines", async () => {
     const over = [];
     for (const path of (await Promise.all(folders.map(filesOf))).flat()) {
@@ -86,7 +102,7 @@ test("only the owners of loans make them, and no output casts one", async () => 
     for (const path of (await filesOf("src/emit")).filter(path => path.endsWith(".ts"))) {
         if (/runtimeLend(mut|state)?\b/.test(await readFile(path, "utf8"))) lending.push(path);
     }
-    assert.deepEqual(lending.sort(), ["apply", "call", "frame", "operand", "shared"].map(name => `src/emit/${name}.ts`));
+    assert.deepEqual(lending.sort(), ["adapters/apply", "frame/frame", "operations/call", "slots/operand", "values/shared"].map(name => `src/emit/${name}.ts`));
     assert.doesNotMatch(await readFile("src/tree/intrinsic.ts", "utf8"), /cast|Untracked/);
 });
 

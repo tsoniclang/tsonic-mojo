@@ -9,21 +9,21 @@ The coroutines of Mojo are not used. Their types are private since 1.1.0, and th
 | File | Owns | Excludes |
 | --- | --- | --- |
 | `selection/frames` | the name and the number of each frame: of a body that waits, and of an external function that gives a task | the frames |
-| `emit/point` | the points of a body in their order, and which blocks and operations contain some | the statements |
-| `emit/mention` | where a body uses each slot, before or behind a point | |
-| `emit/home` | what stores each slot: a variable, a `Space`, a `Keep`, a field of the frame | when it is filled |
-| `emit/resume` | the way back to a point: groups of statements and their tests | |
-| `emit/suspend` | `Start`, `Await`, `Yield`, `Advance` | |
-| `emit/field` | the names, types and first values of the fields of a frame | what is a field |
-| `emit/activation` | the struct of a frame, its `step`, and the function of the source that makes it | the body |
-| `emit/sequence` | the struct of `Sequence<T>` with a branch for each generator | |
-| `emit/guard` | the statements around the body of a `try` with a finalizer | the finalizer |
-| `emit/finalizer` | the ways that lead through a finalizer, and how each goes on behind it | |
-| `emit/frames` | the module `tsonic_frames` with `stepframes`, `closeframes` and `newloop` | |
-| `runtime/frame` | `Base`, `Keep`, one step and the close of a frame, `Task`, `AsyncSequence` | |
-| `runtime/loop` | the loop of a thread: the queue of frames, tokens, the inbox, descriptors, times, what it keeps | |
-| `runtime/pool` | the threads for `loop.work` | |
-| `runtime/task` | `Pending`, `Sender`, `Signal` and `Work` for native code | |
+| `emit/slots/point` | the points of a body in their order, and which blocks and operations contain some | the statements |
+| `emit/slots/mention` | where a body uses each slot, before or behind a point | |
+| `emit/slots/home` | what stores each slot: a variable, a `Space`, a `Keep`, a field of the frame | when it is filled |
+| `emit/control/resume` | the way back to a point: groups of statements and their tests | |
+| `emit/control/suspend` | `Start`, `Await`, `Yield`, `Advance` | |
+| `emit/slots/field` | the names, types and first values of the fields of a frame | what is a field |
+| `emit/types/activation` | the struct of a frame, its `step`, and the function of the source that makes it | the body |
+| `emit/types/sequence` | the struct of `Sequence<T>` with a branch for each generator | |
+| `emit/values/guard` | the statements around the body of a `try` with a finalizer | the finalizer |
+| `emit/control/finalizer` | the ways that lead through a finalizer, and how each goes on behind it | |
+| `emit/types/frames` | the module `tsonic_frames` with `stepframes`, `closeframes` and `newloop` | |
+| `runtime/async/frame` | `Base`, `Keep`, one step and the close of a frame, `Task`, `AsyncSequence` | |
+| `runtime/async/loop` | the loop of a thread: the queue of frames, tokens, the inbox, descriptors, times, what it keeps | |
+| `runtime/async/pool` | the threads for `loop.work` | |
+| `runtime/async/task` | `Pending`, `Sender`, `Signal` and `Work` for native code | |
 | `project/start` | the start of the program | |
 
 ## 2. The frame
@@ -47,7 +47,7 @@ Each body that can wait has a struct, the **frame**, and a function with its cod
 
 - **A frame lies in a block of its own** from its first step to its end and never moves. So a pointer into it stays valid while the body waits, and no loan has to be made again. The language guarantees that nothing changes the place of such a loan ([part 9, section 6](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/09-concurrency.md#6-threads)). The price is one block for each call. A frame inside the frame of its caller would save it, but needs a second form of every rule in this part, so there is none.
 - **The function of the source** makes the empty frame in its block, moves the inputs into its fields there, and runs the first part: with `runframe`, or with `beginsequence` for a body that does not need the loop. A loan of the caller is a pointer in the frame that only the first part uses. The environment of an arrow is such an input.
-- **What is a field** (`emit/home`): each input, each flag, and each slot that is used on both sides of a point. A point has two sides: what it takes is before it, and what it gives is behind it. An operation with blocks that contain points counts as both. The slots of `live` are fields too, such as the owner of a loan. Every other slot is a variable of `step`.
+- **What is a field** (`emit/slots/home`): each input, each flag, and each slot that is used on both sides of a point. A point has two sides: what it takes is before it, and what it gives is behind it. An operation with blocks that contain points counts as both. The slots of `live` are fields too, such as the owner of a loan. Every other slot is a variable of `step`.
 - A function value holds only the address of its environment. An inline environment created in this body has its own field under [part 4 §6](04-functions.md#6-function-values). It stays in place even when the value moves between slots.
 - **A field is a `Keep`**: storage and a `Bool` that says whether something is in it. What is left in it ends with the frame, except a planned value, which the plan takes out on every way. A slot that would be a `Space` as a variable ([part 3](03-loans-and-releases.md)) is a `Space` as a field, because the plan knows whether it is full.
 - `step` is generic in nothing. It gives `stepwaits`, `stepitem` or `stepends`, and an error by `raises`.
@@ -347,7 +347,7 @@ The signature of the entry says whether it gives a task, not the form of its bod
         except failure:
             endprogram(loop^, failure^)
 
-**Normal completion.** The first thread owns the process status. `Loop.status` is an optional `Int32`, initially empty. The library can set it or clear it. An empty status reads as `null` and means zero at the end. When the entry uses a loop, `start.mojo` calls `endprogram(loop^)` of `runtime/loop` once after a normal return or after `finish`. This is where the planned `beforeExit` and `exit` listeners will run, before the loop is released. The function saves the status, releases the loop and calls `exit` for a nonzero status. An entry without a loop has no status to apply. A library that requests immediate exit does not wait for this point.
+**Normal completion.** The first thread owns the process status. `Loop.status` is an optional `Int32`, initially empty. The library can set it or clear it. An empty status reads as `null` and means zero at the end. When the entry uses a loop, `start.mojo` calls `endprogram(loop^)` of `runtime/async/loop` once after a normal return or after `finish`. This is where the planned `beforeExit` and `exit` listeners will run, before the loop is released. The function saves the status, releases the loop and calls `exit` for a nonzero status. An entry without a loop has no status to apply. A library that requests immediate exit does not wait for this point.
 
 - **One consuming end.** A loop is `not Deinitable`. Every creator ends it with `loop^.end() raises Failure` on all paths. The end detaches and ends all handlers, closes the pool and inbox, drops answers, releases library states and then constants in reverse construction order, and only then gives the last failure to the caller. A worker can handle that failure without changing the process status. Only `endprogram` on the first thread reports an unhandled failure and applies the status. If `main` failed, pass that failure into `endprogram`. As in `finally`, a failure of the end replaces it.
 - **An error that nobody caught** is written as `Error: <text>` with its place to the error output, and the exit code is 1. `main` of Mojo could only raise its own `Error`. The report comes after the cleanup, because it ends the process. A failure after a wait gives the same text, place and code as one before it.

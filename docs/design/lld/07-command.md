@@ -72,7 +72,7 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 - The [build inputs](../../../README.md#requirements) are siblings. The released compiler uses the platform declarations from `src/platform/catalog.ts` of the shared compiler. Its `core` module supplies the names the released compiler needs, and `list`, `strings` and `unicode` have the same declarations as in the JavaScript build. The command package uses `portable()` to obtain those modules for a compiler that knows the names of the language. The package resolves imports directly against the current file names.
 - Node builds and runs the command for the tests.
 - For the native command, compile the same sources with `tsonic-mojo build` in the package that `scripts/command-package.mjs` writes, then `mojo build -O3`. `scripts/native-command.mjs` does both and puts the program and its files into a new folder, as the package for pixi has them: `bin/tsonic-mojo`, and `share/tsonic-mojo` with `version` and `mojo/tsonic_runtime`. The program finds them through its own path.
-- **`platform`** has for Mojo what the shared compiler and `src` declare and leave to the platform. The package has these files in the place of the declarations, with the same names. What the language can say is written in Tsonic, and only the rest has a native file.
+- **`platform`** keeps the replacements for the shared compiler at the top level and those for the Mojo backend in `backend/`. It has for Mojo what the shared compiler and `src` declare and leave to the platform. The package has these files in the place of the declarations, with the same names. What the language can say is written in Tsonic, and only the rest has a native file.
 
 | File of `platform` | In Tsonic | Native |
 | --- | --- | --- |
@@ -80,12 +80,12 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 | `list` | a class around `T[]` | |
 | `names` | a `Map<string, uint32>` and the texts in their order | |
 | `unicode` | a text is built as a list of parts, because the last part can be taken away again | |
-| `input`, `bytes` | the bytes of a file, `uint8[]`. `bytes` makes an input from them (`@libraries/bytes`). | |
+| `input`, `backend/bytes` | the bytes of a file, `uint8[]`. `bytes` makes an input from them (`@libraries/bytes`). | |
 | `utf8` | the limits, and the answer | whether bytes are UTF-8 |
 | `strings` | | a unit is a byte. A position inside of a character is none. |
 | `ieee` | the pair of words | the bits of a float |
 | `wide` | the pair of words | whole numbers of any size: a sign and a `List[UInt32]`, the lowest word first. Division is the one of Knuth (volume 2, 4.3.1, algorithm D). |
-| `format` | | numbers as text, with `runtime/number_text` |
+| `backend/format` | | numbers as text, with `runtime/numbers/number_text` |
 
 - **Offsets.** Inside of the finished command an offset counts bytes, and on Node units of UTF-16. The shared compiler converts what it gives to a caller ([part 1 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/01-source-to-signatures.md#2-base-and-source)), so both write the same lines and columns.
 - The finished command needs neither Node nor npm (principle 6 in part 13).

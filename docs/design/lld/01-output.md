@@ -4,6 +4,8 @@ From `Program` to the files that `mojo build` reads: `src/tree`, `src/printer`, 
 
 ## 1. Directory structure
 
+Each source folder holds at most 20 files. The same limit applies to tests, scripts and the native platform. Files have at most 600 lines. Functions have at most five explicit inputs and span at most 60 lines.
+
 This is the complete list. `test/structure.test.mjs` compares it with the disk in both directions. A planned file has the mark at the end of its line, and the commit that adds the file takes the mark away. A folder without files in this list can contain any.
 
     src/
@@ -34,37 +36,43 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         words.ts              reserved words, identifiers in backticks, quoting
         writer.ts             the growing text with its indentation
       runtime/                the complete package copied into each output
-        arm.mojo              the words and the loans of a union with a tag
-        block.mojo            a block with one owner, and the list of a release by steps
-        callback.mojo         the common end of a native callback
         catalog.ts            the list of all functions and types of the runtime
         fault.mojo            the error of the language
         files.ts              module names used by the catalog
-        count.mojo            the two counts of a block with several owners
-        object.mojo           objects whose type only a number says
-        inbox.mojo            what arrives from other threads, and the lock
-        list.mojo             what a list needs beside those of Mojo
-        frame.mojo            the frame of a body that waits, tasks and async sequences
-        loop.mojo             the loop of a thread
-        map.mojo              the map in the order of its keys
-        mutex.mojo            lock and guard
-        number.mojo           division, conversions, checked arithmetic
-        number_text.mojo      numbers as text, and back
-        pattern.mojo          `RegExp`, `Match` and their operations
-        pattern_create.mojo   `new RegExp`
-        pattern_matches.mojo  the sequence of `findAll`
-        pattern_search.mojo   the search of a pattern in a text
-        pattern_steps.mojo    from the text of a pattern to its steps
-        place.mojo            the functions that make a loan
-        poller.mojo           waiting for descriptors
-        pool.mojo             the threads for blocking work
-        position.mojo         places in a text
-        shared.mojo           `Shared` and `Weak`
-        slice.mojo            parts of a list
-        task.mojo             results from native code, tasks in a block
-        text.mojo             operations on texts
-        unicode.mojo          tables of Unicode 17.0
-        unknown.mojo          values of a library without a type
+        async/                tasks, suspension and threads
+          callback.mojo         the common end of a native callback
+          inbox.mojo            what arrives from other threads, and the lock
+          frame.mojo            the frame of a body that waits, tasks and async sequences
+          loop.mojo             the loop of a thread
+          poller.mojo           waiting for descriptors
+          pool.mojo             the threads for blocking work
+          task.mojo             results from native code, tasks in a block
+        collections/          lists, slices and maps
+          list.mojo             what a list needs beside those of Mojo
+          map.mojo              the map in the order of its keys
+          slice.mojo            parts of a list
+        numbers/              numbers and conversions
+          number.mojo           division, conversions, checked arithmetic
+          number_text.mojo      numbers as text, and back
+        sharing/              shared ownership and locking
+          block.mojo            a block with one owner, and the list of a release by steps
+          count.mojo            the two counts of a block with several owners
+          mutex.mojo            lock and guard
+          shared.mojo           `Shared` and `Weak`
+        text/                 text and patterns
+          pattern.mojo          `RegExp`, `Match` and their operations
+          pattern_create.mojo   `new RegExp`
+          pattern_matches.mojo  the sequence of `findAll`
+          pattern_search.mojo   the search of a pattern in a text
+          pattern_steps.mojo    from the text of a pattern to its steps
+          position.mojo         places in a text
+          text.mojo             operations on texts
+          unicode.mojo          tables of Unicode 17.0
+        storage/              addresses and representation
+          arm.mojo              the words and the loans of a union with a tag
+          object.mojo           objects whose type only a number says
+          place.mojo            the functions that make a loan
+          unknown.mojo          values of a library without a type
       layout/                 how values and loans are represented
         box.ts                types that contain themselves, and which arm of a union is in a block
         class.ts              the struct of a class or a record: fields, traits
@@ -94,72 +102,80 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         structs.ts            which classes, records and unions the output has, and in which file
         taken.ts              the names that are taken in several places
       emit/                   from operations to the tree
-        activation.ts         the frame of a body that waits, its step, and the function that makes it
-        apply.ts              calls of functions of the runtime
-        arm.ts                an owned value as an arm of a union
-        array.ts              arrays and lists from their elements
-        arrow.ts              the code of an arrow
         body.ts               one body, operation by operation
-        build.ts              classes, records, absence
-        call.ts               calls: inputs, conventions, results
-        closure.ts            function values and calls of them
-        compute.ts            arithmetic, comparisons and tests as an operation
-        constant.ts           constants in place and of a module
-        control.ts            branches and loops
-        ending.ts             how one value ends: a call of its release
-        dispatch.ts           the structs of function types and interfaces, with their branches
-        environment.ts        the struct of what an arrow has captured
-        hidden.ts             the step of a function type or of an interface
-        home.ts               what stores each slot: a variable, a `Space`, a `Keep`, a field
-        incoming.ts           the inputs of a function and their names
-        expression.ts         short names for making rows of the tree
-        field.ts              the fields of the frame of a body that waits
-        finalizer.ts          the ways through a finalizer, and how they go on behind it
-        flags.ts              owners that are there only on some ways
-        foreign.ts            the call of a function of a library, with its conversions
-        frame.ts              the state of one body: names, open expressions, statements
-        frames.ts             the module that steps and closes a frame by its number
-        guard.ts              the statements around the body of a `try` with a finalizer
-        handler.ts            the `try` around statements that release the same when they fail
-        jump.ts               ways out of an outer loop
-        level.ts              the blocks of the output, and the innermost one around two operations
-        library.ts            calls of a Mojo library with their conversions
-        link.ts               names from other modules, and the imports they need
-        list.ts               operations of lists and slices
-        literal.ts            objects that are written with all fields at once
-        map.ts                operations of maps and sets
-        mention.ts            where a body uses each slot
         module.ts             one output module
-        moved.ts              moves out of a place
-        number.ts             arithmetic, comparison, conversion and their checks
-        operand.ts            an operand at its use, or a name before
-        part.ts               a complete block with the value that it ends with
-        parts.ts              taking a record, an array or a list apart
-        pattern.ts            operations of patterns
-        place.ts              a place as an expression of Mojo
-        plan.ts               the releases of a body that do something, and which slot needs a flag
-        point.ts              the points where a body waits
-        release.ts            the lists of releases of a body
-        resume.ts             the way back to a point of suspension
         routine.ts            the function of a body
-        scope.ts              which releases belong to each way out
-        sequence.ts           the struct of `Sequence<T>` with its branches
-        shared.ts             `Shared`, `Weak`, `Atomic`, `Mutex`
-        source.ts             the body that is translated, with the answers about its slots
-        space.ts              slots whose owner Mojo cannot follow, and how they are declared
-        stepped.ts            the step that is written now, and the end of a part in it
-        step.ts               the steps of a release of any depth
-        store.ts              the variables before an operation, and the ones that Mojo cannot follow
-        struct.ts             the struct of a class or a record with its functions
-        suspend.ts            waits, items, and requests of a sequence
-        text.ts               texts from parts, operations on texts
-        transfer.ts           moves, copies, loans, stores
-        typing.ts             the type of Mojo for a value, a loan, an input and a function value
-        union.ts              tests of an arm, a value in a wider union
-        unknown.ts            operations of `Unknown`
-        variable.ts           where the variable of each slot is declared
-        variant.ts            the struct of a union with a tag
-        view.ts               interface values
+        adapters/             calling the runtime and native code
+          apply.ts              calls of functions of the runtime
+          hidden.ts             the step of a function type or of an interface
+          foreign.ts            the call of a function of a library, with its conversions
+          library.ts            calls of a Mojo library with their conversions
+        control/              control flow and suspension
+          control.ts            branches and loops
+          finalizer.ts          the ways through a finalizer, and how they go on behind it
+          jump.ts               ways out of an outer loop
+          part.ts               a complete block with the value that it ends with
+          resume.ts             the way back to a point of suspension
+          scope.ts              which releases belong to each way out
+          suspend.ts            waits, items, and requests of a sequence
+        frame/                the state of the writer for one body
+          expression.ts         short names for making rows of the tree
+          frame.ts              the state of one body: names, open expressions, statements
+          link.ts               names from other modules, and the imports they need
+          source.ts             the body that is translated, with the answers about its slots
+        operations/           operations of the checked body
+          build.ts              classes, records, absence
+          call.ts               calls: inputs, conventions, results
+          closure.ts            function values and calls of them
+          compute.ts            arithmetic, comparisons and tests as an operation
+          list.ts               operations of lists and slices
+          map.ts                operations of maps and sets
+          parts.ts              taking a record, an array or a list apart
+          transfer.ts           moves, copies, loans, stores
+        releases/             the release plan and its edges
+          ending.ts             how one value ends: a call of its release
+          flags.ts              owners that are there only on some ways
+          handler.ts            the `try` around statements that release the same when they fail
+          release.ts            the lists of releases of a body
+          stepped.ts            the step that is written now, and the end of a part in it
+          step.ts               the steps of a release of any depth
+        slots/                storage and liveness
+          home.ts               what stores each slot: a variable, a `Space`, a `Keep`, a field
+          incoming.ts           the inputs of a function and their names
+          field.ts              the fields of the frame of a body that waits
+          level.ts              the blocks of the output, and the innermost one around two operations
+          literal.ts            objects that are written with all fields at once
+          mention.ts            where a body uses each slot
+          moved.ts              moves out of a place
+          operand.ts            an operand at its use, or a name before
+          plan.ts               the releases of a body that do something, and which slot needs a flag
+          point.ts              the points where a body waits
+          space.ts              slots whose owner Mojo cannot follow, and how they are declared
+          store.ts              the variables before an operation, and the ones that Mojo cannot follow
+          variable.ts           where the variable of each slot is declared
+        values/               operations on values and places
+          arm.ts                an owned value as an arm of a union
+          array.ts              arrays and lists from their elements
+          constant.ts           constants in place and of a module
+          guard.ts              the statements around the body of a `try` with a finalizer
+          number.ts             arithmetic, comparison, conversion and their checks
+          pattern.ts            operations of patterns
+          place.ts              a place as an expression of Mojo
+          shared.ts             `Shared`, `Weak`, `Atomic`, `Mutex`
+          text.ts               texts from parts, operations on texts
+          union.ts              tests of an arm, a value in a wider union
+          unknown.ts            operations of `Unknown`
+          view.ts               interface values
+        types/                native types, function values and frames
+          activation.ts         the frame of a body that waits, its step, and the function that makes it
+          arrow.ts              the code of an arrow
+          dispatch.ts           the structs of function types and interfaces, with their branches
+          environment.ts        the struct of what an arrow has captured
+          frames.ts             the module that steps and closes a frame by its number
+          sequence.ts           the struct of `Sequence<T>` with its branches
+          struct.ts             the struct of a class or a record with its functions
+          typing.ts             the type of Mojo for a value, a loan, an input and a function value
+          variant.ts            the struct of a union with a tag
       project/                from modules to files
         emission.ts           the order of the steps, and the result
         files.ts              a generated file, a link to a folder
@@ -167,7 +183,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         options.ts            the options that `mojo build` has to get
         start.ts              `start.mojo`
     libraries/                reading Mojo packages, beside src
-      bytes.ts                an input of the compiler. `platform/bytes.ts` has the code for Mojo.
+      bytes.ts                an input of the compiler. `platform/backend/bytes.ts` has the code for Mojo.
       bytes.mjs               the same function on Node
       bytes.rules.json        the statements about it
       describe.ts             the answer to the shared compiler
@@ -189,12 +205,8 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
     compiler/
       target.d.ts             the declarations of what `src/index.ts` exports, for a caller in JavaScript
     platform/                 what the shared compiler leaves to the platform, for Mojo (part 7, section 6)
-      bytes.ts                an input of the compiler from the bytes of a file
       choice.ts               one of two values
       core.ts                 failures of the compiler itself
-      format.ts               numbers as text
-      format.mojo             its native file
-      format.rules.json       the statements about it
       ieee.ts                 the bits of a float
       ieee.mojo               its native file
       ieee.rules.json         the statements about it
@@ -210,6 +222,11 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       wide.mojo               its native file
       wide.rules.json         the statements about it
       words.ts                a hash of two words
+      backend/                the modules that implement declarations of this backend
+        bytes.ts                an input of the compiler from the bytes of a file
+        format.ts               numbers as text
+        format.mojo             its native file
+        format.rules.json       the statements about it
     scripts/                  building with the released compiler
       build.mjs               builds `dist`
       native-command.mjs      the finished command: its program and the files beside it
@@ -228,6 +245,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       target.ts               the class that implements `Target`
     test/
       architecture/
+        functions.mjs         function lengths and explicit inputs of Mojo
         rules.ts              the rules of sections 1 and 2 for the shared architecture test
       structure.test.mjs
       output.test.mjs         the text of small bodies
@@ -247,6 +265,13 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       cost/
         basics/               one group of functions, in Tsonic and by hand
         probes/               the programs of the measurements
+          storage/            ownership, loans and release
+          values/             value operations and constants
+          layout/             representation of classes and unions
+          build/              compilation and modules
+          functions/          function values, control and dispatch
+          tasks/              suspension and scheduling
+          libraries/          native libraries and callbacks
       platform/               the part of `node:` that the command uses, for `self.test.mjs`
       support/
         adapter.mjs           selects the exports and links the operations of shared tests
@@ -296,27 +321,27 @@ An answer that is the same for every backend is given by the shared compiler. No
 
 | Question | Answer in Program | Read by |
 | --- | --- | --- |
-| functions, closures, their inputs, results, slots | `instances`, `closure`, signatures | `emit/body`, `emit/source` |
+| functions, closures, their inputs, results, slots | `instances`, `closure`, signatures | `emit/body`, `emit/frame/source` |
 | operations and blocks, in their order | core, `written`, `Outline` | `emit` |
 | one number for each body and slot | `BodyList`, `SlotSpace` | `layout/loan` |
 | fields of a class or a record, arms of a union, elements | `classLayout`, `recordLayout`, types | `layout` |
 | which loans, functions and interface values a type contains; types that contain themselves in storage | `TypeContents` | `layout/loan`, `layout/box` |
-| whether a value can be copied | `copies` | `layout/release`, `emit/union` |
-| what a release does; whether it does something or can fail; which releases come back to their type | `cleanup`, `Releasing` | `layout/release`, `emit/release` |
-| when what is released | `exits`, `replaced`, `continuations`, `flags` | `emit/release`, `emit/flags`, `emit/finalizer` |
-| what can fail, and what ends | `fails`, `completes` | `emit/source`, `emit/body` |
-| which temporaries can be written at their use, and which operations are left out | `lateNesting`, `spares` | `emit/source` |
-| what lives across a suspension | `live` | `emit/home` |
+| whether a value can be copied | `copies` | `layout/release`, `emit/values/union` |
+| what a release does; whether it does something or can fail; which releases come back to their type | `cleanup`, `Releasing` | `layout/release`, `emit/releases/release` |
+| when what is released | `exits`, `replaced`, `continuations`, `flags` | `emit/releases/release`, `emit/releases/flags`, `emit/control/finalizer` |
+| what can fail, and what ends | `fails`, `completes` | `emit/frame/source`, `emit/body` |
+| which temporaries can be written at their use, and which operations are left out | `lateNesting`, `spares` | `emit/frame/source` |
+| what lives across a suspension | `live` | `emit/slots/home` |
 | from where a loan can come and what is done through it | `LoanFlow` | `layout/loan` |
-| functions behind an interface | `delivery`, `interfaceLayout` | `layout/view`, `emit/dispatch` |
+| functions behind an interface | `delivery`, `interfaceLayout` | `layout/view`, `emit/types/dispatch` |
 | whether an environment or an object stays in the function that makes it | `Stays` | `layout/environment` |
-| who reaches the start of a task, or a constant that the loop keeps | `Callers` | `emit/call` |
+| who reaches the start of a task, or a constant that the loop keeps | `Callers` | `emit/operations/call` |
 | whether an owner of a `Shared` can reach another thread | `SharedOwners` | `layout/thread` |
 | external operations | `externals` with ids | `selection/links` |
 | what an export needs | `Reach` | `selection/modules` |
 | the function that starts the program, the functions for callers outside | `main`, `entries` | `selection/exports`, `project/start` |
-| constants of a module and their names, every constant value | `moduleConstants`, `constants` | `selection/names`, `emit/constant` |
-| places in the source | `site`, `position` | `selection/links`, `selection/native`, `emit/link` |
+| constants of a module and their names, every constant value | `moduleConstants`, `constants` | `selection/names`, `emit/values/constant` |
+| places in the source | `site`, `position` | `selection/links`, `selection/native`, `emit/frame/link` |
 
 `Releasing`, `Stays`, `Frames`, `Callers` and `SharedOwners` are described in part 24 of the specification.
 
@@ -364,7 +389,7 @@ One `Tree` for each output module: rows that refer to each other by position, li
 
 ## 7. Runtime
 
-The command copies the entire runtime package as source into every output. A native file can import a module that no generated file names. Mojo reads the modules reached by imports, and the output keeps working when the command moves. A compiled package would depend on the exact compiler version. The catalog maps each name the emitter uses to its module. The modules themselves declare their imports.
+The package build collects the runtime sources by their module name across the subject folders. Two files with the same name fail the build. This preserves the single import path used by native libraries. The command copies the entire runtime package as source into every output. A native file can import a module that no generated file names. Mojo reads the modules reached by imports, and the output keeps working when the command moves. A compiled package would depend on the exact compiler version. The catalog maps each name the emitter uses to its module. The modules themselves declare their imports.
 
 | File | Owns | Needs |
 | --- | --- | --- |

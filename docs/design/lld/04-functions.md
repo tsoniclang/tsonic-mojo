@@ -7,25 +7,25 @@ How a verified body becomes a function of Mojo: `src/emit` without the bodies th
 | File | Owns | Excludes |
 | --- | --- | --- |
 | `emit/routine` | the function of a body: its inputs, its result, its error | the statements |
-| `emit/incoming` | the inputs of a function and their names | |
+| `emit/slots/incoming` | the inputs of a function and their names | |
 | `emit/body` | one body: its operations in their order, `Protect`, `Leave` | |
-| `emit/store` | the variables that stand before an operation, and those that Mojo cannot follow | which slots these are |
-| `emit/part` | a complete block with the value that it ends with | |
-| `emit/source` | the body and the answers about its slots: written at its use, only the name of a place, or a variable | |
-| `emit/level`, `emit/variable` | the blocks of the output, and the place where the variable of a slot is declared | |
-| `emit/frame` | names of slots, open expressions, statements written so far | |
-| `emit/typing` | the type of Mojo for a value, a loan, an input and a function value. JavaScript has no types, so `tsonic-js` has no such file. | |
-| `emit/operand` | an operand as an expression, and where a result goes | how a place is written |
-| `emit/compute`, `emit/number` | arithmetic, comparison, conversion, their checks | places |
-| `emit/call` | conventions of the inputs, the result | which function: `Program` |
-| `emit/arrow`, `emit/environment` | the code of an arrow, and the struct of what it has captured | |
-| `emit/closure`, `layout/environment` | environments and function values | the captures, which are in `Program` |
-| `emit/view`, `layout/view` | interface values and their tables | the functions in them |
-| `emit/control` | the text of branches and loops, and the ways out of loops that are not the innermost | releases |
-| `emit/parts` | `Unpack`, `UnpackList`, `Split` | |
+| `emit/slots/store` | the variables that stand before an operation, and those that Mojo cannot follow | which slots these are |
+| `emit/control/part` | a complete block with the value that it ends with | |
+| `emit/frame/source` | the body and the answers about its slots: written at its use, only the name of a place, or a variable | |
+| `emit/slots/level`, `emit/slots/variable` | the blocks of the output, and the place where the variable of a slot is declared | |
+| `emit/frame/frame` | names of slots, open expressions, statements written so far | |
+| `emit/types/typing` | the type of Mojo for a value, a loan, an input and a function value. JavaScript has no types, so `tsonic-js` has no such file. | |
+| `emit/slots/operand` | an operand as an expression, and where a result goes | how a place is written |
+| `emit/operations/compute`, `emit/values/number` | arithmetic, comparison, conversion, their checks | places |
+| `emit/operations/call` | conventions of the inputs, the result | which function: `Program` |
+| `emit/types/arrow`, `emit/types/environment` | the code of an arrow, and the struct of what it has captured | |
+| `emit/operations/closure`, `layout/environment` | environments and function values | the captures, which are in `Program` |
+| `emit/values/view`, `layout/view` | interface values and their tables | the functions in them |
+| `emit/control/control` | the text of branches and loops, and the ways out of loops that are not the innermost | releases |
+| `emit/operations/parts` | `Unpack`, `UnpackList`, `Split` | |
 | `layout/raising` | which operations and bodies can end with an error | |
-| `emit/pattern`, `runtime/pattern`, `pattern_matches`, `pattern_steps`, `pattern_search` | patterns | the grammar of a pattern |
-| `emit/module`, `emit/link` | what a module contains and imports | names, which the printer chooses |
+| `emit/values/pattern`, `runtime/text/pattern`, `pattern_matches`, `pattern_steps`, `pattern_search` | patterns | the grammar of a pattern |
+| `emit/module`, `emit/frame/link` | what a module contains and imports | names, which the printer chooses |
 
 `build`, `array`, `constant`, `union`, `list`, `map`, `text`, `shared`, `unknown` and `struct` are in [part 2](02-values.md#1-files), `transfer`, `place`, `release` and `flags` in [part 3](03-loans-and-releases.md#1-files), the files for bodies that wait in [part 5](05-tasks-and-threads.md#1-files), `library` in [part 6](06-libraries.md#1-files).
 
@@ -119,9 +119,9 @@ A value that was computed is safe, a place is not. A conversion that changes not
 - An operation that becomes a statement first gives a name to every open expression. A place, a loan of one and a constant stay open: the answer above says that they mean the same at their use, so a text is not copied for this.
 - An expression is at most 100 deep.
 
-Only `emit/source` asks this, once for each body. Whether an address, a copy or a block can be left out is decided separately, in `layout`.
+Only `emit/frame/source` asks this, once for each body. Whether an address, a copy or a block can be left out is decided separately, in `layout`.
 
-**Taking inputs.** A read that can wait and a transfer are different. In `Pair(owner, fail())`, the error of `fail` releases `owner` in its original place. A `take` inside the first argument would empty it too early. At the common reader of `Inputs`, if an operation takes an owner with a planned release or takes from a space and a later input still has work, `emit/body` first asks `emit/frame` to compute the open expressions in order. Reads already proved stable can stay open. The operation then takes its inputs. With no open work after a transfer the expression stays as it was. This applies to calls and construction, including containers and captures. An object written with named fields combines only consecutive field writes with no intervening computation.
+**Taking inputs.** A read that can wait and a transfer are different. In `Pair(owner, fail())`, the error of `fail` releases `owner` in its original place. A `take` inside the first argument would empty it too early. At the common reader of `Inputs`, if an operation takes an owner with a planned release or takes from a space and a later input still has work, `emit/body` first asks `emit/frame/frame` to compute the open expressions in order. Reads already proved stable can stay open. The operation then takes its inputs. With no open work after a transfer the expression stays as it was. This applies to calls and construction, including containers and captures. An object written with named fields combines only consecutive field writes with no intervening computation.
 
 **Slots.** A slot is one variable, declared where it is first written. If branches write it, it is declared before them without a value, and Mojo checks that every way fills it. A slot that nothing reads has no variable.
 
@@ -172,13 +172,13 @@ A number and a pointer: which function it is, and its environment. Each function
 - **Why a number.** Mojo 1.3.0 refuses a function whose address is needed to build the function itself, on any way through other functions (P31). A recursive function that makes a closure around a call of itself is such a circle. Direct calls in a circle are allowed, and the whole program is known when it is translated. The optimizer makes a table of jumps from many branches and can inline them. A call through a number took 2.7 ns with five branches, and one through an address 2.3 ns (P31).
 - `selection/callables` gives the numbers. In each function type they begin with 0 and belong to every `ClosureBuild` and every function of the program that is used as a value of this type. A declared function needs no adapter: its branch calls it with the inputs that it has. The branch of a function of a library has the conversions and the `try` of a direct call ([part 6](06-libraries.md#7-links-and-calls)), and its place in an error is the name of the function, because the value does not know who calls it.
 - If the shared compiler has followed a value to one function (`known` of a `ValueTarget`), the call is a direct one: `add_closure(known[add_captures[Read]](f.object), n)`. It raises only if this function can fail.
-- `emit/dispatch` writes the structs into the module `tsonic_types`. `call` has the loop as an input if `Reached.value` says so, and gives it to the branches whose function needs it. It can always raise, because the shared compiler treats each such call so.
+- `emit/types/dispatch` writes the structs into the module `tsonic_types`. `call` has the loop as an input if `Reached.value` says so, and gives it to the branches whose function needs it. It can always raise, because the shared compiler treats each such call so.
 - **A loan for reading** is the same two fields, copied as bits. The struct is `TrivialRegisterPassable` and the value and its loan have one type. The plan of releases says who ends it. `mut<F>` is a pointer to the variable, because another function can be stored there.
 - **Environment in the frame.** The enclosing activation owns the struct. Three things must hold: the closure does not outlive the function that makes it, no second environment of the same place is alive when it is made, and nothing in it has a planned release. The second fails in a loop that keeps its closures:
 
       for (const k of keys) list.add(move((): int32 => k));      // as many environments as rounds
 
-- For each such site `emit/closure` asks `Frame` for one empty `Keep` of the environment. In an ordinary function declare it at entry, outside all branches and loops. In a task, generator or async generator give the frame a field, even when the last use precedes the first suspension. A local of a branch or of a step ends too soon. No further lifetime analysis is needed.
+- For each such site `emit/operations/closure` asks `Frame` for one empty `Keep` of the environment. In an ordinary function declare it at entry, outside all branches and loops. In a task, generator or async generator give the frame a field, even when the last use precedes the first suspension. A local of a branch or of a step ends too soon. No further lifetime analysis is needed.
 - Evaluate the captures and fill the storage where the function value is made. Only then give `objectof` the place `storage.at()`. Check that the storage is the variable just declared at entry or the field just added to this frame. A later iteration can fill it again. The earlier function is dead and `Keep.fill` ends the previous automatic contents.
 - **Environment in a block** otherwise. It has one owner, and the plan says when it is released.
 - `Stays.inside` of `Program` answers the first two. "In a block" is always correct.
@@ -210,7 +210,7 @@ A number and a pointer: which class it is, and the object. Each interface that i
                 return area(known[Circle](self.object)[])
             return area_1(known[Square](self.object)[])
 
-- **A call** is a method for each function that the interface asks for, with a branch for each delivery to this interface and a direct call of the function of the class. The reasons are those of [section 6](#6-function-values). `emit/dispatch` writes them, and `release`. `Reached.requirement` says whether a method has the loop as an input.
+- **A call** is a method for each function that the interface asks for, with a branch for each delivery to this interface and a direct call of the function of the class. The reasons are those of [section 6](#6-function-values). `emit/types/dispatch` writes them, and `release`. `Reached.requirement` says whether a method has the loop as an input.
 - **An interface without a class** has no value. No signature with closed types exists for its functions. A call through it hands over its inputs one by one, an owner to `forget` and everything else to `handed`, and is then `noclass[T]()` of the runtime, which gives a result of the right type, can fail like every such call, and ends the program if it is ever reached. So the rules of [part 3](03-loans-and-releases.md#7-releases) hold for the inputs as in every call. A function type of which the output has no function keeps its `call`, which does the same.
 - **A call that never returns** has the result `Never`, also through a function value or an interface value. Mojo then knows that nothing follows it.
 - If the value owns its object, the object is in a block, and `release` ends object and block.
@@ -218,7 +218,7 @@ A number and a pointer: which class it is, and the object. Each interface that i
 
       function either(a: Tile): borrow<Shape | Dot, a> { return a; }
 
-- `mut<Shape>` is a pointer to the variable with the owned value, because another class can be stored there. The variable must already hold an interface. The shared compiler forbids converting a mutable loan of a concrete object. `emit/view` checks that neither the access nor the result of `InterfaceBuild` is mutable. It never takes the address of a temporary interface.
+- `mut<Shape>` is a pointer to the variable with the owned value, because another class can be stored there. The variable must already hold an interface. The shared compiler forbids converting a mutable loan of a concrete object. `emit/values/view` checks that neither the access nor the result of `InterfaceBuild` is mutable. It never takes the address of a temporary interface.
 - **From a slice.** A slice as `Indexed<T>` has no object that a pointer could name, because a loan of it is the view itself. If `delivery` has a slice for an interface type, the struct has a third field, the count, and `object` is the address of the first element. For every other class behind this interface the count is 0.
 - A branch gives the object the access of the receiver.
 - An interface as a bound of a type parameter needs none of this: the instance is closed and calls the function directly.
@@ -297,7 +297,7 @@ These cannot fail, except for `Split` and a `Bound` beside them. Each is one pas
 - **An error of a library.** A function of Mojo raises `Error` or a type of its own. The call is in a `try`, and the handler makes a `Failure` with the text that the error writes about itself at that moment. Both kinds ran (P16). If the type of the error cannot be written as a text, the text is the name of the type.
 - **What nobody caught** is in [part 5](05-tasks-and-threads.md#11-an-entry-that-waits).
 
-**Written `try`.** A `try` with a handler is `try` with `except`. The `finally` of Mojo is not used for a finalizer of the program: what the scopes around it release comes behind the finalizer and depends on the way that led there, a way out of the finalizer takes the place of the one that waits, and in a body that waits the finalizer can contain points. So each finalizer stands behind its `try` once, and the ways through it are kept in two variables (`emit/finalizer`):
+**Written `try`.** A `try` with a handler is `try` with `except`. The `finally` of Mojo is not used for a finalizer of the program: what the scopes around it release comes behind the finalizer and depends on the way that led there, a way out of the finalizer takes the place of the one that waits, and in a body that waits the finalizer can contain points. So each finalizer stands behind its `try` once, and the ways through it are kept in two variables (`emit/control/finalizer`):
 
     var way: UInt32 = 0
     var error: Optional[Failure] = None
@@ -319,7 +319,7 @@ These cannot fail, except for `Split` and a `Bound` beside them. Each is one pas
 - `return`, `break` and `continue` of the body first release the scopes inside of the `try`, then set `way` and leave the loop with one round, as they leave every inner loop. The value of a `return` waits in the slot of the result.
 - **An error of a release on such a way.** If a release inside of the `try` fails after a `return`, the scopes further out release what they release for this `return`, and then its result, which nobody gets.
 - **A way over a handler.** `try { return f(a); } catch { … }` releases `a` behind the `try`, because the error of this release does not belong to the handler. In Mojo everything inside of `try` belongs to its `except`. So if a release further out can fail, the `return` waits in `way` too, and the output has the form above without a finalizer (`Source.guards`). If no such release can fail, it stays inside of the `try`.
-- `continuations` of `Verified` names the ways that wait. Those with the same releases further out and the same target have one number. An error has a number only if not all errors release the same behind the finalizer.
+- `continuations` of `Verified` names the ways that wait. Those with the same releases further out and the same target have one number. Compare all possible errors and sequence closures before assigning numbers. If they release the same things behind the finalizer, emit that release sequence once without testing a number. Otherwise declare `way` and give each distinct nonempty release sequence a positive number, including the first one encountered. Zero then means no remaining releases.
 - Behind the finalizer each way goes on as if it began there: to the next finalizer around it, or to its target.
 - If the finalizer never ends, nothing is written behind it. What waited is released by the lists of the ways out of the finalizer.
 - **Slots.** Mojo does not know which value goes with which way. A slot that is declared outside of such a `try` and gets a value or gives it away inside is a `Space` if its release is planned, and else a `Keep`.
@@ -362,12 +362,12 @@ The instruction can be reached only through `__mlir_op`, which Mojo calls unstab
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| `runtime/pattern_steps` | from the text of a pattern and its flags to its table | whether the pattern is right |
-| `runtime/pattern_search` | one search from a place in a text | what is done with the match |
-| `runtime/pattern` | `RegExp`, `Match`, and the operations of part 19 | |
-| `runtime/pattern_matches` | the frame of `findAll` | |
-| `runtime/unicode` | the characters of each property, and the simple case folding, of Unicode 17.0 | |
-| `emit/pattern` | the calls, and the constants of the literals | |
+| `runtime/text/pattern_steps` | from the text of a pattern and its flags to its table | whether the pattern is right |
+| `runtime/text/pattern_search` | one search from a place in a text | what is done with the match |
+| `runtime/text/pattern` | `RegExp`, `Match`, and the operations of part 19 | |
+| `runtime/text/pattern_matches` | the frame of `findAll` | |
+| `runtime/text/unicode` | the characters of each property, and the simple case folding, of Unicode 17.0 | |
+| `emit/values/pattern` | the calls, and the constants of the literals | |
 
 **Steps.** A pattern becomes one table of `Int32`: four numbers at the front (the number of groups, the number of registers, the flags, the place of the names), then the steps, then the names of the groups. A step is a kind and its numbers, and every distance in it counts from its own place. So the steps of a part can be moved as they are, and a part around it is written after it.
 

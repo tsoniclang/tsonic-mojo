@@ -215,6 +215,21 @@ test("a native generic class keeps its parameters across modules, method argumen
     assert.equal(code, 0, errors);
 });
 
+test("a native generic class accepts an argument with its own documented trait", () => {
+    const at = placed("native-trait", "test/command/types", [], "src/box.mojo", text =>
+        text.replace("Movable & Deinitable", "Movable & Deinitable & ImplicitlyCopyable"));
+    writeFileSync(join(at, "src/main.ts"), `import { Box, Key } from "./box";
+export function main(): void {
+    const key = new Key(7);
+    let box = new Box<Key>();
+    box.push(copy(key));
+    if (box.read() !== key) throw new Error("handle changed");
+}
+`);
+    const { code, errors } = builtBy(at);
+    assert.equal(code, 0, errors);
+});
+
 for (const [what, path, change, message] of [
     ["missing trait", "box.mojo", text => text.replace("Movable & Deinitable", "Movable & Deinitable & Hashable"), /MOJO_LINK .*Hashable.*Camera/],
     ["planned release", "model.ts", text => text.replace("readonly n", "@drop end(this: mut<Camera>): void {}\n    readonly n"), /MOJO_LINK .*Camera.*planned release/],

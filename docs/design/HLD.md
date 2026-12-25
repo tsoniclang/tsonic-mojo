@@ -54,7 +54,7 @@ The [tests](lld/08-tests.md) are part 8.
 
 **Two compilers check the ownership.** The shared compiler proves the plan of releases. For a type with a planned release and no destructor Mojo checks the printed plan again: a forgotten release, a double release and a use after a move are errors of `mojo build` (P1). It cannot do so for an owner in a `Space` or a `Keep`, which Mojo does not follow, nor for an owner whose destructor is right and only has to run at the moment of the plan. There the facts of the shared compiler and the tests of the order of releases are the proof. Loans are different: with a wildcard origin Mojo does not check whether a loan outlives its source. The shared compiler has proved it. No pass checks it again: each rule that keeps the output to the proof has one owner in the code, listed in [part 3](lld/03-loans-and-releases.md#5-rules-for-loans).
 
-**The same structure as the other targets.** The reference for the folders and their names is [tsonic-js](https://github.com/tsoniclang/tsonic-js/tree/main/docs/design). Imports in `src` go to the same folder or an earlier one in the order `tree`, `runtime`, `printer`, `layout`, `selection`, `emit`, `project`. Execution starts with the selected entries and their reach. Mojo resolves links before layout because a native call may need the loop. Layout uses that fact to decide which callers also need it. Names follow layout. [Part 6, section 11](lld/06-libraries.md#11-functions-of-the-interface) gives the calls of the package.
+**The same structure as the other targets.** The emitter groups operations, values, slots, releases, control, frame state and adapters by their owners. The native definitions of types and frames have their own folder. The reference for the folders and their names is [tsonic-js](https://github.com/tsoniclang/tsonic-js/tree/main/docs/design). Imports in `src` go to the same folder or an earlier one in the order `tree`, `runtime`, `printer`, `layout`, `selection`, `emit`, `project`. Execution starts with the selected entries and their reach. Mojo resolves links before layout because a native call may need the loop. Layout uses that fact to decide which callers also need it. Names follow layout. [Part 6, section 11](lld/06-libraries.md#11-functions-of-the-interface) gives the calls of the package.
 
 When a file changes its owner, one representative operation is followed through all targets, for example a write that replaces a resource: its release list comes from the checked operation, layout says how the resource is stored, emit orders release and store, the printer only prints.
 
@@ -104,17 +104,17 @@ These differences are not reported by Mojo. Each has one owner here and tests of
 
 | Difference | What we do | Owner |
 | --- | --- | --- |
-| **Operands are read late.** In `a + bump(a)` the variable `a` is read after the call (P3). | An operand is written at its use only if `lateNesting` says that nothing changes it before. Otherwise it gets a name first. | `emit/source`, `emit/operand` |
+| **Operands are read late.** In `a + bump(a)` the variable `a` is read after the call (P3). | An operand is written at its use only if `lateNesting` says that nothing changes it before. Otherwise it gets a name first. | `emit/frame/source`, `emit/slots/operand` |
 | **`a * b + c` is rounded once** by default (P5). VALUES.md says that each operation rounds. | `--fp-mode contract=off`, and the output does not compile without our options | `project/options`, `project/start` |
 | **Memory can be freed while a loan is alive**, if its origin is untracked (P2). | Loans have the wildcard origin, which keeps every value alive while the loan is used. Untracked origins are allowed only inside the runtime and in closures for a library. | `layout/loan` |
 | **Loans with a wildcard are not checked**: neither overlap nor a move of the owner (P18). | the rules G1 to G7, each with one owner | [part 3](lld/03-loans-and-releases.md#5-rules-for-loans) |
 | **Small types are passed by value**, also where a pointer to the input is returned (P18). | A loan of a number is its value, and one of a union is a value too. An input of a type of a library is declared with `ref`. | `layout/loan` |
-| **`store` of an `Atomic` asks for access for change**, which the language does not (P29). | one function of the runtime, only for `Atomic` and `Mutex` | `runtime/place` |
-| **A closure does not keep alive what is behind a wildcard**, and a library function then reads destroyed memory (P25). Mojo warns. | the function value is used once more after the call | `emit/library` |
-| **Division rounds down**, `%` follows it, and a float that does not fit gives an arbitrary integer (P4). | functions in the runtime, checks in place | `emit/number` |
-| **Checks of containers go away** with the option `ASSERT=none` of the user (P20). | the checks of the language are our own | `emit/compute` |
+| **`store` of an `Atomic` asks for access for change**, which the language does not (P29). | one function of the runtime, only for `Atomic` and `Mutex` | `runtime/storage/place` |
+| **A closure does not keep alive what is behind a wildcard**, and a library function then reads destroyed memory (P25). Mojo warns. | the function value is used once more after the call | `emit/adapters/library` |
+| **Division rounds down**, `%` follows it, and a float that does not fit gives an arbitrary integer (P4). | functions in the runtime, checks in place | `emit/values/number` |
+| **Checks of containers go away** with the option `ASSERT=none` of the user (P20). | the checks of the language are our own | `emit/operations/compute` |
 | **Two versions of a package**: the first one is taken without a message (P16). | the program is refused | `selection/links` |
-| **There are no variables outside of functions.** | the loop is a hidden input, and constants are `comptime` or kept by the loop | `emit/call`, `emit/constant` |
+| **There are no variables outside of functions.** | the loop is a hidden input, and constants are `comptime` or kept by the loop | `emit/operations/call`, `emit/values/constant` |
 
 ## 5. Limits and refusals
 

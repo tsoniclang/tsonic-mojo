@@ -12,12 +12,12 @@ import { receiver } from "../tree/expression.js";
 import { type Parameter, Routine } from "../tree/routine.js";
 import { Outcome, type Type } from "../tree/type.js";
 import { Writer } from "./body.js";
-import { Frame, heldValue } from "./frame.js";
-import { Incoming, inputSlot } from "./incoming.js";
-import type { Link } from "./link.js";
-import { Plan } from "./plan.js";
-import { Source } from "./source.js";
-import { contentType } from "./typing.js";
+import { Frame, heldValue } from "./frame/frame.js";
+import { Incoming, inputSlot } from "./slots/incoming.js";
+import type { Link } from "./frame/link.js";
+import { Plan } from "./slots/plan.js";
+import { Source } from "./frame/source.js";
+import { contentType } from "./types/typing.js";
 
 // The type of the result, or null if there is none. `output` is the one in the source.
 function given(frame: mut<Frame>, source: Source, output: TypeId): Id<Type> | null {

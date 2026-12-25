@@ -58,6 +58,7 @@ export function linkFunction(options: MojoOptions, id: string, module: string, o
 export function linkValue(options: MojoOptions, conversion: "" | "Int" | "UInt" | "StringSpan"): void;
 export function linkCallback(options: MojoOptions, input: number, module: string, trait: string): void;
 export function linkNeeds(options: MojoOptions, raises: boolean, looped: boolean, state: string): void;
+export function linkTrait(options: MojoOptions, id: string, trait: string): void;
 export function linkBound(options: MojoOptions, id: string, position: number, trait: string): void;
 export function linkClass(options: MojoOptions, id: string, module: string, name: string): void;
 export function emitMojo(program: Program, options: MojoOptions): MojoEmission;
