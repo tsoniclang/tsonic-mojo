@@ -1,4 +1,5 @@
 import { is, type mut } from "@platform/core";
+import type { Program } from "@program/rows/program";
 import type { TypeId } from "@types/rows/type-rows";
 import { plainType } from "../layout/shape.js";
 import { runtimeTakefrom } from "../runtime/catalog.js";
@@ -16,19 +17,17 @@ export function followed(tree: Tree, value: ExpressionId): boolean {
 }
 
 // A type whose values Mojo copies like numbers, so that it knows no move of them.
-export function still(link: Link, type: TypeId): boolean {
-    return plainType(link.program, type) && !(link.names.functions.hasCallback(type.position) && link.layout.releasing.has(type));
-}
+export function still(program: Program, type: TypeId): boolean { return plainType(program, type); }
 
 // `x^`, or the value out of a place that Mojo does not follow. The moves of a few types are not written.
 export function movedOut(link: mut<Link>, type: TypeId, place: ExpressionId): ExpressionId {
-    if (still(link, type)) return place;
+    if (still(link.program, type)) return place;
     return followed(link.tree, place) ? take(link.tree, place) : runtimeCall(link, runtimeTakefrom, place);
 }
 
 // An open expression goes on to what takes it over. If it got a name on the way, this is the last use of it.
 export function onward(link: mut<Link>, type: TypeId, value: ExpressionId): ExpressionId {
     const row = link.tree.expressions.at(value);
-    if (still(link, type) || !is<Reference>(row)) return value;
+    if (still(link.program, type) || !is<Reference>(row)) return value;
     return link.tree.bindings.at(row.binding).wanted === null ? take(link.tree, value) : value;
 }

@@ -100,7 +100,7 @@ function given(frame: mut<Frame>, source: Source, operation: Call, map: TypeId, 
     const kept = frame.keep(found, type);
     const there = filled(frame.link, kept);
     const value = method0(frame.link.tree, kept, "unsafe_take");
-    return maybeValue(frame.link, element, to, there, value);
+    return maybeValue(frame, element, to, there, value);
 }
 
 // `putentry(m, k, v)`, or `putplanned` for values with a planned release.

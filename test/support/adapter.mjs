@@ -1,6 +1,7 @@
 // Shared calls use the actual runtime. This operation stays pending until the loop runs again.
 import * as api from "@tsonic/mojo";
 import { boundaryFiles, linkBoundary } from "./boundary.mjs";
+import { targetFiles } from "./target.mjs";
 import { runJoined } from "./join.mjs";
 
 export const turn = "turn#later";
@@ -20,3 +21,10 @@ export function emit(program, root, names) {
 }
 
 export const runAll = rows => runJoined(rows.map(({ name, output, calls }) => ({ name, ...output, calls })));
+
+const { compiler } = await import(new URL("../test/cases/current.mjs", import.meta.resolve("@tsonic/host/build")));
+
+export function engine() {
+    const current = compiler(api, emit);
+    return { ...current, prepare: project => current.prepare(targetFiles(project)) };
+}

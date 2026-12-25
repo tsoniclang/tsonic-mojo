@@ -5,7 +5,7 @@ import { type ImplicitlyCopyable, is, move, type uint32 } from "@platform/core";
 import { appendRow, createList, type List } from "@platform/list";
 import type { External } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
-import { kindArray, kindCallable, kindList, kindSlice, kindTask } from "@types/domains/domains";
+import { kindArray, kindCallable, kindList, kindSlice, kindTask, kindUnknown } from "@types/domains/domains";
 import type { TypeId } from "@types/rows/type-rows";
 import { foreign } from "../layout/release.js";
 import { typeName } from "../layout/shape.js";
@@ -19,8 +19,10 @@ export class ExternalInput implements ImplicitlyCopyable {
     readonly type: string;
 
     readonly callback: boolean;
+    readonly listOfCallbacks: boolean;
 
-    constructor(convention: string, type: string, callback: boolean) {
+    constructor(convention: string, type: string, callback: boolean, listOfCallbacks: boolean) {
+        this.listOfCallbacks = listOfCallbacks;
         this.callback = callback;
         this.convention = convention;
         this.type = type;
@@ -56,19 +58,22 @@ export class ExternalSite {
             const input = program.rows.inputs.at(program.rows.pool.at(signature.inputs, position));
             if (input.content.mutable() && program.types.kind(input.type).same(kindSlice)) {
                 const item = nativeType(program, program.types.argument(input.type, 0));
-                appendRow(this.inputs, new ExternalInput("imm", around("MutSpan", item), false));
+                appendRow(this.inputs, new ExternalInput("imm", around("MutSpan", item), false, false));
                 continue;
             }
             const owned = input.content.owned();
             const convention = owned ? "var" : input.content.mutable() ? "mut" : "imm";
             if (program.types.kind(input.type).same(kindCallable)) {
-                const available = !input.content.mutable() && nativeCallback(program, input.type);
-                appendRow(this.inputs, new ExternalInput(convention, available ? "Callback" : "", true));
+                const available = nativeCallback(program, input.type);
+                appendRow(this.inputs, new ExternalInput(owned ? "var" : "imm", available ? "Callback" : "", true, false));
                 continue;
             }
-            appendRow(this.inputs, new ExternalInput(convention, owned || lent(program, input.type) ? nativeType(program, input.type) : "", false));
+            const callbacks = program.types.kind(input.type).same(kindList) && program.types.kind(program.types.argument(input.type, 0)).same(kindCallable);
+            const text = owned || lent(program, input.type) ? signatureType(program, external, input.type) : "";
+            appendRow(this.inputs, new ExternalInput(convention, text, false, callbacks));
         }
-        this.result = new ExternalInput(signature.content.owned() ? "" : "ref", nativeType(program, signature.result), false);
+        const callback = program.types.kind(signature.result).same(kindCallable);
+        this.result = new ExternalInput(signature.content.owned() ? "" : "ref", signatureType(program, external, signature.result), callback, false);
     }
 }
 
@@ -81,6 +86,7 @@ export class ExternalType implements ImplicitlyCopyable {
     readonly name: string;
     // How many type arguments it has.
     readonly parameters: uint32;
+    readonly identity: boolean;
 
     constructor(program: Program, id: string, layout: ClassLayout) {
         const site = program.site(layout.origin);
@@ -91,6 +97,7 @@ export class ExternalType implements ImplicitlyCopyable {
         this.start = site.start;
         this.name = layout.name;
         this.parameters = program.types.argumentCount(layout.type);
+        this.identity = layout.form.compares;
     }
 }
 
@@ -110,14 +117,49 @@ function lent(program: Program, type: TypeId): boolean { return onlyArm(program,
 
 function around(name: string, inside: string): string { return inside === "" ? "" : concat(concat(concat(name, "["), inside), "]"); }
 
+// A native generic can refer to its own arguments even when their concrete types belong to this program.
+// The same symbol at two positions means the very same argument. It is never a name of the generated output.
+function argumentName(program: Program, type: TypeId): string {
+    const known = nativeType(program, type);
+    return known === "" ? concat("Argument", decimal(type.position)) : known;
+}
+
+function signatureType(program: Program, external: External, type: TypeId): string {
+    const owner = external.application.owner;
+    if (owner !== null) {
+        for (let i: uint32 = 0; i < program.types.argumentCount(owner); i += 1) {
+            if (type.same(program.types.argument(owner, i))) return argumentName(program, type);
+        }
+    }
+    const actuals = external.application.actuals;
+    for (let i: uint32 = 0; i < actuals.count; i += 1) {
+        if (type.same(program.rows.pool.at(actuals, i))) return argumentName(program, type);
+    }
+    const arm = onlyArm(program, type);
+    if (arm !== null) return around("Optional", signatureType(program, external, arm));
+    return nativeType(program, type);
+}
+
+function nativeClass(program: Program, type: TypeId, name: string): string {
+    const count = program.types.argumentCount(type);
+    if (count === 0) return name;
+    let text = concat(name, "[");
+    for (let i: uint32 = 0; i < count; i += 1) {
+        if (i !== 0) text = concat(text, ", ");
+        text = concat(text, argumentName(program, program.types.argument(type, i)));
+    }
+    return concat(text, "]");
+}
+
 // `List[Optional[Int32]]`, or an empty text for a type that only the output has.
 function nativeType(program: Program, type: TypeId): string {
     const kind = program.types.kind(type);
     const name = typeName(program, type);
+    if (kind.same(kindUnknown)) return "Unknown";
     if (name !== null) return is<RuntimeName>(name) ? "" : name.name;
     if (foreign(program, type)) {
         const layout = program.rows.classLayout(type);
-        return layout === null ? "" : layout.name;
+        return layout === null ? "" : nativeClass(program, type, layout.name);
     }
     const arm = onlyArm(program, type);
     if (arm !== null) return around("Optional", nativeType(program, arm));

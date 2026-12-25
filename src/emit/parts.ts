@@ -45,7 +45,7 @@ function fields(frame: mut<Frame>, source: Source, variables: Variables, operati
     for (let position: uint32 = 0; position < operation.parts.count; position += 1) {
         const slot = source.code.body.rows.pool.at(operation.parts, position);
         const spot = field(frame.link, source, new Spot(object, type, ownedPassing), position);
-        const moves = spot.content.owned() && !still(frame.link, spot.type);
+        const moves = spot.content.owned() && !still(source.program, spot.type);
         if (moves) empties = true;
         const part = moves ? runtimeCall(frame.link, runtimeTakefrom, spot.value) : spot.value;
         give(frame, source, variables, slot, new Result(part, false));
@@ -89,7 +89,7 @@ class Elements implements ImplicitlyCopyable {
         if (!this.grows) return item;
         const count = counted(frame.link, this.object);
         const there = binary(frame.link.tree, operatorGreater, count, index);
-        return maybeValue(frame.link, this.element, to, there, item);
+        return maybeValue(frame, this.element, to, there, item);
     }
 
     // The object is empty now. Elements that are numbers are still in their places, and Mojo ends the object by itself.

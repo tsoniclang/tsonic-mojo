@@ -90,14 +90,13 @@ test("only the owners of loans make them, and no output casts one", async () => 
     assert.doesNotMatch(await readFile("src/tree/intrinsic.ts", "utf8"), /cast|Untracked/);
 });
 
-test("the catalog names what each file of the runtime needs", async () => {
-    const catalog = await readFile("src/runtime/catalog.ts", "utf8"), folder = "dist/mojo/tsonic_runtime/";
-    const files = new Map([...catalog.matchAll(/^const (\w+) = new RuntimeFile\("(\w+)"\);$/gm)].map(([, key, name]) => [name, key]));
-    const stated = new Map([...catalog.matchAll(/^    if \(file\.same\((\w+)\)\) return "([^"]*)";$/gm)].map(([, key, needs]) => [key, needs]));
-    for (const [name, key] of files) {
-        const found = new Set([name]);
-        for (const one of found) for (const [, other] of (await readFile(`${folder}${one}.mojo`, "utf8")).matchAll(/^\s*from \.(\w+) import/gm)) found.add(other);
-        found.delete(name);
-        assert.equal(stated.get(key) ?? "", [...found].sort().join(" "), name);
+test("the installed runtime contains every module imported by the catalog and runtime", async () => {
+    const folder = "dist/mojo/tsonic_runtime";
+    const names = new Set((await filesOf(folder)).map(path => path.slice(folder.length + 1)));
+    const modules = await readFile("src/runtime/files.ts", "utf8");
+    for (const [, name] of modules.matchAll(/"tsonic_runtime\.(\w+)"/g)) assert.ok(names.has(name + ".mojo"), name);
+    for (const file of names) {
+        const text = await readFile(folder + "/" + file, "utf8");
+        for (const [, name] of text.matchAll(/^\s*from \.(\w+) import/gm)) assert.ok(names.has(name + ".mojo"), file + " imports " + name);
     }
 });

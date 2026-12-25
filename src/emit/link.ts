@@ -12,8 +12,7 @@ import type { ModuleId } from "@source/project";
 import type { TypeId } from "@types/rows/type-rows";
 import type { Layout } from "../layout/layout.js";
 import { concat, decimal } from "../platform/format.js";
-import type { RuntimeFile, RuntimeName } from "../runtime/catalog.js";
-import { type RuntimeFiles, runtimeModule } from "../runtime/files.js";
+import type { RuntimeName } from "../runtime/catalog.js";
 import type { OutputNames } from "../selection/names.js";
 import { typesModule } from "../selection/structs.js";
 import { Binding } from "../tree/binding.js";
@@ -52,7 +51,6 @@ export class Link {
     private items: List<Item>;
     private runtimeNames: TextIndex;
     private runtimeBindings: IdList<Binding>;
-    private runtimeFiles: List<RuntimeFile>;
     // By row: one more than its binding, or zero.
     private instances: Uint32Vector;
     private constants: Uint32Vector;
@@ -84,7 +82,6 @@ export class Link {
         this.items = createList<Item>();
         this.runtimeNames = new TextIndex(0xffff_fff0);
         this.runtimeBindings = new IdList<Binding>();
-        this.runtimeFiles = createList<RuntimeFile>();
         this.instances = zeros(program.rows.instances.count());
         this.constants = zeros(program.rows.moduleConstants.count());
         this.texts = new Uint32Vector(0xffff_ffff);
@@ -108,17 +105,13 @@ export class Link {
         return binding;
     }
 
-    // A native import also needs its runtime dependencies even if the output never names them.
-    needs(this: mut<Link>, target: RuntimeName): void { appendRow(this.runtimeFiles, target.file); }
-
     // A function, a type or a constant of the runtime.
     runtime(this: mut<Link>, needed: RuntimeName): Id<Binding> {
         const position = this.runtimeNames.intern(needed.name);
         if (position === null) throw new Error("Too many names of the runtime");
         if (position < this.runtimeBindings.count()) return this.runtimeBindings.at(position);
-        const binding = this.use(runtimeModule(needed.file), needed.name, needed.name);
+        const binding = this.use(needed.module, needed.name, needed.name);
         this.runtimeBindings.append(binding);
-        this.needs(needed);
         return binding;
     }
 
@@ -298,8 +291,7 @@ export class Link {
     }
 
     // The whole module: imports first, then everything else in the order in which it was added.
-    finish(this: mut<Link>, files: mut<RuntimeFiles>): void {
-        for (let position: uint32 = 0; position < rowCount(this.runtimeFiles); position += 1) files.use(rowAt(this.runtimeFiles, position));
+    finish(this: mut<Link>): void {
         for (let position: uint32 = 0; position < rowCount(this.imports); position += 1) {
             const row = rowAt(this.imports, position);
             this.tree.items.add(row);

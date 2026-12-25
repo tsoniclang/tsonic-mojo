@@ -10,7 +10,8 @@ The tests run after a piece of work is written, not after each change.
 | a folder with the name of the group | its programs, expected results, packages | |
 | `architecture/rules.ts` | the order of the folders and the reading of the list in [part 1](01-output.md#1-directory-structure) | the disk |
 | `support/adapter` | entries of a checked program and links of the shared tests | expected results |
-| `support/boundary` | native operations used by shared cases and their links | declarations, outcomes and user libraries |
+| `support/boundary` | native operations used by shared cases and their links | outcomes and user libraries |
+| `support/target` | a Tsonic target file for a boundary operation that uses a program type or returns a function | calls, outcomes, case names |
 | `support/build` | `mojo build` with the limits of section 7 | |
 | `support/program` | compiles the sources of a folder and writes the output | `mojo build` |
 | `support/natives` | the functions of the native files in `programs`, as the reader of descriptions gives them | the reader |
@@ -51,6 +52,8 @@ The tests run after a piece of work is written, not after each change.
 - Many cases are joined into one program, because each build takes 3 s before it compiles anything (P13). Each case has its own folder of modules in it. Records and unions of each case are in a module of that folder.
 - Both programs are built with the options of [part 1](01-output.md#9-files-of-a-build), which `support/build` has for every test.
 - **No list of exceptions.** A refusal, a failure of `mojo build` and a wrong result always fail.
+- **Native callback isolation.** Use one function type inside a class, a union, a list, a record and a capture beside a native call with that signature. The aggregate representation remains the same. A retained native owner must be consumed even on failure.
+- **The boundary module.** Select its target file before the ordinary check of a project. Keep the public names, callers, calls and expectations of the shared suite. The Tsonic bodies in `boundary.mojo.ts` implement the operations whose declared shapes only the program can name. They link the same native operations for observed effects. The remaining operations use native links directly, including operations on handles, methods, state, generic classes and callback inputs.
 - **A pending task.** The [shared adapter contract](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#the-adapter-of-a-target) gives the declaration of `later`. The adapter links it to a native function taking the current loop and returning `loop.sleep(0)` as a `Pending[NoneType]`. Completion requires a later turn. No order is assumed between independent waits. Every test uses the shipped runtime unchanged.
 - **Native calls.** `support/boundary` links each used declaration of the shared boundary module. Its native file declares a trait for the integer callback, just as a package would. A read invokes the function directly. A kept function runs in a zero-delay handler that gives its result to the waiting caller and ends the function on both exits. Use the generated type of a transaction. The two overloads, receiver, constructor and method all use ordinary links.
 - **State between calls.** The calls of a case using the boundary module share one loop. Its state records numbers in order. `notes` moves the list out and leaves an empty one. `drain` takes the same list and adds its numbers. Compare all results and check the heap after the last call releases the loop. Other cases keep the per-call heap check. Print fixed arrays in the same order and format as lists.

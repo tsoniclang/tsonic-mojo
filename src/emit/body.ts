@@ -40,7 +40,7 @@ import type { PointRange } from "./point.js";
 import { Resume } from "./resume.js";
 import { Scopes } from "./scope.js";
 import type { Source } from "./source.js";
-import { caught, Declarations, house } from "./store.js";
+import { caught, finishObject, Declarations, house } from "./store.js";
 import { answer, ask, conclude, headPart, item, leaveClosed, receive, wait } from "./suspend.js";
 import { replace, transfer } from "./transfer.js";
 import type { Variables } from "./variable.js";
@@ -158,6 +158,12 @@ export class Writer {
         }
         if (is<Advance>(operation)) return this.advance(id, operation);
         this.scopes.before(this.frame, id);
+        // A read of never ends after the checks. Keep the effects of the inputs, without reading an impossible value.
+        if (is<Transfer | Compute>(operation) && !this.source.completes(id)) {
+            this.frame.flush();
+            this.take(operation);
+            return this.unreached();
+        }
         const fields = this.plan.literals.fields(id);
         if (fields === null) this.take(operation);
         else this.frame.take(fields);
@@ -566,6 +572,7 @@ export class Writer {
             return;
         }
         if (result === null || this.source.object !== null) {
+            finishObject(this.frame, this.source);
             // At the end of the function nothing has to be written.
             const root = this.source.code.body.root;
             const end = this.source.code.body.rows.operation(root, root.count - 1).same(id);

@@ -2,6 +2,7 @@
 import * as api from "@tsonic/mojo";
 import { linkTurn, turn } from "./adapter.mjs";
 import { linkBoundary, boundaryFiles } from "./boundary.mjs";
+import { targetFiles } from "./target.mjs";
 import { withoutEntry } from "./entries.mjs";
 
 const load = name => import(new URL("../test/cases/" + name, import.meta.resolve("@tsonic/host/build")));
@@ -41,7 +42,7 @@ function checkEntries(program, { name, accepted }) {
 // The projects of an accepted case. A target refuses two functions with one name in one output, so the second one has an output of
 // its own.
 export function projectsOf(content) {
-    const result = api.checkSource(build(api, projectOf(content))), { program } = result;
+    const result = api.checkSource(build(api, targetFiles(projectOf(content)))), { program } = result;
     if (program === null) throw new Error("The case is refused: " + JSON.stringify(outcomeOf(api, result).refused.map(row => [row.code, row.reason])));
     const rounds = [], seen = new Map();
     api.programEntries(program).forEach(({ name }, position) => {

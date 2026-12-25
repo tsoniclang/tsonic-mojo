@@ -8,21 +8,22 @@ import { rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import { kindNever, kindSlice, kindVoid } from "@types/domains/domains";
 import type { PassingMode, TypeId } from "@types/rows/type-rows";
-import { still } from "./moved.js";
+import { plainType } from "../layout/shape.js";
+import type { Edge } from "../selection/links.js";
 import { memberName, releaseName } from "../layout/view.js";
 import { concat } from "../platform/format.js";
-import { runtimeCallback, runtimeFailure, runtimeKnown, runtimeKnownview, runtimeNoobject, runtimeTakeobject, runtimeUnreached } from "../runtime/catalog.js";
+import { runtimeFailure, runtimeKnown, runtimeKnownview, runtimeNoobject, runtimeTakeobject, runtimeUnreached } from "../runtime/catalog.js";
 import type { Callable } from "../selection/callables.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, receiver } from "../tree/expression.js";
 import { intrinsicNever, intrinsicNoneType, intrinsicUInt32 } from "../tree/intrinsic.js";
-import { copyBits, copyNever, Method, StructField, type StructForm, StructItem } from "../tree/item.js";
+import { copyBits, copyNever, Method, StructField, StructEnd, StructForm, StructItem } from "../tree/item.js";
 import { operatorEqual } from "../tree/operator.js";
 import { Parameter, Routine } from "../tree/routine.js";
 import { Evaluate, If, Return, type Statement } from "../tree/statement.js";
 import { type Convention, conventionEnd, conventionRead, Outcome, type Type } from "../tree/type.js";
 import { applied, applied2 } from "./apply.js";
-import { ending, released, structForm } from "./ending.js";
+import { endField, ending, Endings, structForm } from "./ending.js";
 import { endObject, environmentType, objectName } from "./environment.js";
 import { binary, type ExpressionId, integer, invoke, invoke0, invoke2, invoke3, load, member, reference, take, text,
     typeValue } from "./expression.js";
@@ -84,7 +85,7 @@ class Dispatch {
         const form = inputForm(this.link, type, content);
         this.parameters.append(this.link.tree.parameters.add(new Parameter(form.convention, binding, form.type)));
         this.names.append(binding);
-        this.owned.append(content.owned() && !still(this.link, type) ? 1 : 0);
+        this.owned.append(content.owned() && !plainType(this.link.program, type) ? 1 : 0);
     }
 
     // The inputs of the function, for one that takes this many of them.
@@ -327,41 +328,46 @@ function callbackMethod(link: mut<Link>, type: TypeId): Method {
     let inputs = new IdList<Expression>();
     giveLoop(dispatch, inputs, dispatch.link.layout.valueLooped(type));
     dispatch.passes(inputs, count);
-    const callee = dispatch.part("call");
+    const fn = dispatch.part("f");
+    const callee = member(dispatch.link.tree, fn, "call");
     const value = invoke(dispatch.link.tree, callee, inputs);
     dispatch.forward(value, gives);
     return dispatch.finish("invoke", conventionRead, result, true);
 }
 
-function callbackEnd(link: mut<Link>, type: TypeId): Method {
-    let dispatch = new Dispatch(link);
-    dispatch.takesLoop();
-    if (dispatch.link.layout.releasing.has(type)) {
-        const self = dispatch.link.tree.expressions.add(receiver);
-        const owner = take(dispatch.link.tree, self);
-        const loop = dispatch.loop;
-        const value = released(dispatch.link, type, owner, loop);
-        dispatch.forward(value, givesNothing);
-    }
-    return dispatch.finish("end", conventionEnd, null, true);
+function callbackEnd(link: mut<Link>, type: TypeId, owns: boolean): Method {
+    let inputs = new IdList<Parameter>();
+    const loop = loopParameter(link, inputs);
+    let endings = new Endings();
+    if (owns && link.layout.releasing.has(type)) endField(link, endings, "f", type, loop);
+    const statements = endings.finish(link);
+    const body = link.tree.block(statements);
+    const parameters = link.tree.parameters.run(inputs);
+    const failure = link.runtimeType(runtimeFailure);
+    return new Method("end", conventionEnd, null, new Routine(parameters, new Outcome(null, failure), body, false));
 }
 
-function dispatchForm(link: mut<Link>, type: TypeId, methods: mut<IdList<Method>>): StructForm {
-    if (!link.names.functions.hasCallback(type.position)) return structForm(link, type, copyBits, null);
-    const bounds = link.names.functions.bounds(type.position);
+// Only the argument of a native call carries the trait and the obligation to end it.
+function writeEdge(link: mut<Link>, type: TypeId, edge: Edge): void {
+    const binding = link.common(edge.name);
     let traits = new IdList<Binding>();
-    link.needs(runtimeCallback);
-    for (let i: uint32 = 0; i < rowCount(bounds); i += 1) {
-        const trait = rowAt(bounds, i);
-        traits.append(link.library(trait.module, trait.name));
-    }
-    const invoke = callbackMethod(link, type);
-    methods.append(link.tree.methods.add(invoke));
-    const end = callbackEnd(link, type);
-    methods.append(link.tree.methods.add(end));
-    const copies = link.layout.releasing.has(type) ? copyNever : copyBits;
+    traits.append(link.library(edge.trait.module, edge.trait.name));
     const run = link.tree.bindings.run(traits);
-    return structForm(link, type, copies, run);
+    const end = edge.owned ? new StructEnd(null, null) : null;
+    const form = new StructForm(true, false, copyNever, end, run);
+    let fields = new IdList<StructField>();
+    link.inside = true;
+    const value = valueType(link, type);
+    link.inside = false;
+    fields.append(link.tree.fields.add(new StructField("f", value)));
+    let methods = new IdList<Method>();
+    const call = callbackMethod(link, type);
+    methods.append(link.tree.methods.add(call));
+    const finish = callbackEnd(link, type, edge.owned);
+    methods.append(link.tree.methods.add(finish));
+    const all = link.tree.fields.run(fields);
+    const functions = link.tree.methods.run(methods);
+    link.item(new StructItem(binding, form, all, functions));
 }
 
 // The struct of a function type or of an interface: a number that says which function or class it is, and its object.
@@ -393,10 +399,14 @@ export function writeDispatch(link: mut<Link>, type: TypeId): void {
         const method = releasing(link, type);
         methods.append(link.tree.methods.add(method));
     }
-    const form = dispatchForm(link, type, methods);
+    const form = structForm(link, type, copyBits, null);
     const all = link.tree.fields.run(fields);
     const functions = link.tree.methods.run(methods);
     link.item(new StructItem(binding, form, all, functions));
+    for (let i: uint32 = 0; i < rowCount(link.names.functions.edges); i += 1) {
+        const edge = link.names.functions.edge(i);
+        if (edge.type === type.position) writeEdge(link, type, edge);
+    }
 }
 
 // Function_3(1, object): the value of a function type or of an interface. If a slice can be behind it, a count follows.

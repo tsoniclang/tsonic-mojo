@@ -31,6 +31,8 @@ How a verified body becomes a function of Mojo: `src/emit` without the bodies th
 
 ## 2. Operations
 
+An array literal gets its type from the place that receives it. When its result is discarded, a typed variable supplies that context and the elements still run in order.
+
 Every operation of core has a row. An operation without a rule here is an internal error and never left out.
 
 | Operation | Output | File | Section |
@@ -171,7 +173,7 @@ A number and a pointer: which function it is, and its environment. Each function
 - `selection/callables` gives the numbers. In each function type they begin with 0 and belong to every `ClosureBuild` and every function of the program that is used as a value of this type. A declared function needs no adapter: its branch calls it with the inputs that it has. The branch of a function of a library has the conversions and the `try` of a direct call ([part 6](06-libraries.md#7-links-and-calls)), and its place in an error is the name of the function, because the value does not know who calls it.
 - If the shared compiler has followed a value to one function (`known` of a `ValueTarget`), the call is a direct one: `add_closure(known[add_captures[Read]](f.object), n)`. It raises only if this function can fail.
 - `emit/dispatch` writes the structs into the module `tsonic_types`. `call` has the loop as an input if `Reached.value` says so, and gives it to the branches whose function needs it. It can always raise, because the shared compiler treats each such call so.
-- **A loan for reading** is the same two fields, copied as bits. Ordinarily the struct is `TrivialRegisterPassable` and the value and its loan have one type. For a native callback with planned release, Mojo requires an explicit move of the owner and a read of the original for a loan. `TrivialRegisterPassable` requires `Deinitable` (P33), so omit that trait on this type. The plan of releases says who ends it. `mut<F>` is a pointer to the variable, because another function can be stored there.
+- **A loan for reading** is the same two fields, copied as bits. The struct is `TrivialRegisterPassable` and the value and its loan have one type. The plan of releases says who ends it. `mut<F>` is a pointer to the variable, because another function can be stored there.
 - **Environment in the frame.** The enclosing activation owns the struct. Three things must hold: the closure does not outlive the function that makes it, no second environment of the same place is alive when it is made, and nothing in it has a planned release. The second fails in a loop that keeps its closures:
 
       for (const k of keys) list.add(move((): int32 => k));      // as many environments as rounds
@@ -189,10 +191,10 @@ By hand one would write a parameter `[F: def(Int32) -> Int32]`, which costs noth
 
 Closures of Mojo are not used for this. Their type is different for each closure, so they cannot be stored in one field, and they do not keep a value alive behind a wildcard.
 
-**Function inputs of native files (P33).** Only a function type used at such an input implements the corresponding native traits. Import the traits in the module of the type. They depend on the runtime and their own native declarations. They need no import from the output. Two types can implement one trait and a type can implement several traits with the same signature.
+**Function inputs of native files (P33).** A call to such a file constructs `Edge_3(f)` at the argument. Emit one struct per combination of the function type, native trait and ownership. Its only field holds the ordinary function representation. The module of function types imports the trait, which depends on the runtime and native declarations alone. The function type itself has no native traits and never changes when a use is added. A loan wraps the same two fields for reading for the duration of the call. The native function cannot consume the borrowed argument, including when the callback changes its captures.
 
 - `invoke(self, mut loop: Loop, …) raises Failure` takes the declared inputs after the loop. It calls the ordinary `call` method with exactly the inputs that method takes, including the loop only when required. A failure leaves through the same typed error. There is no change to calls made by the program itself.
-- `end(deinit self, mut loop: Loop) raises Failure` consumes the function. With a planned release it calls that release once with its ordinary arguments. The type stays `not Deinitable`, so an owner must end it or transfer it on every exit. With no planned release the method needs no operation.
+- `end(deinit self, mut loop: Loop) raises Failure` consumes the function. With a planned release it calls that release once with its ordinary arguments. The wrapper for an owner is `not Deinitable`, so native code must end it or transfer it on every exit. With no planned release the method needs no operation.
 - P33 measures the trait call against a direct call, and checks the import, the move-only type and the bound in the document of the native module.
 
 ## 7. Interface values

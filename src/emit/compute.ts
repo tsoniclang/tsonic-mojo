@@ -1,6 +1,7 @@
-import type { Id } from "@base/identity/id";
+import { Id } from "@base/identity/id";
 import { Arithmetic, Bound, Compare, type Compute, Convert, Find, Not, OpenCompute, Test, Unary } from "@core/operations/compute";
 import type { OperationId } from "@core/operations/operation";
+import type { Constant } from "@core/storage/constant";
 import type { SlotId } from "@core/storage/slot";
 import { NumericDomain } from "@names/declarations/standard";
 import { Error, is, type mut } from "@platform/core";
@@ -8,7 +9,7 @@ import { compareIdentity, compareText, NumericOperation, PlainSubject, positions
 import { runtimeCompareplaces, runtimeSameobject, runtimeSameplace } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
-import { type BinaryOperator, operatorEqual, operatorNotEqual } from "../tree/operator.js";
+import { type BinaryOperator, operatorEqual, operatorIs, operatorIsNot, operatorNotEqual } from "../tree/operator.js";
 import { runtimeCall2, runtimeCall3 } from "./apply.js";
 import { negated } from "./control.js";
 import { binary, type ExpressionId, integer, invoke1 } from "./expression.js";
@@ -51,7 +52,17 @@ function compared(frame: mut<Frame>, source: Source, id: OperationId, operation:
     const right = operand(frame, source, operation.right);
     const operator = relation(operation.relation);
     if (is<NumericDomain>(subject)) return operands(frame.link, subject, operator, left, right);
-    if (is<PlainSubject>(subject) && subject.same(compareIdentity)) return identical(frame.link, operator, left, right);
+    if (is<PlainSubject>(subject) && subject.same(compareIdentity)) {
+        const place = operation.left;
+        if (!is<Id<Constant>>(place)) {
+            const type = source.place(place).type;
+            const layout = source.program.rows.classLayout(type);
+            if (layout !== null && layout.form.external !== null && layout.form.compares) {
+                return binary(frame.link.tree, operator.same(operatorEqual) ? operatorIs : operatorIsNot, left, right);
+            }
+        }
+        return identical(frame.link, operator, left, right);
+    }
     if (positions(subject)) {
         const place = frame.link.place(source.code.body.rows.operations.at(id).origin);
         return ordered(frame.link, operator, left, right, place);

@@ -8,7 +8,6 @@ import { MojoExport } from "../../src/project/manifest.js";
 import { buildOptions } from "../../src/project/options.js";
 import { Entrance, startModule } from "../../src/project/start.js";
 import { printModule } from "../../src/printer/module.js";
-import { RuntimeFiles } from "../../src/runtime/files.js";
 import { Binding } from "../../src/tree/binding.js";
 import type { Block } from "../../src/tree/block.js";
 import { Binary, Choice, Invoke, Reference, Unary, type Expression } from "../../src/tree/expression.js";
@@ -214,12 +213,10 @@ export function functionItem(builder: mut<Builder>, name: uint32, result: string
 // The module that starts a program, with the runtime files that it needs.
 class Start {
     readonly file: MojoFile;
-    runtime: RuntimeFiles;
 
     constructor(module: string, name: string, fails: boolean) {
-        this.runtime = new RuntimeFiles();
         const main = new MojoExport("main", module, name, fails);
-        this.file = startModule(this.runtime, new Entrance(main, false, false, false, "main.ts:1:1"));
+        this.file = startModule(new Entrance(main, false, false, false, "main.ts:1:1"));
     }
 }
 
@@ -229,7 +226,5 @@ export function start(module: string, name: string, fails: boolean): Start {
 }
 export function startPath(made: Start): string { return made.file.path; }
 export function startText(made: Start): string { return made.file.text; }
-export function runtimeCount(made: Start): uint32 { return made.runtime.count(); }
-export function runtimeName(made: Start, position: uint32): string { return made.runtime.at(position); }
 export function optionCount(): uint32 { return rowCount(buildOptions()); }
 export function optionAt(position: uint32): string { return rowAt(buildOptions(), position); }

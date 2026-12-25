@@ -31,7 +31,7 @@ function given(frame: mut<Frame>, source: Source, output: TypeId): Id<Type> | nu
 export function writeStatements(frame: mut<Frame>, source: Source, plan: Plan): void {
     let writer = new Writer(frame, source, plan);
     const object = source.object;
-    if (object !== null) {
+    if (object !== null && !plan.homes.stored(object)) {
         const self = writer.frame.link.tree.expressions.add(receiver);
         writer.frame.settle(object, self);
     }

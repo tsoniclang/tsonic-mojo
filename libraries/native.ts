@@ -12,8 +12,10 @@ export class Expected {
     readonly type: string;
 
     readonly callback: boolean;
+    readonly listOfCallbacks: boolean;
 
-    constructor(convention: string, type: string, callback: boolean) {
+    constructor(convention: string, type: string, callback: boolean, listOfCallbacks: boolean) {
+        this.listOfCallbacks = listOfCallbacks;
         this.callback = callback;
         this.convention = convention;
         this.type = type;
@@ -57,7 +59,7 @@ function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], cho
         if (!chosen.has(parameter.name)) chosen.set(parameter.name, text);
         return chosen[parameter.name] === text;
     }
-    if (found.name === "Self") return chosen.has("Self") && chosen["Self"] === wanted.text();
+    if (chosen.has(found.name) && found.inputs.count === 0) return chosen[found.name] === wanted.text();
     // The binding of a span is read. Its origin decides whether the elements can change.
     if (wanted.name === "Span" || wanted.name === "MutSpan") {
         const mutable = found.name === "MutSpan" && found.inputs.count === 1
@@ -133,7 +135,16 @@ function linked(row: DocFunction, declaration: Declaration, module: DocModule, h
     const ahead = before(row, declaration.method ? 1 : 0, row.inputs.count - declaration.inputs.count, module);
     if (ahead === null) return null;
     let chosen = new Map<string, string>();
-    chosen.set("Self", declaration.owner);
+    const struct = structOf(module, declaration.owner);
+    if (struct !== null && struct.parameters.count > 0) {
+        const receiver = declaration.method ? declaration.inputs[0].type : declaration.result.type;
+        const actual = typeText(receiver);
+        if (actual === null || actual.name !== struct.name || actual.inputs.count !== struct.parameters.count) return null;
+        for (let i: uint32 = 0; i < struct.parameters.count; i += 1) {
+            chosen.set(struct.parameters[i].name, actual.inputs[i].text());
+        }
+        chosen.set("Self", actual.text());
+    } else chosen.set("Self", declaration.owner);
     let link = new NativeLink(declaration.id, home, declaration.owner, declaration.name, [], row.raises, ahead.looped, ahead.state);
     for (let position: uint32 = declaration.method ? 1 : 0; position < declaration.inputs.count; position += 1) {
         const input: borrow<DocInput> = row.inputs[ahead.count + position];
@@ -154,7 +165,7 @@ function linked(row: DocFunction, declaration: Declaration, module: DocModule, h
     return move(link);
 }
 
-function structOf(module: DocModule, name: string): borrow<DocStruct | null, module> {
+export function structOf(module: DocModule, name: string): borrow<DocStruct | null, module> {
     for (const struct of module.structs) if (struct.name === name) return struct;
     return null;
 }
@@ -164,10 +175,14 @@ function structOf(module: DocModule, name: string): borrow<DocStruct | null, mod
 export function implement(declaration: Declaration, module: DocModule, home: string): NativeLink | string {
     for (const input of declaration.inputs) {
         if (input.type !== "") continue;
+        if (input.listOfCallbacks) return `cannot implement ${declaration.name}. Traverse the list of functions in a Tsonic target file such as boundary.mojo.ts`;
         if (input.callback) return `cannot implement ${declaration.name}: the callback uses a program type or a task. Pass a function such as () => f(value) with only native inputs and result`;
         return `cannot implement ${declaration.name}: one of its types has no form in Mojo`;
     }
-    if (declaration.result.type === "") return `cannot implement ${declaration.name}: the type of its result has no form in Mojo`;
+    if (declaration.result.type === "") {
+        const what = declaration.result.callback ? "return the function" : "construct the program result";
+        return `cannot implement ${declaration.name}. Use a Tsonic target file such as boundary.mojo.ts to ${what} and declare just its native operations`;
+    }
     const struct: borrow<DocStruct | null> = declaration.owner === "" ? null : structOf(module, declaration.owner);
     if (declaration.owner !== "" && struct === null) return `has no struct ${declaration.owner}`;
     const rows: borrow<DocFunction[]> = struct === null ? module.functions : struct.functions;

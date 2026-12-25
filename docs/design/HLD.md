@@ -19,7 +19,7 @@ For Mojo, native first means:
 | errors | `raises` with a typed error |
 | calls | functions of Mojo with their conventions for reading, changing and owning |
 
-**Native callbacks.** The native package declares a trait for the signature it uses. The generated function type conforms to that trait, with its existing plan for release. Mojo checks the calls and the moves. [Part 4](lld/04-functions.md#6-function-values) defines the methods and [part 6](lld/06-libraries.md#8-native-files) defines the link.
+**Native callbacks.** The native package declares a trait for the signature it uses. Only the argument at a native call is wrapped in a struct with that trait. The function representation and release plan are independent of native use. Mojo checks the calls and the moves. [Part 4](lld/04-functions.md#6-function-values) defines the methods and [part 6](lld/06-libraries.md#8-native-files) defines the link.
 
 **Build host.** Node 26.13.1 on Linux x64 builds the initial compiler. The [three source revisions](../../README.md#requirements) supply the shared compiler, the JavaScript target and the Node library. The finished native command runs without Node.
 
@@ -39,7 +39,7 @@ The language is described in the [specification](https://github.com/tsoniclang/t
 | Mojo as data | `src/tree` | | [1](lld/01-output.md#4-tree) |
 | text | `src/printer` | the text of each module | [1](lld/01-output.md#5-printer) |
 | the order of the steps, start file, options, manifest | `src/project` | the files | [1](lld/01-output.md#9-files-of-a-build) |
-| modules in Mojo that a program gets if it uses them | `src/runtime` | | [1](lld/01-output.md#7-runtime) |
+| runtime package copied into every output | `src/runtime` | | [1](lld/01-output.md#7-runtime) |
 | reading Mojo packages | `libraries` | descriptions and links | [6](lld/06-libraries.md) |
 | the command line | `command` | | [7](lld/07-command.md) |
 

@@ -21,7 +21,6 @@ export class Spaces {
 
     constructor(code: Verified, releasing: Releasing, object: SlotId | null) {
         this.marks = zeros(code.body.rows.slots.count());
-        for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) this.release(code, releasing, new Id<ReleaseStep>(position));
         let endless = false;
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
             const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
@@ -31,8 +30,11 @@ export class Spaces {
             this.absence(code.body.rows, releasing, operation);
         }
         if (endless) this.planned(code, releasing);
-        // Mojo follows each field of the object that a constructor makes.
+        // Mojo follows the fields of out self except when a release depends on a flag or an order of arrival.
         if (object !== null) this.marks.replace(object.position, 0);
+        for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) {
+            this.release(code, releasing, new Id<ReleaseStep>(position), object);
+        }
     }
 
     // Where a question says that no arm with a release is there, the plan has no release, but Mojo wants one of a variable.
@@ -59,7 +61,7 @@ export class Spaces {
     }
 
     // An owner that is there only on some ways, or one of which only parts are left.
-    private release(this: mut<Spaces>, code: Verified, releasing: Releasing, id: Id<ReleaseStep>): void {
+    private release(this: mut<Spaces>, code: Verified, releasing: Releasing, id: Id<ReleaseStep>, object: SlotId | null): void {
         const step = code.facts.releases.at(id);
         if (is<Either>(step)) {
             this.list(code, step.first);
@@ -68,7 +70,8 @@ export class Spaces {
         }
         const place = code.body.rows.places.at(step.place);
         const conditional = is<ByFlag>(step.when);
-        if (!conditional && place.steps.count === 0) return;
+        const root = place.root;
+        if (!conditional && (place.steps.count === 0 || (object !== null && is<Id<Slot>>(root) && root.same(object)))) return;
         if (conditional && step.plain && !releasing.has(step.type)) return;
         this.mark(code.body.rows, step.place);
     }

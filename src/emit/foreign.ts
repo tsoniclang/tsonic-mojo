@@ -55,7 +55,7 @@ function called(link: mut<Link>, row: FunctionLink, object: ExpressionId | null)
     if (object !== null) return member(link.tree, object, row.name);
     const binding = link.library(row.module, owner ?? row.name);
     const callee = reference(link.tree, binding);
-    return owner === null || row.name === "__init__" ? callee : member(link.tree, callee, row.name);
+    return owner === null ? callee : member(link.tree, callee, row.name);
 }
 
 // sin(Float64(x)): the call with its conversions, the loop and the state.
@@ -75,10 +75,20 @@ function calling(link: mut<Link>, loop: ExpressionId | null, id: ExternalId, giv
         }
         const type = link.program.rows.inputs.at(link.program.rows.pool.at(signature.inputs, position)).type;
         const conversion = link.names.functions.conversion(row, position);
-        inputs.append(converted(link, conversion, value, type));
+        const edge = link.names.functions.wrapper(id, position);
+        if (edge === null) inputs.append(converted(link, conversion, value, type));
+        else {
+            const binding = link.common(edge);
+            const wrap = reference(link.tree, binding);
+            inputs.append(invoke1(link.tree, wrap, value));
+        }
     }
-    const callee = called(link, row, object);
     const signature = link.program.rows.externals.at(id).signature;
+    let callee: ExpressionId;
+    if (row.name === "__init__" && row.owner !== null) {
+        const type = valueType(link, signature.result);
+        callee = typeValue(link.tree, type);
+    } else callee = called(link, row, object);
     if (signature.content.owned()) return invoke(link.tree, callee, inputs);
     const run = link.tree.expressions.run(inputs);
     return link.tree.expressions.add(new Invoke(callee, run, true));

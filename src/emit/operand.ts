@@ -149,12 +149,16 @@ export function give(frame: mut<Frame>, source: Source, variables: Variables, sl
     const type = contentType(frame.link, row.type, row.content);
     const held = heldAs(frame.link, row.type, row.content);
     if (source.nested(slot) || variables.returned(slot)) {
-        const moves = held.same(heldValue) && !still(frame.link, row.type);
+        const moves = held.same(heldValue) && !still(frame.link.program, row.type);
         return frame.push(new Open(value, type, held, result.late, moves));
     }
     if (!variables.read(slot)) {
         // Nothing has to be released, for example `null` in a union with an owner.
         const ended = row.content.owned() && frame.link.layout.releasing.has(row.type);
+        if (!ended && is<ListLiteral>(frame.link.tree.expressions.at(value))) {
+            frame.keep(value, type);
+            return;
+        }
         const unused = ended ? runtimeCall(frame.link, runtimeForget, value) : value;
         if (!result.late || ended) frame.statement(new Evaluate(unused, ended));
         return;
@@ -169,7 +173,7 @@ export function give(frame: mut<Frame>, source: Source, variables: Variables, sl
     const place = frame.variable(slot);
     const target = holding(frame.link, place, held);
     const given = holding(frame.link, value, held);
-    const moves = !still(frame.link, row.type);
+    const moves = !still(frame.link.program, row.type);
     assign(frame, target, given, type, moves);
 }
 

@@ -33,13 +33,13 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         types.ts              types, conventions, the growing text with the names in it
         words.ts              reserved words, identifiers in backticks, quoting
         writer.ts             the growing text with its indentation
-      runtime/                modules that a program gets if it uses them
+      runtime/                the complete package copied into each output
         arm.mojo              the words and the loans of a union with a tag
         block.mojo            a block with one owner, and the list of a release by steps
         callback.mojo         the common end of a native callback
         catalog.ts            the list of all functions and types of the runtime
         fault.mojo            the error of the language
-        files.ts              the runtime files that the output uses
+        files.ts              module names used by the catalog
         count.mojo            the two counts of a block with several owners
         object.mojo           objects whose type only a number says
         inbox.mojo            what arrives from other threads, and the lock
@@ -83,6 +83,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         constructors.ts       which functions are constructors, and of which struct
         exports.ts            the functions that a caller of the output can use
         frames.ts             the names and numbers of the frames
+        arguments.ts          native class arguments, release plans and bounds at the use
         links.ts              external operations and what implements them
         modules.ts            which module becomes which file
         callables.ts          the numbers of the functions in each function type and of the classes behind each interface
@@ -249,7 +250,9 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       platform/               the part of `node:` that the command uses, for `self.test.mjs`
       support/
         adapter.mjs           selects the exports and links the operations of shared tests
-        boundary.mjs          the native operations and links of the shared cases
+        boundary.mjs          links of the native operations used in shared cases
+        boundary/             native implementations and Tsonic bodies for program-specific signatures
+        target.mjs            selects the target files of the boundary before checking
         blocks.c              counts blocks of the heap
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
@@ -361,7 +364,7 @@ One `Tree` for each output module: rows that refer to each other by position, li
 
 ## 7. Runtime
 
-The runtime is copied as source, not compiled in advance. A compiled package works only with the exact version of the compiler that made it, and the files that are used add little to the compile time. `runtime/catalog` lists every function and type with its file, and which files that file needs. `runtime/files` collects what an output uses. So a program without maps does not contain `map.mojo`.
+The command copies the entire runtime package as source into every output. A native file can import a module that no generated file names. Mojo reads the modules reached by imports, and the output keeps working when the command moves. A compiled package would depend on the exact compiler version. The catalog maps each name the emitter uses to its module. The modules themselves declare their imports.
 
 | File | Owns | Needs |
 | --- | --- | --- |
@@ -432,7 +435,7 @@ Every step before `emit` is finished for the whole program first. If one of them
       manifest.json                   version of Mojo, options, files, exports, links
       tsonic_types.mojo               records and unions, only if there are any
       tsonic_program/<package>/<path>.mojo     one file for each module of the program
-      tsonic_runtime/<file>.mojo      only the files that are used
+      tsonic_runtime/<file>.mojo      the whole runtime package
       tsonic_native/<package>         a link to the folder with the native files of that package
 
 - **`start.mojo`** is not part of a package. If it were, Mojo would have the module twice (P7).

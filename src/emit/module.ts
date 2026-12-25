@@ -8,7 +8,6 @@ import { kindSequence, kindUnion } from "@types/domains/domains";
 import { homeKept } from "../layout/constant.js";
 import type { Layout } from "../layout/layout.js";
 import { dispatched } from "../layout/union.js";
-import type { RuntimeFiles } from "../runtime/files.js";
 import type { OutputModule } from "../selection/modules.js";
 import type { OutputNames } from "../selection/names.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
@@ -63,16 +62,16 @@ function writeStructs(link: mut<Link>, program: Program, layout: Layout, names: 
     }
 }
 
-function finished(link: owned<Link>, runtime: mut<RuntimeFiles>): Tree {
-    link.finish(runtime);
+function finished(link: owned<Link>): Tree {
+    link.finish();
     const empty = new Tree();
     const tree = move(link.tree);
     link.tree = move(empty);
     return move(tree);
 }
 
-// Writes one output module, and adds the runtime files that it uses.
-export function emitModule(program: Program, layout: Layout, names: OutputNames, file: uint32, runtime: mut<RuntimeFiles>): Tree {
+// Writes one output module.
+export function emitModule(program: Program, layout: Layout, names: OutputNames, file: uint32): Tree {
     const module: borrow<OutputModule> = names.modules.at(file);
     let link = new Link(program, layout, names, module.module, false);
     writeStructs(link, program, layout, names, module.module);
@@ -85,20 +84,20 @@ export function emitModule(program: Program, layout: Layout, names: OutputNames,
     for (let position: uint32 = 0; position < module.closures.count(); position += 1) {
         writeClosure(link, program, layout, module.closures.at(position));
     }
-    return finished(move(link), runtime);
+    return finished(move(link));
 }
 
 // Writes the module with what belongs to no module of the program: the structs of records and unions, and the releases by steps.
-export function emitTypes(program: Program, layout: Layout, names: OutputNames, runtime: mut<RuntimeFiles>): Tree {
+export function emitTypes(program: Program, layout: Layout, names: OutputNames): Tree {
     let link = new Link(program, layout, names, null, true);
     writeStructs(link, program, layout, names, null);
     writeSteps(link);
-    return finished(move(link), runtime);
+    return finished(move(link));
 }
 
 // Writes the module with a branch for each frame of the program.
-export function emitFrames(program: Program, layout: Layout, names: OutputNames, runtime: mut<RuntimeFiles>): Tree {
+export function emitFrames(program: Program, layout: Layout, names: OutputNames): Tree {
     let link = new Link(program, layout, names, null, false);
     writeFrames(link);
-    return finished(move(link), runtime);
+    return finished(move(link));
 }

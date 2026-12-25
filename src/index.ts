@@ -1,8 +1,8 @@
 import { invalidRange, isUint32, type mut, type uint32 } from "@platform/core";
-import type { List } from "@platform/list";
+import { appendRow, type List } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import { emitProject, type MojoEmission } from "./project/emission.js";
-import { conversionOf, Needs, TypeLink } from "./selection/links.js";
+import { conversionOf, Needs, TypeBound, TypeLink } from "./selection/links.js";
 import { type ExternalSite, externalSites, type ExternalType, externalTypes } from "./selection/native.js";
 import { MojoOptions } from "./selection/options.js";
 
@@ -40,6 +40,12 @@ export function linkCallback(options: mut<MojoOptions>, input: uint32, module: s
 // Whether the last function raises, whether it has the loop as an input, and the struct with its state, or an empty text.
 export function linkNeeds(options: mut<MojoOptions>, raises: boolean, looped: boolean, state: string): void {
     options.links.needs(new Needs(raises, looped, state === "" ? null : state));
+}
+
+// One trait of a struct parameter, as the native file requires it.
+export function linkBound(options: mut<MojoOptions>, id: string, position: uint32, trait: string): void {
+    if (!isUint32(position)) invalidRange("Invalid position");
+    appendRow(options.links.required, new TypeBound(id, position, trait));
 }
 
 // The struct of Mojo behind the class with this id.

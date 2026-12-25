@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as api from "@tsonic/mojo";
 import { emittedCases, projectsOf } from "./support/emission.mjs";
-import { emit, runAll } from "./support/adapter.mjs";
+import { engine as compiler, runAll } from "./support/adapter.mjs";
 import { immediate } from "./support/immediate.mjs";
 import { refusedByMojo } from "./support/join.mjs";
 import { signatures } from "./support/signatures.mjs";
 
 // The cases and their runner belong to the repository of the shared compiler.
 const load = name => import(new URL("../test/cases/" + name, import.meta.resolve("@tsonic/host/build")));
-const [{ compiler }, { calledCases, runCalls }] = await Promise.all(["current.mjs", "runner.mjs"].map(load));
+const { calledCases, runCalls } = await load("runner.mjs");
 
 test("the output of every shared case gives the results of its calls", async context => {
-    const { ran, wrong } = await runCalls(compiler(api, emit), await calledCases(), { runAll });
+    const { ran, wrong } = await runCalls(compiler(), await calledCases(), { runAll });
     context.diagnostic(ran + " cases ran");
     assert.equal(wrong.length, 0, wrong.map(text => JSON.stringify(text) + ",").join("\n"));
     assert.ok(ran > 0);
@@ -20,7 +19,7 @@ test("the output of every shared case gives the results of its calls", async con
 
 test("a completed task continues in the same turn in each release context", async () => {
     const cases = immediate(await calledCases());
-    const { ran, wrong } = await runCalls(compiler(api, emit), cases, { runAll });
+    const { ran, wrong } = await runCalls(compiler(), cases, { runAll });
     assert.deepEqual(wrong, []);
     assert.equal(ran, 9);
 });
@@ -53,19 +52,19 @@ test("Mojo accepts each kind of type in each place of a signature", context => {
 test("four forms of each generic function agree and release all values", async context => {
     const { compareForms } = await load("generated/forms/programs.mjs");
     const size = process.env.TSONIC_FULL === "1" ? 37 : 8;
-    const counts = await compareForms(compiler(api, emit), size, { runAll });
+    const counts = await compareForms(compiler(), size, { runAll });
     context.diagnostic(JSON.stringify(counts));
 });
 
 test("nested values are released once and the last error arrives", async context => {
     const { compareReleases } = await load("generated/releases.mjs");
     const size = process.env.TSONIC_FULL === "1" ? 80 : 12;
-    context.diagnostic(JSON.stringify(await compareReleases(compiler(api, emit), size, { runAll })));
+    context.diagnostic(JSON.stringify(await compareReleases(compiler(), size, { runAll })));
 });
 
 test("long chains and random trees are released in order", async context => {
     const { chains, compareChains, compareTrees } = await load("generated/chains.mjs");
-    const full = process.env.TSONIC_FULL === "1", engine = compiler(api, emit);
+    const full = process.env.TSONIC_FULL === "1", engine = compiler();
     const sample = chains.filter(({ name, outside }) => name === "next" || (outside && ["shared", "cell", "view", "call"].includes(name)));
     context.diagnostic(JSON.stringify(await compareChains(engine, full ? chains : sample, { runAll })));
     context.diagnostic(JSON.stringify(await compareTrees(engine, full ? 24 : 2, { runAll })));
@@ -73,7 +72,7 @@ test("long chains and random trees are released in order", async context => {
 
 test("choices of constants survive another call and a wait", async context => {
     const { compareConstants } = await load("generated/constants.mjs");
-    context.diagnostic(JSON.stringify(await compareConstants(compiler(api, emit), { runAll })));
+    context.diagnostic(JSON.stringify(await compareConstants(compiler(), { runAll })));
 });
 
 test("awaiting a completed task continues in this turn", async () => {
@@ -86,7 +85,7 @@ test("awaiting a completed task continues in this turn", async () => {
     ];
     const calls = [{ call: "cancel" }, { call: "events", gives: [9, 7, 8] }];
     const row = { name: "completed task", content: { source, calls, boundary: true, library: true, accepted: true } };
-    const { ran, wrong } = await runCalls(compiler(api, emit), [row], { runAll });
+    const { ran, wrong } = await runCalls(compiler(), [row], { runAll });
     assert.deepEqual(wrong, []);
     assert.equal(ran, 1);
 });

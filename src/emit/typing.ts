@@ -113,7 +113,14 @@ function made(link: mut<Link>, type: TypeId): Id<Type> {
     if (foreign(link.program, type)) {
         const struct = link.names.functions.type(type.position);
         const binding = link.library(struct.module, struct.name);
-        return link.plain(binding);
+        let inputs = new IdList<Type>();
+        const count = link.program.types.argumentCount(type);
+        for (let position: uint32 = 0; position < count; position += 1) {
+            const argument = link.program.types.argument(type, position);
+            inputs.append(valueType(link, argument));
+        }
+        const run = link.tree.types.run(inputs);
+        return link.tree.types.add(new Type(binding, run));
     }
     const kind = link.program.types.kind(type);
     return container(link, type, kind);

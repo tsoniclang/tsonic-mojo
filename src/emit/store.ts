@@ -4,7 +4,8 @@ import type { OperationId } from "@core/operations/operation";
 import type { Slot, SlotId } from "@core/storage/slot";
 import { type borrow, Error, type mut, type uint32 } from "@platform/core";
 import { Binding } from "../tree/binding.js";
-import { Evaluate, Variable } from "../tree/statement.js";
+import { receiver } from "../tree/expression.js";
+import { Assign, Evaluate, Variable } from "../tree/statement.js";
 import { type ExpressionId, invoke0, method1, reference, take, typeValue } from "./expression.js";
 import { type Frame, heldAs, heldValue, holding } from "./frame.js";
 import type { Homes } from "./home.js";
@@ -28,6 +29,7 @@ export class Declarations {
         const levels: borrow<Levels> = plan.levels;
         for (let position = slots; position > 0; position -= 1) {
             const slot = new Id<Slot>(position - 1);
+            if (source.object !== null && slot.same(source.object)) continue;
             const spot = plan.variables.at(slot);
             if (spot === null || source.empty(slot) || !plan.variables.declared(source, slot)) continue;
             if (plan.homes.field(slot) || (plan.variables.begins(slot) && !plan.homes.stored(slot))) continue;
@@ -69,6 +71,8 @@ function fill(frame: mut<Frame>, slot: SlotId, given: ExpressionId): void {
 
 // An input that Mojo cannot follow goes into a `Space` or a `Keep`.
 export function house(frame: mut<Frame>, source: Source, homes: Homes): void {
+    const object = source.object;
+    if (object !== null && homes.stored(object)) store(frame, source, homes, object);
     for (let position: uint32 = 0; position < source.code.body.inputs.count; position += 1) {
         const slot = inputSlot(source, position);
         if (!homes.stored(slot)) continue;
@@ -88,4 +92,13 @@ export function caught(frame: mut<Frame>, source: Source, homes: Homes, slot: Sl
     const error = reference(frame.link.tree, binding);
     const value = take(frame.link.tree, error);
     fill(frame, slot, value);
+}
+
+// Transfer the completed object once, after the releases on the successful exit.
+export function finishObject(frame: mut<Frame>, source: Source): void {
+    const object = source.object;
+    if (object === null || frame.space(object) === null) return;
+    const self = frame.link.tree.expressions.add(receiver);
+    const finished = whole(frame, source, object);
+    frame.statement(new Assign(self, finished));
 }

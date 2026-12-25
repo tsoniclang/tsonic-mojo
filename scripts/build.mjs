@@ -8,7 +8,7 @@ import { target } from "./target.mjs";
 await build({
     ...target,
     types: new URL("../compiler/target.d.ts", import.meta.url),
-    // The output of a program gets copies of the runtime files that it uses.
+    // The command copies this package into each output.
     async assemble(directory) {
         const source = new URL("../src/runtime/", import.meta.url), runtime = join(directory, "mojo/tsonic_runtime");
         await mkdir(runtime, { recursive: true });

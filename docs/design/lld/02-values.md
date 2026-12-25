@@ -38,7 +38,8 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 | function | two pointers: environment and code. A loan for reading has the same two and owns nothing. | a parameter with a closure type, or the same |
 | interface | two pointers: object and table. A loan for reading has the same two and owns nothing. | a trait as a parameter, or the same |
 | `null` alone | `NoneType`. A slot of this type has no variable. | the same |
-| `void`, `never` as a result | no result. A call that gives `never` ends its block. | the same |
+| `void` as a result | no result | the same |
+| `never` | `Never`. A call that gives it ends its block. An empty container can name this type. A checked read keeps its checks and has no value to copy. A lookup with result `never \| null` evaluates the lookup and gives only `None`. | the same |
 | loan for reading of a number, a truth value, or a union of only these | the value | the same |
 | loan for reading of another union | the union of the loans of its arms ([part 3](03-loans-and-releases.md#4-loans-that-can-be-missing)) | a reference |
 | any other loan as an input | a reference | the same |

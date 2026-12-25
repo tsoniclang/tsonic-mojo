@@ -1,6 +1,6 @@
 // The command as `tsonic-js` builds it: small packages are checked and built, and the line that it prints builds the program.
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { runClient } from "./support/client.mjs";
@@ -18,6 +18,9 @@ test("a package is checked, built, and the printed line builds its program", () 
     const manifest = JSON.parse(readFileSync(join(at, "out/mojo/manifest.json"), "utf8"));
     assert.equal(manifest.start, "start.mojo");
     assert.ok(manifest.files.includes("start.mojo"));
+    const source = "dist/mojo/tsonic_runtime", output = join(at, "out/mojo/tsonic_runtime");
+    assert.deepEqual(readdirSync(output).sort(), readdirSync(source).sort());
+    for (const name of readdirSync(source)) assert.deepEqual(readFileSync(join(output, name)), readFileSync(join(source, name)), name);
 });
 
 test("a new package has the files of Mojo, and a `pixi.toml` that is there stays", () => {
@@ -197,4 +200,59 @@ test("a native callback cannot require a generated class in the native trait", (
     const { code, errors } = run(at, "build");
     assert.notEqual(code, 0);
     assert.match(errors, /MOJO_LINK .*\(\) => f\(value\)/);
+});
+
+test("a native callback leaves class, union, list, capture and record values of the same signature unchanged", () => {
+    const at = placed("containers", "test/command/callbacks", [], "src/main.ts", () => readFileSync("test/command/containers.ts", "utf8"));
+    const { code, out, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
+    assert.equal(code, 0, errors);
+    assert.equal(out, "1\n2\n3\n4\n5\nstate\n");
+});
+
+test("a native generic class keeps its parameters across modules, method arguments, loans and handle comparisons", () => {
+    const at = placed("types", "test/command/types", []);
+    const { code, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
+    assert.equal(code, 0, errors);
+});
+
+for (const [what, path, change, message] of [
+    ["missing trait", "box.mojo", text => text.replace("Movable & Deinitable", "Movable & Deinitable & Hashable"), /MOJO_LINK .*Hashable.*Camera/],
+    ["planned release", "model.ts", text => text.replace("readonly n", "@drop end(this: mut<Camera>): void {}\n    readonly n"), /MOJO_LINK .*Camera.*planned release/],
+    ["wrong arity", "box.mojo", text => text.replace("Element: Movable", "Other: Movable, Element: Movable"), /MOJO_LINK .*Box.*1 type parameter/],
+    ["missing identity", "box.mojo", text => text.replace(", Identifiable", ""), /MOJO_LINK .*Key.*Identifiable/],
+]) test("a native generic class reports " + what, () => {
+    const at = placed(what, "test/command/types", [], "src/" + path, change);
+    const { code, errors } = run(at, "build");
+    assert.notEqual(code, 0);
+    assert.match(errors, message);
+});
+
+for (const [what, declaration, call, advice] of [
+    ["record", "(): { n: int32 }", "const row = request();", "construct the program result"],
+    ["function", "(): () => void", "const f = request(); f();", "return the function"],
+    ["list", "(items: owned<(() => void)[]>): void", "request([(): void => {}]);", "list of functions"],
+]) test("a native " + what + " signature with no Mojo form points to the target file", () => {
+    const at = placed(what, "test/command/callbacks", []);
+    const inputs = what === "list" ? [{ keeps: false, calls: ["during"], accepts: "native", escapes: "no" }] : [];
+    const request = { fails: false, requires: "nothing", thread: "program", inputs };
+    writeFileSync(join(at, "src/edge.rules.json"), JSON.stringify({ request }));
+    writeFileSync(join(at, "src/edge.ts"), "export declare function request" + declaration + ";\n");
+    writeFileSync(join(at, "src/main.ts"), 'import { request } from "./edge";\nexport function main(): void { ' + call + ' }\n');
+    const { code, errors } = run(at, "build");
+    assert.notEqual(code, 0);
+    assert.match(errors, /edge\.ts.*MOJO_LINK .*boundary\.mojo\.ts/);
+    assert.ok(errors.includes(advice), errors);
+});
+
+for (const [what, definition, type, value] of [
+    ["nested owner", "class Held { @drop end(this: mut<Held>): void {} }", "Held[]", "holder.push([new Held()]);"],
+    ["task", "async function tick(): Task<int32> { return 1; }", "Task<int32>", "holder.push(tick());"],
+    ["owned capture", "function saved(): () => int32 { const x = new Shared<int32>(2); return move((): int32 => x.value); }", "() => int32", "const callback = saved(); callback();"],
+]) test("a native generic class reports a " + what + " needing the release plan", () => {
+    const main = ['import { Box } from "./box";', definition, 'export function main(): void {',
+        '    let holder = new Box<' + type + '>();', '    ' + value, '}'].join("\n");
+    const at = placed(what, "test/command/types", [], "src/main.ts", () => main);
+    const { code, errors } = run(at, "build");
+    assert.notEqual(code, 0);
+    assert.match(errors, /src\/main\.ts:4:.*MOJO_LINK .*planned release/);
 });

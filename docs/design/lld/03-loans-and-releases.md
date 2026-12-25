@@ -175,7 +175,7 @@ The bounds of these guarantees matter. Mojo cannot validate an arbitrary unsafe 
 | `Write`, first | `x = v` |
 | `Write`, replacement of an automatic value | `x = v`. Mojo frees the old value. |
 | `Write`, replacement of a planned value | the new value into a name, release of the old one, `x = v`. If the release can fail, the store is in a `finally`, so the new value is written and then the error goes on (P21). |
-| `Write` into a place that is empty | `x = v` for a variable, and for a field in a constructor. Behind a pointer `fillplace(place, v)`, because `=` would free what is not there. |
+| `Write` into a place that is empty | `x = v` for a variable, and for a field in a constructor. Behind a pointer, including a moved capture in its environment, `fillplace(place, v)`, because `=` would free what is not there. |
 | `replace(place, value)` | `exchangeplace` of the runtime: the old value is the result |
 | `exchange(i, j)` | [part 2](02-values.md#6-lists-and-slices) |
 
@@ -222,6 +222,8 @@ For a planned type Mojo refuses a program that forgets a release or makes it twi
 - **A result that nobody gets.** If a release fails on the way of a `return`, the caller gets the error, and the result that is already stored has to be released. The exit `(return, released)` has a list of its own for this. It is written in the `except` around the releases of the scopes that are left: first the rest of these releases, then this list, then the error goes on. Its flag is cleared with the release. The result is a planned value or lies in `MaybeUninit` storage, so Mojo does not end it earlier.
 
 **Flags.** An owner that is there only on some ways is kept in a `Space` beside a `Bool`. The facts `flags` say when the `Bool` changes. A release reads it. For automatic values no flag is needed, because Mojo frees them on each way.
+
+**Construction.** `emit/space` also follows the plan for the object of a constructor. Write directly to `out self` unless the release of a field depends on a flag or on the order of arrival. In that case one `Space` holds the object. A first write and a refill after release initialize storage through the address of the field. Only initialized fields can be read or released. The plan permits a method call on the object only when it is whole. On failure the flags and the plan end the fields. On success one move transfers the object to `out self`.
 
 **A part that is moved out.** Mojo lets a field leave a variable only if the field gets a new value before the variable ends ("destroyed out of the middle of a value"). So a variable from which a part is moved out is a `Space`: `takefrom(x.at().a)` moves the part out, and the plan names the other parts, also those without a hook. A union whose arm is moved out is empty as a whole and stays a variable.
 

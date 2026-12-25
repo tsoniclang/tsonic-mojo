@@ -1,7 +1,7 @@
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { ArmStep } from "@core/storage/place";
-import type { Slot } from "@core/storage/slot";
+import { CaptureSlot, type Slot } from "@core/storage/slot";
 import { Borrow, Copy, Move, type Transfer, Write } from "@core/operations/transfer";
 import { is, type mut, type uint32 } from "@platform/core";
 import { kindPosition, kindString } from "@types/domains/domains";
@@ -101,14 +101,21 @@ function write(frame: mut<Frame>, source: Source, variables: Variables, operatio
     if (is<Id<Slot>>(root) && place.steps.count === 0) {
         const row = source.slot(root);
         const value = forStorage(frame, source, operation.value, row.type, row.content);
+        // A capture is a slot behind a pointer. After the move there is no value for assignment to end.
+        if (row.content.owned() && frame.link.layout.releasing.has(row.type) && is<CaptureSlot>(row.role)) {
+            const target = frame.variable(root);
+            const filled = runtimeCall2(frame.link, runtimeFillplace, target, value);
+            return frame.statement(new Evaluate(filled, true));
+        }
         const late = frame.late || literal(frame.link.tree, value);
         return give(frame, source, variables, root, new Result(value, late));
     }
     const target = placeSpot(frame, source, operation.place);
     const value = forStorage(frame, source, operation.value, target.type, target.content);
     const made = is<Id<Slot>>(root) && source.object !== null && root.same(source.object);
+    const staged = made && is<Id<Slot>>(root) && frame.space(root) !== null;
     const empty = frame.link.layout.releasing.has(target.type) || (source.hole(operation.place) && !followed(frame.link.tree, target.value));
-    if (made || !target.content.owned() || !empty) return put(frame, target, value);
+    if (!target.content.owned() || (!staged && (made || !empty))) return put(frame, target, value);
     // The place is empty: the plan has released what was there. An assignment of Mojo would release it once more.
     const filled = runtimeCall2(frame.link, runtimeFillplace, target.value, value);
     frame.statement(new Evaluate(filled, true));
@@ -120,7 +127,7 @@ export function put(frame: mut<Frame>, target: Spot, value: ExpressionId): void 
     const type = contentType(frame.link, target.type, target.content);
     const place = holding(frame.link, target.value, held);
     const given = holding(frame.link, value, held);
-    const moves = !still(frame.link, target.type);
+    const moves = !still(frame.link.program, target.type);
     assign(frame, place, given, type, moves);
 }
 

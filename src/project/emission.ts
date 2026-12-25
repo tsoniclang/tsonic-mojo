@@ -9,7 +9,7 @@ import { placeText } from "../emit/link.js";
 import { emitFrames, emitModule, emitTypes } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";
-import { RuntimeFiles } from "../runtime/files.js";
+import { checkArguments } from "../selection/arguments.js";
 import { selectExports } from "../selection/exports.js";
 import { framesModule } from "../selection/frames.js";
 import { selectLinks } from "../selection/links.js";
@@ -24,13 +24,10 @@ import { Entrance, startModule } from "./start.js";
 
 export class MojoProject {
     readonly files: List<MojoFile>;
-    // The names of the runtime files that the caller copies.
-    readonly runtime: List<string>;
     readonly manifest: MojoManifest;
 
-    constructor(files: owned<List<MojoFile>>, runtime: owned<List<string>>, manifest: owned<MojoManifest>) {
+    constructor(files: owned<List<MojoFile>>, manifest: owned<MojoManifest>) {
         this.files = move(files);
-        this.runtime = move(runtime);
         this.manifest = move(manifest);
     }
 }
@@ -69,20 +66,21 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
     const functions = selectLinks(program, reach.externals, reach.origins, options.links);
     if (is<Refusal>(functions)) return refused(functions);
     const layout = new Layout(program, functions.looped());
+    const invalid = checkArguments(program, layout, reach, options.links.required);
+    if (invalid !== null) return refused(invalid);
     const names = new OutputNames(program, reach, layout, move(functions));
-    let runtime = new RuntimeFiles();
     let files = createList<MojoFile>();
     for (let file: uint32 = 0; file < names.modules.count(); file += 1) {
-        const tree = emitModule(program, layout, names, file, runtime);
+        const tree = emitModule(program, layout, names, file);
         appendRow(files, new MojoFile(filePath(names.modules.at(file).path), printModule(tree)));
     }
     if (names.structs.common() || layout.steps.any()) {
-        const types = emitTypes(program, layout, names, runtime);
+        const types = emitTypes(program, layout, names);
         appendRow(files, new MojoFile(filePath(typesModule), printModule(types)));
     }
     const steps = names.frames.stepped(layout);
     if (steps) {
-        const frames = emitFrames(program, layout, names, runtime);
+        const frames = emitFrames(program, layout, names);
         appendRow(files, new MojoFile(filePath(framesModule), printModule(frames)));
     }
     const exports = describe(program, layout, names, entries);
@@ -92,12 +90,10 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
         const waits = program.types.kind(instance.signature.result).same(kindTask);
         const looped = layout.looped(layout.bodies.instance(rowAt(entries, 0).instance));
         const place = placeText(program, instance.origin);
-        appendRow(files, startModule(runtime, new Entrance(main, waits, looped, steps, place)));
+        appendRow(files, startModule(new Entrance(main, waits, looped, steps, place)));
     }
-    let used = createList<string>();
-    for (let position: uint32 = 0; position < runtime.count(); position += 1) appendRow(used, runtime.at(position));
     let paths = createList<string>();
     for (let position: uint32 = 0; position < rowCount(files); position += 1) appendRow(paths, rowAt(files, position).path);
     const manifest = new MojoManifest(program.main !== null, move(paths), move(exports), buildOptions());
-    return new MojoEmission(new MojoProject(move(files), move(used), move(manifest)), null);
+    return new MojoEmission(new MojoProject(move(files), move(manifest)), null);
 }

@@ -4,7 +4,6 @@ import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/co
 import { newLoopName } from "../emit/frames.js";
 import { printModule } from "../printer/module.js";
 import { runtimeEndprogram, runtimeFinish, runtimeLoop, type RuntimeName, runtimeReport } from "../runtime/catalog.js";
-import { type RuntimeFiles, runtimeModule } from "../runtime/files.js";
 import { framesModule } from "../selection/frames.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
@@ -22,7 +21,7 @@ import { buildFlag } from "./options.js";
 const startPath = "start.mojo";
 
 // A failure that reaches the entry. Only the first thread reports an unhandled error.
-function failed(tree: mut<Tree>, files: mut<RuntimeFiles>, loop: Id<Binding> | null, end: Id<Binding> | null, error: Id<Binding>): Block {
+function failed(tree: mut<Tree>, loop: Id<Binding> | null, end: Id<Binding> | null, error: Id<Binding>): Block {
     let statements = new IdList<Statement>();
     if (loop !== null && end !== null) {
         const callee = tree.expressions.add(new Reference(end));
@@ -35,7 +34,7 @@ function failed(tree: mut<Tree>, files: mut<RuntimeFiles>, loop: Id<Binding> | n
         const sent = tree.expressions.add(new Invoke(callee, run, false));
         statements.append(tree.addStatement(new Evaluate(sent, true)));
     } else {
-        const report = runtime(tree, files, runtimeReport);
+        const report = runtime(tree, runtimeReport);
         const handler = call(tree, report, error, false);
         statements.append(tree.addStatement(handler));
     }
@@ -59,9 +58,8 @@ function link(tree: mut<Tree>, module: string, name: string, wanted: string): Id
     return binding;
 }
 
-function runtime(tree: mut<Tree>, files: mut<RuntimeFiles>, target: RuntimeName): Id<Binding> {
-    files.use(target.file);
-    return link(tree, runtimeModule(target.file), target.name, target.name);
+function runtime(tree: mut<Tree>, target: RuntimeName): Id<Binding> {
+    return link(tree, target.module, target.name, target.name);
 }
 
 // What the start has to know about the entry of the program.
@@ -85,8 +83,8 @@ export class Entrance implements ImplicitlyCopyable {
 }
 
 // var loop = newloop(), or Loop() for a program without frames.
-function makeLoop(tree: mut<Tree>, files: mut<RuntimeFiles>, frames: boolean, loop: Id<Binding>): Statement {
-    const type = runtime(tree, files, runtimeLoop);
+function makeLoop(tree: mut<Tree>, frames: boolean, loop: Id<Binding>): Statement {
+    const type = runtime(tree, runtimeLoop);
     const maker = frames ? link(tree, framesModule, newLoopName, newLoopName) : type;
     const target = tree.expressions.add(new Reference(maker));
     const none = tree.expressions.run(new IdList<Expression>());
@@ -97,21 +95,21 @@ function makeLoop(tree: mut<Tree>, files: mut<RuntimeFiles>, frames: boolean, lo
 }
 
 // program(), program(loop), or finish(program(loop), loop, "src/main.ts:1:1")
-function run(tree: mut<Tree>, files: mut<RuntimeFiles>, entrance: Entrance, program: Id<Binding>, loop: Id<Binding> | null): Statement {
+function run(tree: mut<Tree>, entrance: Entrance, program: Id<Binding>, loop: Id<Binding> | null): Statement {
     const first = call(tree, program, loop, false);
     if (!entrance.waits || loop === null || !is<Evaluate>(first)) return first;
     let inputs = new IdList<Expression>();
     inputs.append(first.value);
     inputs.append(tree.expressions.add(new Reference(loop)));
     inputs.append(tree.expressions.add(new TextLiteral(entrance.place)));
-    const finish = runtime(tree, files, runtimeFinish);
+    const finish = runtime(tree, runtimeFinish);
     const target = tree.expressions.add(new Reference(finish));
     const all = tree.expressions.run(inputs);
     return new Evaluate(tree.expressions.add(new Invoke(target, all, false)), true);
 }
 
 // The module that `mojo build` gets. It calls the program, and reports an error that nobody caught.
-export function startModule(files: mut<RuntimeFiles>, entrance: Entrance): MojoFile {
+export function startModule(entrance: Entrance): MojoFile {
     let tree = new Tree();
     const defined = link(tree, "std.sys.defines", "is_defined", "is_defined");
     // The entry can have any name, but `main` has to be the function of this module.
@@ -121,15 +119,15 @@ export function startModule(files: mut<RuntimeFiles>, entrance: Entrance): MojoF
     let loop: Id<Binding> | null = null;
     if (entrance.looped || entrance.waits) {
         loop = tree.bindings.add(new Binding("loop"));
-        const made = makeLoop(tree, files, entrance.frames, loop);
+        const made = makeLoop(tree, entrance.frames, loop);
         statements.append(tree.addStatement(made));
     }
     const guarded = entrance.main.fails || entrance.waits;
-    const row = run(tree, files, entrance, program, loop);
+    const row = run(tree, entrance, program, loop);
     const first = tree.addStatement(row);
     let body = new IdList<Statement>();
     body.append(first);
-    const end = loop === null ? null : runtime(tree, files, runtimeEndprogram);
+    const end = loop === null ? null : runtime(tree, runtimeEndprogram);
     if (end !== null) {
         const statement = call(tree, end, loop, true);
         body.append(tree.addStatement(statement));
@@ -137,7 +135,7 @@ export function startModule(files: mut<RuntimeFiles>, entrance: Entrance): MojoF
     if (guarded) {
         const error = tree.bindings.add(new Binding("failure"));
         const block = tree.block(body);
-        const caught = failed(tree, files, loop, end, error);
+        const caught = failed(tree, loop, end, error);
         statements.append(tree.addStatement(new Protect(block, new Handler(error, caught), null)));
     } else {
         for (let position: uint32 = 0; position < body.count(); position += 1) statements.append(body.at(position));

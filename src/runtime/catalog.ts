@@ -1,50 +1,43 @@
 import type { ImplicitlyCopyable } from "@platform/core";
 
-class RuntimeFile implements ImplicitlyCopyable {
-    readonly name: string;
-
-    constructor(name: string) { this.name = name; }
-    same(other: RuntimeFile): boolean { return this.name === other.name; }
-}
+import {
+    faultFile,
+    armFile,
+    numberFile,
+    numberTextFile,
+    textFile,
+    positionFile,
+    blockFile,
+    placeFile,
+    listFile,
+    sliceFile,
+    mapFile,
+    objectFile,
+    sharedFile,
+    mutexFile,
+    loopFile,
+    frameFile,
+    unknownFile,
+    patternFile,
+    patternCreateFile,
+    patternMatchesFile,
+} from "./files.js";
 
 // A function, a type or a constant of the runtime.
 class RuntimeName implements ImplicitlyCopyable {
-    readonly file: RuntimeFile;
+    readonly module: string;
     readonly name: string;
     // Whether its last input is the place in the source, which it needs for a failure.
     readonly placed: boolean;
 
-    constructor(file: RuntimeFile, name: string, placed: boolean) {
-        this.file = file;
+    constructor(module: string, name: string, placed: boolean) {
+        this.module = module;
         this.name = name;
         this.placed = placed;
     }
 }
 
-export type { RuntimeFile, RuntimeName };
-
-const faultFile = new RuntimeFile("fault");
-const armFile = new RuntimeFile("arm");
-const numberFile = new RuntimeFile("number");
-const numberTextFile = new RuntimeFile("number_text");
-const textFile = new RuntimeFile("text");
-const positionFile = new RuntimeFile("position");
-const blockFile = new RuntimeFile("block");
-const placeFile = new RuntimeFile("place");
-const listFile = new RuntimeFile("list");
-const sliceFile = new RuntimeFile("slice");
-const mapFile = new RuntimeFile("map");
-const objectFile = new RuntimeFile("object");
-const sharedFile = new RuntimeFile("shared");
-const mutexFile = new RuntimeFile("mutex");
-const callbackFile = new RuntimeFile("callback");
-const loopFile = new RuntimeFile("loop");
-const taskFile = new RuntimeFile("task");
-const frameFile = new RuntimeFile("frame");
-const unknownFile = new RuntimeFile("unknown");
-const patternFile = new RuntimeFile("pattern");
-const patternCreateFile = new RuntimeFile("pattern_create");
-const patternMatchesFile = new RuntimeFile("pattern_matches");
+export type { RuntimeName };
 
 export const runtimeFailure = new RuntimeName(faultFile, "Failure", false);
 export const runtimeHanded = new RuntimeName(faultFile, "handed", false);
@@ -242,7 +235,6 @@ export const runtimeGuard = new RuntimeName(mutexFile, "Guard", false);
 export const runtimeLockmutex = new RuntimeName(mutexFile, "lockmutex", true);
 
 export const runtimeEndprogram = new RuntimeName(loopFile, "endprogram", false);
-export const runtimeCallback = new RuntimeName(callbackFile, "Callback", false);
 export const runtimeLoop = new RuntimeName(loopFile, "Loop", false);
 export const runtimeState = new RuntimeName(loopFile, "state", false);
 
@@ -310,28 +302,3 @@ export const runtimeNamedend = new RuntimeName(patternFile, "namedend", true);
 export const runtimeCreatepattern = new RuntimeName(patternCreateFile, "createpattern", true);
 export const runtimeMatches = new RuntimeName(patternMatchesFile, "Matches", false);
 export const runtimeFindall = new RuntimeName(patternMatchesFile, "findall", false);
-
-// All files that a file imports, directly or through others, with a blank between them. A test compares this with the files.
-export function filesFor(file: RuntimeFile): string {
-    if (file.same(armFile)) return "fault place";
-    if (file.same(numberFile)) return "fault";
-    if (file.same(numberTextFile)) return "fault text unicode";
-    if (file.same(textFile)) return "fault unicode";
-    if (file.same(positionFile)) return "fault text unicode";
-    if (file.same(blockFile)) return "count fault place";
-    if (file.same(listFile)) return "fault place slice";
-    if (file.same(sliceFile)) return "fault place";
-    if (file.same(mapFile)) return "block count fault place";
-    if (file.same(objectFile)) return "block count fault place";
-    if (file.same(sharedFile)) return "block count fault place";
-    if (file.same(unknownFile)) return "block count fault place";
-    if (file.same(mutexFile)) return "fault place";
-    if (file.same(callbackFile)) return "block count fault frame inbox loop place poller pool task";
-    if (file.same(loopFile)) return "block count fault frame inbox place poller pool task";
-    if (file.same(taskFile)) return "block count fault frame inbox loop place poller pool";
-    if (file.same(frameFile)) return "block count fault inbox loop place poller pool task";
-    if (file.same(patternFile)) return "fault pattern_search pattern_steps place position text unicode";
-    if (file.same(patternCreateFile)) return "arm block count fault list map number pattern pattern_reader pattern_search pattern_steps place position slice text unicode";
-    if (file.same(patternMatchesFile)) return "block count fault frame inbox loop pattern pattern_search pattern_steps place poller pool position task text unicode";
-    return "";
-}

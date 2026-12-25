@@ -41,10 +41,6 @@ function countedTypes(program: Program, environments: Environments): Uint32Vecto
         const kind = program.types.kind(type);
         if (kind.same(kindGuard) || kind.same(kindInterface) || produces(kind) || environments.owned(type)) own.replace(position, 1);
     }
-    for (let position: uint32 = 0; position < program.rows.classes.count(); position += 1) {
-        const layout = program.rows.classes.at(new Id<ClassLayout>(position));
-        if (layout.form.external !== null) own.replace(layout.type.position, 1);
-    }
     return move(own);
 }
 
@@ -54,6 +50,8 @@ export class Releasing {
     readonly owners: Owners;
     // By type: one if its destructor is right, and the plan says when it runs.
     private readonly own: Uint32Vector;
+    // A native container can call a destructor, but has no way to run a release of the program.
+    private readonly needsPlan: Uint32Vector;
 
     constructor(program: Program, bodies: BodyList, contents: TypeContents, environments: Environments) {
         let own = countedTypes(program, environments);
@@ -65,6 +63,16 @@ export class Releasing {
         }
         contents.owned().spread(deep);
         for (let position: uint32 = 0; position < deep.count(); position += 1) if (deep.at(position) !== 0) own.replace(position, 1);
+        // Native destructors are scheduled by the plan when Tsonic owns the value. They do not
+        // require the plan when the containing value belongs to a native library.
+        for (let position: uint32 = 0; position < deep.count(); position += 1) {
+            const type = new Id<TypeRow>(position);
+            if (first.has(type)) deep.replace(position, 1);
+        }
+        for (let position: uint32 = 0; position < program.rows.classes.count(); position += 1) {
+            const layout = program.rows.classes.at(new Id<ClassLayout>(position));
+            if (layout.form.external !== null) own.replace(layout.type.position, 1);
+        }
         const owners = new Owners(program, bodies, own);
         let ended = zeros(program.types.count());
         const seen = watched(program);
@@ -73,11 +81,13 @@ export class Releasing {
             const whole = seen.at(position) !== 0 && !owners.has(program.types.argument(type, 0));
             if (whole || foreign(program, type)) ended.replace(position, 1);
         }
+        this.needsPlan = move(deep);
         this.own = move(ended);
         this.owners = move(owners);
     }
 
     has(type: TypeId): boolean { return this.owners.has(type); }
+    requiresPlan(type: TypeId): boolean { return this.needsPlan.at(type.position) !== 0 && !this.whole(type); }
     // Whether the destructor of Mojo does the release, at the moment that the plan says.
     whole(type: TypeId): boolean { return this.own.at(type.position) !== 0; }
     // Whether it can end with an error. Then what follows it has to be protected.

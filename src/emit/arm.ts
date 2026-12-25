@@ -2,11 +2,12 @@ import type { mut } from "@platform/core";
 import type { TypeId } from "@types/rows/type-rows";
 import { absence, armTag, onlyArm, tagged } from "../layout/union.js";
 import { runtimeArmof, runtimeMaybearm, runtimeNoarm, runtimeOptionalof } from "../runtime/catalog.js";
+import { Evaluate } from "../tree/statement.js";
 import { Choice } from "../tree/expression.js";
 import { absent } from "../tree/literal.js";
 import { applied2 } from "./apply.js";
 import { type ExpressionId, integer, invoke0, invoke1, method0, reference, typeValue } from "./expression.js";
-import { bare } from "./frame.js";
+import { bare, type Frame } from "./frame.js";
 import type { Link } from "./link.js";
 import { armType, valueType } from "./typing.js";
 
@@ -79,8 +80,12 @@ export function missingValue(link: mut<Link>, to: TypeId): ExpressionId {
 }
 
 // The value of a union with `null`, or absence: Optional[T](value) if there else Optional[T](None).
-export function maybeValue(link: mut<Link>, from: TypeId, to: TypeId, there: ExpressionId, value: ExpressionId): ExpressionId {
-    const given = someValue(link, from, to, value);
-    const missing = missingValue(link, to);
-    return link.tree.expressions.add(new Choice(there, given, missing));
+export function maybeValue(frame: mut<Frame>, from: TypeId, to: TypeId, there: ExpressionId, value: ExpressionId): ExpressionId {
+    if (absence(frame.link.program, to)) {
+        frame.statement(new Evaluate(there, false));
+        return frame.link.tree.expressions.add(absent);
+    }
+    const given = someValue(frame.link, from, to, value);
+    const missing = missingValue(frame.link, to);
+    return frame.link.tree.expressions.add(new Choice(there, given, missing));
 }

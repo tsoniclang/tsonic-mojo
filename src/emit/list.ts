@@ -76,7 +76,7 @@ function pop(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
     const zero = integer(frame.link.tree, 0);
     const there = binary(frame.link.tree, operatorNotEqual, length, zero);
     const last = method0(frame.link.tree, place, "pop");
-    return maybeValue(frame.link, element, to, there, last);
+    return maybeValue(frame, element, to, there, last);
 }
 
 // `xs.clear()`. Elements with a planned release end one by one, and those that come back to their type by steps.

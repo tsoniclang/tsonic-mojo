@@ -11,6 +11,7 @@ import { Entry, Plan } from "@command/project/plan";
 import { Question } from "@command/project/question";
 import { Fields } from "@command/settings/fields";
 import { Installed, NewFile, Target } from "@command/target";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createOptions, emitMojo, selectEntry } from "../src/index";
 import { MojoProject } from "../src/project/emission";
@@ -70,9 +71,9 @@ function write(project: MojoProject, output: mut<Output>, folder: string): void 
         const file = rowAt(project.files, position);
         output.text(file.path, file.text);
     }
-    for (let position: uint32 = 0; position < rowCount(project.runtime); position += 1) {
-        const name = rowAt(project.runtime, position);
-        output.copy(`tsonic_runtime/${name}.mojo`, join(runtime(), `tsonic_runtime/${name}.mojo`));
+    const source = join(runtime(), "tsonic_runtime");
+    for (const name of readdirSync(source)) {
+        if (name.endsWith(".mojo")) output.copy(`tsonic_runtime/${name}`, join(source, name));
     }
     output.text("manifest.json", manifestText(project.manifest, program(), pinned));
     if (!project.manifest.start) return;

@@ -8,14 +8,14 @@ import { shown } from "@command/package/sources";
 import { Plan } from "@command/project/plan";
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
-import { externalClasses, externals, linkCallback, linkClass, linkFunction, linkNeeds, linkValue } from "../src/index";
+import { externalClasses, externals, linkBound, linkCallback, linkClass, linkFunction, linkNeeds, linkValue } from "../src/index";
 import { ExternalSite, ExternalType } from "../src/selection/native";
 import { MojoOptions } from "../src/selection/options";
 import { Reader } from "../libraries/describe";
 import { DocModule, documentOf } from "../libraries/document";
-import { modulePath } from "../libraries/homes";
+import { has, modulePath } from "../libraries/homes";
 import { NativeLink } from "../libraries/links";
-import { Declaration, Expected, implement } from "../libraries/native";
+import { Declaration, Expected, implement, structOf } from "../libraries/native";
 import { documentation, runtime } from "../libraries/tool";
 
 const code = "MOJO_LINK";
@@ -129,9 +129,21 @@ class Natives {
     type(this: mut<Natives>, row: ExternalType, plan: Plan, options: mut<MojoOptions>, output: mut<Output>): void {
         const path = this.find(row.instance, row.source, row.start, row.name, plan, output);
         if (path === null) return;
-        if (row.parameters > 0) {
-            this.refuse(row.instance, row.source, row.start, `A native file of Mojo cannot implement ${row.name}, because it has type parameters.`, output);
+        const module = this.packages[row.instance].module(path);
+        if (module === null) return;
+        const struct = structOf(module, row.name);
+        if (row.identity && (struct === null || !has(struct.traits, "Identifiable"))) {
+            this.refuse(row.instance, row.source, row.start, `The handle ${row.name} with identity needs Identifiable in Mojo.`, output);
             return;
+        }
+        if (row.parameters > 0) {
+            if (struct === null || struct.parameters.count !== row.parameters) {
+                this.refuse(row.instance, row.source, row.start, `The native struct ${row.name} needs ${row.parameters} type parameters.`, output);
+                return;
+            }
+            for (let i: uint32 = 0; i < row.parameters; i += 1) {
+                for (const trait of struct.parameters[i].bound.split(" & ")) linkBound(options, row.id, i, trait);
+            }
         }
         linkClass(options, row.id, this.packages[row.instance].path(path), row.name);
     }
@@ -153,7 +165,7 @@ function declarationOf(row: ExternalSite, member: Member): Declaration {
     let inputs: Expected[] = [];
     for (let position: uint32 = 0; position < rowCount(row.inputs); position += 1) {
         const input = rowAt(row.inputs, position);
-        inputs.add(new Expected(input.convention, input.type, input.callback));
+        inputs.add(new Expected(input.convention, input.type, input.callback, input.listOfCallbacks));
     }
-    return new Declaration(row.id, member.owner, member.name, row.method, row.fails, move(inputs), new Expected(row.result.convention, row.result.type, false));
+    return new Declaration(row.id, member.owner, member.name, row.method, row.fails, move(inputs), new Expected(row.result.convention, row.result.type, row.result.callback, false));
 }

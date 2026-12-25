@@ -45,7 +45,7 @@ export function fieldValue(frame: mut<Frame>, source: Source, operation: Write):
     const field = fieldAt(source.program, source.slot(root).type, step.position);
     const value = stored(frame, source, operation.value, field.type, field.content);
     const type = contentType(frame.link, field.type, field.content);
-    const moves = field.content.owned() && !still(frame.link, field.type);
+    const moves = field.content.owned() && !still(frame.link.program, field.type);
     frame.push(new Open(value, type, heldValue, false, moves));
 }
 
