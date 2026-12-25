@@ -3,7 +3,7 @@ import { join as pathOf } from "node:path";
 import test from "node:test";
 import { buildMojo, join, limited, production, scratch } from "./support/build.mjs";
 import { compileFolder, write } from "./support/program.mjs";
-import { projectsOf } from "./support/emission.mjs";
+import { emittedCases, projectsOf } from "./support/emission.mjs";
 
 const rounds = 15;
 
@@ -313,6 +313,21 @@ test("the last use of a narrowed optional takes its value once", () => {
             assert.doesNotMatch(text, /next\.unsafe_value\(/);
         }
     }
+});
+
+test("the last read takes the optional from the suspended frame once", async () => {
+    const seen = [];
+    for await (const row of emittedCases("concurrency/waiting/optional-owners:")) {
+        assert.equal(row.failed, undefined, row.name);
+        const text = row.projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
+        const type = row.name.split(":")[1].split("-")[1];
+        const storage = type === "text" || type === "position" ? "Keep" : "Space";
+        assert.ok(text.includes("var next: " + storage + "[Optional["), row.name);
+        assert.equal(text.match(/takeoption\(frame\.next\.take\(\)\)/g)?.length, 1, row.name);
+        assert.doesNotMatch(text, /frame\.next\.at\(\)\.unsafe_value\(/);
+        seen.push(row.name);
+    }
+    assert.equal(seen.length, 8);
 });
 
 test("a narrowed position can be read before the move into a field", () => {

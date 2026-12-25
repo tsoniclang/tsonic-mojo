@@ -2,13 +2,12 @@ import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { Error, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import { Binding } from "../../tree/binding.js";
-import { Reference } from "../../tree/expression.js";
 import { AbsentLiteral } from "../../tree/literal.js";
 import { Assign, type Statement, Variable } from "../../tree/statement.js";
 import type { Tree } from "../../tree/tree.js";
 import type { Type } from "../../tree/type.js";
 import { branch, choice } from "./control.js";
-import { type ExpressionId, invoke1, reference, take, typeValue } from "../frame/expression.js";
+import { type ExpressionId, invoke1, reference, take, temporaryName, typeValue } from "../frame/expression.js";
 import { behind, type Frame, holding, literal, Open } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import { typedAs } from "../values/number.js";
@@ -67,8 +66,7 @@ function missing(link: mut<Link>, type: Id<Type>, value: ExpressionId): Expressi
 
 // A value that got a name goes out of it.
 function handed(tree: mut<Tree>, open: Open, value: ExpressionId): ExpressionId {
-    const row = tree.expressions.at(value);
-    return open.moves && is<Reference>(row) && tree.bindings.at(row.binding).wanted === null ? take(tree, value) : value;
+    return open.moves && temporaryName(tree, value) ? take(tree, value) : value;
 }
 
 // The value of a branch with statements gets a variable.

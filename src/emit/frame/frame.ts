@@ -18,7 +18,7 @@ import { type Statement, Variable } from "../../tree/statement.js";
 import type { Tree } from "../../tree/tree.js";
 import type { Type } from "../../tree/type.js";
 import { runtimeCall } from "../adapters/apply.js";
-import { type ExpressionId, load, member, method0, reference } from "./expression.js";
+import { type ExpressionId, load, member, method0, reference, temporaryName } from "./expression.js";
 import { FrameFields } from "../slots/field.js";
 import type { Link } from "./link.js";
 
@@ -279,6 +279,7 @@ export class Frame {
     private row(position: uint32): Open { return rowAt(this.open, position); }
 
     private name(this: mut<Frame>, value: Open): Open {
+        if (value.moves && temporaryName(this.link.tree, value.value)) return value;
         const binding = this.link.tree.bindings.add(new Binding(null));
         const stored = holding(this.link, value.value, value.held);
         this.append(new Variable(binding, value.type, stored));

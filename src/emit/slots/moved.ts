@@ -6,7 +6,7 @@ import { runtimeTakefrom } from "../../runtime/catalog.js";
 import { type Expression, Member, Receiver, Reference } from "../../tree/expression.js";
 import type { Tree } from "../../tree/tree.js";
 import { runtimeCall } from "../adapters/apply.js";
-import { type ExpressionId, take } from "../frame/expression.js";
+import { type ExpressionId, take, temporaryName } from "../frame/expression.js";
 import type { Link } from "../frame/link.js";
 
 // Whether Mojo follows what is in the place: a variable, a field of one, or one of the object that a constructor makes.
@@ -27,7 +27,5 @@ export function movedOut(link: mut<Link>, type: TypeId, place: ExpressionId): Ex
 
 // An open expression goes on to what takes it over. If it got a name on the way, this is the last use of it.
 export function onward(link: mut<Link>, type: TypeId, value: ExpressionId): ExpressionId {
-    const row = link.tree.expressions.at(value);
-    if (still(link.program, type) || !is<Reference>(row)) return value;
-    return link.tree.bindings.at(row.binding).wanted === null ? take(link.tree, value) : value;
+    return !still(link.program, type) && temporaryName(link.tree, value) ? take(link.tree, value) : value;
 }

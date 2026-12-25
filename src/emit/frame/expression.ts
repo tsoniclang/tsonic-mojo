@@ -1,6 +1,6 @@
 import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
-import type { mut, uint32 } from "@platform/core";
+import { is, type mut, type uint32 } from "@platform/core";
 import type { Binding } from "../../tree/binding.js";
 import { Binary, type Expression, Invoke, ListLiteral, Load, Member, Named, Reference, Take, TypeValue, Unary } from "../../tree/expression.js";
 import { IntegerLiteral, TextLiteral, TruthLiteral } from "../../tree/literal.js";
@@ -9,6 +9,12 @@ import type { Tree } from "../../tree/tree.js";
 import type { Type } from "../../tree/type.js";
 
 export type ExpressionId = Id<Expression>;
+
+// Only the emitter can write this name. The operation that uses it can take its owner.
+export function temporaryName(tree: Tree, value: ExpressionId): boolean {
+    const row = tree.expressions.at(value);
+    return is<Reference>(row) && tree.bindings.at(row.binding).wanted === null;
+}
 
 export function reference(tree: mut<Tree>, binding: Id<Binding>): ExpressionId { return tree.expressions.add(new Reference(binding)); }
 export function text(tree: mut<Tree>, value: string): ExpressionId { return tree.expressions.add(new TextLiteral(value)); }

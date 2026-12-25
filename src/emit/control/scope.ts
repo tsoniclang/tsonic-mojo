@@ -5,7 +5,7 @@ import { Edge, type EdgeWay, wayClosed, wayCompleted, wayFailed, wayLeft, wayRel
 import type { ScopeId } from "@core/storage/marks";
 import type { OperationId } from "@core/operations/operation";
 import type { ScopeExit } from "@core/bodies/release";
-import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
 import { type ExitId, failure } from "@program/targets/exits";
 import { runtimeFailure } from "../../runtime/catalog.js";
 import { Binding } from "../../tree/binding.js";
@@ -158,7 +158,8 @@ export class Scopes {
     // way = 2
     private marked(frame: mut<Frame>, number: uint32): Statement | null {
         const guard = this.finalizers.around();
-        const way = guard === null ? null : guard.way;
+        if (guard === null) throw new Error("A numbered exit needs an enclosing finalizer");
+        const way = guard.way;
         return way === null ? null : new Assign(way, integer(frame.link.tree, number));
     }
 
