@@ -173,3 +173,14 @@ export function main(): void {
     const { code, errors } = limited(program, []);
     assert.equal(code, 0, errors);
 });
+
+test("spreading 100 MB costs at most twice an allocation and memcpy", context => {
+    const output = compileFolder("test/cost/lists", { library: true }), blocks = join(output.folder, "blocks.o");
+    assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
+    const program = buildMojo(join(output.folder, "spread.mojo"), ["-I", output.folder, ...production, "-O3", "-Xlinker", blocks]);
+    const { code, out, errors } = limited(program, []);
+    assert.equal(code, 0, out + errors);
+    const [generated, native] = out.trim().split(" ").map(Number);
+    context.diagnostic("100 MB spread " + generated / 1e6 + " ms, memcpy " + native / 1e6 + " ms");
+    assert.ok(generated > 0 && native > 0 && generated <= 2 * native, out);
+});

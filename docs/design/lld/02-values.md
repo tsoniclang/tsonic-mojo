@@ -123,8 +123,8 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | `count` | `len(list)` |
 | `add`, `reserve` | `append`, `reserve`. When collecting unnamed elements from a pattern, allocate room for the gaps and the remaining tail together. |
 | `insert(i, x)` | `insert`. Core has the check `i <= count` before it, with the release of `x`. |
-| append of a `Slice<T>` | `appendcopied` of the runtime: `reserve` once for the slice and the second input, the number of single elements that still come, then a copy of each element |
-| append of an owned list or array | the same `reserve`, then each element is moved. |
+| append of a `Slice<T>` | `appendcopied` of the runtime: `reserve` once for the slice and the second input, the number of single elements that still come. Use `List.extend(view)`. It copies a trivial run in bulk and calls the copy constructor for other elements. |
+| append of an owned list or array | the same `reserve`. Use the consuming `List.extend` for a list. For an array move the run in bulk when possible and otherwise move each element. Consume the source storage without ending the transferred elements. |
 | a literal with `...`, such as `[a, ...b, c]` | an empty list or one of the first elements, then the operations above in the written order |
 | `m.remove(k)`, `m.replace(k, v)` | an `Optional` of the value. For another union it gets a name, and the test is written: `takeoption` on one side, absence on the other. If the value has a planned release, both sides are statements, and the empty side ends the `Optional` with `nothingleft`. |
 | `pop` | `poplast` of the runtime: `None` if it is empty, else `pop()`. If the result is another union than `Optional` of the element, the test is written, with the conversion of the element on one side. |
@@ -136,6 +136,8 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | `part`, `partToChange` | `part` of the runtime: the check of the two limits, then the `Span` with the access |
 | an array or a list as a slice | `viewarray`, `viewlist` of the runtime, with the access of the place |
 | `at[i]` | `checkindex(i, count, place)` of the runtime, then `unsafe_get` without a second check |
+
+The source and the new tail are disjoint. Mojo 1.3 has no consuming `extend` for an array. For this case use one typed `unsafe_memcpy` when the move is trivial and the type supports uninitialized list growth (`Deinitable`). The block operation grows the length by the source count and fills the whole tail before anything else can run. The test compares a 100 MB byte spread to a hand-written allocation and memcpy (at most twice its time), checks a slice and a move, and keeps the strings of a copy after the source changes.
 
 - The capacity of a list and the way in which it grows are those of Mojo.
 - A `Slice` in a slot is the view itself, never the address of a variable with a view.

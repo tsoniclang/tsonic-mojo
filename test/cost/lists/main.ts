@@ -89,3 +89,13 @@ export function counted(count: int32): int32 {
     }
     return seen.get(5) ?? 0;
 }
+
+export function spread(source: uint8[]): uint8[] { return [...source]; }
+
+export function middle(source: uint8[], first: uint32, last: uint32): uint8[] {
+    return [1, ...source.slice(first, last), 2];
+}
+
+export function transfer(source: owned<uint8[]>): uint8[] { return [...move(source)]; }
+
+export function copyWords(source: string[]): string[] { return [...source]; }

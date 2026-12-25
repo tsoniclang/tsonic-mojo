@@ -1,8 +1,11 @@
 # What a list needs beside the functions of Mojo.
 
+from std.memory import unsafe_memcpy
+from std.traits import is_trivially_movable
+
 from .fault import Failure, bounds
 from .place import Change, Planned, Read, forget, takefrom
-from .slice import viewarray, viewlist
+from .slice import viewarray
 
 
 @always_inline
@@ -71,22 +74,30 @@ def resizecut[T: Copyable](mut list: List[T], count: UInt32, value: T) -> List[T
 
 def appendcopied[T: Copyable](mut list: List[T], room: UInt32, view: Span[T, Read]):
     list.reserve(len(list) + len(view) + Int(room))
-    for i in range(len(view)):
-        list.append(view.unsafe_get(i).copy())
+    list.extend(view)
 
 
 def appendlist[T: Movable](mut list: List[T], room: UInt32, var other: List[T]):
-    appendmoved(list, room, viewlist(other))
-    spentlist(other^)
+    list.reserve(len(list) + len(other) + Int(room))
+    list.extend(other^)
 
 
 def appendarray[T: Movable, count: Int](mut list: List[T], room: UInt32, var other: Array[T, count]):
-    appendmoved(list, room, viewarray(other))
+    list.reserve(len(list) + count + Int(room))
+    appendmoved(list, viewarray(other))
     forget(other^)
 
 
-def appendmoved[T: Movable](mut list: List[T], room: UInt32, view: Span[T, Change]):
-    list.reserve(len(list) + len(view) + Int(room))
+# The caller reserved the tail. Nothing can fail between growing and initializing it.
+def appendmoved[T: Movable](mut list: List[T], view: Span[T, Change]):
+    if len(view) == 0:
+        return
+    comptime if conforms_to(T, Deinitable & Movable):
+        comptime if is_trivially_movable[T]:
+            var start = len(list)
+            list.resize(unsafe_uninit_length=start + len(view))
+            unsafe_memcpy(dest=list.unsafe_ptr().unsafe_offset(start), src=view.unsafe_ptr(), count=len(view))
+            return
     for i in range(len(view)):
         list.append(takefrom(view.unsafe_get(i)))
 
