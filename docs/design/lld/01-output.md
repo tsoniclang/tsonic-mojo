@@ -248,6 +248,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       platform/               the part of `node:` that the command uses, for `self.test.mjs`
       support/
         adapter.mjs           selects the exports and links the operations of shared tests
+        boundary.mjs          the native operations and links of the shared cases
         blocks.c              counts blocks of the heap
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
