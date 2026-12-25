@@ -1,8 +1,59 @@
 # tsonic-mojo
 
-The target Mojo of the language [Tsonic](https://github.com/tsoniclang/tsonic). The shared compiler checks a program and gives it as rows. This repository turns them into modules of Mojo, which `mojo build` makes into a native program.
+Compile a [Tsonic](https://github.com/tsoniclang/tsonic) program to a native
+executable with Mojo. The resulting program runs without Node.js.
 
-The [high-level design](docs/design/HLD.md) says what the backend is, and its [section 6](docs/design/HLD.md#6-state) what exists. [work.md](docs/work.md) has the commands and the open points.
+## Install and run a program
+
+Create `pixi.toml` in an empty directory. Replace `file:///path/to/channel`
+with the absolute URL of a channel containing the packages. This example
+uses Linux x64 with glibc 2.38 or later.
+
+```toml
+[workspace]
+name = "app"
+channels = ["file:///path/to/channel", "https://conda.modular.com/max", "conda-forge"]
+platforms = [{ subdir = "linux-64", glibc = "2.38" }]
+
+[dependencies]
+tsonic-mojo = "*"
+mojo = "==1.3.0"
+
+[tasks]
+build = "tsonic-mojo build && mojo build -I out/mojo --fp-mode contract=off -D TSONIC_BUILD out/mojo/start.mojo -o app"
+```
+
+```sh
+pixi install
+pixi run tsonic-mojo new
+```
+
+Replace `src/main.ts` with this program.
+
+```ts
+function double(n: int32): int32 {
+    return n * 2;
+}
+
+export function main(): void {
+    if (double(21) !== 42) throw new Error("Unexpected result");
+}
+```
+
+Build the program and run it.
+
+```sh
+pixi run tsonic-mojo check
+pixi run build
+./app
+```
+
+The program exits without printing anything on success. The `build`
+task generates Mojo source under `out/mojo` and compiles it into `app`.
+When you change the output folder, also update both paths in the task.
+
+For the compiler and target design, see the [overview](docs/design/HLD.md)
+and [current state](docs/design/HLD.md#6-state).
 
 ## Requirements
 
@@ -19,7 +70,7 @@ The repository build and tests use the following tools.
 
 ## Build and test
 
-In an empty folder:
+Start in an empty folder.
 
     git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout b4bf04db691062070e24ea19504280909eed6ddd
     git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout e0d43df62ae74492fe3ec879a0cdb5cbe18e268d
