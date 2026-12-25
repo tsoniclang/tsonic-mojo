@@ -7,8 +7,8 @@ import { Omission } from "./forms";
 import { freeName, functionId } from "./homes";
 import { NativeLink } from "./links";
 import { Overload, overloadsOf } from "./overloads";
-import { needsNothing } from "./standard";
-import { contentOf, documentation, searched, version } from "./tool";
+import { needsNothing, pinned } from "./standard";
+import { contentOf, documentation, searched } from "./tool";
 
 // A function: its text in Tsonic, whether it can fail, which inputs it changes, and what a program has to acknowledge, or `null`.
 export class DescribedFunction {
@@ -144,7 +144,7 @@ export class Reader {
         const found = find(specifier, folders);
         if (found === null) return new NotFound(folders.count === 0 ? "There is no environment of pixi here." : `No package in ${folders.join(", ")} has this name.`);
         if (!this.libraries.has(found.path)) {
-            const own = found.name === "std" ? version(folder) : versionOf(folder, found.name);
+            const own = found.name === "std" ? pinned : versionOf(folder, found.name);
             try {
                 this.libraries.set(found.path, new Library(found.path, own, contentOf(found.path), documentOf(documentation(folder, found.path, ""))));
             } catch (error) {

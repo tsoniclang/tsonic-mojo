@@ -15,8 +15,8 @@ function mojo(folder, words) {
 }
 
 export function version(folder) {
-    const { error, stdout } = mojo(folder, ["--version"]);
-    return error === undefined ? stdout.match(/\d+\.\d+\.\d+/)?.[0] ?? "" : "";
+    const { error, status, stdout } = mojo(folder, ["--version"]);
+    return error === undefined && status === 0 ? stdout.match(/\d+\.\d+\.\d+/)?.[0] ?? "" : "";
 }
 
 export function searched(folder) { return [join(folder, environment, "lib/mojo")].filter(path => existsSync(path)); }

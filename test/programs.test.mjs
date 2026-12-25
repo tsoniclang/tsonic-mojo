@@ -4,7 +4,8 @@ import { join as pathOf } from "node:path";
 import test from "node:test";
 import { buildMojo, join, limited, production, scratch } from "./support/build.mjs";
 import { functions } from "./support/natives.mjs";
-import { compileFolder } from "./support/program.mjs";
+import { createOptions, emitMojo, selectEntry } from "@tsonic/mojo";
+import { checkedProgram, compileFolder } from "./support/program.mjs";
 
 const blocks = pathOf(scratch("blocks"), "blocks.o"), optimized = ["-O3", "-Xlinker", blocks];
 assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
@@ -39,5 +40,20 @@ test("an output without the options of the build is refused", () => {
 });
 
 test("a function without a link is refused at its first use", () => {
-    assert.throws(() => compileFolder("test/programs/fault", { functions: functions.map(row => ({ ...row, link: null })) }));
+    const folder = "test/programs/fault", program = checkedProgram(folder, { functions });
+    const { project, diagnostic } = emitMojo(program, createOptions());
+    assert.equal(project, null);
+    assert.equal(diagnostic.code, "MOJO_LINK");
+    assert.match(diagnostic.message, /^No link for /);
+    const start = readFileSync(pathOf(folder, "main.ts"), "utf8").indexOf("print(");
+    assert.deepEqual({ ...diagnostic.site }, { instance: "app", source: "main", start });
+});
+
+test("a selection error in the options has no source site", () => {
+    const options = createOptions();
+    selectEntry(options, 0);
+    const { project, diagnostic } = emitMojo(checkedProgram("test/programs/fault", { functions }), options);
+    assert.equal(project, null);
+    assert.equal(diagnostic.code, "MOJO_EXPORT");
+    assert.equal(diagnostic.site, null);
 });
