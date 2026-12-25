@@ -160,6 +160,21 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: 
         return method2(frame.link.tree, list, "insert", at, value);
     }
     if (!built.same(builtAdd)) throw new Error("An operation that does not belong here");
+    return addItem(frame, source, operation, list);
+}
+
+// A full spread into the original list has no remaining single elements to reserve for.
+export function extendList(frame: mut<Frame>, source: Source, operation: Call, list: ExpressionId): ExpressionId {
+    const target = operation.target;
+    if (is<BuiltInTarget>(target) && target.operation.same(builtAppend)) {
+        const other = input(frame, source, operation, 2);
+        const view = viewed(frame.link, inputType(source, operation, 2), other);
+        return method1(frame.link.tree, list, "extend", view);
+    }
+    return addItem(frame, source, operation, list);
+}
+
+function addItem(frame: mut<Frame>, source: Source, operation: Call, list: ExpressionId): ExpressionId {
     const value = input(frame, source, operation, 1);
     return method1(frame.link.tree, list, "append", value);
 }

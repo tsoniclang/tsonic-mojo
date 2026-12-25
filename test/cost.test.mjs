@@ -18,12 +18,14 @@ const groups = {
         ["sieve", ["3000000 UInt32"], 1.1], ["matrix", ["160 UInt32"], 1.1], ["sorted", ["300000 UInt32"], 1.2], ["points", ["2000000"], 1.1], ["words", ["200000", "text"], 1.1],
         ["counted", ["1000000"], 1.5],
     ],
+    growth: [["localText", ["10000000", "ten"], 1.2], ["fieldText", ["10000000", "ten"], 1.2]],
     waits: [["items", ["10000000"], 1.5, "loop"], ["nested", ["1000000"], 1.5, "task"]],
 };
 
 // An input as Mojo cannot know it while it builds. A name behind the number is its type.
 function given(input) {
     const [value, type = "Int32"] = input.split(" ");
+    if (value === "ten") return 'String("0123456789")';
     return value === "text" ? "text" : `${type}(external_call["tsonic_unknown", Int](${value}))`;
 }
 
@@ -65,6 +67,12 @@ def main() raises:
 for (const [group, functions] of Object.entries(groups)) test("the cost of " + group + " against Mojo written by hand", context => {
     const output = compileFolder("test/cost/" + group, { library: true }), blocks = pathOf(scratch("blocks"), "blocks.o");
     assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
+    if (group === "growth") {
+        const source = output.files.find(file => file.path.endsWith("/main.mojo")).text;
+        assert.match(source, /output \+= piece/);
+        assert.match(source, /this\.output \+= piece/);
+        assert.doesNotMatch(source, /\bjoin\(/);
+    }
     write(output.folder, "measure.mojo", measurement(functions));
     const program = buildMojo(join(output.folder, "measure.mojo"), ["-I", output.folder, ...production, "-Xlinker", blocks]);
     const { code, out, errors } = limited(program, []);
@@ -183,4 +191,83 @@ test("spreading 100 MB costs at most twice an allocation and memcpy", context =>
     const [generated, native] = out.trim().split(" ").map(Number);
     context.diagnostic("100 MB spread " + generated / 1e6 + " ms, memcpy " + native / 1e6 + " ms");
     assert.ok(generated > 0 && native > 0 && generated <= 2 * native, out);
+});
+
+test("list extensions use the destination while a different prefix is still copied", () => {
+    const source = [
+        "class Log {",
+        "    rows: int32[];",
+        "    constructor() { this.rows = []; }",
+        "    append(this: mut<Log>, n: int32): void { this.rows.add(n); this.rows = [...this.rows, n]; }",
+        "}",
+        "export function run(xs: mut<int32[][]>, i: uint32, n: int32): int32 {",
+        "    let log = new Log(); log.append(n);",
+        "    let a: int32[] = []; a = [...a, n];",
+        "    xs[i].add(n);",
+        "    a = [...log.rows, n];",
+        "    return a[0] + xs[i][0];",
+        "}",
+    ];
+    const { projects } = projectsOf({ source, accepted: ["run"], library: true });
+    const text = projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
+    assert.equal(text.match(/this\.rows\.append\(/g)?.length, 2, text);
+    assert.match(text, /a\.append\(/);
+    assert.match(text, /xs\.unsafe_get\(.*\)\.append\(/);
+    assert.equal(text.match(/appendcopied\(/g)?.length, 1, text);
+});
+
+test("text writes keep the checks and only reuse matching selections", () => {
+    const source = [
+        "export function run(xs: mut<string[]>, i: uint32, j: uint32, part: string): void {",
+        "    xs[i] = xs[i] + part;",
+        "    xs[i] = xs[j] + part;",
+        "    xs[i] += part;",
+        "}",
+    ];
+    const { projects } = projectsOf({ source, accepted: ["run"], library: true });
+    const text = projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
+    assert.equal(text.match(/checkindex\(/g)?.length, 5, text);
+    assert.equal(text.match(/\+= part/g)?.length, 2, text);
+    assert.equal(text.match(/\bjoin\(/g)?.length, 1, text);
+});
+
+test("only a disjoint spread can extend the original list", () => {
+    const source = [
+        "class Buffer {",
+        "    data: uint8[];",
+        "    constructor() { this.data = []; }",
+        "    receive(this: mut<Buffer>, input: Slice<uint8>, a: uint32, b: uint32): void {",
+        "        this.data = [...this.data, ...input.slice(a, b)];",
+        "    }",
+        "}",
+        "export function run(xs: mut<uint8[]>, ys: uint8[]): void {",
+        "    xs = [...xs, ...ys];",
+        "    const view = xs.slice(1);",
+        "    xs = [...xs, ...view]; xs = [...xs, ...xs]; xs = [...xs, ...xs.slice(1)];",
+        "    let b = new Buffer(); b.receive(ys, 0, ys.count);",
+        "}",
+    ];
+    const { projects } = projectsOf({ source, accepted: ["run"], library: true });
+    const text = projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
+    assert.match(text, /xs\.extend\(/);
+    assert.match(text, /this\.data\.extend\(/);
+    assert.equal(text.match(/appendcopied\(/g)?.length, 6, text);
+});
+
+test("the suffix can be a different owned field of the same receiver", () => {
+    const source = [
+        "class Writer {",
+        "    output: string; unit: string; xs: uint8[]; ys: uint8[];",
+        '    constructor() { this.output = ""; this.unit = "  "; this.xs = []; this.ys = [1]; }',
+        "    put(this: mut<Writer>): void {",
+        "        this.output += this.unit; this.xs = [...this.xs, ...this.ys];",
+        "    }",
+        "}",
+        "export function run(): string { let w = new Writer(); w.put(); return w.output; }",
+    ];
+    const { projects } = projectsOf({ source, accepted: ["run"], library: true });
+    const text = projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
+    assert.match(text, /this\.output \+= this\.unit/);
+    assert.match(text, /this\.xs\.extend\(/);
+    assert.doesNotMatch(text, /appendcopied\(|\bjoin\(/);
 });

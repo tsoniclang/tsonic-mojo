@@ -1,12 +1,13 @@
+import type { BodyRows } from "@core/bodies/body";
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { Join } from "@core/operations/build";
 import { BuiltInTarget, type Call } from "@core/operations/call";
 import { type Constant, ScalarConstant } from "@core/storage/constant";
 import type { OperationId } from "@core/operations/operation";
-import type { Taken } from "@core/storage/place";
+import type { PlaceId, Taken } from "@core/storage/place";
 import { domainFloat32 } from "@names/declarations/standard";
-import { Error, is, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import { floating, kindBoolean, kindString, numeric } from "@types/domains/domains";
 import { builtAfter, builtAt16, builtByteCount, builtCharacterCount, builtCode, builtCodeAt, builtCompare, builtContains, builtEnd,
     builtEndsWith, builtFind, builtFindLast, builtFromBytes, builtFromCode, type BuiltIn, builtIsEmpty, builtJoin, builtLower, builtNext,
@@ -20,8 +21,12 @@ import { runtimeAfterpart, runtimeCharacterat, runtimeCharacterwidth, runtimeCod
     runtimePlace16, runtimePreviousplace, runtimeReplaceevery, runtimeSlicefrom, runtimeSliceto, runtimeSplittext, runtimeStartstext,
     runtimeTextbytes, runtimeTextend, runtimeTextfrombytes, runtimeTextfromcode, runtimeTextof32, runtimeTextof64, runtimeTextstart,
     runtimeTrimtext, runtimeTruth, runtimeUppertext } from "../../runtime/catalog.js";
-import type { Expression } from "../../tree/expression.js";
-import { operatorEqual } from "../../tree/operator.js";
+import { type Expression, Reference } from "../../tree/expression.js";
+import { intrinsicString } from "../../tree/intrinsic.js";
+import { TextLiteral } from "../../tree/literal.js";
+import { Assign } from "../../tree/statement.js";
+import { placeValue } from "./place.js";
+import { operatorAdd, operatorEqual } from "../../tree/operator.js";
 import { applied, runtimeCall, runtimeCall2 } from "../adapters/apply.js";
 import { binary, type ExpressionId, integer, invoke, invoke1, reference } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
@@ -63,6 +68,34 @@ export function join(frame: mut<Frame>, source: Source, operation: Join): Expres
     const binding = frame.link.runtime(runtimeJoin);
     const callee = reference(frame.link.tree, binding);
     return invoke(frame.link.tree, callee, parts);
+}
+
+// A non-text part has the same spelling here as in an ordinary join.
+function suffix(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
+    const type = typeOf(source, value);
+    if (type === null || source.program.types.kind(type).same(kindString)) return seen(frame, source, value);
+    const piece = part(frame, source, value);
+    return runtimeCall(frame.link, runtimeJoin, piece);
+}
+
+// Save all computations before the first change, even a failing call in the last part.
+export function append(frame: mut<Frame>, source: Source, place: PlaceId, operation: Join): void {
+    const rows: borrow<BodyRows> = source.code.body.rows;
+    let parts = new IdList<Expression>();
+    for (let position: uint32 = 1; position < operation.parts.count; position += 1) {
+        const value = rows.taken.at(rows.pool.at(operation.parts, position));
+        const text = suffix(frame, source, value);
+        if (operation.parts.count === 2 || is<Reference | TextLiteral>(frame.link.tree.expressions.at(text))) parts.append(text);
+        else {
+            const type = frame.link.plain(intrinsicString);
+            parts.append(frame.keep(text, type));
+        }
+    }
+    const target = placeValue(frame, source, place);
+    for (let position: uint32 = 0; position < parts.count(); position += 1) {
+        const value = binary(frame.link.tree, operatorAdd, target, parts.at(position));
+        frame.statement(new Assign(target, value));
+    }
 }
 
 // countbytes(text) == 0

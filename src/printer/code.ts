@@ -284,7 +284,10 @@ export class Code {
     private update(row: Assign): Binary | null {
         const target = this.tree.expressions.at(row.target);
         const value = this.tree.expressions.at(row.value);
-        if (!is<Reference>(target) || !is<Binary>(value) || !value.operator.updates) return null;
+        if (!is<Binary>(value) || !value.operator.updates) return null;
+        // The emitter shares one expression for the two occurrences of an already selected place.
+        if (row.target.same(value.left)) return value;
+        if (!is<Reference>(target)) return null;
         const left = this.tree.expressions.at(value.left);
         return is<Reference>(left) && left.binding.same(target.binding) ? value : null;
     }

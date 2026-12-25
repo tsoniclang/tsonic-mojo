@@ -10,6 +10,7 @@ import { Exits } from "@program/targets/exits";
 import { Outline } from "@program/rows/outline";
 import { Releases } from "@program/targets/releases";
 import { guarded } from "../control/finalizer.js";
+import { Appends } from "./append.js";
 import { Homes } from "./home.js";
 import { Levels } from "./level.js";
 import { Literals } from "./literal.js";
@@ -50,6 +51,7 @@ function cross(source: mut<Source>, outline: Outline, releases: Releases, exits:
 
 // What is known about a body before it is written.
 export class Plan {
+    readonly appends: Appends;
     readonly outline: Outline;
     readonly spaces: Spaces;
     readonly releases: Releases;
@@ -77,6 +79,7 @@ export class Plan {
             const slot = new Id<Slot>(position);
             if (homes.field(slot)) source.hold(slot);
         }
+        this.appends = new Appends(source, outline, releases);
         this.exits = move(exits);
         this.literals = move(literals);
         this.variables = move(variables);

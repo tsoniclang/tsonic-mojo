@@ -140,6 +140,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
           stepped.ts            the step that is written now, and the end of a part in it
           step.ts               the steps of a release of any depth
         slots/                storage and liveness
+          append.ts             which joins and spreads extend their first place at its write
           home.ts               what stores each slot: a variable, a `Space`, a `Keep`, a field
           incoming.ts           the inputs of a function and their names
           field.ts              the fields of the frame of a body that waits

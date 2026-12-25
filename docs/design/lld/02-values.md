@@ -137,6 +137,8 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | an array or a list as a slice | `viewarray`, `viewlist` of the runtime, with the access of the place |
 | `at[i]` | `checkindex(i, count, place)` of the runtime, then `unsafe_get` without a second check |
 
+**Extending a list in its place.** An `add` through a field or a checked element borrows that list directly. In `xs = [...xs, x]` the full slice of `xs` goes into an empty temporary whose only other uses are one `add` or a second spread and the write back. Use the place and operand checks of [section 7](#7-text-and-positions) in `emit/slots/append`. When the prefix has no observable copy or release and the suffix cannot reach it, emit the same `add` at the write, or `List.extend(view)` for a disjoint slice. Trace a whole list or checked slice to a different owned list or independent input. A local view of unknown origin, the list itself or its own slice requires the separate copy. Let `extend` grow the destination geometrically. Reserving its exact next length for each chunk would copy every preceding chunk again. Keep the evaluation of `x` and both selections of the place. An error must leave the destination intact. A different destination, a partial slice, an intervening change or a release keeps the separate list required by common part 17.
+
 The source and the new tail are disjoint. Mojo 1.3 has no consuming `extend` for an array. For this case use one typed `unsafe_memcpy` when the move is trivial and the type supports uninitialized list growth (`Deinitable`). The block operation grows the length by the source count and fills the whole tail before anything else can run. The test compares a 100 MB byte spread to a hand-written allocation and memcpy (at most twice its time), checks a slice and a move, and keeps the strings of a copy after the source changes.
 
 - The capacity of a list and the way in which it grows are those of Mojo.
@@ -150,12 +152,18 @@ The source and the new tail are disjoint. Mojo 1.3 has no consuming `extend` for
 | Operation | Form |
 | --- | --- |
 | `===`, `compare`, `contains`, `startsWith`, `endsWith`, `find` | comparison of bytes. The order of UTF-8 bytes is that of the characters. |
-| `join`, `+` and templates (`Join`) | `join` of the runtime: it measures all parts, takes one block and writes them. Numbers are written into the block without a text of their own. |
+| `+` and templates (`Join`) | For an extension of a place see below. Otherwise use `join` of the runtime. it measures all parts, takes one block and writes them. Numbers are written into the block without a text of their own. |
 | `trim`, `upper`, `lower` | the runtime with the tables of `unicode`: the 25 characters of White_Space, which include U+0085 and not U+FEFF, and the full default case conversion of Unicode 17.0 with the final sigma |
 | `split`, `replaceAll` with a text, `toBytes`, `fromBytes`, `fromCode`, `parse` | the runtime. `fromBytes` gives `null` for bytes that are no UTF-8. An empty text to look for fails in `split` and in `replaceAll` with the same fault. |
 | `isEmpty`, `byteCount` | the count of bytes that `String` has |
 | `characterCount` | one pass that counts the bytes that begin a character |
 | `slice(p)`, `slice(p, q)` | the checks of the positions, then a new `String` of these bytes |
+
+**Extending a text in its place.** In one block, `emit/slots/append` recognizes a copy of the first part of a `Join` and a write of its result back to that place. The root and the path must agree, including the values of any indices. Keep the computations and bounds checks that chose the place. The short mutable loan of `+=` already names it once. This works for a variable, a field, an element and through an exclusive reference such as a capture. Module constants are read-only.
+
+The copy and the join may disappear only when those results have no other use and no intervening operand can reach or change the place. Constants and independent inputs qualify. Two paths from the same owner are independent when they diverge at different owned fields. Follow the temporary loan of the receiver, and decline this proof if either path passes through a further loan or a slice. This also applies to the two lists in section 6. A call must have no route to the place through its arguments, receiver, closure or a live loan. A second use of the place, an unknown effect or a release in the way keeps the ordinary snapshot and join. See common part 18, Joining.
+
+Evaluate all later operands in order before changing the destination, including calls that can fail. At the write emit `place += part` for each suffix, with the usual conversions for numbers and booleans. Mojo grows `String` geometrically and preserves other copies. Reserving the exact length at each write would copy the prefix repeatedly.
 
 `lower` of Mojo makes `ασ` of `ΑΣ`, where Unicode has `ας`, and `strip` leaves white space outside ASCII (P4). So these three are functions of the runtime.
 

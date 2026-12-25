@@ -1,6 +1,7 @@
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Join, Widen } from "@core/operations/build";
+import type { Call } from "@core/operations/call";
 import { FieldStep } from "@core/storage/place";
 import type { Slot } from "@core/storage/slot";
 import type { Write } from "@core/operations/transfer";
@@ -16,7 +17,9 @@ import type { Literals } from "../slots/literal.js";
 import { onward, still } from "../slots/moved.js";
 import { give, stored } from "../slots/operand.js";
 import type { Source } from "../frame/source.js";
-import { join } from "../values/text.js";
+import { append, join } from "../values/text.js";
+import { placeValue } from "../values/place.js";
+import { extendList } from "./list.js";
 import { contentType } from "../types/typing.js";
 import { widen } from "../values/union.js";
 import type { Variables } from "../slots/variable.js";
@@ -83,4 +86,12 @@ export function build(frame: mut<Frame>, source: Source, variables: Variables, o
     if (!is<ArrayFill>(operation)) throw new Error("A body of an instance has a value of a template");
     const array = filled(frame, operation);
     give(frame, source, variables, operation.result, new Result(array, false));
+}
+
+// An extension consumes only the suffix. The destination was selected before it.
+export function extend(frame: mut<Frame>, source: Source, write: Write, operation: Join | Call): void {
+    if (is<Join>(operation)) return append(frame, source, write.place, operation);
+    const list = placeValue(frame, source, write.place);
+    const value = extendList(frame, source, operation, list);
+    frame.statement(new Evaluate(value, true));
 }

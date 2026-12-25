@@ -21,7 +21,7 @@ import { absent } from "../tree/literal.js";
 import { operatorEqual, operatorIs, operatorIsNot, operatorOr } from "../tree/operator.js";
 import { Assign, Evaluate, Handler, If, jumpBreak, jumpContinue, Protect as Guarded, Raise, Return, type Statement, Variable,
     While } from "../tree/statement.js";
-import { build, complete, fieldValue } from "./operations/build.js";
+import { build, complete, extend, fieldValue } from "./operations/build.js";
 import { call } from "./operations/call.js";
 import { closure } from "./operations/closure.js";
 import { compute } from "./operations/compute.js";
@@ -84,13 +84,8 @@ export class Writer {
     }
 
     // A block of the output begins or ends. One with points is written in groups.
-    private arrive(this: mut<Writer>, block: Block): void {
-        if (this.points(block).any()) this.resume.enter(this.frame);
-    }
-
-    private depart(this: mut<Writer>, block: Block): void {
-        if (this.points(block).any()) this.resume.leave();
-    }
+    private arrive(this: mut<Writer>, block: Block): void { if (this.points(block).any()) this.resume.enter(this.frame); }
+    private depart(this: mut<Writer>, block: Block): void { if (this.points(block).any()) this.resume.leave(); }
 
     private points(block: Block): PointRange { return this.plan.points.inside(this.source.code.body, block); }
 
@@ -113,9 +108,7 @@ export class Writer {
     }
 
     // Whether control goes on after the operation at this position of the block.
-    private ends(block: Block, position: uint32): boolean {
-        return this.source.completes(this.source.code.body.rows.operation(block, position));
-    }
+    private ends(block: Block, position: uint32): boolean { return this.source.completes(this.source.code.body.rows.operation(block, position)); }
 
     private completes(block: Block): boolean { return block.count === 0 || this.ends(block, block.count - 1); }
 
@@ -141,8 +134,7 @@ export class Writer {
     }
 
     private operation(this: mut<Writer>, id: OperationId): void {
-        const row = this.source.code.body.rows.operations.at(id);
-        const operation = row.operation;
+        const operation = this.source.code.body.rows.operations.at(id).operation;
         this.frame.current = id;
         if (is<Scope>(operation)) return this.scope(operation.mark, operation.body);
         if (is<Choose>(operation) || is<Loop>(operation) || is<Protect>(operation)) {
@@ -159,16 +151,23 @@ export class Writer {
         }
         if (is<Advance>(operation)) return this.advance(id, operation);
         this.scopes.before(this.frame, id);
+        if (this.plan.appends.skip(id)) return;
         // A read of never ends after the checks. Keep the effects of the inputs, without reading an impossible value.
         if (is<Transfer | Compute>(operation) && !this.source.completes(id)) {
             this.frame.flush();
             this.take(operation);
             return this.unreached();
         }
-        const fields = this.plan.literals.fields(id);
-        if (fields === null) this.take(operation);
-        else this.frame.take(fields);
-        this.simple(id, operation);
+        const extension = this.plan.appends.extension(this.source, id);
+        if (extension !== null && is<Write>(operation)) {
+            this.take(extension);
+            extend(this.frame, this.source, operation, extension);
+        } else {
+            const fields = this.plan.literals.fields(id);
+            if (fields === null) this.take(operation);
+            else this.frame.take(fields);
+            this.simple(id, operation);
+        }
         this.scopes.flags.completed(this.frame, id);
     }
 
