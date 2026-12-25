@@ -1,12 +1,14 @@
 # The loop of a thread: what it waits for, and what it keeps. A thread has one, and only this thread uses it.
 
 from std.os import abort
+from std.sys import exit
 from std.time import perf_counter_ns
 
 from .block import Address, Block
 from .fault import Failure
 from .frame import headat
 from .inbox import InboxShare, Letter, Raw, Token
+from .place import endvalue
 from .poller import Poller
 from .pool import PoolShare
 from .task import Pending, Work
@@ -131,6 +133,8 @@ struct Outside(Movable):
 
 
 struct Loop(Movable):
+    # Only the first thread supplies the status at the normal end of the program.
+    var status: Optional[Int32]
     # The functions that step and close a frame by its number. The program itself uses no address of a function, because Mojo
     # refuses that in a circle.
     var step: StepFrame
@@ -157,6 +161,7 @@ struct Loop(Movable):
     var made: List[Optional[Address]]
 
     def __init__(out self, step: StepFrame = noframe, close: CloseFrame = noend):
+        self.status = None
         self.step = step
         self.close = close
         self.ready = {}
@@ -479,3 +484,11 @@ def state[T: Defaultable & Deinitable & Movable](mut loop: Loop, number: Int) ->
     if not loop.has(number):
         loop.first[T](number)
     return loop.at[T](number)
+
+
+def endprogram(var loop: Loop):
+    """Release the first thread's loop before applying its status."""
+    var status = loop.status
+    endvalue(loop^)
+    if status is not None and status.value() != 0:
+        exit(status.value())

@@ -1,14 +1,14 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { type ImplicitlyCopyable, is, type mut } from "@platform/core";
+import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import { newLoopName } from "../emit/frames.js";
 import { printModule } from "../printer/module.js";
-import { runtimeFinish, runtimeLoop, type RuntimeName, runtimeReport } from "../runtime/catalog.js";
+import { runtimeEndprogram, runtimeFinish, runtimeLoop, type RuntimeName, runtimeReport } from "../runtime/catalog.js";
 import { type RuntimeFiles, runtimeModule } from "../runtime/files.js";
 import { framesModule } from "../selection/frames.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
-import { type Expression, Invoke, Reference } from "../tree/expression.js";
+import { type Expression, Invoke, Reference, Take } from "../tree/expression.js";
 import { FunctionItem, Import } from "../tree/item.js";
 import { TextLiteral } from "../tree/literal.js";
 import { type Parameter, Routine } from "../tree/routine.js";
@@ -27,10 +27,13 @@ function single(tree: mut<Tree>, statement: Statement): Block {
     return tree.block(statements);
 }
 
-function call(tree: mut<Tree>, callee: Id<Binding>, input: Id<Binding> | null): Statement {
+function call(tree: mut<Tree>, callee: Id<Binding>, input: Id<Binding> | null, consume: boolean): Statement {
     const target = tree.expressions.add(new Reference(callee));
     let inputs = new IdList<Expression>();
-    if (input !== null) inputs.append(tree.expressions.add(new Reference(input)));
+    if (input !== null) {
+        const value = tree.expressions.add(new Reference(input));
+        inputs.append(consume ? tree.expressions.add(new Take(value)) : value);
+    }
     const run = tree.expressions.run(inputs);
     return new Evaluate(tree.expressions.add(new Invoke(target, run)), true);
 }
@@ -80,7 +83,7 @@ function makeLoop(tree: mut<Tree>, files: mut<RuntimeFiles>, frames: boolean, lo
 
 // program(), program(loop), or finish(program(loop), loop, "src/main.ts:1:1")
 function run(tree: mut<Tree>, files: mut<RuntimeFiles>, entrance: Entrance, program: Id<Binding>, loop: Id<Binding> | null): Statement {
-    const first = call(tree, program, loop);
+    const first = call(tree, program, loop, false);
     if (!entrance.waits || loop === null || !is<Evaluate>(first)) return first;
     let inputs = new IdList<Expression>();
     inputs.append(first.value);
@@ -106,17 +109,28 @@ export function startModule(files: mut<RuntimeFiles>, entrance: Entrance): MojoF
         const made = makeLoop(tree, files, entrance.frames, loop);
         statements.append(tree.addStatement(made));
     }
-    let row = run(tree, files, entrance, program, loop);
-    if (entrance.main.fails || entrance.waits) {
+    const guarded = entrance.main.fails || entrance.waits;
+    const row = run(tree, files, entrance, program, loop);
+    const first = tree.addStatement(row);
+    let body = new IdList<Statement>();
+    body.append(first);
+    if (loop !== null) {
+        const end = runtime(tree, files, runtimeEndprogram);
+        const statement = call(tree, end, loop, true);
+        body.append(tree.addStatement(statement));
+    }
+    if (guarded) {
         const report = runtime(tree, files, runtimeReport);
         const error = tree.bindings.add(new Binding("failure"));
-        const body = single(tree, row);
-        const handler = call(tree, report, error);
-        row = new Protect(body, new Handler(error, single(tree, handler)), null);
+        const block = tree.block(body);
+        const handler = call(tree, report, error, false);
+        const caught = single(tree, handler);
+        statements.append(tree.addStatement(new Protect(block, new Handler(error, caught), null)));
+    } else {
+        for (let position: uint32 = 0; position < body.count(); position += 1) statements.append(body.at(position));
     }
     const main = tree.bindings.add(new Binding("main"));
     const parameters = tree.parameters.run(new IdList<Parameter>());
-    statements.append(tree.addStatement(row));
     const block = tree.block(statements);
     tree.items.add(new FunctionItem(main, new Routine(parameters, new Outcome(null, null), block, false)));
     return new MojoFile(startPath, printModule(tree));
