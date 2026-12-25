@@ -148,3 +148,28 @@ test("a union tests its tag once per operation and skips arms already copied in 
         assert.ok(tests.every(test => test[2] === tag), body);
     }
 });
+
+test("a read-only call borrows an implicit copy unless a later input changes the source", () => {
+    const folder = scratch("read");
+    write(folder, "main.ts", `class Row implements ImplicitlyCopyable {
+    name: string;
+    constructor(name: string) { this.name = name; }
+}
+function first(row: Row, other: string): boolean { return row.name === other; }
+function stable(row: Row): boolean { return first(row, "before"); }
+function change(row: mut<Row>): string { row.name = "after"; return "before"; }
+function changed(row: mut<Row>): boolean { return first(row, change(row)); }
+
+export function main(): void {
+    let row = new Row("before");
+    if (!stable(row) || !changed(row) || row.name !== "after") throw new Error("wrong input");
+}
+`);
+    const output = compileFolder(folder), source = output.files.find(file => file.path.endsWith("/main.mojo")).text;
+    const routine = name => source.split(/\n(?=def )/).find(part => part.startsWith("def " + name + "("));
+    assert.doesNotMatch(routine("stable"), /\.copy\(\)/);
+    assert.match(routine("changed"), /\.copy\(\)/);
+    const program = buildMojo(join(output.folder, "start.mojo"), ["-I", output.folder, ...production]);
+    const { code, errors } = limited(program, []);
+    assert.equal(code, 0, errors);
+});

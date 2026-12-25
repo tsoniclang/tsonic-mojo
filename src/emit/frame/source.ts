@@ -53,7 +53,7 @@ export class Source {
     // The object that a constructor makes, or null.
     readonly object: SlotId | null;
     private readonly nesting: Nesting;
-    // One more than the place that a loan only names, or zero.
+    // One more than the place named by a loan or an implicit copy that the call only reads, or zero.
     private names: Uint32Vector;
     // Temporaries in such places.
     private kept: Uint32Vector;
@@ -88,32 +88,41 @@ export class Source {
         for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) this.end(new Id<ReleaseStep>(position));
         const writes = resultCounts(code.body);
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
-            const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
+            const id = new Id<OperationRow>(position);
+            const operation = code.body.rows.operations.at(id).operation;
             // Mojo follows the rest of a value only in a variable.
             if (is<Move>(operation)) this.keep(operation.place);
             if (is<Borrow>(operation)) this.stand(operation.place, false);
-            else if (is<Copy>(operation)) this.stand(operation.place, true);
+            else if (is<Copy>(operation)) {
+                this.stand(operation.place, true);
+                if (code.facts.spare.at(id)) this.name(code.body.rows, operation.place, operation.result, true);
+            }
             if (is<Widen>(operation) && is<Id<Slot>>(operation.value)) this.widen(operation, operation.value);
             // A sequence comes back into its slot.
             const back = returnedTo(operation);
             if (back !== null) this.kept.replace(back.position, 1);
             if (is<Pin>(operation)) this.pins.replace(operation.result.position, 1);
-            else if (is<Borrow>(operation) && writes.at(operation.result.position) === 1) this.name(code.body.rows, operation);
+            else if (is<Borrow>(operation) && writes.at(operation.result.position) === 1) this.name(code.body.rows, operation.place, operation.result, false);
         }
     }
 
     private widen(this: mut<Source>, operation: Widen, value: SlotId): void {
         this.arms.replace(value.position, 1);
+        // An owned union needs the payload, even if a call only reads the union later.
+        if (this.slot(value).content.owned()) this.names.replace(value.position, 0);
         if (absence(this.program, operation.from) && temporary(this.code.body.rows, value)) this.nulls.replace(value.position, 1);
     }
 
     // While the loan is there, nothing replaces the place or something around it. So a way with only fields and inputs
     // leads to the same place at each use.
-    private name(this: mut<Source>, rows: BodyRows, operation: Borrow): void {
-        const root = rows.places.at(operation.place).root;
-        if (!is<Id<Slot>>(root) || !temporary(rows, operation.result) || this.nesting.nests(operation.result)) return;
-        if (!this.fixed(rows, operation.place, root)) return;
-        this.names.replace(operation.result.position, operation.place.position + 1);
+    private name(this: mut<Source>, rows: BodyRows, place: PlaceId, result: SlotId, copied: boolean): void {
+        const root = rows.places.at(place).root;
+        if (!is<Id<Slot>>(root) || !temporary(rows, result) || !this.fixed(rows, place, root)) return;
+        if (copied) {
+            const slot = rows.slots.at(result);
+            if (!slot.content.owned() || this.layout.releasing.has(slot.type) || plainType(this.program, slot.type)) return;
+        } else if (this.nesting.nests(result)) return;
+        this.names.replace(result.position, place.position + 1);
         if (temporary(rows, root)) this.kept.replace(root.position, 1);
     }
 
@@ -199,10 +208,11 @@ export class Source {
 
     // Whether the value of a temporary is written where it is used.
     nested(id: SlotId): boolean {
-        return this.nesting.nests(id) && this.kept.at(id.position) === 0 && this.pins.at(id.position) === 0 && this.nulls.at(id.position) === 0;
+        return this.nesting.nests(id) && this.kept.at(id.position) === 0 && this.names.at(id.position) === 0
+            && this.pins.at(id.position) === 0 && this.nulls.at(id.position) === 0;
     }
 
-    // The place that stands for the loan in this slot, or null.
+    // The place this slot names, or null.
     named(id: SlotId): PlaceId | null {
         const place = this.names.at(id.position);
         return place === 0 ? null : new Id<Place>(place - 1);

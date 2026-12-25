@@ -45,6 +45,8 @@ export function slotSpot(frame: mut<Frame>, source: Source, slot: SlotId): Spot 
     const named = source.named(slot);
     if (named === null) return new Spot(frame.variable(slot), row.type, row.content);
     const place = placeSpot(frame, source, named);
+    // An implicit copy omitted by the verifier still has an owned slot. Its only user lends the original place.
+    if (row.content.owned()) return place;
     return new Spot(lentSpot(frame.link, place, row.content), row.type, row.content);
 }
 

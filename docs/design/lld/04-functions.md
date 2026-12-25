@@ -148,7 +148,7 @@ else:
 | `owned<T>` | `var x: T` | `x^`, `x` for a number, or a new value |
 | `Slice<T>`, `mut<Slice<T>>` | `x: Span[T, wildcard]` | a part, or the whole |
 
-- **A copy that nobody can see.** A `Copy` into a temporary that one call only reads is left out if `Verified.spare` says so, and the call gets the place itself. The input is a loan for reading for each function, whoever made the copy.
+- **A copy that nobody can see.** `Verified.spare` proves that the loan of an implicit copy for a call could have used the original place instead. For a stable path of fields to a place, name it directly, even if another input of the call needs a temporary. The path runs no operation. Keep a temporary owner alive as for any other loan. For other places, omit the copy only when `lateNesting` and the order of the operands allow it at the use. Widening into an owned union and planned releases still need their own storage. A written copy or a change that would invalidate the loan prevents this substitution.
 - The physical order of the inputs is that of `Call.inputs`. The receiver is at position 0. Only an origin counts it separately.
 - A result that is a loan has the form of [part 3](03-loans-and-releases.md#3-which-form-a-loan-gets): a `Pointer` with the access that the signature states, the loan of a union, a view, or the value of a number.
 - **Overlap.** Mojo may assume that a `mut` input overlaps with no other input. The shared compiler has proved this for every call, and G4 keeps the proof.
