@@ -106,6 +106,11 @@ def show[D: DType](values: List[Scalar[D]]):
         show(value)
 
 
+# A failing call can have a result outside the case format. A variadic fallback loses to every exact printer.
+def show[T: AnyType](*values: T):
+    print("unsupported", flush=True)
+
+
 def thrown(failure: Failure):
     show(failure.text)
     print("thrown", flush=True)
@@ -250,6 +255,7 @@ function runEach(program, rows, refused) {
         const parts = out.split(/^call \d+\n/m).slice(1).map(part => part.split("\n").filter(Boolean));
         parts.forEach((lines, i) => {
             const row = used[first + i], last = lines.at(-1);
+            if (lines.includes("unsupported")) refused.set(row.i, "the call returned a value outside the case format");
             if (last?.startsWith("left ") && !refused.has(row.i)) refused.set(row.i, "blocks of the heap: " + last);
             found.set(row.position, lines);
         });
@@ -311,8 +317,8 @@ export async function runJoined(outputs) {
         const first = found.get(row.position), second = checked.get(row.position);
         if (!refused.has(row.i) && first.join("\n") !== second.join("\n")) refused.set(row.i, "another result with -O1: " + second.join(" "));
     }
-    const results = new Map(await Promise.all([...found].map(async ([position, lines]) => [position, await resultOf(lines)])));
     assert.equal(refused.size, 0, [...refused].map(([i, text]) => outputs[i].name + ": " + text).join("\n"));
+    const results = new Map(await Promise.all([...found].map(async ([position, lines]) => [position, await resultOf(lines)])));
     const answers = outputs.map(() => []);
     for (const row of rows) answers[row.i].push(results.get(row.position));
     return answers;
