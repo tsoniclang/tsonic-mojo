@@ -1,14 +1,14 @@
 // The functions and structs of Mojo behind the declarations without a body, as links of the backend.
 // Not here: the comparison of one declaration (`libraries/native`), whether each function has one link (`src/selection/links`).
 // Design: LLD 07 section 4, LLD 06 sections 7 and 8.
-import { List, rowAt, rowCount } from "@platform/list";
+import { appendRow, createList, List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import { Output } from "@command/output/output";
 import { shown } from "@command/package/sources";
 import { Plan } from "@command/project/plan";
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
-import { externalClasses, externals, linkBound, linkCallback, linkClass, linkFunction, linkNeeds, linkTrait, linkValue } from "../src/index";
+import { externalClasses, externals, linkBound, linkCallback, linkClass, linkFunction, linkNeeds, linkParameter, linkTrait, linkValue } from "../src/index";
 import { ExternalSite, ExternalType } from "../src/selection/native";
 import { MojoOptions } from "../src/selection/options";
 import { Reader } from "../libraries/describe";
@@ -33,7 +33,10 @@ export function link(program: Program, plan: Plan, options: mut<MojoOptions>, re
     const classes = externalClasses(program);
     for (let position: uint32 = 0; position < rowCount(classes); position += 1) files.type(rowAt(classes, position), plan, options, output);
     const sites = externals(program);
-    for (let position: uint32 = 0; position < rowCount(sites); position += 1) files.site(rowAt(sites, position), plan, options, output);
+    for (let position: uint32 = 0; position < rowCount(sites); position += 1) {
+        const found = files.site(rowAt(sites, position), plan, output);
+        if (found !== null) files.supply(found, position, options);
+    }
 }
 
 // The native files of one package, as `mojo doc` describes them.
@@ -139,16 +142,25 @@ class Natives {
         linkClass(options, row.id, this.packages[row.instance].path(path), row.name);
     }
 
-    site(this: mut<Natives>, row: ExternalSite, plan: Plan, options: mut<MojoOptions>, output: mut<Output>): void {
+    site(this: mut<Natives>, row: ExternalSite, plan: Plan, output: mut<Output>): NativeLink | null {
         const member = new Member(row.id, row.name);
         const path = this.find(row, member.owner === "" ? row.name : member.owner, plan, output);
-        if (path === null || !this.known.add(row.id)) return;
+        if (path === null) return null;
         const files: borrow<NativePackage> = this.packages[row.instance];
         const module: borrow<DocModule | null> = files.module(path);
-        if (module === null) return;
+        if (module === null) return null;
         const found = implement(declarationOf(row, member), module, files.path(path));
-        if (is<NativeLink>(found)) return supply(options, found);
-        this.refuse(row.instance, row.source, row.start, `The native file ${shown(path)} ${found}.`, output);
+        if (is<NativeLink>(found)) return move(found);
+        return this.refuse(row.instance, row.source, row.start, `The native file ${shown(path)} ${found}.`, output);
+    }
+
+    supply(this: mut<Natives>, found: NativeLink, position: uint32, options: mut<MojoOptions>): void {
+        if (this.known.add(found.id)) supply(options, found);
+        for (const requirement of found.required) {
+            let path = createList<uint32>();
+            for (const index of requirement.path) appendRow(path, index);
+            for (const trait of requirement.bound.split(" & ")) linkParameter(options, position, requirement.input, path, trait);
+        }
     }
 }
 

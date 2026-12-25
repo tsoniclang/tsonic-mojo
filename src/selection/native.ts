@@ -57,7 +57,7 @@ export class ExternalSite {
         for (let position: uint32 = 0; position < signature.inputs.count; position += 1) {
             const input = program.rows.inputs.at(program.rows.pool.at(signature.inputs, position));
             if (input.content.mutable() && program.types.kind(input.type).same(kindSlice)) {
-                const item = nativeType(program, program.types.argument(input.type, 0));
+                const item = signatureType(program, external, program.types.argument(input.type, 0));
                 appendRow(this.inputs, new ExternalInput("imm", around("MutSpan", item), false, false));
                 continue;
             }
@@ -137,6 +137,11 @@ function signatureType(program: Program, external: External, type: TypeId): stri
     }
     const arm = onlyArm(program, type);
     if (arm !== null) return around("Optional", signatureType(program, external, arm));
+    const kind = program.types.kind(type);
+    if (kind.same(kindList) || kind.same(kindSlice)) {
+        const item = signatureType(program, external, program.types.argument(type, 0));
+        return around(kind.same(kindList) ? "List" : "Span", item);
+    }
     return nativeType(program, type);
 }
 

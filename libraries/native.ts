@@ -3,7 +3,7 @@
 // Design: LLD 06 section 8.
 import { DocFunction, DocInput, DocModule, DocParameter, DocStruct } from "./document";
 import { has } from "./homes";
-import { Before, CallbackLink, NativeLink } from "./links";
+import { Before, CallbackLink, NativeLink, Requirement } from "./links";
 import { TypeText, typeText } from "./signatures";
 
 // An input or the result of a declaration as its native file has to write it. An empty type has no form there.
@@ -66,15 +66,29 @@ export class Declaration {
     }
 }
 
+class Matching {
+    chosen: Map<string, string>;
+    required: Requirement[];
+    input: uint32;
+
+    constructor() {
+        this.chosen = new Map<string, string>();
+        this.required = [];
+        this.input = 0;
+    }
+}
+
 // Whether both are the same type, where a type parameter of the native function stands for any type, but always for the same one.
-function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], chosen: mut<Map<string, string>>): boolean {
+function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], match: mut<Matching>, path: uint32[]): boolean {
     for (const parameter of parameters) {
         if (parameter.name !== found.name || found.inputs.count > 0) continue;
         const text = wanted.text();
-        if (!chosen.has(parameter.name)) chosen.set(parameter.name, text);
-        return chosen[parameter.name] === text;
+        if (match.chosen.has(parameter.name)) return match.chosen[parameter.name] === text;
+        match.chosen.set(parameter.name, text);
+        match.required.add(new Requirement(match.input, [...path], parameter.bound));
+        return true;
     }
-    if (chosen.has(found.name) && found.inputs.count === 0) return chosen[found.name] === wanted.text();
+    if (match.chosen.has(found.name) && found.inputs.count === 0) return match.chosen[found.name] === wanted.text();
     // The binding of a span is read. Its origin decides whether the elements can change.
     if (wanted.name === "Span" || wanted.name === "MutSpan") {
         const mutable = found.name === "MutSpan" && found.inputs.count === 1
@@ -82,19 +96,19 @@ function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], cho
         const read = found.name === "ImmSpan" && found.inputs.count === 1
             || found.name === "Span" && (found.inputs.count === 1 || found.inputs.count === 2 && !mutable);
         if (wanted.name === "MutSpan" ? !mutable : !read) return false;
-        return same(found.inputs[0], wanted.inputs[0], parameters, chosen);
+        return same(found.inputs[0], wanted.inputs[0], parameters, match, [...path, 0]);
     }
     if (found.name !== wanted.name || found.inputs.count !== wanted.inputs.count) return false;
     for (let position: uint32 = 0; position < found.inputs.count; position += 1) {
-        if (!same(found.inputs[position], wanted.inputs[position], parameters, chosen)) return false;
+        if (!same(found.inputs[position], wanted.inputs[position], parameters, match, [...path, position])) return false;
     }
     return true;
 }
 
-function fits(found: string, wanted: string, parameters: DocParameter[], chosen: mut<Map<string, string>>): boolean {
+function fits(found: string, wanted: string, parameters: DocParameter[], match: mut<Matching>): boolean {
     const left = typeText(found);
     const right = typeText(wanted);
-    return left !== null && right !== null && same(left, right, parameters, chosen);
+    return left !== null && right !== null && same(left, right, parameters, match, []);
 }
 
 // `count` inputs of the function from `start` on are more than the declaration has: the loop, then one state. Null if they are
@@ -136,34 +150,37 @@ function linked(row: DocFunction, declaration: Declaration, module: DocModule, h
     if (row.waits || row.inputs.count < declaration.inputs.count) return null;
     const ahead = before(row, declaration.method ? 1 : 0, row.inputs.count - declaration.inputs.count, module);
     if (ahead === null) return null;
-    let chosen = new Map<string, string>();
+    let match = new Matching();
     const struct = structOf(module, declaration.owner);
     if (struct !== null && struct.parameters.count > 0) {
         const receiver = declaration.method ? declaration.inputs[0].type : declaration.result.type;
         const actual = typeText(receiver);
         if (actual === null || actual.name !== struct.name || actual.inputs.count !== struct.parameters.count) return null;
         for (let i: uint32 = 0; i < struct.parameters.count; i += 1) {
-            chosen.set(struct.parameters[i].name, actual.inputs[i].text());
+            match.chosen.set(struct.parameters[i].name, actual.inputs[i].text());
         }
-        chosen.set("Self", actual.text());
-    } else chosen.set("Self", declaration.owner);
+        match.chosen.set("Self", actual.text());
+    } else match.chosen.set("Self", declaration.owner);
     let link = new NativeLink(declaration.id, home, declaration.owner, row, ahead);
     for (let position: uint32 = declaration.method ? 1 : 0; position < declaration.inputs.count; position += 1) {
         const input: borrow<DocInput> = row.inputs[ahead.count + position];
         const wanted: borrow<Expected> = declaration.inputs[position];
         if (!takes(input, wanted)) return null;
+        match.input = position;
         if (wanted.callback) {
             const callback = callbackOf(row, input, home, position);
             if (callback === null) return null;
             link.callbacks.add(move(callback));
-        } else if (!fits(input.type, wanted.type, parameters, chosen)) return null;
+        } else if (!fits(input.type, wanted.type, parameters, match)) return null;
     }
     if (declaration.name !== "__init__") {
+        match.input = declaration.inputs.count;
         const result = row.result === "" ? "NoneType" : row.result.startsWith("ref[") ? row.result.slice(row.result.start.after("ref[") ?? row.result.start) : row.result;
         const lent = result.split("] ");
         const type = row.result.startsWith("ref[") ? lent.slice(1).join("] ") : result;
-        if (row.result.startsWith("ref[") !== (declaration.result.convention === "ref") || !fits(type, declaration.result.type, parameters, chosen)) return null;
+        if (row.result.startsWith("ref[") !== (declaration.result.convention === "ref") || !fits(type, declaration.result.type, parameters, match)) return null;
     }
+    link.required = replace(match.required, []);
     return move(link);
 }
 

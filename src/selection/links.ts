@@ -89,16 +89,18 @@ class Bound implements ImplicitlyCopyable {
     }
 }
 
-// A parameter of a native struct, in declaration order.
-export class TypeBound implements ImplicitlyCopyable {
-    readonly id: string;
+// A struct parameter by declaration id, or a path in an input of a closed external by its program position.
+export class TypeBound {
+    readonly id: string | uint32;
     readonly position: uint32;
     readonly trait: string;
+    readonly path: List<uint32>;
 
-    constructor(id: string, position: uint32, trait: string) {
+    constructor(id: string | uint32, position: uint32, trait: string, path: owned<List<uint32>>) {
         this.id = id;
         this.position = position;
         this.trait = trait;
+        this.path = move(path);
     }
 }
 

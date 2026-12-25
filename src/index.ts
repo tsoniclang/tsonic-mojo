@@ -1,5 +1,5 @@
-import { invalidRange, isUint32, type mut, type uint32 } from "@platform/core";
-import { appendRow, type List } from "@platform/list";
+import { invalidRange, isUint32, move, type mut, type uint32 } from "@platform/core";
+import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import { emitProject, type MojoEmission } from "./project/emission.js";
 import { conversionOf, Needs, TypeBound, TypeLink } from "./selection/links.js";
@@ -50,7 +50,19 @@ export function linkTrait(options: mut<MojoOptions>, id: string, trait: string):
 // One trait of a struct parameter, as the native file requires it.
 export function linkBound(options: mut<MojoOptions>, id: string, position: uint32, trait: string): void {
     if (!isUint32(position)) invalidRange("Invalid position");
-    appendRow(options.links.required, new TypeBound(id, position, trait));
+    appendRow(options.links.required, new TypeBound(id, position, trait, createList<uint32>()));
+}
+
+// A requirement on a type in a closed native signature. A path of zero steps denotes the whole input.
+export function linkParameter(options: mut<MojoOptions>, site: uint32, input: uint32, path: List<uint32>, trait: string): void {
+    if (!isUint32(site) || !isUint32(input)) invalidRange("Invalid position");
+    let steps = createList<uint32>();
+    for (let i: uint32 = 0; i < rowCount(path); i += 1) {
+        const index = rowAt(path, i);
+        if (!isUint32(index)) invalidRange("Invalid position");
+        appendRow(steps, index);
+    }
+    appendRow(options.links.required, new TypeBound(site, input, trait, move(steps)));
 }
 
 // The struct of Mojo behind the class with this id.

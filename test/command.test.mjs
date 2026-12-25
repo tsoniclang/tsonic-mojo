@@ -280,3 +280,38 @@ test("the compiler platform checks row positions before growing the list and end
     assert.equal(code, 0, errors);
     assert.equal(out, "2\n3\n4\n5\n1\n6\n");
 });
+
+function genericFunction(name, bound, definition, body) {
+    const at = placed("bound-" + name, "test/command/callbacks", []);
+    const put = (name, text) => writeFileSync(join(at, "src", name), text + "\n");
+    put("edge.ts", "export declare function inspect<T>(items: T[]): uint32;");
+    put("edge.rules.json", JSON.stringify({ inspect: {
+        fails: false, requires: "nothing", thread: "program", inputs: [{ escapes: "no", calls: [] }],
+    } }));
+    put("edge.mojo", "def inspect[U: " + bound + ", //](items: List[U]) -> UInt32:\n    return UInt32(len(items))");
+    put("main.ts", ['import { inspect } from "./edge";', definition, "export function main(): void {",
+        '    if (inspect<string>(["one"]) !== 1) throw new Error("wrong count");', "    " + body, "}"].join("\n"));
+    return at;
+}
+
+for (const [what, extra, definition, body, expected] of [
+    ["planned element", "", "class Held { @drop end(this: mut<Held>): void {} }",
+        "inspect<Held>([new Held()]);", /Deinitable for Held/],
+    ["loan", " & Hashable", "class Camera { readonly n: int32; constructor(n: int32) { this.n = n; } }",
+        "const items: Camera[] = [new Camera(2)]; const loan: borrow<Camera[]> = items; inspect(loan);", /Hashable for Camera/],
+    ["function", " & Hashable", "", "inspect<() => int32>([]);", /Hashable for a function/],
+    ["union", " & Hashable", "", "inspect<int32 | string>([]);", /Hashable for a union/],
+]) test("a native generic function checks the second instance with a " + what, () => {
+    const at = genericFunction(what, "Movable & Deinitable" + extra, definition, body);
+    const { code, errors } = run(at, "build");
+    assert.notEqual(code, 0);
+    assert.match(errors, /src\/main\.ts:5:.*MOJO_LINK .*inspect requires /);
+    assert.match(errors, expected);
+});
+
+test("a native generic function reads a loan of planned elements with only a Movable bound", () => {
+    const at = genericFunction("through", "Movable", "class Held { @drop end(this: mut<Held>): void {} }",
+        'const items: Held[] = [new Held()]; if (inspect(items) !== 1) throw new Error("wrong count");');
+    const { code, errors } = builtBy(at);
+    assert.equal(code, 0, errors);
+});

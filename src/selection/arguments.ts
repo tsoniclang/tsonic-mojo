@@ -1,18 +1,20 @@
 import { Id } from "@base/identity/id";
 import type { ClassLayout } from "@core/storage/layout";
 import type { Origin } from "@core/storage/origin";
-import { is, type uint32 } from "@platform/core";
+import { type borrow, is, type uint32 } from "@platform/core";
 import { rowAt, rowCount } from "@platform/list";
+import type { External } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
 import type { Reach } from "@program/targets/reach";
 import { Refusal, siteOf } from "@program/targets/refusal";
-import { kindBoolean, kindList, kindString, numeric, produces, kindCallable } from "@types/domains/domains";
+import { kindCallable, kindList, kindString, kindUnion, produces } from "@types/domains/domains";
 import type { TypeId } from "@types/rows/type-rows";
 import type { Layout } from "../layout/layout.js";
 import { typeName } from "../layout/shape.js";
+import { onlyArm, scalar, scalarUnion } from "../layout/union.js";
 import { concat } from "../platform/format.js";
 import { RuntimeName } from "../runtime/catalog.js";
-import type { SuppliedLinks } from "./links.js";
+import type { SuppliedLinks, TypeBound } from "./links.js";
 
 // A declaration can be used at a number of types. Report the call that selected this instance.
 function useOf(program: Program, reach: Reach, row: ClassLayout): Origin {
@@ -30,6 +32,7 @@ function shown(program: Program, type: TypeId): string {
     const kind = program.types.kind(type);
     if (kind.same(kindList)) return concat(shown(program, program.types.argument(type, 0)), "[]");
     if (kind.same(kindCallable)) return "a function";
+    if (kind.same(kindUnion)) return "a union";
     if (produces(kind)) return "a task or sequence";
     const name = typeName(program, type);
     if (name === null) return "a type of the program";
@@ -37,18 +40,19 @@ function shown(program: Program, type: TypeId): string {
     return name.name;
 }
 
-// These are the traits of the actual Mojo representation. Every planned release is checked before its bounds.
+// Traits of the representation that crosses the native boundary. A loan of a value does not give it a destructor.
 function satisfies(program: Program, layout: Layout, type: TypeId, trait: string, links: SuppliedLinks): boolean {
-    if (trait === "Movable" || trait === "Deinitable" || trait === "AnyType") return true;
+    if (trait === "Movable" || trait === "AnyType") return true;
+    if (trait === "Deinitable") return !layout.releasing.requiresPlan(type);
     const kind = program.types.kind(type);
     const row = program.rows.classLayout(type);
     const external = row === null ? null : row.form.external;
     if (external !== null && links.conforms(external, trait)) return true;
-    const scalar = numeric(kind) !== null || kind.same(kindBoolean);
-    const plain = scalar || kind.same(kindString);
+    const number = scalar(kind);
+    const plain = number || kind.same(kindString);
     if (trait === "Copyable") return plain || program.copies(type) || layout.bits.has(type);
-    if (trait === "ImplicitlyCopyable") return plain;
-    if (trait === "TrivialRegisterPassable") return scalar;
+    if (trait === "ImplicitlyCopyable") return plain || scalarUnion(program, type);
+    if (trait === "TrivialRegisterPassable") return number;
     if (trait === "Identifiable") return row !== null && external !== null && row.form.compares;
     return plain && (trait === "Equatable" || trait === "Hashable" || trait === "Stringable" || trait === "Writable");
 }
@@ -64,12 +68,41 @@ function missing(program: Program, layout: Layout, row: ClassLayout, links: Supp
         }
     }
     for (let i: uint32 = 0; i < rowCount(links.required); i += 1) {
-        const bound = rowAt(links.required, i);
-        if (bound.id !== id) continue;
+        const bound: borrow<TypeBound> = rowAt(links.required, i);
+        if (!is<string>(bound.id) || bound.id !== id) continue;
         if (bound.position >= count) return concat(row.name, " has no such parameter");
         const type = program.types.argument(row.type, bound.position);
         if (!satisfies(program, layout, type, bound.trait, links)) {
             return concat(concat(row.name, " requires "), concat(bound.trait, concat(" for ", shown(program, type))));
+        }
+    }
+    return null;
+}
+
+// Follow the occurrence chosen by signature matching. Optional[T] has one payload, in either source order.
+function argument(program: Program, site: External, bound: TypeBound): TypeId | null {
+    const signature = site.signature;
+    const inputs = signature.inputs;
+    if (bound.position > inputs.count) return null;
+    let type = bound.position === inputs.count ? signature.result : program.rows.inputs.at(program.rows.pool.at(inputs, bound.position)).type;
+    for (let i: uint32 = 0; i < rowCount(bound.path); i += 1) {
+        const index = rowAt(bound.path, i);
+        const arm = onlyArm(program, type);
+        if (arm !== null && index === 0) type = arm;
+        else if (index < program.types.argumentCount(type)) type = program.types.argument(type, index);
+        else return null;
+    }
+    return type;
+}
+
+function functionProblem(program: Program, layout: Layout, position: uint32, site: External, links: SuppliedLinks): string | null {
+    for (let i: uint32 = 0; i < rowCount(links.required); i += 1) {
+        const bound: borrow<TypeBound> = rowAt(links.required, i);
+        if (!is<uint32>(bound.id) || bound.id !== position) continue;
+        const type = argument(program, site, bound);
+        if (type === null) return concat(site.name, " has no such parameter");
+        if (!satisfies(program, layout, type, bound.trait, links)) {
+            return concat(concat(site.name, " requires "), concat(bound.trait, concat(" for ", shown(program, type))));
         }
     }
     return null;
@@ -81,6 +114,11 @@ export function checkArguments(program: Program, layout: Layout, reach: Reach, l
         if (row.form.external === null || program.types.argumentCount(row.type) === 0) continue;
         const problem = missing(program, layout, row, links);
         if (problem !== null) return new Refusal("MOJO_LINK", problem, siteOf(program, useOf(program, reach, row)));
+    }
+    for (let i: uint32 = 0; i < reach.externals.count(); i += 1) {
+        const id = reach.externals.at(i);
+        const problem = functionProblem(program, layout, id.position, program.rows.externals.at(id), links);
+        if (problem !== null) return new Refusal("MOJO_LINK", problem, siteOf(program, rowAt(reach.origins, i)));
     }
     return null;
 }

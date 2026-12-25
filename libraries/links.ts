@@ -29,7 +29,21 @@ export class CallbackLink {
     }
 }
 
+// A bound at the first occurrence of a native parameter within an input or result.
+export class Requirement {
+    readonly input: uint32;
+    readonly path: uint32[];
+    readonly bound: string;
+
+    constructor(input: uint32, path: owned<uint32[]>, bound: string) {
+        this.input = input;
+        this.path = move(path);
+        this.bound = bound;
+    }
+}
+
 export class NativeLink {
+    required: Requirement[];
     callbacks: CallbackLink[];
     readonly id: string;
     // The module that defines it, for example `std.math.math`.
@@ -47,6 +61,7 @@ export class NativeLink {
 
     constructor(id: string, module: string, owner: string, row: DocFunction, before: Before) {
         this.callbacks = [];
+        this.required = [];
         this.id = id;
         this.module = module;
         this.owner = owner;
