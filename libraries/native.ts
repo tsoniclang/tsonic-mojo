@@ -55,9 +55,15 @@ function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], cho
         return chosen[parameter.name] === text;
     }
     if (found.name === "Self") return chosen.has("Self") && chosen["Self"] === wanted.text();
-    // The origin of a slice says nothing about its type.
-    const view = wanted.name === "Span" && (found.name === "Span" || found.name === "ImmSpan" || found.name === "MutSpan");
-    if (view) return same(found.inputs[0], wanted.inputs[0], parameters, chosen);
+    // The binding of a span is read. Its origin decides whether the elements can change.
+    if (wanted.name === "Span" || wanted.name === "MutSpan") {
+        const mutable = found.name === "MutSpan" && found.inputs.count === 1
+            || found.name === "Span" && found.inputs.count === 2 && found.inputs[1].name === "MutUnsafeAnyOrigin";
+        const read = found.name === "ImmSpan" && found.inputs.count === 1
+            || found.name === "Span" && (found.inputs.count === 1 || found.inputs.count === 2 && !mutable);
+        if (wanted.name === "MutSpan" ? !mutable : !read) return false;
+        return same(found.inputs[0], wanted.inputs[0], parameters, chosen);
+    }
     if (found.name !== wanted.name || found.inputs.count !== wanted.inputs.count) return false;
     for (let position: uint32 = 0; position < found.inputs.count; position += 1) {
         if (!same(found.inputs[position], wanted.inputs[position], parameters, chosen)) return false;

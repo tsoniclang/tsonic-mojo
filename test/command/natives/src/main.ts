@@ -1,4 +1,4 @@
-import { Meter, count, counted, last, later, mark, parse, reset, sleep, twice } from "./clock";
+import { Meter, change, count, counted, last, later, mark, parse, reset, sleep, twice } from "./clock";
 import { kind } from "./files";
 import { depth } from "./files/deep";
 import { greeting } from "greeter";
@@ -71,6 +71,9 @@ export async function main(): Task<void> {
     same("parse", `${parse("12") + parse("30")} ${failure(() => `${parse("x")}`) === "" ? "" : "fails"}`, "42 fails");
     const texts: string[] = ["a", `${1}b`];
     const numbers: int32[] = [1, 2, 3];
+    let bytes: uint8[] = [1, 2, 3, 4];
+    change(bytes.slice(1, 4));
+    same("slice", `${bytes[0]} ${bytes[1]} ${bytes[2]} ${bytes[3]}`, "1 2 9 4");
     same("last", `${last(texts)} ${last(numbers)}`, "1b 3");
     meters();
     same("kind", `${kind()} ${depth()}`, "files 2");
