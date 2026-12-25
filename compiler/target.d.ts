@@ -30,6 +30,7 @@ export interface MojoExport {
     readonly module: string;
     readonly symbol: string;
     readonly fails: boolean;
+    readonly waits: boolean;
 }
 export interface MojoManifest {
     readonly start: boolean;

@@ -8,7 +8,7 @@ import { freeName, functionId } from "./homes";
 import { Before, NativeLink } from "./links";
 import { Overload, overloadsOf } from "./overloads";
 import { needsNothing, pinned } from "./standard";
-import { contentOf, documentation, searched } from "./tool";
+import { contentOf, searched } from "./tool";
 
 // A function: its text in Tsonic, whether it can fail, which inputs it changes, and what a program has to acknowledge, or `null`.
 export class DescribedFunction {
@@ -72,17 +72,25 @@ export class NotFound {
     constructor(reason: string) { this.reason = reason; }
 }
 
-// A package that was read.
-class Library {
-    readonly path: string;
+// The identity of a package in the manifest.
+export class PackageIdentity implements ImplicitlyCopyable {
+    readonly name: string;
     readonly version: string;
     readonly content: string;
-    readonly modules: DocModule[];
 
-    constructor(path: string, version: string, content: string, modules: owned<DocModule[]>) {
-        this.path = path;
+    constructor(name: string, version: string, content: string) {
+        this.name = name;
         this.version = version;
         this.content = content;
+    }
+}
+
+class Library {
+    readonly identity: PackageIdentity;
+    readonly modules: DocModule[];
+
+    constructor(identity: PackageIdentity, modules: owned<DocModule[]>) {
+        this.identity = identity;
         this.modules = move(modules);
     }
 
@@ -140,6 +148,13 @@ export class Reader {
         this.described = new Set<string>();
     }
 
+    // Once per path, in the order the packages were read.
+    packages(): PackageIdentity[] {
+        let result: PackageIdentity[] = [];
+        for (const entry of this.libraries) result.add(entry.value.identity);
+        return move(result);
+    }
+
     // The module that a program imports, with the names that it uses and that were not asked for before.
     read(this: mut<Reader>, folder: string, specifier: string, names: string[]): DescribedModule | NotFound {
         const folders = searched(folder);
@@ -148,14 +163,16 @@ export class Reader {
         if (!this.libraries.has(found.path)) {
             const own = found.name === "std" ? pinned : versionOf(folder, found.name);
             try {
-                this.libraries.set(found.path, new Library(found.path, own, contentOf(found.path), documentOf(documentation(folder, found.path, ""))));
+                const identity = new PackageIdentity(found.name, own, contentOf(found.path));
+                this.libraries.set(found.path, new Library(identity, documentOf(folder, found.path, "")));
             } catch (error) {
                 return new NotFound(`Mojo cannot read ${found.path}. ${error.message}`);
             }
         }
         const library: borrow<Library> = this.libraries[found.path];
         if (!library.has(specifier)) return new NotFound(`The package ${found.path} has no module ${specifier}.`);
-        let module = new DescribedModule(library.version === "" ? found.name : `${found.name}@${library.version}`, specifier, library.content);
+        const id = library.identity;
+        let module = new DescribedModule(id.version === "" ? id.name : `${id.name}@${id.version}`, specifier, id.content);
         for (const name of names) {
             if (this.described.add(`${specifier}#${name}`)) describe(library, specifier, name, module, this.links);
         }
@@ -184,7 +201,7 @@ function describe(library: Library, specifier: string, name: string, module: mut
             }
             for (const overload of overloads) {
                 if (overload.converts() !== converts || !known.add(overload.form)) continue;
-                const described = new DescribedFunction(home.path, row, overload, library.version);
+                const described = new DescribedFunction(home.path, row, overload, library.identity.version);
                 let link = new NativeLink(described.id, home.path, "", row, new Before(0, false, ""));
                 for (const conversion of overload.conversions) link.conversions.add(conversion);
                 module.functions.add(move(described));

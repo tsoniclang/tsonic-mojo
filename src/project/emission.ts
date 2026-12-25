@@ -54,7 +54,8 @@ function describe(program: Program, layout: Layout, names: OutputNames, entries:
         // A task keeps its error.
         const body = layout.bodies.instance(entry.instance);
         const fails = !names.frames.has(body) && layout.raising.body(body);
-        appendRow(result, new MojoExport(entry.name, module, names.instance(entry.instance), fails));
+        const waits = program.types.kind(instance.signature.result).same(kindTask);
+        appendRow(result, new MojoExport(entry.name, module, names.instance(entry.instance), fails, waits));
     }
     return move(result);
 }
@@ -87,10 +88,9 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
     if (program.main !== null) {
         const main = rowAt(exports, 0);
         const instance = program.rows.instances.at(rowAt(entries, 0).instance);
-        const waits = program.types.kind(instance.signature.result).same(kindTask);
         const looped = layout.looped(layout.bodies.instance(rowAt(entries, 0).instance));
         const place = placeText(program, instance.origin);
-        appendRow(files, startModule(new Entrance(main, waits, looped, steps, place)));
+        appendRow(files, startModule(new Entrance(main, looped, steps, place)));
     }
     let paths = createList<string>();
     for (let position: uint32 = 0; position < rowCount(files); position += 1) appendRow(paths, rowAt(files, position).path);

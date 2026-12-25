@@ -1,8 +1,9 @@
 // Descriptions of Mojo packages: every form, what is left out, and the functions of `libraries/standard` at their limits.
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { contentOf } from "../libraries/tool.mjs";
 import { builtBy, placed, run } from "./support/command.mjs";
 
 const acme = { name: "acme", version: "1.4.2", mojo: "test/libraries/acme" };
@@ -44,4 +45,37 @@ test("the frontend accepts every declaration of `std`", () => {
     // A name that is left out is a finding at its import. Nothing else may be wrong.
     const wrong = errors.split("\n").filter(line => line !== "" && !line.includes("LINK") && !line.startsWith("  "));
     assert.deepEqual(wrong, []);
+});
+
+test("the manifest lists each described package once with its content", () => {
+    const at = placed("identities", "test/libraries/forms", [acme]);
+    const { code, errors } = run(at, "build");
+    assert.equal(code, 0, errors);
+    const manifest = JSON.parse(readFileSync(join(at, "out/mojo/manifest.json"), "utf8"));
+    const lib = join(at, ".pixi/envs/default/lib/mojo");
+    assert.deepEqual(manifest.packages, [
+        { name: "acme", version: "1.4.2", content: contentOf(join(lib, "acme")) },
+        { name: "std", version: "1.3.0", content: contentOf(join(lib, "std.mojoc")) },
+    ]);
+    assert.match(manifest.program, /^tsonic-mojo \d+\.\d+\.\d+/);
+});
+
+test("a native write is visible when the call fails", () => {
+    const at = placed("write-on-failure", "test/libraries/forms", [acme]);
+    writeFileSync(join(at, ".pixi/envs/default/lib/mojo/acme/change.mojo"), [
+        "def change(mut text: String) raises:",
+        '    text += "!"',
+        '    raise Error("changed")',
+    ].join("\n"));
+    writeFileSync(join(at, "src/main.ts"), [
+        'import { change } from "acme.change";',
+        'export function main(): void {',
+        '    let value = "first";',
+        '    try { unsafe(() => change(value)); }',
+        '    catch (e) { if (e.message === "changed" && value === "first!") return; }',
+        '    throw new Error(value);',
+        '}',
+    ].join("\n"));
+    const { code, errors } = builtBy(at);
+    assert.equal(code, 0, errors);
 });

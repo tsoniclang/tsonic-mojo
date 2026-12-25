@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { limited } from "./support/build.mjs";
+import { environment } from "./support/environment.mjs";
 import { runClient } from "./support/client.mjs";
 import { builtBy, folder, placed, run } from "./support/command.mjs";
 
@@ -34,6 +36,23 @@ test("a new workspace meets the command's glibc and Mojo requirements", () => {
     const manifest = readFileSync(join(at, "pixi.toml"), "utf8").split("\n");
     assert.ok(manifest.includes(`platforms = [{ subdir = "linux-64", glibc = "${glibc}" }]`));
     assert.ok(manifest.includes(`mojo = "==${compiler}"`));
+});
+
+test("the build task of a new application uses the printed line and a library has no task", () => {
+    const at = join(folder, "new-app"), library = join(folder, "new-lib");
+    mkdirSync(at);
+    mkdirSync(library);
+    const setup = run(at, "new"), made = run(library, "new", "--library", "helpers");
+    assert.equal(setup.code, 0, setup.errors);
+    assert.equal(made.code, 0, made.errors);
+    assert.doesNotMatch(readFileSync(join(library, "pixi.toml"), "utf8"), /\[tasks\]/);
+    const task = readFileSync(join(at, "pixi.toml"), "utf8").split("[tasks]\n")[1];
+    environment(at, [], { manifest: false });
+    const { code, errors, out } = run(at, "build");
+    assert.equal(code, 0, errors);
+    const line = out.split("\n").find(row => row.startsWith("mojo build "));
+    assert.ok(line);
+    assert.equal(task, 'build = "tsonic-mojo build && ' + line + '"\n');
 });
 
 test("a new package has the files of Mojo, and a `pixi.toml` that is there stays", () => {
@@ -335,4 +354,94 @@ test("a native generic function reads a loan of planned elements with only a Mov
         'const items: Held[] = [new Held()]; if (inspect(items) !== 1) throw new Error("wrong count");');
     const { code, errors } = builtBy(at);
     assert.equal(code, 0, errors);
+});
+
+function exporting(name, selection) {
+    const at = placed(name, "test/command/hello", []);
+    writeFileSync(join(at, "tsonic.json"), JSON.stringify({ targets: { mojo: { exports: selection } } }));
+    return at;
+}
+
+test("a library selects the named entries and has no launcher", () => {
+    const at = exporting("exports", { "src/twice.ts": ["twice"], "src/jobs.ts": ["ready", "fail"] });
+    writeFileSync(join(at, "src/jobs.ts"), [
+        "export function other(): int32 { return 0; }",
+        "export async function ready(): Task<int32> { return 3; }",
+        'export function fail(): int32 { throw new Error("failed"); }',
+    ].join("\n"));
+    const { code, out, errors } = run(at, "build");
+    assert.equal(code, 0, errors);
+    assert.doesNotMatch(out, /mojo build/);
+    const root = join(at, "out/mojo"), manifest = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
+    assert.equal(manifest.start, null);
+    assert.equal(existsSync(join(root, "start.mojo")), false);
+    assert.deepEqual(manifest.exports.map(row => [row.name, row.fails, row.waits]), [
+        ["twice", false, false], ["ready", false, true], ["fail", true, false],
+    ]);
+    const first = manifest.exports[0];
+    writeFileSync(join(at, "use.mojo"), "from " + first.module + " import " + first.symbol + "\n\ndef main():\n    print(" + first.symbol + "(21))\n");
+    const called = limited(join(at, ".pixi/envs/default/bin/mojo"), ["run", "-I", root, "use.mojo"], { cwd: at });
+    assert.equal(called.code, 0, called.errors);
+    assert.equal(called.out.trim(), "42");
+});
+
+for (const [reason, names, wanted] of [
+    ["empty", [], /At least one function has to be named/],
+    ["missing", ["thrice"], /MOJO_EXPORT .*does not export a function thrice/],
+    ["repeated", ["twice", "twice"], /MOJO_EXPORT .*Several selected functions are exported as twice/],
+]) test("a library refuses " + reason + " export names", () => {
+    const at = exporting("export-" + reason, { "src/twice.ts": names });
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1, errors);
+    assert.match(errors, wanted);
+    assert.equal(existsSync(join(at, "out")), false);
+});
+
+for (const [title, present, diagnostic] of [
+    ["missing native file", false, /MOJO_LINK .*no native file .*twice\.mojo for twice/],
+    ["native file outside a package", true, /MOJO_LINK .*needs a file __init__\.mojo/],
+]) test(title, () => {
+    const at = placed(title, "test/command/hello", [], "src/twice.ts", () => "export declare function twice(n: int32): int32;\n");
+    writeFileSync(join(at, "src/twice.rules.json"), JSON.stringify({ twice: { fails: false, inputs: [{}], requires: "nothing", thread: "program" } }));
+    if (present) writeFileSync(join(at, "src/twice.mojo"), "def twice(n: Int32) -> Int32:\n    return n * 2\n");
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1, errors);
+    assert.match(errors, diagnostic);
+});
+
+test("a missing std gives one instruction even for many native declarations", () => {
+    const at = placed("no-std", "test/command/natives", [greeter]);
+    const script = [
+        "#!/bin/sh",
+        'if [ "$1" = "--version" ]; then echo "Mojo 1.3.0"; exit 0; fi',
+        'echo "file.mojo:2:1: error: unable to locate module \'std\'" >&2',
+        'echo "more errors" >&2',
+        "exit 1",
+    ];
+    writeFileSync(join(at, ".pixi/envs/default/bin/mojo"), script.join("\n"));
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1, errors);
+    assert.match(errors.trim(), /^.*MOJO_LINK .*could not find std.*pixi run\.$/);
+});
+
+test("the task and printed line use the output of an existing application", () => {
+    const at = join(folder, "configured");
+    mkdirSync(join(at, "src"), { recursive: true });
+    const output = 'made by "A" and B\'s/{target}';
+    const settings = { main: "src/main.ts", targets: { mojo: { output } }, output: "elsewhere" };
+    writeFileSync(join(at, "tsonic.json"), JSON.stringify(settings));
+    writeFileSync(join(at, "src/main.ts"), "export function main(): void {}\n");
+    const made = run(at, "new");
+    assert.equal(made.code, 0, made.errors);
+    const task = readFileSync(join(at, "pixi.toml"), "utf8").split("[tasks]\nbuild = ")[1];
+    environment(at, [], { manifest: false });
+    const { code, errors, out } = run(at, "build");
+    assert.equal(code, 0, errors);
+    const line = out.split("\n").find(row => row.startsWith("mojo build "));
+    assert.ok(line);
+    assert.equal(JSON.parse(task), "tsonic-mojo build && " + line);
+    assert.ok(existsSync(join(at, output.replace("{target}", "mojo"), "start.mojo")));
+    const invoked = limited("sh", ["-c", 'PATH="$PWD/.pixi/envs/default/bin:$PATH"\n' + line], { cwd: at });
+    assert.equal(invoked.code, 0, invoked.errors);
+    assert.equal(limited(join(at, "app"), []).code, 0);
 });

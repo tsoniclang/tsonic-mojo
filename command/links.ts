@@ -16,7 +16,7 @@ import { DocModule, documentOf } from "../libraries/document";
 import { has, modulePath } from "../libraries/homes";
 import { NativeLink } from "../libraries/links";
 import { Declaration, Expected, implement, Member, structOf } from "../libraries/native";
-import { documentation, runtime } from "../libraries/tool";
+import { runtime } from "../libraries/tool";
 
 const code = "MOJO_LINK";
 
@@ -55,7 +55,7 @@ class NativePackage {
         this.failure = null;
         if (!existsSync(join(folder, "__init__.mojo"))) return;
         try {
-            this.modules = documentOf(documentation(project, folder, runtime()));
+            this.modules = documentOf(project, folder, runtime());
         } catch (error) {
             this.failure = error.message;
         }
@@ -110,8 +110,12 @@ class Natives {
         const files: borrow<NativePackage> = this.packages[instance];
         const failure = files.failure;
         if (failure !== null) return this.refuse(instance, source, start, `Mojo cannot read the native files of this package. ${failure}`, output);
-        if (files.module(path) !== null) return path;
-        return this.refuse(instance, source, start, `The folder of ${shown(path)} is no package of Mojo. It needs a file __init__.mojo, which can be empty.`, output);
+        return path;
+    }
+
+    private missing(this: mut<Natives>, site: ExternalType | ExternalSite, path: string, output: mut<Output>): null {
+        const message = `The folder of ${shown(path)} is no package of Mojo. It needs a file __init__.mojo, which can be empty.`;
+        return this.refuse(site.instance, site.source, site.start, message, output);
     }
 
     private refuse(this: mut<Natives>, instance: string, source: string, start: uint32, sentence: string, output: mut<Output>): null {
@@ -123,7 +127,10 @@ class Natives {
         const path = this.find(row, row.name, plan, output);
         if (path === null) return;
         const module = this.packages[row.instance].module(path);
-        if (module === null) return;
+        if (module === null) {
+            this.missing(row, path, output);
+            return;
+        }
         const struct = structOf(module, row.name);
         if (row.identity && (struct === null || !has(struct.traits, "Identifiable"))) {
             this.refuse(row.instance, row.source, row.start, `The handle ${row.name} with identity needs Identifiable in Mojo.`, output);
@@ -148,7 +155,7 @@ class Natives {
         if (path === null) return null;
         const files: borrow<NativePackage> = this.packages[row.instance];
         const module: borrow<DocModule | null> = files.module(path);
-        if (module === null) return null;
+        if (module === null) return this.missing(row, path, output);
         const found = implement(declarationOf(row, member), module, files.path(path));
         if (is<NativeLink>(found)) return move(found);
         return this.refuse(row.instance, row.source, row.start, `The native file ${shown(path)} ${found}.`, output);

@@ -215,8 +215,8 @@ class Start {
     readonly file: MojoFile;
 
     constructor(module: string, name: string, fails: boolean) {
-        const main = new MojoExport("main", module, name, fails);
-        this.file = startModule(new Entrance(main, false, false, false, "main.ts:1:1"));
+        const main = new MojoExport("main", module, name, fails, false);
+        this.file = startModule(new Entrance(main, false, false, "main.ts:1:1"));
     }
 }
 

@@ -2,23 +2,24 @@ import type { List } from "@platform/list";
 import { type ImplicitlyCopyable, move, type owned } from "@platform/core";
 
 // A function that the caller of the output can use: its module as a path with points, its name there and in the source, and
-// whether it can fail.
+// whether it can fail and whether it returns a task.
 export class MojoExport implements ImplicitlyCopyable {
     readonly name: string;
     readonly module: string;
     readonly symbol: string;
     readonly fails: boolean;
+    readonly waits: boolean;
 
-    constructor(name: string, module: string, symbol: string, fails: boolean) {
+    constructor(name: string, module: string, symbol: string, fails: boolean, waits: boolean) {
         this.name = name;
         this.module = module;
         this.symbol = symbol;
         this.fails = fails;
+        this.waits = waits;
     }
 }
 
-// What `manifest.json` says about an output, beside the versions, which only the command knows. The packages of Mojo that were
-// described belong here too as soon as `libraries/describe` reads them.
+// The facts of the output. The command supplies the versions and the packages read by libraries/describe.
 export class MojoManifest {
     // Whether there is a `start.mojo`. A library has none.
     readonly start: boolean;

@@ -65,17 +65,14 @@ function runtime(tree: mut<Tree>, target: RuntimeName): Id<Binding> {
 // What the start has to know about the entry of the program.
 export class Entrance implements ImplicitlyCopyable {
     readonly main: MojoExport;
-    // Whether it gives a task, and whether it needs the loop.
-    readonly waits: boolean;
     readonly looped: boolean;
     // Whether the program has the module with its frames.
     readonly frames: boolean;
     // Where it is in the source.
     readonly place: string;
 
-    constructor(main: MojoExport, waits: boolean, looped: boolean, frames: boolean, place: string) {
+    constructor(main: MojoExport, looped: boolean, frames: boolean, place: string) {
         this.main = main;
-        this.waits = waits;
         this.looped = looped;
         this.frames = frames;
         this.place = place;
@@ -97,7 +94,7 @@ function makeLoop(tree: mut<Tree>, frames: boolean, loop: Id<Binding>): Statemen
 // program(), program(loop), or finish(program(loop), loop, "src/main.ts:1:1")
 function run(tree: mut<Tree>, entrance: Entrance, program: Id<Binding>, loop: Id<Binding> | null): Statement {
     const first = call(tree, program, loop, false);
-    if (!entrance.waits || loop === null || !is<Evaluate>(first)) return first;
+    if (!entrance.main.waits || loop === null || !is<Evaluate>(first)) return first;
     let inputs = new IdList<Expression>();
     inputs.append(first.value);
     inputs.append(tree.expressions.add(new Reference(loop)));
@@ -117,12 +114,12 @@ export function startModule(entrance: Entrance): MojoFile {
     let statements = new IdList<Statement>();
     statements.append(tree.addStatement(new Requirement(defined, buildFlag, "Build with the command that `tsonic-mojo build` prints")));
     let loop: Id<Binding> | null = null;
-    if (entrance.looped || entrance.waits) {
+    if (entrance.looped || entrance.main.waits) {
         loop = tree.bindings.add(new Binding("loop"));
         const made = makeLoop(tree, entrance.frames, loop);
         statements.append(tree.addStatement(made));
     }
-    const guarded = entrance.main.fails || entrance.waits;
+    const guarded = entrance.main.fails || entrance.main.waits;
     const row = run(tree, entrance, program, loop);
     const first = tree.addStatement(row);
     let body = new IdList<Statement>();

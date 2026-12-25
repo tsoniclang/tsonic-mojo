@@ -31,6 +31,8 @@ How the target reads Mojo packages and describes them to the shared compiler, an
 
 ## 3. Reading
 
+`libraries/document` reads the answer for an imported package and for the native files of a package. If Mojo cannot locate `std`, report that once with the instruction to run the command through `pixi run`. Keep the tool's explanation for other errors. The reader never changes the application's search path.
+
 `mojo doc` gives JSON for a source package and also for a compiled package `.mojoc`, without the source and without running anything (P16). It takes 0.4 s for a small package, and it is started once for each package. The JSON has the version of Mojo, and for each function the inputs with their conventions, parameters with their bounds, `raises`, conditions, the result with its origins, and whether it is deprecated.
 
 What it does not have, and what follows:

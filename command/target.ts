@@ -16,12 +16,12 @@ import { join } from "node:path";
 import { createOptions, emitMojo, selectEntry } from "../src/index";
 import { MojoProject } from "../src/project/emission";
 import { MojoOptions } from "../src/selection/options";
-import { Reader } from "../libraries/describe";
+import { PackageIdentity, Reader } from "../libraries/describe";
 import { input } from "../libraries/bytes";
 import { dependencies } from "../libraries/find";
 import { pinned } from "../libraries/standard";
 import { program, runtime } from "../libraries/tool";
-import { created } from "./create";
+import { buildLine, created } from "./create";
 import { describe } from "./describe";
 import { link } from "./links";
 import { manifestText } from "./manifest";
@@ -60,13 +60,13 @@ export class Mojo implements Target {
             else output.refuseAt(site.instance, site.source, site.start, refused.code, refused.message);
         }
         const project: borrow<MojoProject | null> = emission.project;
-        if (project !== null) write(project, output, plan.output);
+        if (project !== null) write(project, output, plan.output, this.reader.packages());
     }
 
-    created(folder: string, library: boolean): NewFile[] { return created(); }
+    created(folder: string, library: boolean, output: string): NewFile[] { return created(library, output); }
 }
 
-function write(project: MojoProject, output: mut<Output>, folder: string): void {
+function write(project: MojoProject, output: mut<Output>, folder: string, packages: Slice<PackageIdentity>): void {
     for (let position: uint32 = 0; position < rowCount(project.files); position += 1) {
         const file = rowAt(project.files, position);
         output.text(file.path, file.text);
@@ -75,12 +75,9 @@ function write(project: MojoProject, output: mut<Output>, folder: string): void 
     for (const name of readdirSync(source)) {
         if (name.endsWith(".mojo")) output.copy(`tsonic_runtime/${name}`, join(source, name));
     }
-    output.text("manifest.json", manifestText(project.manifest, program(), pinned));
+    output.text("manifest.json", manifestText(project.manifest, program(), pinned, packages));
     if (!project.manifest.start) return;
-    let words: string[] = [];
-    for (let position: uint32 = 0; position < rowCount(project.manifest.options); position += 1) words.add(rowAt(project.manifest.options, position));
-    const place = shown(folder);
-    output.next(`mojo build -I ${place} ${words.join(" ")} ${place}/start.mojo -o app`);
+    output.next(buildLine(shown(folder), project.manifest.options));
 }
 
 // The function of the package itself that a caller of the output can use.

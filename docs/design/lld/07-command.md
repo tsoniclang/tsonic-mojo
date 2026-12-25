@@ -12,7 +12,7 @@ What `tsonic-mojo` adds to the command line of the shared compiler. [Part 21](ht
 | `describe` | the rows of the reader as calls of `Answer` | reading a package |
 | `links` | the rows of the reader and the functions of native files as links of the backend | which functions are reached |
 | `manifest` | the text of `manifest.json` | its data, which `project/manifest` has |
-| `create` | the files of `new` | |
+| `create` | the files of `new` and the build line used in the task and by `build` | the options of the backend |
 
 `command` is the only folder that knows both `src` and `libraries`.
 
@@ -30,6 +30,8 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 ## 3. New packages
 
 `tsonic-mojo new` writes `tsonic.json`, `src/main.ts` or `src/index.ts`, `pixi.toml` with the channels of Mojo, the pinned version and the platform requirements, and the settings for an editor: a `tsconfig.json` with `"moduleSuffixes": [".mojo", ""]`, so that the editor opens the files of this target ([part 13, section 4](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md)). The shared command decides which of them are written and leaves files alone that exist.
+
+For a new application, `pixi.toml` has a `build` task. It runs `tsonic-mojo build` and only on success the line for `mojo build` of section 4. Use the same options and formatter as the printed line. The shared command supplies the output folder from the settings or the shared default. Quote a folder with spaces or punctuation for the shell, then quote the task text for TOML. A library has no launcher and gets no such task. Keep an existing `pixi.toml` unchanged.
 
 Use `platforms = [{ subdir = "linux-64", glibc = "2.38" }]`. The solver
 targets these platform requirements even on a newer host. A bare
@@ -58,21 +60,22 @@ records. Every existing workspace keeps the platform it selected.
       mojo build -I out/mojo --fp-mode contract=off -D TSONIC_BUILD out/mojo/start.mojo -o app
 
 - **Version.** A missing tool, a failed version query or a different version ends the question with `Answer.refuse` and MOJO_VERSION at `tsonic.json`. The finding names the required version and the installed one if known. On success the reader uses the checked version for `std`. The command’s own `--version` needs no Mojo.
+- Look up a native module once per declaration in the documentation of its package. Distinguish a missing file from a file outside a Mojo package. A failure to read the package is reported once, as in [part 6](06-libraries.md#3-reading).
 - A finding has a place in the source. For a file of a target it is the file `name.mojo.ts`.
 
 ## 5. Manifest
 
 | Field | Contents |
 | --- | --- |
-| `target`, `version` | `mojo`, the version of `tsonic-mojo` |
+| `target`, `program` | `mojo`, the name and version of `tsonic-mojo` |
 | `mojo` | the pinned version |
 | `options` | the options of `mojo build` |
 | `start` | `start.mojo`, or nothing for a library |
 | `files` | the files of the output |
-| `exports` | for each exported function its module, name in Tsonic, name in Mojo, whether it can fail or waits |
-| `packages` | name, version and content of each Mojo package that was described |
+| `exports` | one or more selected functions, each with its module, name in Tsonic, name in Mojo and two flags. `fails` says the call can fail and `waits` says it returns a task. The task keeps its own error. |
+| `packages` | name, version and content of each Mojo package that was described, once in the order the reader first read the packages |
 
-`command/manifest` writes the text itself, field by field. There is no general writer for JSON.
+`command/manifest` writes the text itself, field by field. Use the package identities the reader already holds. Quote each text, escaping a quote and a backslash. Use two hexadecimal digits after `\u00` for a control code below 32. Preserve all other characters. There is no general writer for JSON.
 
 ## 6. How the command is built
 
@@ -121,8 +124,8 @@ Install the command into a fresh environment. Check the executable's
 library search path and verify that the dynamic loader resolves
 `libKGENCompilerRTShared.so` inside that environment. Run `tsonic-mojo new`
 in two empty folders. For each one add the local channel and direct
-dependencies, run `pixi install`, compile with `tsonic-mojo build`, pass
-its build line to Mojo and run the result. One program uses only the JSON
+dependencies, run `pixi install`, run the generated task with
+`pixi run build` and run the result. One program uses only the JSON
 library. The other uses `js:` and `node:` together. Check the versions,
 installed files and results. This trial uses the real package channels
 and runs separately from `npm test`. It publishes nothing.

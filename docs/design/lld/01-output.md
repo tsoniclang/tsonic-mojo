@@ -292,7 +292,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         join.mjs              many cases as one program
         natives.mjs           the functions of the native files in `programs`
         patterns.mjs          the list for the engine of patterns
-        handbook.mjs          builds and runs handbook projects for the shared checker (not written yet)
+        handbook.mjs          builds and runs handbook projects for the shared checker
         immediate.mjs         completed tasks in the nine release contexts
         program.mjs           compiles the sources of a folder and writes the output
         signatures.mjs        small libraries with each kind of type in each place of a signature
@@ -461,7 +461,7 @@ Every step before `emit` is finished for the whole program first. If one of them
     out/mojo/
       .tsonic                         the marker of the shared command
       start.mojo                      the loop, main, the text of an error that nobody caught, exit code
-      manifest.json                   version of Mojo, options, files, exports, links
+      manifest.json                   versions, options, files, exports and package identities
       tsonic_types.mojo               records and unions, only if there are any
       tsonic_program/<package>/<path>.mojo     one file for each module of the program
       tsonic_runtime/<file>.mojo      the whole runtime package

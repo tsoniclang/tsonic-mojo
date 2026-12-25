@@ -1,6 +1,7 @@
 // What `mojo doc` says about a package, as rows.
 // Not here: the form of the text (`json`), what a type means (`signatures`), a name as a name of Tsonic (`homes`).
 // Design: LLD 06 section 3.
+import { documentation } from "./tool";
 import { modulePath } from "./homes";
 import { ObjectValue, Value, jsonOf } from "./json";
 
@@ -143,7 +144,16 @@ function collect(row: ObjectValue, folder: string, modules: mut<DocModule[]>, ca
 }
 
 // The modules of a package, in the order of the text.
-export function documentOf(text: string): DocModule[] {
+export function documentOf(folder: string, path: string, beside: string): DocModule[] {
+    let text: string;
+    try {
+        text = documentation(folder, path, beside);
+    } catch (error) {
+        if (error.message.contains("error: unable to locate module 'std'")) {
+            throw new Error("Mojo could not find std. Run the command with pixi run.");
+        }
+        throw move(error);
+    }
     const whole = jsonOf(text);
     let modules: DocModule[] = [];
     const row: borrow<ObjectValue | null> = whole.object("decl");
