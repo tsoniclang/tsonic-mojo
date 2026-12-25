@@ -1,6 +1,6 @@
 # Waiting for descriptors with `epoll` of Linux.
 
-from std.ffi import external_call
+from std.ffi import external_call, get_errno
 from .inbox import Token
 
 
@@ -20,10 +20,6 @@ comptime errorthere: Int32 = 17
 def keep(time: Array[Int64, 2]):
     """The kernel has only the address as a number, so the value has to stay until here."""
     pass
-
-
-def lasterror() -> Int32:
-    return external_call["__errno_location", Pointer[Int32, MutUntrackedOrigin]]()[]
 
 
 struct Watch(ImplicitlyCopyable, Movable):
@@ -64,7 +60,7 @@ struct Poller(Movable):
         event[0] = mask
         event[1] = UInt32(descriptor)
         var result = external_call["epoll_ctl", Int32](self.descriptor, operation, descriptor, Pointer(to=event))
-        return 0 if result == 0 else lasterror()
+        return 0 if result == 0 else Int32(get_errno().value)
 
     def arm(mut self, descriptor: Int32) -> Int32:
         """Asks for one answer for the waits that the descriptor has now."""

@@ -121,7 +121,7 @@ A list is `List[T]` of Mojo and a slice is a `Span[T, wildcard]`: a pointer and 
 | Operation | Output |
 | --- | --- |
 | `count` | `len(list)` |
-| `add`, `reserve` | `append`, `reserve` |
+| `add`, `reserve` | `append`, `reserve`. When collecting unnamed elements from a pattern, allocate room for the gaps and the remaining tail together. |
 | `insert(i, x)` | `insert`. Core has the check `i <= count` before it, with the release of `x`. |
 | append of a `Slice<T>` | `appendcopied` of the runtime: `reserve` once for the slice and the second input, the number of single elements that still come, then a copy of each element |
 | append of an owned list or array | the same `reserve`, then each element is moved. |

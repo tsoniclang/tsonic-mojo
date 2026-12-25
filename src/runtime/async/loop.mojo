@@ -450,6 +450,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
         var ready = List[Token]()
         if outside.poller.sleep(limit, ready):
             self.answers = outside.inbox.collect()
+        self.answers.reserve(len(self.answers) + len(self.woken) + len(ready))
         for token in self.woken:
             self.answers.append(Letter(token))
         self.woken.clear()

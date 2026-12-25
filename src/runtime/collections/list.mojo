@@ -102,9 +102,9 @@ def takeelement[T: Movable](view: Span[T, Change], at: UInt32) -> Optional[T]:
     return takefrom(view.unsafe_get(Int(at)))
 
 
-def skippedof[T: Movable](view: Span[T, Change], gaps: List[UInt32]) -> List[T]:
+def skippedof[T: Movable](view: Span[T, Change], gaps: List[UInt32], tail: Int = 0) -> List[T]:
     """The elements at these positions, in their order."""
-    var skipped = List[T](capacity=len(gaps))
+    var skipped = List[T](capacity=len(gaps) + tail)
     for at in gaps:
         if Int(at) < len(view):
             skipped.append(takefrom(view.unsafe_get(Int(at))))
@@ -113,7 +113,7 @@ def skippedof[T: Movable](view: Span[T, Change], gaps: List[UInt32]) -> List[T]:
 
 def skippedfrom[T: Movable](view: Span[T, Change], gaps: List[UInt32], width: UInt32) -> List[T]:
     """The elements at these positions, and then those from `width` on."""
-    var skipped = skippedof(view, gaps)
+    var skipped = skippedof(view, gaps, max(len(view) - Int(width), 0))
     for i in range(Int(width), len(view)):
         skipped.append(takefrom(view.unsafe_get(i)))
     return skipped^
