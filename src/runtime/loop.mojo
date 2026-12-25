@@ -101,6 +101,8 @@ struct Place(Movable):
     # The frame that waits here.
     var waiter: Optional[Address]
     var called: Optional[Called]
+    # Last deadline requested during a call.
+    var restart: Optional[UInt64]
 
     def __init__(out self):
         self.turn = 0
@@ -111,6 +113,7 @@ struct Place(Movable):
         self.letter = None
         self.waiter = None
         self.called = None
+        self.restart = None
 
 
 struct Moment(ImplicitlyCopyable, Movable):
@@ -289,6 +292,20 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
         self.schedule(token, nanoseconds)
         return Timer(token)
 
+    def refresh(mut self, timer: Timer, nanoseconds: UInt64):
+        """Restart a live timer without replacing its handler."""
+        var token = timer.token
+        if not self.valid(token):
+            return
+        ref place = self.places[Int(token.slot)]
+        if not place.called:
+            place.restart = now() + nanoseconds
+            return
+        var spot = place.spot
+        if spot >= 0:
+            self.unschedule(spot)
+        self.schedule(token, nanoseconds)
+
     def cancel(mut self, timer: Timer):
         if self.valid(timer.token):
             ref place = self.places[Int(timer.token.slot)]
@@ -361,6 +378,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
         place.letter = None
         place.waiter = None
         place.called = None
+        place.restart = None
 
     # Frames.
 
@@ -433,6 +451,9 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
             return
         ref place = self.places[Int(token.slot)]
         if place.called:
+            # A collected time superseded by refresh. The next collection follows this batch.
+            if place.spot >= 0:
+                return
             return self.run(token)
         place.arrived = True
         place.letter = letter^
@@ -453,9 +474,11 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
             called.finish(called.at, self)
             raise failure^
         if self.valid(token):
-            if next:
-                self.places[Int(token.slot)].called = called^
-                self.schedule(token, next.value())
+            ref place = self.places[Int(token.slot)]
+            if place.restart or next:
+                var deadline = place.restart.take() if place.restart else now() + next.value()
+                place.called = called^
+                self.scheduleat(token, deadline)
                 return
             self.leave(token)
         called.finish(called.at, self)
@@ -474,8 +497,11 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
     # Times.
 
     def schedule(mut self, token: Token, nanoseconds: UInt64):
+        self.scheduleat(token, now() + nanoseconds)
+
+    def scheduleat(mut self, token: Token, deadline: UInt64):
         self.order += 1
-        self.times.append(Moment(now() + nanoseconds, self.order, token.slot))
+        self.times.append(Moment(deadline, self.order, token.slot))
         self.rise(len(self.times) - 1)
 
     def unschedule(mut self, spot: Int):

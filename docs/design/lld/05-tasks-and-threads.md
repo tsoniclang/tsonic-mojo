@@ -235,6 +235,7 @@ Everything that ends later ends outside of the program: a descriptor, a time, an
 | `Signal(loop)`, then `signal.pending() -> Pending[NoneType]`, once, and `signal.wake(loop)` | a wait that the same thread ends, without a value and without the inbox. Nothing goes on inside of `wake`; the wait ends with the next turn of the loop. A second `wake`, and one after the wait was closed, do nothing. The loop does not count a signal before it is given, because nothing outside ends it. |
 | `loop.finish(pending, place) -> T` | runs the loop until this result is there. Only for programs that are written by hand, such as the tests of a library. |
 | `loop.call(nanoseconds: UInt64, handler: H) -> Timer`, `loop.cancel(timer)` | calls a handler on the thread of the loop after this time, without a task. `cancel` detaches it without running user code. A timer that has ended is ignored. |
+| `loop.refresh(timer, nanoseconds)` | starts the time again on the same token. After cancellation or the last call it does nothing. During a call the new deadline takes precedence over the interval returned by the handler. |
 
     trait Work(Movable, Deinitable):
         comptime Result: Movable & Deinitable
@@ -279,6 +280,7 @@ On Linux a process (`pidfd_open`), a signal (`signalfd`) and a change of a folde
 - `run` and a sender have no `Loop` and call nothing of the program.
 - The loop owns a handler in one block. The two thin functions of `Called` invoke it in place or take it out, free the block and call `end` once. A handler can own a [callback](06-libraries.md#8-native-files) with a planned release. Every handler implements `end`.
 - Remove the handler from its place while calling it. Put it back only if its token still names that wait and another call is due. After a last call, a failure or self-cancellation, detach the wait before ending the handler. An end that fails replaces the call error. Cancellation from outside detaches immediately and puts the handler aside for the start of the next turn or shutdown. It cannot fail or reenter the program.
+- Change a scheduled deadline by removing the old heap entry and inserting one for the same token. If the old time was already collected, discard its answer while the new time is in the heap. The loop empties its answers before collecting more. While a call is running, remember only the last requested deadline. Insert it after a successful return with a still valid token. A nested wait therefore cannot reenter the running handler.
 - On shutdown detach all remaining handlers and end them before releasing library states. Repeat for handlers registered by their ends. Run no further timer or task. Finish all ends even after failure and report the last error by section 11.
 - A failure of a `Handler` ends the program like an error of `main` that nobody caught. It leaves `loop.turn()`, so whoever turns the loop closes what it waits for, once, before the failure goes on: `finish` the frame of `main`, `loop.finish` its `Pending`.
 

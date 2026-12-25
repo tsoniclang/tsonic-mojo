@@ -59,6 +59,55 @@ struct Beat(Handler):
         return UInt64(1000)
 
 
+@fieldwise_init
+struct Restart(Handler):
+    var timer: Pointer[Timer, MutUntrackedOrigin]
+    var trace: Pointer[List[Int], MutUntrackedOrigin]
+
+    def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
+        self.trace[].append(1)
+        if len(self.trace[]) == 1:
+            loop.refresh(self.timer[], 1_000_000_000)
+            loop.refresh(self.timer[], 0)
+            # A nested wait must not collect this handler.
+            loop.finish(loop.sleep(0), "nested")
+            return UInt64(1_000_000_000)
+        if len(self.trace[]) == 2:
+            loop.refresh(self.timer[], 0)
+        return None
+
+    def end(deinit self, mut loop: Loop) raises Failure:
+        self.trace[].append(2)
+
+
+def restarts(mut checks: Checks, mut loop: Loop) raises Failure:
+    var trace = List[Int]()
+    var at = Pointer(to=trace).unsafe_origin_cast[MutUntrackedOrigin]()
+    var timer = loop.call(0, Beat(1, at))
+    for i in range(1_000_000):
+        loop.refresh(timer, UInt64(i))
+    checks.that(len(loop.times) == 1 and loop.waiting == 1, "one million restarts keep one time")
+    loop.refresh(timer, 0)
+    loop.collect()
+    loop.refresh(timer, 2_000_000_000)
+    _ = loop.turn()
+    checks.that(len(trace) == 0 and len(loop.times) == 1, "collected time superseded")
+    loop.cancel(timer)
+    var old = timer
+    timer = loop.call(0, Restart(Pointer(to=timer).unsafe_origin_cast[MutUntrackedOrigin](), at))
+    loop.refresh(old, 1_000_000_000)
+    _ = loop.turn()
+    checks.that(trace == [1] and len(loop.times) == 1, "nested wait does not reenter")
+    var other = loop.call(100_000_000, Beat(1, at))
+    _ = loop.turn()
+    checks.that(loop.valid(other.token) and trace == [1, 1], "restart overrides interval")
+    loop.cancel(other)
+    _ = loop.turn()
+    checks.that(trace == [1, 1, 1, 2], "restart overrides last call and releases once")
+    loop.refresh(timer, 0)
+    checks.that(len(loop.times) == 0 and not loop.turn(), "completed timer stays ended")
+
+
 struct Own(Handler):
     """Cancels itself."""
 
@@ -389,6 +438,7 @@ def main() raises:
         signals(checks, loop)
         threads(checks, loop)
         handlers(checks, loop)
+        restarts(checks, loop)
         retained(checks)
         ends(checks)
     except failure:
