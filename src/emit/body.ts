@@ -32,6 +32,7 @@ import { type Frame, heldAs, holding } from "./frame.js";
 import { guardedBody, waiting } from "./guard.js";
 import { Jumps, OpenLoop } from "./jump.js";
 import { onward } from "./moved.js";
+import { nativeHandler } from "./library.js";
 import { operand, taken, whole } from "./operand.js";
 import { ended, merge, type Part } from "./part.js";
 import { takeApart } from "./parts.js";
@@ -124,7 +125,7 @@ export class Writer {
         this.inputs.read(source.code.body.rows, operation);
         let count: uint32 = 0;
         let takes = false;
-        let compute = false;
+        let compute = is<Call>(operation) && nativeHandler(this.frame.link, operation);
         for (let position: uint32 = 0; position < this.inputs.count(); position += 1) {
             const input = this.inputs.at(position);
             if (source.nested(input.slot)) {

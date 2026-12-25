@@ -7,6 +7,11 @@ function same(name: string, found: string, wanted: string): void {
     if (found !== wanted) throw new Error(`${name}: ${found} and not ${wanted}`);
 }
 
+function checked(text: string): string {
+    if (text === "") throw new Error("empty input");
+    return text;
+}
+
 function failure(work: () => string): string {
     try {
         return work();
@@ -68,6 +73,8 @@ export async function main(): Task<void> {
     }
     same("twice", failed, "no label");
     same("count", `${count("x")} ${count("y")} ${await twice("x")} ${count("x")}`, "1 1 3 4");
+    same("checked input", `${parse(checked("31"))}`, "31");
+    same("argument failure", failure(() => `${parse(checked(""))}`), "empty input");
     same("parse", `${parse("12") + parse("30")} ${failure(() => `${parse("x")}`) === "" ? "" : "fails"}`, "42 fails");
     const texts: string[] = ["a", `${1}b`];
     const numbers: int32[] = [1, 2, 3];

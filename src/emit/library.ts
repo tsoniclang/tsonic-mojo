@@ -10,6 +10,7 @@ import type { ExpressionId } from "./expression.js";
 import { caught, foreignCall } from "./foreign.js";
 import { type Frame, Result } from "./frame.js";
 import { hoisted } from "./handler.js";
+import type { Link } from "./link.js";
 import { give, input } from "./operand.js";
 import type { Source } from "./source.js";
 import type { Variables } from "./variable.js";
@@ -23,13 +24,17 @@ function settle(frame: mut<Frame>, source: Source, variables: Variables, id: Ope
     give(frame, source, variables, result, new Result(value, false));
 }
 
+// The inputs have errors of the program. They must be computed before they leave the open expressions.
+export function nativeHandler(link: Link, operation: Call): boolean {
+    const target = operation.target;
+    return is<Id<ExternalKey>>(target) && link.names.functions.at(target).needs.raises;
+}
+
 // A call of a function of a Mojo library or of a native file.
 export function libraryCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
     const target = operation.target;
     if (!is<Id<ExternalKey>>(target)) throw new Error("Expected a function of a library");
     const link = frame.link.names.functions.at(target);
-    // What is computed so far has errors of the program.
-    if (link.needs.raises) frame.flush();
     const start = frame.written();
     let given = new IdList<Expression>();
     for (let position: uint32 = 0; position < operation.inputs.count; position += 1) given.append(input(frame, source, operation, position));
