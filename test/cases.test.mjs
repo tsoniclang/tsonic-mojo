@@ -70,3 +70,8 @@ test("long chains and random trees are released in order", async context => {
     context.diagnostic(JSON.stringify(await compareChains(engine, full ? chains : sample, { runAll })));
     context.diagnostic(JSON.stringify(await compareTrees(engine, full ? 24 : 2, { runAll })));
 });
+
+test("choices of constants survive another call and a wait", async context => {
+    const { compareConstants } = await load("generated/constants.mjs");
+    context.diagnostic(JSON.stringify(await compareConstants(compiler(api, emit), { runAll })));
+});
