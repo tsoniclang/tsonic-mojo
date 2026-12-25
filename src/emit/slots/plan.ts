@@ -5,7 +5,7 @@ import { wayLeft } from "@core/bodies/edge";
 import type { OperationId, OperationRow } from "@core/operations/operation";
 import type { ScopeExit } from "@core/bodies/release";
 import type { Slot, SlotId } from "@core/storage/slot";
-import { is, move, type mut, type uint32 } from "@platform/core";
+import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { Exits } from "@program/targets/exits";
 import { Outline } from "@program/rows/outline";
 import { Releases } from "@program/targets/releases";
@@ -22,8 +22,9 @@ import { Variables } from "./variable.js";
 // The slot of the value that a `return` gives, or null.
 function resultAt(source: Source, id: OperationId): SlotId | null {
     const operation = source.code.body.rows.operations.at(id).operation;
-    const exit = is<Leave>(operation) ? operation.exit : null;
-    return exit !== null && is<ReturnExit>(exit) ? exit.value : null;
+    if (!is<Leave>(operation)) throw new Error("Expected a leaving operation");
+    const exit = operation.exit;
+    return is<ReturnExit>(exit) ? exit.value : null;
 }
 
 // Marks each `try` with a handler that a `return`, `break` or `continue` of its body leaves, if a release further out can fail then:
@@ -66,7 +67,7 @@ export class Plan {
         const outline = new Outline(source.code.body);
         const levels = new Levels(outline, source.code.body);
         const points = new Points(outline, levels, source.code.body);
-        const literals = new Literals(source, outline, points);
+        const literals = new Literals(source, outline);
         const object = source.object;
         const spaces = new Spaces(source.code, source.layout.releasing, object);
         const releases = new Releases(source.code, source.layout.releasing.owners, spaces.kept(source.code, source.layout.releasing));

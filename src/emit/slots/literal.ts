@@ -3,81 +3,74 @@ import { IdList } from "@base/identity/list";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import { Begin, Complete } from "@core/operations/build";
 import type { OperationId, OperationRow } from "@core/operations/operation";
+import { Write } from "@core/operations/transfer";
+import type { Field } from "@core/storage/layout";
 import { FieldStep } from "@core/storage/place";
 import type { Slot, SlotId } from "@core/storage/slot";
-import { Write } from "@core/operations/transfer";
-import { is, type mut, type uint32 } from "@platform/core";
+import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Outline } from "@program/rows/outline";
-import type { Points } from "./point.js";
+import { fieldRun } from "../../layout/class.js";
 import type { Source } from "../frame/source.js";
 
-// Finds the objects that are written as one call with every field by name: `Begin`, one write of each field in any order,
-// and `Complete`, with nothing between them. The object of a constructor is none.
+// Except for a constructor, Begin, the field writes in source order and Complete make one call.
 export class Literals {
-    // By operation: one for a part of such an object, and two more than the number of its fields for its `Complete`.
-    private marks: Uint32Vector;
-    // By write: the field.
-    private written: Uint32Vector;
-    // By `Complete` the first write, and by write the next one.
-    private rest: Uint32Vector;
+    // One past the position of the field of a write, or of the first field for Begin and Complete. Zero elsewhere.
+    private starts: Uint32Vector;
+    private order: IdList<Field>;
 
-    constructor(source: Source, outline: Outline, points: Points) {
+    constructor(source: Source, outline: Outline) {
         const count = source.code.body.rows.operations.count();
-        this.marks = zeros(count);
-        this.written = zeros(count);
-        this.rest = zeros(count);
+        this.starts = zeros(count);
+        this.order = new IdList<Field>();
         for (let position: uint32 = 0; position < count; position += 1) {
             const id = new Id<OperationRow>(position);
             const operation = source.code.body.rows.operations.at(id).operation;
             if (!is<Begin>(operation)) continue;
             const object = source.object;
-            if (object === null || !operation.result.same(object)) this.object(source, outline, points, id, operation.result);
+            if (object === null || !operation.result.same(object)) this.object(source, outline, id, operation.result);
         }
     }
 
-    private object(this: mut<Literals>, source: Source, outline: Outline, points: Points, begin: OperationId, object: SlotId): void {
-        let parts = new IdList<OperationRow>();
-        let next: OperationId | null = begin;
-        while (next !== null) {
-            parts.append(next);
-            next = outline.following(source.code.body.rows, next);
-            if (next === null || points.within(next).any()) return;
-            const operation = source.code.body.rows.operations.at(next).operation;
-            if (is<Complete>(operation) && operation.object.same(object)) break;
-            const field = is<Write>(operation) ? fieldOf(source, operation, object) : null;
-            if (field === null) return;
-            this.written.replace(next.position, field);
+    private object(this: mut<Literals>, source: Source, outline: Outline, begin: OperationId, object: SlotId): void {
+        const fields = fieldRun(source.program, source.slot(object).type);
+        const start = this.order.count() + 1;
+        this.starts.replace(begin.position, start);
+        let previous = begin;
+        for (let position: uint32 = 0; position < fields.count; position += 1) {
+            const id = following(source, outline, previous);
+            const index = fieldOf(source, id, object);
+            this.starts.replace(id.position, start + position);
+            this.order.append(source.program.rows.pool.at(fields, index));
+            previous = id;
         }
-        if (next === null) return;
-        this.marks.replace(next.position, parts.count() + 1);
-        let before = next.position;
-        for (let position: uint32 = 1; position < parts.count(); position += 1) {
-            const write = parts.at(position).position;
-            this.rest.replace(before, write);
-            before = write;
-        }
-        for (let position: uint32 = 0; position < parts.count(); position += 1) this.marks.replace(parts.at(position).position, 1);
+        const last = following(source, outline, previous);
+        const end = source.code.body.rows.operations.at(last).operation;
+        if (!is<Complete>(end) || !end.object.same(object)) throw new Error("Expected the end of the object");
+        this.starts.replace(last.position, start);
     }
 
-    has(id: OperationId): boolean { return this.marks.at(id.position) !== 0; }
+    has(id: OperationId): boolean { return this.starts.at(id.position) !== 0; }
 
-    // How many values the operation puts together, or null if it is not the end of such an object.
-    fields(id: OperationId): uint32 | null {
-        const mark = this.marks.at(id.position);
-        return mark < 2 ? null : mark - 2;
+    // At a write use offset zero. At Complete take the fields of the call in order.
+    field(source: Source, id: OperationId, offset: uint32): Field {
+        const field = this.order.at(this.starts.at(id.position) - 1 + offset);
+        return source.program.rows.fields.at(field);
     }
-
-    // The field that this write fills.
-    field(id: OperationId): uint32 { return this.written.at(id.position); }
-    // The write that comes after this one, or the first one of an object that ends here.
-    next(id: OperationId): OperationId { return new Id<OperationRow>(this.rest.at(id.position)); }
 }
 
-// The field of the object that the operation writes, or null if it does something else.
-function fieldOf(source: Source, operation: Write, object: SlotId): uint32 | null {
+function following(source: Source, outline: Outline, id: OperationId): OperationId {
+    const next = outline.following(source.code.body.rows, id);
+    if (next === null) throw new Error("Expected a complete object in one block");
+    return next;
+}
+
+function fieldOf(source: Source, id: OperationId, object: SlotId): uint32 {
+    const operation = source.code.body.rows.operations.at(id).operation;
+    if (!is<Write>(operation)) throw new Error("Expected a write in an object");
     const place = source.place(operation.place);
     const root = place.root;
-    if (!is<Id<Slot>>(root) || !root.same(object) || place.steps.count !== 1) return null;
+    if (!is<Id<Slot>>(root) || !root.same(object) || place.steps.count !== 1) throw new Error("Expected a field of this object");
     const step = source.code.body.rows.steps.at(source.code.body.rows.pool.at(place.steps, 0));
-    return is<FieldStep>(step) ? step.position : null;
+    if (!is<FieldStep>(step)) throw new Error("Expected a field");
+    return step.position;
 }

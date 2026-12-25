@@ -8,11 +8,10 @@ import type { OperationId, OperationRow } from "@core/operations/operation";
 import { Parts } from "@core/operations/parts";
 import type { PlaceId } from "@core/storage/place";
 import type { LivePlace } from "@core/bodies/release";
-import { isResult, type Slot, type SlotId } from "@core/storage/slot";
+import type { Slot, SlotId } from "@core/storage/slot";
 import { Move, Write } from "@core/operations/transfer";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Outline } from "@program/rows/outline";
-import { passes } from "../control/finalizer.js";
 import type { Levels } from "./level.js";
 import type { Points } from "./point.js";
 import type { Source } from "../frame/source.js";
@@ -96,7 +95,6 @@ export class Homes {
     }
 
     private loose(this: mut<Homes>, known: Known, id: OperationId, slot: SlotId): void {
-        const rows: borrow<BodyRows> = known.source.code.body.rows;
         const spot = known.variables.at(slot);
         if (spot === null || this.stores.at(slot.position) !== 0) return;
         const first = known.levels.at(spot);
@@ -107,8 +105,6 @@ export class Homes {
             if (guarded && !known.outline.within(block, first)) return this.stores.replace(slot.position, 2);
             block = known.outline.spot(owner).block;
         }
-        // The result of a body goes through every finalizer.
-        if (isResult(rows.slots.at(slot)) && !known.variables.returned(slot) && passes(known.source, known.outline, id)) this.stores.replace(slot.position, 2);
     }
 
     // What the shared compiler names, and the error of a handler that stands behind its `try`.
@@ -130,8 +126,7 @@ export class Homes {
         let lasts = zeros(this.fields.count());
         for (let row: uint32 = 0; row < known.variables.mentions.count(); row += 1) {
             const slot = known.variables.mentions.slot(row);
-            const home = known.variables.at(slot);
-            if (home === null) continue;
+            const home = known.variables.home(slot);
             const spot = known.variables.mentions.spot(row);
             const at = known.levels.project(spot, home.block);
             const inner = at.position !== spot.position;

@@ -3,6 +3,7 @@ import type { IdList } from "@base/identity/list";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { Body } from "@core/bodies/body";
 import type { OperationId, OperationRow } from "@core/operations/operation";
+import type { ScopeId } from "@core/storage/marks";
 import type { mut, uint32 } from "@platform/core";
 import { written } from "@program/rows/order";
 import { type Outline, Spot } from "@program/rows/outline";
@@ -40,9 +41,9 @@ export class Levels {
         const owner = outline.owner(block);
         if (owner === 0) return block;
         const around = this.operation(new Id<OperationRow>(owner - 1));
-        if (outline.scopeOf(block) !== null) return this.level(outline, block);
-        const depth = this.depths.at(around.block) + 1;
         this.outer.replace(block, around.block);
+        if (outline.scopeOf(block) !== null) return around.block;
+        const depth = this.depths.at(around.block) + 1;
         this.places.replace(block, around.position);
         this.depths.replace(block, depth);
         return block;
@@ -50,11 +51,8 @@ export class Levels {
 
     operation(id: OperationId): Spot { return new Spot(this.inside.at(id.position), this.ranks.at(id.position)); }
 
-    // The block of the output with the operations of a block of core.
-    level(outline: Outline, block: uint32): uint32 {
-        if (outline.scopeOf(block) === null || outline.owner(block) === 0) return block;
-        return this.operation(new Id<OperationRow>(outline.owner(block) - 1)).block;
-    }
+    // A scope shares its enclosing output block. The root has block zero.
+    scope(outline: Outline, id: ScopeId): uint32 { return this.outer.at(outline.scope(id)); }
 
     // The operations in the order in which they are written.
     count(): uint32 { return this.order.count(); }

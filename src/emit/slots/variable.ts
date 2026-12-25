@@ -11,7 +11,7 @@ import { ArmStep, ElementStep, type PlaceId } from "@core/storage/place";
 import { type Continuation, Either, type ScopeExit } from "@core/bodies/release";
 import { CaptureSlot, InputSlot, isResult, isTemporary, type Slot, type SlotId, SlotUse } from "@core/storage/slot";
 import { Copy, Write } from "@core/operations/transfer";
-import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
 import { LoanSources } from "@program/loans/sources";
 import { type Outline, Spot } from "@program/rows/outline";
 import type { Releases } from "@program/targets/releases";
@@ -217,7 +217,7 @@ export class Variables {
             const id = new Id<Slot>(position);
             const slot = source.slot(id);
             if (this.blocks.at(position) === 0 || !isTemporary(slot) || !slot.content.owned() || !source.holds(id)) continue;
-            const limit = levels.level(outline, outline.scope(slot.scope));
+            const limit = levels.scope(outline, slot.scope);
             let spot = new Spot(this.blocks.at(position) - 1, this.positions.at(position));
             while (spot.block !== limit && left.at(spot.block) !== 0) spot = levels.around(spot);
             if (spot.block + 1 === this.blocks.at(position)) continue;
@@ -286,10 +286,13 @@ export class Variables {
     // Whether this operation gives it that value.
     beginsAt(slot: SlotId, id: OperationId): boolean { return this.begins(slot) && this.writers.at(slot.position) === id.position + 1; }
 
+    // A slot from the list of mentions has a declaration point.
+    home(slot: SlotId): Spot { return new Spot(this.blocks.at(slot.position) - 1, this.positions.at(slot.position)); }
+
     // Null for a slot that no operation mentions.
     at(slot: SlotId): Spot | null {
         const block = this.blocks.at(slot.position);
-        return block === 0 ? null : new Spot(block - 1, this.positions.at(slot.position));
+        return block === 0 ? null : this.home(slot);
     }
 }
 
@@ -313,7 +316,7 @@ function delayed(source: Source, outline: Outline): Uint32Vector {
         if (!is<Write>(operation)) continue;
         const place = rows.places.at(operation.place);
         const root = place.root;
-        if (!is<Id<Slot>>(root)) continue;
+        if (!is<Id<Slot>>(root)) throw new Error("Expected a write to a slot");
         const next = outline.following(rows, id);
         const given = next === null ? null : returnedSlot(rows, next);
         if (place.steps.count !== 0 || given === null || !given.same(root) || source.holds(root) || passes(source, outline, id)) result.replace(root.position, 1);

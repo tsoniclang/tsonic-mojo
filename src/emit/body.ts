@@ -14,6 +14,7 @@ import { Parts } from "@core/operations/parts";
 import type { SlotId } from "@core/storage/slot";
 import { Transfer, Write } from "@core/operations/transfer";
 import { type borrow, Error, is, move, type mut, type origins, type uint32 } from "@platform/core";
+import { fieldRun } from "../layout/class.js";
 import { runtimeUnreached } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { intrinsicBool } from "../tree/intrinsic.js";
@@ -164,9 +165,8 @@ export class Writer {
             this.take(extension);
             extend(this.frame, this.source, operation, extension);
         } else {
-            const fields = this.plan.literals.fields(id);
-            if (fields === null) this.take(operation);
-            else this.frame.take(fields);
+            if (is<Complete>(operation)) this.frame.take(fieldRun(this.source.program, this.source.slot(operation.object).type).count);
+            else this.take(operation);
             this.simple(id, operation);
         }
         this.scopes.flags.completed(this.frame, id);
@@ -198,7 +198,7 @@ export class Writer {
     private literal(this: mut<Writer>, operation: Operation): void {
         const source: borrow<Source> = this.source;
         const variables: borrow<Variables> = this.plan.variables;
-        if (is<Write>(operation)) return fieldValue(this.frame, source, operation);
+        if (is<Write>(operation)) return fieldValue(this.frame, source, operation, this.plan.literals);
         if (is<Complete>(operation)) complete(this.frame, source, variables, this.plan.literals, operation);
     }
 

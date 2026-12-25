@@ -1,12 +1,9 @@
-import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Join, Widen } from "@core/operations/build";
 import type { Call } from "@core/operations/call";
-import { FieldStep } from "@core/storage/place";
-import type { Slot } from "@core/storage/slot";
 import type { Write } from "@core/operations/transfer";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
-import { emptyField, fieldAt, fieldRun } from "../../layout/class.js";
+import { emptyField, fieldRun } from "../../layout/class.js";
 import type { Expression } from "../../tree/expression.js";
 import { Assign, Evaluate } from "../../tree/statement.js";
 import { newObject } from "../adapters/apply.js";
@@ -39,13 +36,8 @@ function begin(frame: mut<Frame>, source: Source, operation: Begin): void {
 }
 
 // The value of one field of an object that is written with all fields at once. It is an open expression until the object is.
-export function fieldValue(frame: mut<Frame>, source: Source, operation: Write): void {
-    const place = source.place(operation.place);
-    const root = place.root;
-    if (!is<Id<Slot>>(root)) throw new Error("A constant is no object");
-    const step = source.code.body.rows.steps.at(source.code.body.rows.pool.at(place.steps, 0));
-    if (!is<FieldStep>(step)) throw new Error("Expected a field");
-    const field = fieldAt(source.program, source.slot(root).type, step.position);
+export function fieldValue(frame: mut<Frame>, source: Source, operation: Write, literals: Literals): void {
+    const field = literals.field(source, frame.current, 0);
     const value = stored(frame, source, operation.value, field.type, field.content);
     const type = contentType(frame.link, field.type, field.content);
     const moves = field.content.owned() && !still(frame.link.program, field.type);
@@ -57,10 +49,8 @@ export function complete(frame: mut<Frame>, source: Source, variables: Variables
     const object = source.slot(operation.object).type;
     const count = fieldRun(source.program, object).count;
     let inputs = new IdList<Expression>();
-    let write = frame.current;
     for (let position: uint32 = 0; position < count; position += 1) {
-        write = literals.next(write);
-        const field = fieldAt(source.program, object, literals.field(write));
+        const field = literals.field(source, frame.current, position);
         let value = frame.next();
         if (field.content.owned()) value = onward(frame.link, field.type, value);
         inputs.append(named(frame.link.tree, field.name, value));
