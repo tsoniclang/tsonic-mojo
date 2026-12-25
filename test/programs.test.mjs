@@ -34,6 +34,17 @@ function invoke(folder, inputs, options, library = false) {
     return { code, output: out, errors: text.slice(0, text.length - suffix.length) };
 }
 
+test("a lost block is still reported after the wait for workers", () => {
+    const folder = scratch("leak");
+    write(folder, "leak.mojo", "from std.memory.alloc import unsafe_alloc\n\ndef main():\n    print(Int(unsafe_alloc[UInt8](1)))\n");
+    const program = buildMojo(join(folder, "leak.mojo"), optimized);
+    const start = performance.now();
+    const { code, errors } = limited(program, [], { env: { ...process.env, TSONIC_BLOCKS: "1" } });
+    assert.equal(code, 0, errors);
+    assert.ok(errors.endsWith("blocks 1\n"), errors);
+    assert.ok(performance.now() - start >= 2000);
+});
+
 function builds(name, checkers, exercise) {
     for (const options of [["-O0"], optimized, ...checkers.map(row => ["-O1", "--sanitize", row])]) {
         const title = name + " " + options.filter(part => part !== blocks && part !== "-Xlinker").join(" ");
