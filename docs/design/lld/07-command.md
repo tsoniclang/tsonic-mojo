@@ -29,7 +29,15 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 
 ## 3. New packages
 
-`tsonic-mojo new` writes `tsonic.json`, `src/main.ts` or `src/index.ts`, `pixi.toml` with the channels of Mojo and the pinned version, and the settings for an editor: a `tsconfig.json` with `"moduleSuffixes": [".mojo", ""]`, so that the editor opens the files of this target ([part 13, section 4](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md)). The shared command decides which of them are written and leaves files alone that exist.
+`tsonic-mojo new` writes `tsonic.json`, `src/main.ts` or `src/index.ts`, `pixi.toml` with the channels of Mojo, the pinned version and the platform requirements, and the settings for an editor: a `tsconfig.json` with `"moduleSuffixes": [".mojo", ""]`, so that the editor opens the files of this target ([part 13, section 4](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md)). The shared command decides which of them are written and leaves files alone that exist.
+
+Use `platforms = [{ subdir = "linux-64", glibc = "2.38" }]`. The solver
+targets these platform requirements even on a newer host. A bare
+`linux-64` selects a baseline below the one needed for the native
+command. Check the version against the command recipe's virtual
+`__glibc` dependency and the Mojo pin against `mojo-compiler`. The
+release check makes the same comparison with the installed library
+records. Every existing workspace keeps the platform it selected.
 
 ## 4. Check and build
 
