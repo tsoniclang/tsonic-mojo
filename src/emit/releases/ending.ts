@@ -32,7 +32,6 @@ export function stepRelease(number: uint32): string { return concat("release_", 
 export function planned(link: Link, type: TypeId): boolean {
     if (!link.layout.releasing.has(type) || link.layout.releaseLooped(type) || link.layout.steps.at(type) !== null) return false;
     const kind = link.program.types.kind(type);
-    if (kind.same(kindSequence)) return !link.sequenceLooped(type);
     return ownStruct(link.program, type) || dispatched(kind) || kind.same(kindGuard);
 }
 
@@ -60,7 +59,6 @@ export function released(link: mut<Link>, type: TypeId, value: ExpressionId, loo
         return loop !== null && looped ? method1(link.tree, value, "release", loop) : method0(link.tree, value, "release");
     }
     if (produces(kind)) {
-        if (kind.same(kindSequence) && !link.sequenceLooped(type)) return method0(link.tree, value, "release");
         if (loop === null) throw new Error("Expected a body that has the loop");
         return method1(link.tree, value, "release", loop);
     }

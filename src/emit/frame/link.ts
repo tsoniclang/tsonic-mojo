@@ -187,13 +187,6 @@ export class Link {
         return binding;
     }
 
-    // Whether one of the generators of a type of a sequence needs the loop.
-    sequenceLooped(type: TypeId): boolean {
-        const rows = this.names.frames.of(type);
-        for (let position: uint32 = 0; position < rowCount(rows); position += 1) if (this.layout.looped(rowAt(rows, position).body)) return true;
-        return this.layout.releaseLooped(type);
-    }
-
     constant(this: mut<Link>, id: ModuleConstantId): Id<Binding> {
         const known = this.constants.at(id.position);
         if (known !== 0) return new Id<Binding>(known - 1);

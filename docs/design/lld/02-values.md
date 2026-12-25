@@ -152,7 +152,7 @@ The source and the new tail are disjoint. Mojo 1.3 has no consuming `extend` for
 | Operation | Form |
 | --- | --- |
 | `===`, `compare`, `contains`, `startsWith`, `endsWith`, `find` | comparison of bytes. The order of UTF-8 bytes is that of the characters. |
-| `+` and templates (`Join`) | For an extension of a place see below. Otherwise use `join` of the runtime. it measures all parts, takes one block and writes them. Numbers are written into the block without a text of their own. |
+| `+` and templates (`Join`) | For an extension of a place see below. Otherwise use `join` of the runtime. It measures all parts, takes one block and writes them. Numbers are written into the block without a text of their own. |
 | `trim`, `upper`, `lower` | the runtime with the tables of `unicode`: the 25 characters of White_Space, which include U+0085 and not U+FEFF, and the full default case conversion of Unicode 17.0 with the final sigma |
 | `split`, `replaceAll` with a text, `toBytes`, `fromBytes`, `fromCode`, `parse` | the runtime. `fromBytes` gives `null` for bytes that are no UTF-8. An empty text to look for fails in `split` and in `replaceAll` with the same fault. |
 | `isEmpty`, `byteCount` | the count of bytes that `String` has |

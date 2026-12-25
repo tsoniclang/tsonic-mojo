@@ -129,7 +129,7 @@ export function receive(frame: mut<Frame>, source: Source, variables: Variables,
     give(frame, source, variables, result, new Result(place, false));
 }
 
-// The answer of a sequence: `rows^.next()`, or `arrived(frame.base.head, loop)` behind a point.
+// The answer of a sequence: `rows^.next(loop)`, or `arrived(frame.base.head, loop)` behind a point.
 export function answer(frame: mut<Frame>, source: Source, operation: Advance): ExpressionId {
     const address = frame.link.runtimeType(runtimeAddress);
     const type = typeOf1(frame.link, intrinsicOptional, address);
@@ -139,13 +139,7 @@ export function answer(frame: mut<Frame>, source: Source, operation: Advance): E
         const found = runtimeCall2(frame.link, runtimeArrived, head, loop);
         return frame.keep(found, type);
     }
-    const kind = source.slot(operation.sequence).type;
     const sequence = whole(frame, source, operation.sequence);
-    const looped = frame.link.sequenceLooped(kind);
-    if (!looped) {
-        const plain = method0(frame.link.tree, sequence, "next");
-        return frame.keep(plain, type);
-    }
     const loop = loopOf(frame);
     const found = method1(frame.link.tree, sequence, "next", loop);
     return frame.keep(found, type);

@@ -110,13 +110,18 @@ function slotFields(frame: mut<Frame>, source: Source, plan: Plan): void {
     }
 }
 
+// The frame stays in place. Both the step and the release routines see wildcard origins.
+function framePlace(link: mut<Link>, body: uint32): ExpressionId {
+    const self = link.tree.expressions.add(receiver);
+    const form = frameType(link, body);
+    return link.tree.types.at(form).inputs.count === 0 ? self : applied(link, runtimePlaceas, form, self);
+}
+
 // def step(mut self, mut loop: Loop) raises Failure -> Step: return load_step(self, loop)
 function stepping(link: mut<Link>, body: uint32, inlined: boolean): Method {
     let inputs = new IdList<Parameter>();
     const loop = link.layout.looped(body) ? loopParameter(link, inputs) : null;
-    const self = link.tree.expressions.add(receiver);
-    const form = frameType(link, body);
-    const whole = link.tree.types.at(form).inputs.count === 0 ? self : applied(link, runtimePlaceas, form, self);
+    const whole = framePlace(link, body);
     const binding = link.step(body);
     const callee = reference(link.tree, binding);
     const call = loop === null ? invoke1(link.tree, callee, whole) : invoke2(link.tree, callee, whole, loop);
@@ -129,10 +134,10 @@ function stepping(link: mut<Link>, body: uint32, inlined: boolean): Method {
 }
 
 // def drop(mut self, mut loop: Loop) raises Failure: the release of a result or an item that nobody took.
-function dropping(link: mut<Link>, type: TypeId): Method {
+function dropping(link: mut<Link>, body: uint32, type: TypeId): Method {
     let inputs = new IdList<Parameter>();
     const loop = loopParameter(link, inputs);
-    const self = link.tree.expressions.add(receiver);
+    const self = framePlace(link, body);
     const base = member(link.tree, self, "base");
     const kept = member(link.tree, base, "value");
     const value = method0(link.tree, kept, "take");
@@ -177,7 +182,7 @@ function writeFrame(link: mut<Link>, source: Source, fields: FrameFields, inner:
     const step = stepping(link, source.body, innermost(source));
     methods.append(link.tree.methods.add(step));
     if (source.looped && link.layout.releasing.has(inner)) {
-        const drop = dropping(link, inner);
+        const drop = dropping(link, source.body, inner);
         methods.append(link.tree.methods.add(drop));
     }
     const trait = link.runtime(source.looped ? runtimeSuspended : runtimeStepped);

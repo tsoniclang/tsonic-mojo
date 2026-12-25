@@ -51,7 +51,7 @@ Each body that can wait has a struct, the **frame**, and a function with its cod
 - A function value holds only the address of its environment. An inline environment created in this body has its own field under [part 4 §6](04-functions.md#6-function-values). It stays in place even when the value moves between slots.
 - **A field is a `Keep`**: storage and a `Bool` that says whether something is in it. What is left in it ends with the frame, except a planned value, which the plan takes out on every way. A slot that would be a `Space` as a variable ([part 3](03-loans-and-releases.md)) is a `Space` as a field, because the plan knows whether it is full.
 - `step` is generic in nothing. It gives `stepwaits`, `stepitem` or `stepends`, and an error by `raises`.
-- A struct whose fields have loans has origins as parameters, like the environment of an arrow ([part 4](04-functions.md#6-function-values)). `load_step` takes it with the wildcards.
+- A struct whose fields have loans has origins as parameters, like the environment of an arrow ([part 4](04-functions.md#6-function-values)). Both `step` and `drop` use the same frame with wildcard origins through `placeas` before handing anything to an external function. In particular, `drop` takes the unreceived result or item through this view so that its nested origins match the release function. The frame stays in place. A frame without origin parameters needs no conversion.
 
 **Points.** `Start`, `Await`, `Yield` and an `Advance` that waits are the points of a body. They have the numbers 1, 2, … in the order in which the body is written. `state` is the number where the body goes on.
 
@@ -190,18 +190,18 @@ At a point, a frame that is closing writes the releases of the way `closed` and 
 
       struct Sequence_2(Movable, not Deinitable):
           var at: Address
-          def next(deinit self) raises Failure -> Optional[Address]: …      # nothing at the end
-          def release(deinit self) raises Failure: …
+          def next(deinit self, mut loop: Loop) raises Failure -> Optional[Address]: …      # nothing at the end
+          def release(deinit self, mut loop: Loop) raises Failure: …
 
 - An `Advance` takes the sequence, asks, and gives it back with an item:
 
-      var found = rows^.next()
+      var found = rows^.next(loop)
       if found is None: break
       rows = Sequence_2(found.unsafe_value())
       var row = takeitem[String](found.unsafe_value())
 
 - **The step of a generator is written in place of each request** (`@always_inline`), so Mojo keeps the state in registers inside a loop. An item then costs 1.3 ns and not 5.1 ns. A generator that asks another sequence is left out, because it could come back to itself, and Mojo refuses such a function in a circle.
-- After the end or an error the frame is gone. `Sequence<T>` has the loop as an input of `next` and `release` if one of its generators needs it.
+- After the end or an error the frame is gone. The common call graph treats advancement and release of a sequence as calls with an unknown effect. Both `next` and `release` take the loop. Within the dispatch, each generator gets the loop only when its body needs it.
 - **`yield*`** is a loop over the inner sequence in the generator that passes each item on by a move.
 - The loop that asks for the items is in [part 4](04-functions.md#9-loops-over-values).
 

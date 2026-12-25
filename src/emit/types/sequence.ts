@@ -27,10 +27,10 @@ function address(link: mut<Link>): ExpressionId {
     return member(link.tree, self, addressName);
 }
 
-// A function with a branch for each generator: def next(deinit self) raises Failure -> Optional[Address]
+// A function with a branch for each generator: def next(deinit self, mut loop: Loop) raises Failure -> Optional[Address]
 function branching(link: mut<Link>, type: TypeId, name: string, result: Id<Type> | null): Method {
     let inputs = new IdList<Parameter>();
-    const loop = link.sequenceLooped(type) ? loopParameter(link, inputs) : null;
+    const loop = loopParameter(link, inputs);
     const rows = link.names.frames.of(type);
     let statements = new IdList<Statement>();
     // Every sequence of matches can be the one of `findAll`, whose frame has the number 0.
@@ -39,9 +39,8 @@ function branching(link: mut<Link>, type: TypeId, name: string, result: Id<Type>
         const row = rowAt(rows, position);
         const form = frameType(link, row.body);
         const at = address(link);
-        const looped = loop !== null && link.layout.looped(row.body);
         let call = at;
-        if (loop !== null && looped) call = applied2(link, result === null ? runtimeEndsequencelooped : runtimeNextitemlooped, form, at, loop);
+        if (link.layout.looped(row.body)) call = applied2(link, result === null ? runtimeEndsequencelooped : runtimeNextitemlooped, form, at, loop);
         else call = applied(link, result === null ? runtimeEndsequence : runtimeNextitem, form, at);
         let inside = new IdList<Statement>();
         const last = position + 1 === rowCount(rows) && !matching;

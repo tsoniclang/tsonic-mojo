@@ -252,7 +252,7 @@ A number and a pointer: which class it is, and the object. Each interface that i
 | interface value `Indexed<T>` | the same through the table | the same | one call through a pointer |
 | `string` | the next character in the bytes | the number of the character | not measured |
 | `Map`, `Set` | the next entry that is not a gap | pointers to key and value in the entry | 0.7 to 1.1 ns with 99 % gaps (P9) |
-| `Sequence<T>` | `next()`: the sequence with an item, or nothing at the end; an error is `raises` | `takeitem` moves it out of the frame | 0.74 to 0.92 ns, by hand 0.66 to 0.71 (P11) |
+| `Sequence<T>` | `next(loop)`: the sequence with an item, or nothing at the end; an error is `raises` | `takeitem` moves it out of the frame | 0.74 to 0.92 ns, by hand 0.66 to 0.71 (P11) |
 | `AsyncSequence<T>` | the same, after a wait | the same | [part 5](05-tasks-and-threads.md#8-async-sequences) |
 
 An absent item is an item: the answer of `next` says that there is one, not its value.
@@ -262,13 +262,13 @@ An absent item is an item: the answer of `next` says that there is one, not its 
     var rows = numbers(3)
     try:
         while True:
-            var found = rows^.next()
+            var found = rows^.next(loop)
             if found is None: break
             rows = Sequence_2(found.unsafe_value())
             var row = takeitem[Row](found.unsafe_value())
             if row == stop:
                 row^.release()
-                rows^.release()
+                rows^.release(loop)
                 break
             …
             row^.release()
