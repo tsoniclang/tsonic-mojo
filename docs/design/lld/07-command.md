@@ -38,7 +38,7 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 | `name`, `program`, `ending` | `mojo`, `tsonic-mojo` with its version, `.mojo` |
 | `configure` | the fields of section 2 |
 | `installed` | the direct dependencies of the package that asks, with their versions and folders. For the package of the command these are the names below `[dependencies]` in `pixi.toml`, for an installed one those in its record in `conda-meta`. A package has its sources in Tsonic in `share/tsonic/<name>` of the environment, and one without this folder is no library of Tsonic. |
-| `describe` | runs `mojo --version` once, and `mojo doc` once for each package that something is imported from |
+| `describe` | runs `mojo --version` once even with no imports, then `mojo doc` once per imported Mojo package |
 | `emit` | runs `mojo doc` once for the native files of each package, compares them with their declarations, and gives the links, the backend, the files of the output |
 | `created` | the files of section 3 |
 
@@ -49,7 +49,7 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
       tsonic-mojo build
       mojo build -I out/mojo --fp-mode contract=off -D TSONIC_BUILD out/mojo/start.mojo -o app
 
-- **Version.** The installed Mojo has to be the pinned one. Another one is MOJO_VERSION, with both versions.
+- **Version.** A missing tool, a failed version query or a different version ends the question with `Answer.refuse` and MOJO_VERSION at `tsonic.json`. The finding names the required version and the installed one if known. On success the reader uses the checked version for `std`. The command’s own `--version` needs no Mojo.
 - A finding has a place in the source. For a file of a target it is the file `name.mojo.ts`.
 
 ## 5. Manifest
@@ -69,8 +69,8 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 ## 6. How the command is built
 
 - `src`, `libraries` and `command` are written in Tsonic. Code outside of the language is only in `libraries/tool`, with one file for each platform, and in `platform`.
-- **Until this backend can compile the compiler**, Node builds and runs the command.
-- **After it**, the same sources are compiled by it: `tsonic-mojo build` in the package that `scripts/command-package.mjs` writes, then `mojo build -O3`. `scripts/native-command.mjs` does both and puts the program and its files into a new folder, as the package for pixi has them: `bin/tsonic-mojo`, and `share/tsonic-mojo` with `version` and `mojo/tsonic_runtime`. The program finds them through its own path.
+- Node builds and runs the command for the tests.
+- For the native command, compile the same sources with `tsonic-mojo build` in the package that `scripts/command-package.mjs` writes, then `mojo build -O3`. `scripts/native-command.mjs` does both and puts the program and its files into a new folder, as the package for pixi has them: `bin/tsonic-mojo`, and `share/tsonic-mojo` with `version` and `mojo/tsonic_runtime`. The program finds them through its own path.
 - **`platform`** has for Mojo what the shared compiler and `src` declare and leave to the platform. The package has these files in the place of the declarations, with the same names. What the language can say is written in Tsonic, and only the rest has a native file.
 
 | File of `platform` | In Tsonic | Native |
@@ -86,7 +86,7 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 | `wide` | the pair of words | whole numbers of any size: a sign and a `List[UInt32]`, the lowest word first. Division is the one of Knuth (volume 2, 4.3.1, algorithm D). |
 | `format` | | numbers as text, with `runtime/number_text` |
 
-- **Offsets.** Inside of the finished command an offset counts bytes, and on Node units of UTF-16. The shared compiler converts what it gives to a caller ([part 1 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/01-source.md)), so both write the same lines and columns.
+- **Offsets.** Inside of the finished command an offset counts bytes, and on Node units of UTF-16. The shared compiler converts what it gives to a caller ([part 1 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/01-source-to-signatures.md#2-base-and-source)), so both write the same lines and columns.
 - The finished command needs neither Node nor npm (principle 6 in part 13).
 - **What a program needs to run.** A finished program needs four shared libraries of Mojo, together 6.2 MB, which the package `mojo` installs. They are not ours to change or to deliver.
 
@@ -98,6 +98,6 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 | `new` in an empty folder, and in one with a `pixi.toml` or a `tsconfig.json` | command |
 | an installed package imports a package that only the application depends on: refused | command |
 | every finding of `build` comes from `check` too, such as a function that is missing in a native file | command |
-| another version of Mojo is refused | command |
+| one version query with and without imports, refusal for missing or wrong Mojo, none for `--version` | command |
 | The finished command checks and builds a package in a folder in which `node` and `npm` cannot be found. That the compiler can compile itself does not show this. | self |
 | the compiler that Mojo built gives the same output as the one on Node | self |

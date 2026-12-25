@@ -8,21 +8,21 @@ The [high-level design](docs/design/HLD.md) says what the backend is, and its [s
 
 - Mojo 1.3.0. The path of the program `mojo` is taken from `PATH`, or from the variable `TSONIC_MOJO`.
 - Node 22.18 or newer, for building and testing this repository. The finished command does not need it.
-- These repositories beside this one. The tests passed with these commits:
+- These repositories beside this one. The command uses the shared compiler’s `Answer.refuse`. Use these revisions together.
 
 | Repository | Commit | For |
 | --- | --- | --- |
-| [tsonic](https://github.com/tsoniclang/tsonic) | `7e4d89bdd` | the shared compiler and the shared cases |
-| [tsonic-js](https://github.com/tsoniclang/tsonic-js) | `de5e3e2` | the tests build the command with it, so that it runs on Node |
-| [node-js](https://github.com/tsoniclang/node-js) | `a48fd1d` | `node:` for that command |
+| [tsonic](https://github.com/tsoniclang/tsonic) | `102016064` | the shared compiler and the shared cases |
+| [tsonic-js](https://github.com/tsoniclang/tsonic-js) | `00bc5c0` | the tests build the command with it, so that it runs on Node |
+| [node-js](https://github.com/tsoniclang/node-js) | `8fc1ffb` | `node:` for that command |
 
 ## Build and test
 
 In an empty folder:
 
-    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout 7e4d89bdd
-    git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout de5e3e2
-    git clone https://github.com/tsoniclang/node-js && git -C node-js checkout a48fd1d
+    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout 102016064
+    git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout 00bc5c0
+    git clone https://github.com/tsoniclang/node-js && git -C node-js checkout 8fc1ffb
     git clone https://github.com/tsoniclang/tsonic-mojo
     for name in tsonic tsonic-js node-js; do (cd $name && npm ci && npm run build --if-present); done
     cd tsonic-mojo

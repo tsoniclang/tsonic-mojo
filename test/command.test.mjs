@@ -78,5 +78,49 @@ test("another version of Mojo is refused with both versions", () => {
     writeFileSync(join(at, ".pixi/envs/default/bin/mojo"), "#!/bin/sh\necho 'Mojo 1.2.0 (abc)'\n");
     const { code, errors } = run(at, "check");
     assert.equal(code, 1);
-    assert.match(errors, /1\.3\.0.*1\.2\.0/);
+    assert.match(errors, /MOJO_VERSION .*1\.3\.0.*1\.2\.0/);
+});
+
+for (const [kind, hidden, raises] of [["loop", "mut loop: Loop, ", ""], ["state", "mut counts: Counts, ", " raises"]]) {
+    for (const order of ["first", "last"]) test(`ambiguous native mark with a hidden ${kind} ${order}`, () => {
+        const changed = text => {
+            const plain = "def mark(text: String):\n    print(text)";
+            const extra = `def mark(${hidden}text: String)${raises}:\n    print(text)`;
+            return text.replace(plain, (order === "first" ? [extra, plain] : [plain, extra]).join("\n\n\n"));
+        };
+        const at = placed(`mark-${kind}-${order}`, "test/command/natives", [greeter], "src/clock.mojo", changed);
+        const { code, errors } = run(at, "check");
+        assert.equal(code, 1, errors);
+        assert.match(errors, /src\/clock\.ts:13:1 MOJO_LINK .*has several implementations of mark\(String\)/);
+    });
+}
+
+for (const [title, script, message] of [
+    ["missing", "exit 127", /There is no Mojo here.*1\.3\.0/],
+    ["failed", "echo 'Mojo 1.3.0'; exit 1", /There is no Mojo here.*1\.3\.0/],
+    ["old", "echo 'Mojo 1.2.0'", /1\.3\.0.*1\.2\.0/],
+]) test(`${title} tool gives one version finding even without imports`, () => {
+    const at = placed("tool-" + title, "test/command/hello", [], "src/main.ts", () => "export function main(): void {}\n");
+    writeFileSync(join(at, ".pixi/envs/default/bin/mojo"), `#!/bin/sh\necho "$1" >> queries\n${script}\n`);
+    assert.equal(run(at, "--version").code, 0);
+    assert.equal(existsSync(join(at, "queries")), false);
+    for (const word of ["check", "build"]) {
+        const { code, errors } = run(at, word);
+        assert.equal(code, 1, errors);
+        assert.match(errors, /tsonic\.json.*MOJO_VERSION/);
+        assert.match(errors, message);
+        assert.equal(errors.trim().split("\n").length, 1, errors);
+    }
+    assert.equal(readFileSync(join(at, "queries"), "utf8"), "--version\n--version\n");
+    assert.equal(existsSync(join(at, "out")), false);
+});
+
+test("the version check also supplies the version of std", () => {
+    const at = placed("std-version", "test/command/hello", [], "src/main.ts", () =>
+        'import { exp } from "std.math";\nexport function main(): void { if (unsafe(() => exp(0.0)) !== 1.0) throw new Error("exp"); }\n');
+    const path = join(at, ".pixi/envs/default/bin/mojo");
+    writeFileSync(path, readFileSync(path, "utf8").replace("exec ", 'echo "$1" >> queries\nexec '));
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 0, errors);
+    assert.equal(readFileSync(join(at, "queries"), "utf8"), "--version\ndoc\n");
 });

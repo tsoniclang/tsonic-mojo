@@ -25,7 +25,7 @@ The language is described in the [specification](https://github.com/tsoniclang/t
 
 ## 2. From Program to the native program
 
-    Program -> selection -> layout -> emit -> tree -> printer -> modules of Mojo -> mojo build -> program
+    Program -> exports and reach -> links -> layout -> names -> emit -> tree -> printer -> modules of Mojo -> mojo build -> program
 
 | Step | Folder | Gives | Part |
 | --- | --- | --- | --- |
@@ -50,7 +50,9 @@ The [tests](lld/08-tests.md) are part 8.
 
 **Two compilers check the ownership.** The shared compiler proves the plan of releases. For a type with a planned release and no destructor Mojo checks the printed plan again: a forgotten release, a double release and a use after a move are errors of `mojo build` (P1). It cannot do so for an owner in a `Space` or a `Keep`, which Mojo does not follow, nor for an owner whose destructor is right and only has to run at the moment of the plan. There the facts of the shared compiler and the tests of the order of releases are the proof. Loans are different: with a wildcard origin Mojo does not check whether a loan outlives its source. The shared compiler has proved it. No pass checks it again: each rule that keeps the output to the proof has one owner in the code, listed in [part 3](lld/03-loans-and-releases.md#5-rules-for-loans).
 
-**The same structure as the other targets.** The folders, their order, the headings of the design and the names of files with the same task are those of `tsonic-cil`. When a file changes its owner, one representative operation is followed through all targets, for example a write that replaces a resource: its release list comes from the checked operation, layout says how the resource is stored, emit orders release and store, the printer only prints.
+**The same structure as the other targets.** The reference for the folders and their names is [tsonic-js](https://github.com/tsoniclang/tsonic-js/tree/main/docs/design). Imports in `src` go to the same folder or an earlier one in the order `tree`, `runtime`, `printer`, `layout`, `selection`, `emit`, `project`. Execution starts with the selected entries and their reach. Mojo resolves links before layout because a native call may need the loop. Layout uses that fact to decide which callers also need it. Names follow layout. [Part 6, section 11](lld/06-libraries.md#11-functions-of-the-interface) gives the calls of the package.
+
+When a file changes its owner, one representative operation is followed through all targets, for example a write that replaces a resource: its release list comes from the checked operation, layout says how the resource is stored, emit orders release and store, the printer only prints.
 
 ## 3. Native forms
 
@@ -110,13 +112,13 @@ These differences are not reported by Mojo. Each has one owner here and tests of
 
 ## 5. Limits and refusals
 
-What the backend cannot translate ends with a code, a message and the place in the source. An internal error is a defect of the compiler and never the answer to a correct program.
+A refusal has a code, a message and, where a source caused it, a site. The command resolves a site to a file, line and column. A version finding belongs to the settings of the package. An internal error is a defect of the compiler and never the answer to a correct program.
 
 | Code | When | Owner |
 | --- | --- | --- |
-| MOJO_LINK | an external operation has no link or two, its package has changed, a native file does not have the declared function, two versions of a package are needed, or a type lacks a trait that a parameter of a library needs | `selection/links` |
+| MOJO_LINK | an external operation has no link or two, its package has changed, a native file does not have the declared function, two versions of a package are needed, or a type lacks a trait that a parameter of a library needs | `libraries/native`, `selection/links` |
 | MOJO_EXPORT | the selected functions are none, or two have one name in one module | `selection/exports` |
-| MOJO_VERSION | the installed Mojo is not the pinned one, or there is none | `command/target` |
+| MOJO_VERSION | the installed Mojo is not the pinned one, or there is none | `command/describe` |
 
 **Limits of the platform**
 
@@ -134,6 +136,4 @@ Only Linux x64 is tested. ARM and macOS were never tried.
 
 ## 6. State
 
-The other parts describe the finished backend. [work.md](../work.md) says what is open. The design describes the language of the specification with what the tsonic branches `forms`, `generics` and `native-needs` add to it.
-
-Every part of the specification is built and tested with the shared cases. What is missing is in [section 2 of work.md](../work.md#2-open-files).
+The backend implements the [shared specification](https://github.com/tsoniclang/tsonic/tree/main/spec/current), runs the shared cases and compiles the compiler itself. [Work](../work.md) gives the checks. The [node:](https://github.com/tsoniclang/node-mojo) and [js:](https://github.com/tsoniclang/globals-mojo) libraries each describe their own coverage.

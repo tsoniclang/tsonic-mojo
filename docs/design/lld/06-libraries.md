@@ -146,6 +146,7 @@ A link has the module, the name, one conversion for each input and the result, a
 - **The native files of a package are a package of Mojo**, as Mojo itself wants it: the folder has an `__init__.mojo`, and so has each folder in it with native files. The output has a link to the folder, `tsonic_native/<package>`, and imports `tsonic_native.app.views.render`. So the files are compiled in place, they import each other as in every package, `from .syserror import fail`, and the editor and `mojo doc` understand them without the output.
 - The native file of `fs.ts` is `fs.mojo`. If the folder `fs` has native files too, it is `fs/__init__.mojo`, because one name cannot be a module and a package in Mojo.
 - The command runs `mojo doc` once for the native files of each package that has external functions which the program uses, and compares each declaration with the function: name, number of inputs, conventions, types, `raises`. A difference, a missing `__init__.mojo`, a missing file or a missing function is MOJO_LINK at the declaration. A name with overloads in Tsonic has overloads in Mojo, and the types find the right one. A type parameter of the native function stands for any type, but for the same one in all inputs. So `def last[T: Movable & Deinitable, //](values: List[T]) -> ref[values[0]] T` implements `last<T>(values: T[]): borrow<T>`.
+- **One implementation.** Compare all overloads of the name, accounting for the optional loop and state after the receiver. Two matches give MOJO_LINK in either order, even when one raises and the other does not. For a single match, `raises` is allowed only if the declaration can fail.
 - The rules of the author are in `render.rules.json`, as part 14 of the specification says.
 - The file uses ordinary types of Mojo, those of [section 5](#5-forms), and structs of its own. For a result that comes later, a wait and a state between two calls it imports `tsonic_runtime.loop` and `tsonic_runtime.task` ([part 5](05-tasks-and-threads.md#9-results-from-other-threads)). It imports nothing else of the runtime, except `Failure` for a `Handler`.
 - **Inputs beside the declaration.** The function has the inputs of its declaration in their order. Before them it can have `mut loop: Loop`, then one state. A caller in Tsonic does not see them. Only the inputs that are more than those of the declaration are taken for them: a declared input can be `Defaultable` too.
@@ -164,7 +165,14 @@ Mojo has no type for "any object". So no type of a library becomes an `Unknown` 
 
 ## 11. Functions of the interface
 
-The functions are those of the [guide](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/frontend.md) of the shared compiler. `command/describe` calls them with the rows of `libraries/describe`.
+**Backend.** The [package declarations](../../../compiler/target.d.ts) give the exact types of the functions in [src/index.ts](../../../src/index.ts). Use one checked `Program` and a fresh `createOptions()` for an emission.
+
+1. For an application leave the selection empty. For a library call `selectEntry(options, position)` for each selected position in `programEntries(program)`.
+2. Read `externals(program)` and `externalClasses(program)` for the ids and signatures. Use `linkClass(options, id, module, name)` to associate a class with its struct.
+3. For each function call `linkFunction(options, id, module, owner, name)`. The module is a dotted name and the owner is a struct name or the empty text. On the same options, `linkValue` appends the next conversion for this function, one per input in order and then the result. Use `""` for identity or `Int`, `UInt`, `StringSpan` as in section 5. `linkNeeds(options, raises, looped, state)` records whether this function raises, takes the loop, and needs the named state struct (empty for none). Finish these calls before starting the next function.
+4. `emitMojo(program, options)` returns a project with files, required runtime names and a manifest, or a diagnostic with code `MOJO_EXPORT` or `MOJO_LINK`. The other field is null. A diagnostic has a message and a nullable site with `instance`, `source` and `start`. The command resolves that offset for display.
+
+**Reader.** The functions are those of the [guide](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/frontend.md) of the shared compiler. `command/describe` calls them with the rows of `libraries/describe`.
 
 | Function | By the reader |
 | --- | --- |
@@ -197,6 +205,6 @@ gives
 | the description of a small package with every row of section 5, and calls of them | libraries |
 | each row of `standard` at its limits in three builds | libraries |
 | the shared compiler accepts every declaration that the reader makes for the package `std` | libraries |
-| a native file with a wrong convention, type or `raises`, one that is missing, and a folder without `__init__.mojo` | command |
+| two implementations in either order with optional loop or state, a native file with a wrong convention, type or `raises`, one that is missing, and a folder without `__init__.mojo` | command |
 | native files: a failure, a result that comes later, a state between two calls, a class with a constructor and methods, `fs.ts` beside `fs/promises.ts` | command |
 | an installed package of Tsonic with its own native files | command |

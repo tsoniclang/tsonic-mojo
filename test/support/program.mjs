@@ -17,8 +17,8 @@ export function write(folder, path, content) {
 
 // `functions` has the functions without a body: { module, id, name, facts, link: [module, owner, name], looped }. The native files of
 // the folder are copied to the top of the output, so `link` names them as they are.
-export function compileFolder(source, { library = false, functions = [] } = {}) {
-    const files = readdirSync(source), out = scratch("program");
+export function checkedProgram(source, { library = false, functions = [] } = {}) {
+    const files = readdirSync(source);
     const modules = files.filter(file => file.endsWith(".ts")).map(file => {
         const module = file.slice(0, -3), text = readFileSync(join(source, file), "utf8");
         const named = functions.filter(row => row.module === module && text.includes("declare function " + row.name + "("));
@@ -26,17 +26,23 @@ export function compileFolder(source, { library = false, functions = [] } = {}) 
     });
     const result = api.checkSource(build(api, { modules, roots: [["app", "main"]], library, maps: [], limits }));
     if (result.program === null) throw new Error(JSON.stringify(outcomeOf(api, result), null, 1));
+    return result.program;
+}
+
+export function compileFolder(source, { library = false, functions = [] } = {}) {
+    const program = checkedProgram(source, { library, functions });
     const options = api.createOptions();
-    if (library) api.programEntries(result.program).forEach((_, position) => api.selectEntry(options, position));
-    for (const { id } of api.externals(result.program)) {
+    if (library) api.programEntries(program).forEach((_, position) => api.selectEntry(options, position));
+    for (const { id } of api.externals(program)) {
         const { link, looped } = functions.find(row => row.id === id);
         api.linkFunction(options, id, ...link);
         api.linkNeeds(options, false, looped, "");
     }
-    const { project, diagnostic } = api.emitMojo(result.program, options);
+    const { project, diagnostic } = api.emitMojo(program, options);
     if (diagnostic !== null) throw new Error(diagnostic.code + " " + diagnostic.message);
+    const out = scratch("program");
     for (const { path, text } of project.files) write(out, path, text);
     for (const name of project.runtime) write(out, "tsonic_runtime/" + name + ".mojo", readFileSync(join(runtime, name + ".mojo")));
-    for (const file of files) if (file.endsWith(".mojo")) cpSync(join(source, file), join(out, file));
+    for (const file of readdirSync(source)) if (file.endsWith(".mojo")) cpSync(join(source, file), join(out, file));
     return { folder: out, ...project };
 }

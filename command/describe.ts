@@ -11,6 +11,10 @@ import { version } from "../libraries/tool";
 // One environment has one version of each package, so a module is read once for all packages that import it.
 export function describe(reader: mut<Reader>, question: Question, answer: mut<Answer>): void {
     const installed = version(question.folder);
+    if (installed !== pinned) {
+        return answer.refuse("MOJO_VERSION", installed === "" ? `There is no Mojo here. This target needs ${pinned}.`
+            : `This target needs Mojo ${pinned}, and ${installed} is installed.`);
+    }
     let specifiers: string[] = [];
     let names = new Map<string, string[]>();
     for (const use of question.uses) {
@@ -23,10 +27,6 @@ export function describe(reader: mut<Reader>, question: Question, answer: mut<An
     let instances = new Map<string, string>();
     let missing = new Map<string, string>();
     for (const specifier of specifiers) {
-        if (installed !== pinned) {
-            missing.set(specifier, installed === "" ? `There is no Mojo here. This target needs ${pinned}.` : `This target needs Mojo ${pinned}, and ${installed} is installed.`);
-            continue;
-        }
         const found = reader.read(question.folder, specifier, names[specifier]);
         if (is<NotFound>(found)) {
             missing.set(specifier, found.reason);

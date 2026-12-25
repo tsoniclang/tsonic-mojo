@@ -142,13 +142,19 @@ export function implement(declaration: Declaration, module: DocModule, home: str
     if (declaration.owner !== "" && struct === null) return `has no struct ${declaration.owner}`;
     const rows: borrow<DocFunction[]> = struct === null ? module.functions : struct.functions;
     let known = false;
+    let match: NativeLink | null = null;
     for (const row of rows) {
         if (row.name !== declaration.name) continue;
         known = true;
         const link = linked(row, declaration, module, home);
         if (link === null) continue;
-        if (link.raises && !declaration.fails) return `has ${declaration.name}, which raises, and the rules say that it cannot fail`;
-        return move(link);
+        // The loop and state are invisible to the caller. A second matching signature is ambiguous even if only one raises.
+        if (match !== null) return `has several implementations of ${declaration.text()}`;
+        match = move(link);
+    }
+    if (match !== null) {
+        if (match.raises && !declaration.fails) return `has ${declaration.name}, which raises, and the rules say that it cannot fail`;
+        return move(match);
     }
     return known ? `has another ${declaration.name}. The declaration needs ${declaration.text()}` : `has no ${declaration.name}`;
 }
