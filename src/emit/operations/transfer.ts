@@ -3,7 +3,7 @@ import { IdList } from "@base/identity/list";
 import { ArmStep } from "@core/storage/place";
 import { CaptureSlot, type Slot } from "@core/storage/slot";
 import { Borrow, Copy, Move, type Transfer, Write } from "@core/operations/transfer";
-import { is, type mut, type uint32 } from "@platform/core";
+import { Error, is, type mut, type uint32 } from "@platform/core";
 import { kindPosition, kindString } from "@types/domains/domains";
 import { ownedPassing, type TypeId } from "@types/rows/type-rows";
 import { loanForm, loanMaybe, loanUnion, loanWide } from "../../layout/loan.js";
@@ -40,12 +40,13 @@ function moved(frame: mut<Frame>, source: Source, operation: Move): ExpressionId
     const place = source.place(operation.place);
     const root = place.root;
     const count = place.steps.count;
-    if (count === 0) return is<Id<Slot>>(root) ? whole(frame, source, root) : placeSpot(frame, source, operation.place).value;
+    if (!is<Id<Slot>>(root)) throw new Error("Expected a move from an owner");
+    if (count === 0) return whole(frame, source, root);
     const last = source.code.body.rows.steps.at(source.code.body.rows.pool.at(place.steps, count - 1));
     const before = is<ArmStep>(last) ? armBefore(frame, source, operation) : null;
     if (before !== null && is<ArmStep>(last)) return armOut(frame.link, before.type, last.type, before.value);
     const spot = placeSpot(frame, source, operation.place);
-    return spot.content.owned() ? movedOut(frame.link, spot.type, spot.value) : spot.value;
+    return movedOut(frame.link, spot.type, spot.value);
 }
 
 // The whole union around an arm that is moved out, as a value. Null if the arm can be read where it is.

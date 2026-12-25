@@ -115,6 +115,43 @@ def lists(mut r: Report) raises Failure:
     releasearray(pair^)
     r.ordered("2 1 ")
 
+# The source cases close tasks through the loop. A native owner can fail without a loop too.
+def failedreleases(mut r: Report) raises Failure:
+    var items = List[Owner]()
+    for i in range(1, 5): items.append(Owner(Int32(i), r))
+    try:
+        shrinkplanned(items, 1)
+        r.same(True, False)
+    except failure: r.text(failure.text, "three")
+    r.same(len(items), 1)
+    r.ordered("4 3 2 ")
+    items.append(Owner(3, r))
+    try:
+        releaselist(items^)
+        r.same(True, False)
+    except failure: r.text(failure.text, "three")
+    r.ordered("3 1 ")
+    var fixed: Array[Owner, 3] = [Owner(2, r), Owner(3, r), Owner(4, r)]
+    try:
+        releasearray(fixed^)
+        r.same(True, False)
+    except failure: r.text(failure.text, "three")
+    r.ordered("4 3 2 ")
+    var values = OrderedMap[Int32, Owner]()
+    try:
+        putplanned(values, 1, Owner(3, r))
+        try:
+            putplanned(values, 1, Owner(7, r))
+            r.same(True, False)
+        except failure: r.text(failure.text, "three")
+        r.ordered("3 ")
+        var at = values.find(1)
+        r.same(at >= 0, True)
+        if at >= 0: r.same(values.valueat(at).id, 7)
+    finally:
+        releasemap(values^)
+    r.ordered("7 ")
+
 def maps(mut r: Report) raises Failure:
     var map = OrderedMap[String, Int32]()
     for i in range(1000): putentry(map, String(i), Int32(i))
@@ -227,7 +264,7 @@ def blocks(mut r: Report):
 def main():
     var r = Report()
     try:
-        places(r); lists(r); maps(r); positions(r); texts(r); unknowns(r); blocks(r)
+        places(r); lists(r); failedreleases(r); maps(r); positions(r); texts(r); unknowns(r); blocks(r)
     except failure:
         print("failed", failure.text, failure.place)
         r.wrong += 1

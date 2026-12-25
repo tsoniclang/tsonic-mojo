@@ -83,15 +83,6 @@ def takeoption[T: Movable](var value: Optional[T]) -> T:
 
 
 @always_inline
-def flatoption[T: Movable](var value: Optional[Optional[T]]) -> Optional[T]:
-    """Absence if either of the two is absent."""
-    if value is None:
-        value^.deinit_assert_empty()
-        return None
-    return takeoption(value^)
-
-
-@always_inline
 def endvalue[T: Deinitable & Movable](var value: T):
     """Ends the value here. In the function that owns it, a loan with a wildcard that is used later would keep it."""
     pass

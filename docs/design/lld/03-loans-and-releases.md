@@ -170,7 +170,7 @@ The bounds of these guarantees matter. Mojo cannot validate an arbitrary unsafe 
 
 | Operation | Output |
 | --- | --- |
-| `Move` of a variable | `x^`. For a number, a truth value and a loan it is `x`, because Mojo warns that `^` has no effect there. |
+| `Move` of an owned variable | `x^`. A number or a truth value is read as `x`. A module constant and a loan are never the source of a move. |
 | `Move` out of a field, an element or a block | `x.field^` if Mojo follows it, else `takefrom(place)` of the runtime |
 | `Write`, first | `x = v` |
 | `Write`, replacement of an automatic value | `x = v`. Mojo frees the old value. |

@@ -68,8 +68,8 @@ function pop(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
     const element = source.program.types.argument(inputType(source, operation, 0), 0);
     const place = input(frame, source, operation, 0);
     const result = operation.result;
-    const to = result === null ? null : source.slot(result).type;
-    if (to === null) return method0(frame.link.tree, place, "pop");
+    if (result === null) throw new Error("Expected a result for pop");
+    const to = source.slot(result).type;
     const only = onlyArm(source.program, to);
     if (only !== null && only.same(element) && !frame.link.layout.boxes.has(element)) return runtimeCall(frame.link, runtimePoplast, place);
     const length = plainInvoke(frame.link, intrinsicLen, place);

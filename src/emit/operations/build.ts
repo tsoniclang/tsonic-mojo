@@ -70,8 +70,6 @@ export function complete(frame: mut<Frame>, source: Source, variables: Variables
 
 export function build(frame: mut<Frame>, source: Source, variables: Variables, operation: Build): void {
     if (is<Begin>(operation)) return begin(frame, source, operation);
-    // The constructor gives the object at its end.
-    if (is<Complete>(operation)) return;
     if (is<Widen>(operation)) return widen(frame, source, variables, operation);
     if (is<InterfaceBuild>(operation)) return view(frame, source, variables, operation);
     if (is<Join>(operation)) {

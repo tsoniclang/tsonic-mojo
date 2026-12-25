@@ -181,8 +181,8 @@ The specification allows a backend to leave out the check, or to store the offse
 - `Find` is one search and gives the position of the entry or none. The step to the value uses the position, so there is no second search.
 - A key that is removed leaves a gap. The gaps are closed when more than half of the entries are gaps, at the next change and never in a loop.
 - `replace`, and `remove` of a map, give the old value by a move, or `None`. `add` and `remove` of a set say whether the key is new or was there. `reserve` asks for room in the list and in the table.
-- An entry is an `Int32`, less than zero if there is none. `get` gives the value as an `Optional`, a copy or a loan (`getcopy`, `lookvalue`). If the values are unions with `null`, the two absences become one (`flatoption`).
-- For `set` a replaced value is released first, and then the new one is stored. `clear` releases from the last to the first and keeps the memory.
+- An entry is an `Int32`, less than zero if there is none. `has` tests the result of `Find` with `builtFound`. A borrowed `get` uses `Find` and a choice between a loan of the entry and a loan of `null`. A copying `get` uses `getcopy`. The common compiler rules out `get`, `remove` and `replace` when the value type itself admits `null`.
+- For `set`, `replace` stores the new value and returns the old one for release. A failure of the release leaves the new value stored. The order of the two cannot be observed because the map is held for change. `clear` releases from the last to the first and keeps the memory.
 - Keys are texts, whole numbers and truth values, as part 18 says.
 
 `Dict` of Mojo keeps the order as well, also after removals (P9). It is not used because part 18 requires that gaps are closed, which `Dict` does not do.

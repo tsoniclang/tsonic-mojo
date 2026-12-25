@@ -2,7 +2,7 @@
 
 from .fault import Failure, missingkey
 from .block import Releases, addressof
-from .place import Around, Planned, Read, fillplace, forget, lend, takefrom
+from .place import Around, Planned, fillplace, forget, takefrom, takeoption
 
 comptime MapKey = Hashable & Equatable & Copyable & Deinitable
 
@@ -206,35 +206,16 @@ def getcopy[K: MapKey, V: Copyable](map: OrderedMap[K, V], key: K) -> Optional[V
     return map.valueat(entry).copy()
 
 
-def lookvalue[K: MapKey, V: Movable](map: OrderedMap[K, V], key: K) -> Optional[Pointer[V, Read]]:
-    """A loan of the value."""
-    var entry = map.find(key)
-    if entry < 0:
-        return None
-    return lend(map.valueat(entry))
-
-
 def putentry[K: MapKey, V: Movable & Deinitable](mut map: OrderedMap[K, V], var key: K, var value: V):
     _ = map.replace(key^, value^)
 
 
 def putplanned[K: MapKey, V: Planned](mut map: OrderedMap[K, V], var key: K, var value: V) raises V.Error:
-    """The old value is released first. The new one is stored also if that fails."""
-    var entry = map.find(key)
-    if entry < 0:
-        nothingleft(map.replace(key^, value^))
+    var old = map.replace(key^, value^)
+    if old is None:
+        nothingleft(old^)
         return
-    ref place = map.valueat(entry)
-    var old = takefrom(place)
-    try:
-        old^.release()
-    finally:
-        fillplace(place, value^)
-
-
-def replaceentry[K: MapKey, V: Movable](mut map: OrderedMap[K, V], var key: K, var value: V) -> Optional[V]:
-    """The old value, for a release by steps."""
-    return map.replace(key^, value^)
+    takeoption(old^).release()
 
 
 def stepmap[K: MapKey, V: Movable](ref map: OrderedMap[K, V], mut releases: Releases, step: UInt32):
