@@ -1,5 +1,6 @@
 // The outputs of shared cases without Mojo.
 import * as api from "@tsonic/mojo";
+import { withoutEntry } from "./entries.mjs";
 
 const load = name => import(new URL("../test/cases/" + name, import.meta.resolve("@tsonic/host/build")));
 const [{ build, outcomeOf }, { projectOf, readCases }] = await Promise.all(["current.mjs", "read.mjs"].map(load));
@@ -24,18 +25,17 @@ function emitted(program, positions) {
     return api.emitMojo(program, options);
 }
 
-// A library has no entry if its main modules export no function, or only functions with type parameters. The sources say that here,
-// so that an entry that got lost is seen.
-function withoutEntry(program, project) {
-    const main = project.modules.filter(row => project.roots.some(([instance, module]) => row.instance === instance && row.module === module));
-    if (main.some(({ text }) => /\bexport\s+(?:async\s+)?function\s*\*?\s*[\w$]+\s*\(/.test(text))) throw new Error("An exported function is no entry");
-    if (emitted(program, []).diagnostic?.code !== "MOJO_EXPORT") throw new Error("A library without an entry is not refused");
+// A library has an entry, or none, as the case expects: `accepted` is the list of what it exports, or `true` if the case does not say it.
+function checkEntries(program, { name, accepted }) {
+    const none = api.programEntries(program).length === 0, expected = Array.isArray(accepted) ? accepted.length === 0 : withoutEntry.has(name);
+    if (none !== expected) throw new Error(none ? "The entries of the library are lost" : "The library has an entry that the case does not expect");
+    if (none && emitted(program, []).diagnostic?.code !== "MOJO_EXPORT") throw new Error("A library without an entry is not refused");
 }
 
 // The projects of an accepted case. A target refuses two functions with one name in one output, so the second one has an output of
 // its own.
 export function projectsOf(content) {
-    const source = projectOf(content), result = api.checkSource(build(api, source)), { program } = result;
+    const result = api.checkSource(build(api, projectOf(content))), { program } = result;
     if (program === null) throw new Error("The case is refused: " + JSON.stringify(outcomeOf(api, result).refused.map(row => [row.code, row.reason])));
     const rounds = [], seen = new Map();
     api.programEntries(program).forEach(({ name }, position) => {
@@ -46,7 +46,7 @@ export function projectsOf(content) {
     });
     // An application has its `main`.
     if (!content.library) rounds.push([]);
-    if (rounds.length === 0) withoutEntry(program, source);
+    else checkEntries(program, content);
     const projects = rounds.map(positions => {
         const { project, diagnostic } = emitted(program, positions);
         if (diagnostic !== null) throw new Error(diagnostic.code + " " + diagnostic.message);
@@ -61,7 +61,7 @@ export async function* emittedCases(start = "") {
     for (const { name, content } of await readCases()) {
         if (content.accepted === undefined || !name.startsWith(start)) continue;
         try {
-            const { projects, linked } = projectsOf(content);
+            const { projects, linked } = projectsOf({ ...content, name });
             yield { name, projects, linked, called: content.calls !== undefined };
         } catch (error) {
             yield { name, failed: error.stack.split("\n").slice(0, 4).map(line => line.trim()).join(" < ") };

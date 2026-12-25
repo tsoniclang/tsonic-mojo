@@ -252,6 +252,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         command.mjs           the command, and packages that it builds
         environment.mjs       a folder as pixi makes it
         emission.mjs          the outputs of every accepted case, or that it has no entry
+        entries.mjs           which libraries have no entry, if the shared case does not say it
         join.mjs              many cases as one program
         natives.mjs           the functions of the native files in `programs`
         patterns.mjs          the list for the engine of patterns
