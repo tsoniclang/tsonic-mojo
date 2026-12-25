@@ -19,7 +19,7 @@ The tests run after a piece of work is written, not after each change.
 | `support/command` | the command, built once, and packages that it builds | |
 | `support/environment` | a folder as pixi makes it, with Mojo and packages | pixi |
 | `support/emission` | every accepted case with its outputs, that it has no entry, or why the emission failed | Mojo |
-| `support/entries` | the libraries without an entry of which the shared case does not say what they export | the shared cases |
+| `support/entries` | the groups of entries that a single output can export | what the shared case expects |
 | `support/signatures` | the kinds of types, the places of a signature, and which pairs the language refuses | the emission |
 | `support/join` | many cases as one program | |
 | `support/immediate` | exact results when an ended task is awaited on Mojo | cases that need a pending task |
@@ -45,7 +45,7 @@ The tests run after a piece of work is written, not after each change.
 
 ## 3. Shared cases
 
-- **Every accepted case with an entry has an output**, also without a call: a case in which something is only declared shows forms that no call needs. A case that exports two functions under one name is compiled once for each of them, because both together are refused ([part 1](01-output.md#8-selection)). Mojo builds the outputs without a call. The test counts apart what it did not do: a library whose main modules export no function without type parameters has no entry, and its output is refused with MOJO_EXPORT. The shared case expects this, or `support/entries` names it, and a difference in either direction fails; a case with functions of a library gets links with invented names, and is only emitted.
+- **Every accepted case with an entry has an output**, also without a call: a case in which something is only declared shows forms that no call needs. A case that exports two functions under one name is compiled once for each of them, because both together are refused ([part 1](01-output.md#8-selection)). Mojo builds the outputs without a call. The test counts apart what it did not do: a library whose main modules export no function without type parameters has no entry, and its output is refused with MOJO_EXPORT. The shared case states an empty list of exports. The adapter checks every stated list against the entries in order. It refuses a library with no entries unless the case states that explicitly. A case with functions of an external library gets links with invented names and is only emitted.
 - **Each kind of type in each place of a signature.** `support/signatures` writes small libraries: a number, a text, classes with and without a hook, an interface with and without a class, a union, a list and so on, each as input, result, field, item of a sequence, result of a task, and input and result of a function value and of an interface. Nobody calls them. Each has to be accepted by the shared compiler, emitted and built. The table names the pairs that the language refuses.
 - The cases of the shared compiler that have calls are compiled, and their results compared. All of them run twice: as a user builds them, and with `-O1` and the address checker. No call may leave a block of the heap behind.
 - A case that Mojo refuses is taken out of the program with its first error, and the others are built again. So one run shows every failure.
@@ -96,6 +96,7 @@ Each gap needs an exercising program, removal of the unused code, or a recorded 
 
 ## 6. Cost
 
+- The cost suite counts the emitted release steps and the size of the body per failure site for 10, 20 and 40 owners. A run cannot place a release tail inside a Mojo `finally`. The shared program fails after each of 40 acquisitions and checks the complete release order and which failure arrives. See the [build measurements](../measurements.md#4-release-runs-in-a-fetch-client).
 - The limit is 1.1 times for numbers, loops, calls and lists, 1.2 times for a sort by exchanges, whose positions are checked twice, 1.5 times for the items of a sequence and for maps, and 1.5 times for five nested awaits. The sequence is compared with a struct whose `next` is a call, because a sequence can leave its function; a struct that stays in its loop is 2.5 times faster still. The awaits are compared with frames that are written by hand, one block for each.
 - The number of blocks must not be larger than by hand, except for the frame of one sequence or task, which the optimizer removes from the program by hand.
 - Each function runs 15 times and the best time counts. The inputs come from outside, so that Mojo cannot compute the result while it builds.

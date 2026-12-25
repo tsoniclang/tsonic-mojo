@@ -4,8 +4,9 @@ import { PairIndex } from "@base/identity/pair-index";
 import { Uint32Vector } from "@base/identity/uint32-vector";
 import { is, move, type mut, type uint32 } from "@platform/core";
 import { Binding } from "../../tree/binding.js";
-import { Assign, Handler, Protect, Raise, type Statement, Variable } from "../../tree/statement.js";
-import { reference, take } from "../frame/expression.js";
+import { Assign, Handler, Protect, type Statement, Variable } from "../../tree/statement.js";
+import { reference } from "../frame/expression.js";
+import type { Endings } from "./ending.js";
 import type { Frame } from "../frame/frame.js";
 
 // What has to be released if an operation fails: the lists of all scopes that are left then, the inner one first. Equal ones have
@@ -69,7 +70,7 @@ export class Attempts {
     }
 
     // The statements of the `try` that is open. `releases` is what its handler does.
-    end(this: mut<Attempts>, frame: mut<Frame>, releases: mut<IdList<Statement>>): void {
+    end(this: mut<Attempts>, frame: mut<Frame>, releases: Endings): void {
         const inside = frame.cut(this.start);
         this.signature = 0;
         this.mark = 0;
@@ -80,13 +81,11 @@ export class Attempts {
     }
 }
 
-// try: body, except failure: releases, raise failure^
-export function guard(frame: mut<Frame>, body: IdList<Statement>, releases: mut<IdList<Statement>>): void {
+// On failure, run the releases and propagate the last error.
+export function guard(frame: mut<Frame>, body: IdList<Statement>, releases: Endings): void {
     const failure = frame.link.tree.bindings.add(new Binding("failure"));
-    const error = reference(frame.link.tree, failure);
-    const again = take(frame.link.tree, error);
-    releases.append(frame.link.tree.addStatement(new Raise(again)));
-    const handled = frame.link.tree.block(releases);
+    const after = releases.failed(frame.link, failure);
+    const handled = frame.link.tree.block(after);
     const block = frame.link.tree.block(body);
     frame.statement(new Protect(block, new Handler(failure, handled), null));
 }

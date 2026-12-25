@@ -64,3 +64,16 @@ The sums of P17 were measured with a loop that sends every outcome through a que
 - A mutex with several threads that wait.
 - `owned` inputs of large structs: a move copies their bytes, and Mojo passes them by address inside.
 - ARM and macOS.
+
+## 4. Release runs in a fetch client
+
+On 26 December 2026 the same sources and installed libraries of the shared `fetch/request` client were built on Linux x64 with Mojo 1.3.0. Each build used up to eight processors and 14 GiB with swap off. These are individual measurements while other work ran. Peak RSS is from GNU time. The text column is from `size`. The three completed executables printed `records-request ok`.
+
+| Form | Optimization | Seconds | Peak RSS (KiB) | Text (bytes) | File (bytes) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Nested release tails | -O1 | 543.53 | 10,480,548 | 19,857,182 | 20,106,648 |
+| Nested release tails | default -O3 | killed by the memory limit | unavailable | unavailable | unavailable |
+| Flat releases | -O1 | 15.69 | 780,872 | 796,274 | 1,047,960 |
+| Flat releases | -O3 | 16.06 | 688,456 | 809,362 | 1,032,256 |
+
+Mojo source excluding the runtime grew from 11,220 lines (464,003 bytes) to 12,313 lines (488,768 bytes). The main module grew from 3,162 lines to 4,194. Its 557 native finalizers became six, each with one store. Keeping the last failure in a variable lets Mojo generate each release once per exit. Emitted text still grows with both the number of exits and the number of live owners. The test in `test/cost.test.mjs` bounds the size per exit.

@@ -239,7 +239,18 @@ For a planned type Mojo refuses a program that forgets a release or makes it twi
 
 ## 8. Releases that fail
 
-A release that can fail is in a `try`, and the rest of the list is in its `finally`. So the rest runs, and a new error takes the place of the one that was on its way: the `finally` of Mojo does the same. If the body fails with E and the releases then throw A and B, each release runs once and B goes on. The same holds for a list, for closing a frame and for a chain. It ran in all three (P19, P21).
+**One run of releases.** `Endings` in `emit/releases/ending` writes the steps for a scope, several scopes on the same exit, fields or captures in plan order. Each step occurs once. A step known to succeed needs no handler. If only the last step can fail, that failure propagates directly. Otherwise each fallible step has its own `try` and `except`. Each handler replaces the pending failure, and control continues with the next step. An error from the body is the initial failure. On an ordinary exit, a return or a close with no incoming error, the initial value is an empty `Optional[Failure]`. At the end raise the pending failure if present. A failed release takes precedence over the incoming error and all earlier failures.
+
+    except failure:
+        var pending: Failure = failure^
+        try:
+            b^.release()
+        except next:
+            pending = next^
+        a^.release()                   # cannot fail
+        raise pending^
+
+Mojo generates the body of a native `finally` for both outcomes. No planned run nests its tail there. A single fixed action such as filling a place or freeing a block can still use `finally`. A source finalizer is emitted once with the waiting exits of [part 4](04-functions.md). Frame dispatch selects a single close function. The loop over release steps and the runtime loops over elements keep the last failure in the same way.
 
 ## 9. Deep structures
 

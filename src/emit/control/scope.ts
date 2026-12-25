@@ -1,4 +1,4 @@
-import { IdList } from "@base/identity/list";
+import type { IdList } from "@base/identity/list";
 import { Uint32Vector } from "@base/identity/uint32-vector";
 import { Leave } from "@core/operations/control";
 import { Edge, type EdgeWay, wayClosed, wayCompleted, wayFailed, wayLeft, wayReleased } from "@core/bodies/edge";
@@ -209,7 +209,8 @@ export class Scopes {
 
     private releaseAll(frame: mut<Frame>, lists: Uint32Vector): void {
         if (lists.count() === 0) return;
-        const statements = releaseLists(frame, this.source, new Lists(this.plan.releases, this.flags), lists);
+        const steps = releaseLists(frame, this.source, new Lists(this.plan.releases, this.flags), lists, null);
+        const statements = steps.finish(frame.link);
         include(frame, statements);
     }
 
@@ -238,12 +239,10 @@ export class Scopes {
     close(this: mut<Scopes>, frame: mut<Frame>): void {
         if (!this.attempts.open) return;
         frame.flush();
-        let releases = new IdList<Statement>();
-        const number = this.marked(frame, this.attempts.mark);
-        if (this.attempts.mark !== 0 && number !== null) releases.append(frame.link.tree.addStatement(number));
+        const number = this.attempts.mark;
+        const mark = number === 0 ? null : this.marked(frame, number);
         const lists = this.signatures.all(this.attempts.signature);
-        const all = releaseLists(frame, this.source, new Lists(this.plan.releases, this.flags), lists);
-        for (let position: uint32 = 0; position < all.count(); position += 1) releases.append(all.at(position));
+        const releases = releaseLists(frame, this.source, new Lists(this.plan.releases, this.flags), lists, mark);
         this.attempts.end(frame, releases);
     }
 
@@ -266,7 +265,8 @@ export class Scopes {
             this.inside(frame, signature, mark);
         }
         const list = this.plan.releases.of(this.source.code.facts.operations.at(operation).previous);
-        return releaseList(frame, this.source, new Lists(this.plan.releases, this.flags), list);
+        const steps = releaseList(frame, this.source, new Lists(this.plan.releases, this.flags), list);
+        return steps.finish(frame.link);
     }
 
     // The end of a scope: its last operation has completed.
@@ -292,7 +292,8 @@ export class Scopes {
             const mark = this.mark(last, wayReleased);
             this.inside(frame, signature, mark);
         }
-        const statements = releaseList(frame, this.source, new Lists(this.plan.releases, this.flags), list);
+        const steps = releaseList(frame, this.source, new Lists(this.plan.releases, this.flags), list);
+        const statements = steps.finish(frame.link);
         include(frame, statements);
     }
 
@@ -311,11 +312,12 @@ export class Scopes {
         frame.settled();
         this.close(frame);
         if (throws) this.store(frame, operation, wayReleased);
-        const statements = releaseLists(frame, this.source, new Lists(this.plan.releases, this.flags), lists);
+        const steps = releaseLists(frame, this.source, new Lists(this.plan.releases, this.flags), lists, null);
+        const statements = steps.finish(frame.link);
         if (late === 0) include(frame, statements);
         else {
             // The result that nobody gets.
-            let releases = releaseList(frame, this.source, new Lists(this.plan.releases, this.flags), late);
+            const releases = releaseList(frame, this.source, new Lists(this.plan.releases, this.flags), late);
             guard(frame, statements, releases);
         }
         this.thrown(frame, operation);

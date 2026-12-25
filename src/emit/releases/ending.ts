@@ -87,8 +87,8 @@ export function ending(link: mut<Link>, type: TypeId, value: ExpressionId, loop:
     return new Evaluate(released(link, type, value, loop), true);
 }
 
-// The steps of a release that ends its own object. A `finally` cannot use the parts of such an object, so each step that can fail
-// keeps its error, and the last one goes on.
+// A run of releases in plan order. Only a step that can fail needs a handler.
+// The rest of the run must occur once, even in the native code Mojo generates.
 export class Endings {
     private statements: IdList<Statement>;
     private throwing: Uint32Vector;
@@ -111,22 +111,35 @@ export class Endings {
         return false;
     }
 
-    finish(link: mut<Link>): IdList<Statement> {
+    finish(link: mut<Link>): IdList<Statement> { return this.run(link, null); }
+
+    // In a handler the incoming failure continues unless a later release fails.
+    failed(link: mut<Link>, failure: Id<Binding>): IdList<Statement> { return this.run(link, failure); }
+
+    private run(link: mut<Link>, failure: Id<Binding> | null): IdList<Statement> {
         let result = new IdList<Statement>();
+        const caught = failure === null ? null : reference(link.tree, failure);
+        const incoming = caught === null ? null : take(link.tree, caught);
         if (!this.protects()) {
             for (let position: uint32 = 0; position < this.statements.count(); position += 1) result.append(this.statements.at(position));
+            if (incoming !== null) result.append(link.tree.addStatement(new Raise(incoming)));
             return move(result);
         }
         const pending = link.tree.bindings.add(new Binding("pending"));
-        const failure = link.runtimeType(runtimeFailure);
-        const type = typeOf1(link, intrinsicOptional, failure);
-        const nothing = link.tree.expressions.add(absent);
-        result.append(link.tree.addStatement(new Variable(pending, type, nothing)));
+        const error = link.runtimeType(runtimeFailure);
+        const type = incoming === null ? typeOf1(link, intrinsicOptional, error) : error;
+        const initial = incoming ?? link.tree.expressions.add(absent);
+        result.append(link.tree.addStatement(new Variable(pending, type, initial)));
         for (let position: uint32 = 0; position < this.statements.count(); position += 1) {
             const step = this.statements.at(position);
             result.append(this.throwing.at(position) === 0 ? step : kept(link, step, pending));
         }
         const held = reference(link.tree, pending);
+        if (incoming !== null) {
+            const last = take(link.tree, held);
+            result.append(link.tree.addStatement(new Raise(last)));
+            return move(result);
+        }
         const none = link.tree.expressions.add(absent);
         const test = binary(link.tree, operatorIsNot, held, none);
         const again = reference(link.tree, pending);

@@ -3,6 +3,7 @@ import { join as pathOf } from "node:path";
 import test from "node:test";
 import { buildMojo, join, limited, production, scratch } from "./support/build.mjs";
 import { compileFolder, write } from "./support/program.mjs";
+import { projectsOf } from "./support/emission.mjs";
 
 const rounds = 15;
 
@@ -77,4 +78,37 @@ for (const [group, functions] of Object.entries(groups)) test("the cost of " + g
         if (ratio > limit || ours.made > hand.made + (waits ? 1 : 0)) slow.push(name + " " + ratio.toFixed(2) + " " + ours.made + "/" + hand.made);
     }
     assert.deepEqual(slow, []);
+});
+
+function releasesAt(count) {
+    const source = [
+        'import { later } from "./turn";',
+        'async function pending(): Task<void> { try { await later(); } finally { throw new Error("release"); } }',
+        "class Part {",
+        "    id: int32;",
+        "    constructor(id: int32) { this.id = id; }",
+        "    @drop end(this: mut<Part>): void { if (this.id > 0) { const task = pending(); } }",
+        "}",
+        "function check(stop: int32, id: int32): void { if (stop === id) throw new Error(\"body\"); }",
+        "export function run(stop: int32): void {",
+    ];
+    for (let i = 1; i <= count; i++) source.push("    const p" + i + " = new Part(" + i + ");", "    check(stop, " + i + ");");
+    source.push("}");
+    const { projects } = projectsOf({ source, turn: true, accepted: ["run"], library: true });
+    const entry = projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
+    const text = entry.split(/\n(?=def )/).find(body => body.startsWith("def run("));
+    assert.doesNotMatch(text, /finally:/);
+    const calls = text.match(/\.release\(/g)?.length ?? 0;
+    assert.equal(calls, count * (count + 1) / 2 + count);
+    return text.split("\n").length;
+}
+
+test("the size of a run of releases grows at most linearly per exit", context => {
+    let previous;
+    for (const count of [10, 20, 40]) {
+        const lines = releasesAt(count), perExit = lines / (count + 1);
+        context.diagnostic(count + " owners, " + lines + " lines");
+        if (previous !== undefined) assert.ok(perExit <= 2 * previous, "more than twice the lines per exit");
+        previous = perExit;
+    }
 });
