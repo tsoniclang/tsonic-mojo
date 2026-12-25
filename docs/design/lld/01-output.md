@@ -246,6 +246,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         probes/               the programs of the measurements
       platform/               the part of `node:` that the command uses, for `self.test.mjs`
       support/
+        adapter.mjs           selects the exports and links the operations of shared tests (not written yet)
         blocks.c              counts blocks of the heap
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
@@ -257,6 +258,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         join.mjs              many cases as one program
         natives.mjs           the functions of the native files in `programs`
         patterns.mjs          the list for the engine of patterns
+        immediate.mjs         completed tasks in the nine release contexts (not written yet)
         turns.mjs             the runtime for the shared cases
         program.mjs           compiles the sources of a folder and writes the output
         signatures.mjs        small libraries with each kind of type in each place of a signature
@@ -413,6 +415,8 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 The codes are in [section 5 of the HLD](../HLD.md#5-limits-and-refusals).
 
 ## 9. Files of a build
+
+The shared tests use the same runtime files as this output. Their adapter links a pending operation of the fixture as it would link a native function of a package. A joined build changes module paths to keep the outputs separate. [Part 8](08-tests.md#3-shared-cases) describes the checks.
 
     options -> exports -> reach -> links -> modules, names -> layout -> emit, printer -> start, manifest
 

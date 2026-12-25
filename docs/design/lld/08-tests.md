@@ -9,6 +9,7 @@ The tests run after a piece of work is written, not after each change.
 | `<group>.test.mjs` | one group of section 2 | |
 | a folder with the name of the group | its programs, expected results, packages | |
 | `architecture/rules.ts` | the order of the folders and the reading of the list in [part 1](01-output.md#1-directory-structure) | the disk |
+| `support/adapter` | entries of a checked program and links of the shared tests | expected results |
 | `support/build` | `mojo build` with the limits of section 7 | |
 | `support/program` | compiles the sources of a folder and writes the output | `mojo build` |
 | `support/natives` | the functions of the native files in `programs`, as the reader of descriptions gives them | the reader |
@@ -19,7 +20,7 @@ The tests run after a piece of work is written, not after each change.
 | `support/entries` | the libraries without an entry of which the shared case does not say what they export | the shared cases |
 | `support/signatures` | the kinds of types, the places of a signature, and which pairs the language refuses | the emission |
 | `support/join` | many cases as one program | |
-| `support/turns` | the change of the runtime for the shared cases: a body that waits always goes on in a later turn | |
+| `support/immediate` | exact results when an ended task is awaited on Mojo | cases that need a pending task |
 | `support/patterns` | patterns, texts and what Node finds, for `runtime/pattern.mojo` | |
 | `support/blocks.c` | counts blocks of the heap | |
 
@@ -48,7 +49,10 @@ The tests run after a piece of work is written, not after each change.
 - Many cases are joined into one program, because each build takes 3 s before it compiles anything (P13). Each case has its own folder of modules in it. Records and unions of each case are in a module of that folder.
 - Both programs are built with the options of [part 1](01-output.md#9-files-of-a-build), which `support/build` has for every test.
 - **No list of exceptions.** A refusal, a failure of `mojo build` and a wrong result always fail.
-- **When a waiting body goes on.** Mojo goes on at once if the task has ended ([part 5](05-tasks-and-threads.md)), and the language leaves this to the platform. In the shared cases nothing else than a task of the program is waited for. So with the runtime of a user no task of a case would be closed while it waits, and the cases that expect the errors of its cleanup would show nothing. `support/turns` changes the copy of `frame.mojo` for these cases: `waits` puts the body into the queue once also if the task has ended. So every point of a case is left and entered again. The programs and the tests of the runtime use the runtime as it is.
+- **A pending task.** The [shared adapter contract](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#the-adapter-of-a-target) gives the declaration of `later`. The adapter links it to a native function taking the current loop and returning `loop.sleep(0)` as a `Pending[NoneType]`. Completion requires a later turn. No order is assumed between independent waits. Every test uses the shipped runtime unchanged.
+- **An ended task.** Mojo continues at once ([part 5](05-tasks-and-threads.md)). A failure in the finalizer is already held by the task. Dropping that task cannot run its finalizer again. `support/immediate` covers a task in a hook, a task in a container, replacement, a handler reached only on close, other drops during a failure, return or construction, a finalizer before release of the result, a return in a finalizer and the close of a suspended sequence beside an ended task. Check the exact value, error and release trace in both builds, and count blocks after every call.
+- **Generated sets.** Use the shared generators, including signatures. Measure each set before including it. Choose a fixed seed and an ordinary sample that keep the complete suite on the reference machine within about 25 minutes. The release run can increase the sample. Record counts of programs, calls and refusals. The adapter selects entries and links for each checked program. It groups outputs to fit memory, decodes one result per call in order and reports the first diagnostic of each rejected output. Neither a missing output nor a failed build can count as a language error.
+- **Applications and commands.** For a complete program build the files with the linked native operations and pass the arguments to the resulting application. Return the exit code and both streams. For the [shared command cases](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#10-tests) provide the command with the invented target and the actual command with its environment and printed build line. The shared steps check the files, findings and recovery. Tests of the form of Mojo packages, the native files and the command building itself belong here.
 
 ## 4. Native runs
 
