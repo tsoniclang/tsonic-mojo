@@ -127,8 +127,10 @@ def thrown(failure: Failure):
     print("thrown", flush=True)
 `;
 
+// Escape the input once. A literal backslash before u0061 must not turn into a character escape.
 function text(value) {
-    return JSON.stringify(value).replace(/\\u00([0-9a-f]{2})/g, "\\x$1").replace(/\\[bf]/g, found => found === "\\b" ? "\\x08" : "\\x0c");
+    const escaped = value.replace(/[\x00-\x1f"\\\x7f]/g, part => "\\x" + part.charCodeAt(0).toString(16).padStart(2, "0"));
+    return '"' + escaped + '"';
 }
 
 // A literal of the type that the function wants.
@@ -164,10 +166,10 @@ function signature(files, module, symbol) {
 }
 
 // The arms of each union of an output, with their numbers.
-function unionsOf(files) {
+function unionsOf(files, position) {
     const text = files.find(row => row.path === "tsonic_types.mojo")?.text ?? "";
     return [...text.matchAll(/^struct (Union_\d+)[^]*?(?=^struct |^def |(?![^]))/gm)].map(([body, name]) => ({
-        name, arms: [...body.matchAll(/\b(?:if|elif) self\.tag == (\d+):\n\s+return armloan.*unionarm\[(\w+)\]/g)].map(([, tag, type]) => ({ tag, type })),
+        name, alias: name + "_of_" + position, arms: [...body.matchAll(/\b(?:if|elif) self\.tag == (\d+):\n\s+return armloan.*unionarm\[(\w+)\]/g)].map(([, tag, type]) => ({ tag, type })),
     }));
 }
 
@@ -182,13 +184,13 @@ function given(value, type, name, unions) {
     const union = unions.find(row => row.arms.some(arm => arm.type === own));
     if (union === undefined) throw new Error("An argument that is not written yet");
     const { tag } = union.arms.find(arm => arm.type === own);
-    return { before: "var " + name + " = " + union.name + "(armof[" + own + "](" + literal(value, own) + ", " + tag + "))", input: name + ".lent()", union: union.name };
+    return { before: "var " + name + " = " + union.alias + "(armof[" + own + "](" + literal(value, own) + ", " + tag + "))", input: name + ".lent()", union };
 }
 
 // Prints the arm that is there.
 function shown(union, name) {
     const arms = union.arms.map(({ tag, type }) => "    if value.tag == " + tag + ":\n        return show(unionarm[" + type + "](value.words))\n");
-    return "\n\ndef " + name + "(value: " + union.name + "):\n" + arms.join("") + '    print("none", flush=True)\n';
+    return "\n\ndef " + name + "(value: " + union.alias + "):\n" + arms.join("") + '    print("none", flush=True)\n';
 }
 
 // The module in the joined program. A part of its path can be a number or a word of Mojo.
@@ -196,7 +198,7 @@ const placed = (module, folder) => folder + module.slice("tsonic_program".length
 
 function writeCall({ files, exports }, folder, row, position, shared) {
     const { module, symbol, fails } = exports.find(entry => entry.name === row.call);
-    const { name, mutable, types, result: type } = signature(files, module, symbol), unions = unionsOf(files);
+    const { name, mutable, types, result: type } = signature(files, module, symbol), unions = unionsOf(files, position);
     // A task runs to its end, and its result is what counts.
     const waits = type?.startsWith("Task[") ?? false, inner = waits ? type.slice(5, -1) : type, result = inner === "NoneType" ? null : inner;
     const frames = files.some(row => row.path === "tsonic_frames.mojo"), maker = frames ? "newloop_" + position : "Loop";
@@ -216,20 +218,19 @@ function writeCall({ files, exports }, folder, row, position, shared) {
         };
     })];
     const union = unions.find(found => found.name === result), alias = "call_" + position, printer = union === undefined ? "show" : "show_" + position;
-    const names = new Set([...inputs.map(input => input.union), union?.name].filter(Boolean));
+    const used = new Set([...inputs.map(input => input.union), union].filter(Boolean));
     const started = alias + "(" + inputs.map(input => input.input).join(", ") + ")", run = waits ? "finish(" + started + ', loop, "test")' : started;
     const lines = [...inputs.map(input => input.before).filter(Boolean), result === null ? (waits ? "_ = " : "") + run : printer + "(" + run + ")"];
     lines.push(...inputs.map(input => input.end).filter(Boolean).reverse());
     const init = loop.length !== 0 && !shared ? "    " + lines.shift() + "\n" : "";
     const body = fails || waits ? "    try:\n" + lines.map(line => "        " + line + "\n").join("") + "    except failure:\n        thrown(failure)\n" : lines.map(line => "    " + line + "\n").join("");
     const external = shared && loop.length !== 0;
-    const renamed = [...names].reduce((text, used) => text.replaceAll(new RegExp("\\b" + used + "\\b", "g"), used + "_of_" + position), body);
     return {
         maker: external ? maker : null,
         head: inputs.map(input => input.head ?? "").join("") + "from " + placed(module, folder) + " import " + name + " as " + alias + "\n" +
             (frames && loop.length !== 0 ? "from " + folder + "_frames import newloop as " + maker + "\n" : "") +
-            [...names].map(used => "from " + folder + "_types import " + used + " as " + used + "_of_" + position + "\n").join(""),
-        body: (union === undefined ? "" : shown({ ...union, name: union.name + "_of_" + position }, printer)) + "\n\ndef run_" + position + (external ? "(mut loop: Loop)" : "()") + ":\n    begin(" + position + ")\n" + init + renamed + (init ? "    endprogram(loop^)\n" : ""),
+            [...used].map(type => "from " + folder + "_types import " + type.name + " as " + type.alias + "\n").join(""),
+        body: (union === undefined ? "" : shown(union, printer)) + "\n\ndef run_" + position + (external ? "(mut loop: Loop)" : "()") + ":\n    begin(" + position + ")\n" + init + body + (init ? "    endprogram(loop^)\n" : ""),
         line: "    run_" + position + (external ? "(loop)\n" : "()\n"),
     };
 }
@@ -327,7 +328,7 @@ function runEach(program, rows, refused) {
 function placeOutput(folder, i, files) {
     for (const file of files) {
         const own = file.path.startsWith("tsonic_program/") ? file.path.replace("tsonic_program", "case_" + i) : /^tsonic_(?:types|frames)\.mojo$/.test(file.path) ? file.path.replace("tsonic", "case_" + i) : null;
-        if (own !== null) write(folder, own, file.text.replaceAll("tsonic_program.", "case_" + i + ".").replaceAll(/^from tsonic_(types|frames) import/gm, "from case_" + i + "_$1 import"));
+        if (own !== null) write(folder, own, file.text.replaceAll(/^from tsonic_program\./gm, "from case_" + i + ".").replaceAll(/^from tsonic_(types|frames) import/gm, "from case_" + i + "_$1 import"));
     }
 }
 
