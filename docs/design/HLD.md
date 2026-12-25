@@ -94,6 +94,8 @@ When a file changes its owner, one representative operation is followed through 
 
 ## 4. What the platform does not give
 
+A wildcard origin is allowed only where the shared compiler, the emitter and the runtime together establish the property that Mojo stops checking. [Part 3, section 5](lld/03-loans-and-releases.md#5-rules-for-loans) names the check and test for each property. A missing guarantee blocks a release. Native code must uphold the contract of its declaration.
+
 These differences are not reported by Mojo. Each has one owner here and tests of its own.
 
 | Difference | What we do | Owner |
