@@ -36,9 +36,14 @@ test("a new package has the files of Mojo, and a `pixi.toml` that is there stays
 });
 
 test("native files: later results, states, failures, a class, a folder beside a file, an installed library with its own", () => {
-    for (const options of [[], ["-O1", "-g1", "--sanitize", "address"]]) {
-        const alias = text => text.replace("Span[UInt8, MutUnsafeAnyOrigin]", "MutSpan[UInt8, _]");
-        const client = placed("natives" + options.length, "test/command/natives", [greeter], options.length ? "src/clock.mojo" : null, alias);
+    const forms = [
+        ["direct", null, []],
+        ["inferred", "MutSpan[UInt8, _]", ["-O1", "-g1", "--sanitize", "address"]],
+        ["explicit", "MutSpan[UInt8, MutUnsafeAnyOrigin]", []],
+    ];
+    for (const [name, form, options] of forms) {
+        const alias = text => text.replace("Span[UInt8, MutUnsafeAnyOrigin]", form);
+        const client = placed("natives-" + name, "test/command/natives", [greeter], form === null ? null : "src/clock.mojo", alias);
         const { code, out, errors } = builtBy(client, options);
         assert.equal(code, 0, errors);
         assert.equal(out.slice(0, out.indexOf("outside")).trim().split("\n").join(", "), "304 name, end of 103, end of 102, end of 101, end of 100");
@@ -47,6 +52,7 @@ test("native files: later results, states, failures, a class, a folder beside a 
 
 // One change of a native file, and what `build` says.
 for (const [title, path, change, wanted] of [
+    ["a span of unspecified origin", "src/clock.mojo", text => text.replace("Span[UInt8, MutUnsafeAnyOrigin]", "Span[UInt8, _]").replace("buffer[1] = 9", "_ = buffer[1]"), /clock\.ts:16:1 MOJO_LINK .*another change/],
     ["a read-only span", "src/clock.mojo", text => text.replace("Span[UInt8, MutUnsafeAnyOrigin]", "Span[UInt8, ImmUnsafeAnyOrigin]").replace("buffer[1] = 9", "_ = buffer[1]"), /clock\.ts:16:1 MOJO_LINK .*another change/],
     ["a mutable binding", "src/clock.mojo", text => text.replace("def change(buffer", "def change(mut buffer"), /clock\.ts:16:1 MOJO_LINK .*another change/],
     ["another type", "src/clock.mojo", text => text.replace("ms: UInt32", "ms: UInt64"), /src\/clock\.ts:1:1 MOJO_LINK .*another sleep\. The declaration needs sleep\(UInt32\) -> Pending\[NoneType\]/],

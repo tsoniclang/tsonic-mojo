@@ -58,7 +58,7 @@ function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], cho
     // The binding of a span is read. Its origin decides whether the elements can change.
     if (wanted.name === "Span" || wanted.name === "MutSpan") {
         const mutable = found.name === "MutSpan" && found.inputs.count === 1
-            || found.name === "Span" && found.inputs.count === 2 && found.inputs[1].name === "MutUnsafeAnyOrigin";
+            || (found.name === "Span" || found.name === "MutSpan") && found.inputs.count === 2 && found.inputs[1].name === "MutUnsafeAnyOrigin";
         const read = found.name === "ImmSpan" && found.inputs.count === 1
             || found.name === "Span" && (found.inputs.count === 1 || found.inputs.count === 2 && !mutable);
         if (wanted.name === "MutSpan" ? !mutable : !read) return false;
