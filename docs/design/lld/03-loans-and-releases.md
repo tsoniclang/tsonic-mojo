@@ -262,7 +262,7 @@ A chain of any length can be released: the release of a type that can contain it
 
 **Which types.** `Releasing.group` of `Program`: a release of `A` releases a `B`, through a field, an arm, an element, an owned capture, the class behind an interface value, or the value of a `Shared`. Types that lead back to each other are one group. **Every type of a group is planned**, also without a hook, because the destructors of Mojo would call each other. The plan of `Program` lists these releases too and marks them `plain`. For all other types a plain release is left to Mojo.
 
-**The form.** `layout/step` gives each type of a group a number. `emit/releases/step` writes for each of them a step function into `tsonic_types`, and one function that calls the step with a number. A step finds in the list `Releases` of the runtime the address of the value and the part that comes next. It does the work of one part. If this part is of the same group, it puts an entry into the list instead of calling:
+**The form.** `layout/step` gives each type of a group a number. `emit/releases/step` writes for each of them a step function into `tsonic_types`, and one function that calls the step with a number. The current address, step and part are fields of `Releases`. A release starts with the address of its value, its step number and part zero. The list of continuations starts empty and needs storage only when a step adds work. The same loop runs the initial step and every continuation. After success or failure, `advance` frees any pending blocks at the top and loads the next step if there is one. It does the work of one part. If this part is of the same group, it puts an entry into the list instead of calling:
 
     def step_1(mut releases: Releases) raises Failure:           # Node
         ref place = releases.at.unsafe_bitcast[Node]()[]
@@ -274,7 +274,7 @@ A chain of any length can be released: the release of a type that can contain it
             releases.into(address(place.next), 2)  # 2 is the number of `Node | null`
 
     def runsteps(mut releases: Releases) raises Failure:
-        while releases.next():
+        while True:
             try:
                 if releases.step == 1:
                     step_1(releases)
@@ -282,6 +282,8 @@ A chain of any length can be released: the release of a type that can contain it
                     step_2(releases)
             except failure:
                 releases.fail(failure^)
+            if not releases.advance():
+                break
         releases.finish()                          # the last error goes on
 
     def release_1(var value: Node) raises Failure:

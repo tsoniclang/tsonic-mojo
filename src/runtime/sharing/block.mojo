@@ -98,15 +98,15 @@ struct ReleaseEntry(ImplicitlyCopyable, Movable):
 struct Releases(Movable):
     """What is still to be released of a structure of any depth. The last entry comes first."""
 
+    # Only continuations. The first step runs directly from the current fields.
     var entries: List[ReleaseEntry]
-    # What runs now.
     var at: Address
     var step: UInt32
     var part: UInt32
     var pending: Optional[Failure]
 
     def __init__(out self, at: Address, step: UInt32):
-        self.entries = [ReleaseEntry(at, step, 0)]
+        self.entries = List[ReleaseEntry]()
         self.at = at
         self.step = step
         self.part = 0
@@ -122,8 +122,8 @@ struct Releases(Movable):
         """The value that is released now goes on with this part when what is added after this is released."""
         self.entries.append(ReleaseEntry(self.at, self.step, part))
 
-    def next(mut self) -> Bool:
-        """Whether something is left. If so, `step` says which generated function goes on with it."""
+    def advance(mut self) -> Bool:
+        """After the current step, load the next one if any."""
         while len(self.entries) > 0:
             var entry = self.entries.pop()
             if entry.step == 0:
