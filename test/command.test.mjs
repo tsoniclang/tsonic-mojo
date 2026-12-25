@@ -23,6 +23,19 @@ test("a package is checked, built, and the printed line builds its program", () 
     for (const name of readdirSync(source)) assert.deepEqual(readFileSync(join(output, name)), readFileSync(join(source, name)), name);
 });
 
+test("a new workspace meets the command's glibc and Mojo requirements", () => {
+    const at = join(folder, "platform");
+    mkdirSync(at);
+    const { code, errors } = run(at, "new");
+    assert.equal(code, 0, errors);
+    const recipe = readFileSync("recipe.yaml", "utf8").split("\n  run:\n")[1].split("\n\n")[0];
+    const glibc = recipe.match(/- __glibc >=([0-9.]+)$/m)[1];
+    const compiler = recipe.match(/- mojo-compiler ==([0-9.]+)$/m)[1];
+    const manifest = readFileSync(join(at, "pixi.toml"), "utf8").split("\n");
+    assert.ok(manifest.includes(`platforms = [{ subdir = "linux-64", glibc = "${glibc}" }]`));
+    assert.ok(manifest.includes(`mojo = "==${compiler}"`));
+});
+
 test("a new package has the files of Mojo, and a `pixi.toml` that is there stays", () => {
     const at = join(folder, "new"), own = "[workspace]\n";
     mkdirSync(at);

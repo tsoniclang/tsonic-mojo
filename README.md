@@ -6,6 +6,13 @@ The [high-level design](docs/design/HLD.md) says what the backend is, and its [s
 
 ## Requirements
 
+The native command package for Linux x64 requires glibc 2.38 or later.
+On the release build host the linker selects `fmod@GLIBC_2.38` from
+the system math library. A new project declares this minimum in
+`pixi.toml` so that the solver selects compatible packages.
+
+The repository build and tests use the following tools.
+
 - Mojo 1.3.0. The path of the program `mojo` is taken from `PATH`, or from the variable `TSONIC_MOJO`.
 - Node 26.13.1, for building and testing this repository. The finished command does not need it.
 - These repositories beside this one. Use the three revisions in the commands below together.

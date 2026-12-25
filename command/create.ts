@@ -5,7 +5,7 @@ import { pinned } from "../libraries/standard";
 const packageText = `[workspace]
 name = "app"
 channels = ["https://conda.modular.com/max", "conda-forge"]
-platforms = ["linux-64"]
+platforms = [{ subdir = "linux-64", glibc = "2.38" }]
 
 [dependencies]
 mojo = "==${pinned}"
