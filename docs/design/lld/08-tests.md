@@ -54,6 +54,7 @@ The tests run after a piece of work is written, not after each change.
 - **Generated sets.** Use the shared generators, including signatures. Measure each set before including it. Choose a fixed seed and an ordinary sample that keep the complete suite on the reference machine within about 25 minutes. The release run can increase the sample. Record counts of programs, calls and refusals. The adapter selects entries and links for each checked program. It groups outputs to fit memory, decodes one result per call in order and reports the first diagnostic of each rejected output. Neither a missing output nor a failed build can count as a language error.
 - **Four forms of a generic function.** `cases.test.mjs` takes the first eight seeds, including the refusal at seven and the closure release at eight. `TSONIC_FULL=1` takes all 37 seeds. Each accepted program runs at both optimization levels with the same comparisons as the corpus.
 - **Nested releases and chains.** The ordinary run takes the first twelve nested release seeds, the first two tree seeds and both orders of the direct chain and the outside-first order for shared values, mutexes, interfaces and closures. The release run with `TSONIC_FULL=1` takes all 80 nested programs, 24 tree seeds and 18 chains. Both runs use the full depth of each chain.
+- **Loans of constants.** Run all the shared choices, with the address checker and in the optimized build. Compare each result in both.
 - **Applications and commands.** For a complete program build the files with the linked native operations and pass the arguments to the resulting application. Return the exit code and both streams. For the [shared command cases](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#10-tests) provide the command with the invented target and the actual command with its environment and printed build line. The shared steps check the files, findings and recovery. Tests of the form of Mojo packages, the native files and the command building itself belong here.
 
 ## 4. Native runs
@@ -65,6 +66,7 @@ The tests run after a piece of work is written, not after each change.
 | those with threads | also `--sanitize thread` |
 
 - The address checker reported no lost block by itself (P6). So `blocks.c` replaces the two functions of Mojo's own runtime that allocate and free, and counts. `malloc` would show nothing, because Mojo does not use it.
+- With Mojo 1.3.0, `--sanitize address` missed the loan of an ended stack value in [P31](../measurements.md). Check the input of each address operation on the output tree as it is built for cases, generated sets and libraries. It must be a name with storage, a receiver, a part of a place or the place behind a pointer. Its Mojo type must already be the type being lent. A mismatch is an internal compiler error, as an implicit conversion would make a temporary. A literal, a conversion or a call returning a value has no such storage. A temporary may be read within a call if its loan ends there.
 - A program is refused if `mojo build` warns, except for the three warnings of [part 1](01-output.md#5-printer).
 
 ## 5. Structure
