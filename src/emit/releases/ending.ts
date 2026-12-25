@@ -47,13 +47,23 @@ function container(link: Link, type: TypeId): RuntimeName {
 
 // The call that ends a value with a planned release. `value` is moved into it.
 export function released(link: mut<Link>, type: TypeId, value: ExpressionId, loop: ExpressionId | null): ExpressionId {
+    return releaseCall(link, type, value, loop, false);
+}
+
+// A field retains the origins of its struct through each take from a mutex.
+function releaseCall(link: mut<Link>, type: TypeId, value: ExpressionId, loop: ExpressionId | null, field: boolean): ExpressionId {
     if (link.layout.releasing.whole(type)) return runtimeCall(link, runtimeEndvalue, value);
     const looped = link.layout.releaseLooped(type);
     const step = link.layout.steps.at(type);
     if (step !== null) {
         const name = link.common(stepRelease(step));
         const callee = reference(link.tree, name);
-        return loop !== null && looped ? invoke2(link.tree, callee, value, loop) : invoke1(link.tree, callee, value);
+        let input = value;
+        if (field && (readsLoans(link, type) || changesLoans(link, type))) {
+            const form = valueType(link, type);
+            input = applied(link, runtimeValueas, form, value);
+        }
+        return loop !== null && looped ? invoke2(link.tree, callee, input, loop) : invoke1(link.tree, callee, input);
     }
     const kind = link.program.types.kind(type);
     if (ownStruct(link.program, type) || dispatched(kind) || kind.same(kindGuard)) {
@@ -63,7 +73,7 @@ export function released(link: mut<Link>, type: TypeId, value: ExpressionId, loo
     if (kind.same(kindMutex)) {
         const inside = link.program.types.argument(type, 0);
         const held = method0(link.tree, value, "take");
-        return released(link, inside, held, loop);
+        return releaseCall(link, inside, held, loop, field);
     }
     const inside = insideOf(link.program, type);
     if (inside === null) throw new Error("Expected a type with a release");
@@ -175,11 +185,8 @@ export function endField(link: mut<Link>, endings: mut<Endings>, name: string, t
     const self = link.tree.expressions.add(receiver);
     const place = member(link.tree, self, name);
     const moved = movedOut(link, type, place);
-    // A step of the program takes the value with the wildcards for its loans.
-    const loans = link.layout.steps.at(type) !== null && (readsLoans(link, type) || changesLoans(link, type));
-    const form = valueType(link, type);
-    const value = loans ? applied(link, runtimeValueas, form, moved) : moved;
-    const statement = ending(link, type, value, loop);
+    const call = releaseCall(link, type, moved, loop, true);
+    const statement = new Evaluate(call, true);
     const throws = link.layout.releasing.throws(type);
     endings.add(link, statement, throws);
 }

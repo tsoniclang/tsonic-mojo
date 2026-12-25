@@ -51,6 +51,8 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 
 The lifetimes of all loans of a struct are thereby one, but reading and changing stay apart. `TypeContents` says for every closed type which of the two it contains. A type with a loan of something that owns a function or an interface value has the first parameter too, because the value behind the loan has one (`Layout.reads`). A loan that is a value has no origin and needs no parameter. A function value and an interface value have a loan for reading, whatever is behind them. A loan of a constant has the origin `ImmStaticOrigin`, which a field can name.
 
+**Releasing a field.** A generated step takes a value with the wildcard origins of its parameter. A field carries the origins of its enclosing struct even when the release takes its value out of one or more mutexes. At the step call, `emit/releases/ending` gives the value those wildcards once, using the type after the takes. A direct method call keeps the field origins.
+
 **Interior origins.** Since 1.3.0 what Mojo's own library lends from inside a value, such as `Span(list)` or `Optional.value()`, has an origin that a change of the value ends. A statement such as `s = "0" + s` is refused. So `emit/slots/operand` takes the new text into a name before it is stored, and loans that stay are made by `runtime/storage/place`.
 
 ## 3. Which form a loan gets
