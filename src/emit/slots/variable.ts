@@ -3,17 +3,20 @@ import type { IdList } from "@base/identity/list";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { BodyRows } from "@core/bodies/body";
 import { Begin, Complete } from "@core/operations/build";
-import { type Exit, Leave, Protect, ReturnExit } from "@core/operations/control";
+import { Choose, type Exit, Leave, Protect, ReturnExit } from "@core/operations/control";
 import { Inputs, partSlots, resultOf, returnedTo } from "@core/bodies/inputs";
 import type { OperationId, OperationRow } from "@core/operations/operation";
 import { Parts } from "@core/operations/parts";
-import { ElementStep, type PlaceId } from "@core/storage/place";
+import { ArmStep, ElementStep, type PlaceId } from "@core/storage/place";
 import { type Continuation, Either, type ScopeExit } from "@core/bodies/release";
-import { InputSlot, isResult, isTemporary, type Slot, type SlotId, SlotUse } from "@core/storage/slot";
-import { Write } from "@core/operations/transfer";
+import { CaptureSlot, InputSlot, isResult, isTemporary, type Slot, type SlotId, SlotUse } from "@core/storage/slot";
+import { Copy, Write } from "@core/operations/transfer";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
+import { LoanSources } from "@program/loans/sources";
 import { type Outline, Spot } from "@program/rows/outline";
 import type { Releases } from "@program/targets/releases";
+import { plainType } from "../../layout/shape.js";
+import { onlyArm } from "../../layout/union.js";
 import { guarded, passes } from "../control/finalizer.js";
 import type { Levels } from "./level.js";
 import type { Literals } from "./literal.js";
@@ -43,6 +46,8 @@ export class Variables {
     private writers: Uint32Vector;
     private starts: Uint32Vector;
     private reads: Uint32Vector;
+    // By operation, the optional to take, or a mark on a choice around it. Empty without a candidate.
+    private ends: Uint32Vector;
     // One for a result slot of which every write is followed by the return.
     private direct: Uint32Vector;
     // One for the error of a handler, which the `except` declares.
@@ -62,6 +67,7 @@ export class Variables {
         this.writers = zeros(count);
         this.starts = zeros(count);
         this.reads = zeros(count);
+        this.ends = zeros(0);
         this.direct = zeros(count);
         this.caught = zeros(count);
         this.spread = zeros(count);
@@ -93,6 +99,9 @@ export class Variables {
                 continue;
             }
             if (is<Begin>(operation) && part) continue;
+            if (is<Copy>(operation) && this.ends.count() === 0 && canTake(source, operation) !== null) {
+                this.ends = endings(source, outline);
+            }
             inputs.read(rows, operation);
             this.behind = false;
             const object = part && is<Write>(operation) ? source.place(operation.place).root : null;
@@ -241,6 +250,14 @@ export class Variables {
         }
     }
 
+    // A copy that can take the optional ends its lifetime in the output.
+    lastOptional(id: OperationId): SlotId | null {
+        return this.settles(id) ? new Id<Slot>(this.ends.at(id.position) - 1) : null;
+    }
+
+    // Earlier operands must be read before a take, including when the take is in an arm of a choice.
+    settles(id: OperationId): boolean { return this.ends.count() !== 0 && this.ends.at(id.position) !== 0; }
+
     // Whether something uses the value after it was written.
     read(slot: SlotId): boolean { return this.reads.at(slot.position) !== 0; }
 
@@ -309,4 +326,43 @@ function returnedSlot(rows: BodyRows, id: OperationId): SlotId | null {
     if (!is<Leave>(operation)) return null;
     const exit = operation.exit;
     return is<ReturnExit>(exit) ? exit.value : null;
+}
+
+// Only a whole optional in owned storage. A planned release still needs the owner on its way out.
+function canTake(source: Source, operation: Copy): SlotId | null {
+    if (operation.written || !source.slot(operation.result).content.owned() || source.named(operation.result) !== null) return null;
+    const place = source.place(operation.place);
+    const root = place.root;
+    if (!is<Id<Slot>>(root) || place.steps.count !== 1 || plainType(source.program, place.type)) return null;
+    const row = source.slot(root);
+    if (!row.content.owned() || is<CaptureSlot>(row.role) || isResult(row) || source.layout.releasing.has(row.type)) return null;
+    const rows: borrow<BodyRows> = source.code.body.rows;
+    const step = rows.steps.at(rows.pool.at(place.steps, 0));
+    return is<ArmStep>(step) && onlyArm(source.program, row.type) !== null ? root : null;
+}
+
+// The common answer includes the uses of loans and spare copies. Mark only its exact last read.
+function endings(source: Source, outline: Outline): Uint32Vector {
+    const rows: borrow<BodyRows> = source.code.body.rows;
+    const loans = new LoanSources(source.program, source.layout.contents, source.code);
+    const uses = loans.lastOperations(source.code, outline);
+    let result = zeros(rows.operations.count());
+    for (let slot: uint32 = 0; slot < uses.count(); slot += 1) {
+        const last = uses.at(slot);
+        if (last === 0) continue;
+        const id = new Id<OperationRow>(last - 1);
+        const operation = rows.operations.at(id).operation;
+        if (!is<Copy>(operation)) continue;
+        const owner = canTake(source, operation);
+        if (owner === null || owner.position !== slot) continue;
+        result.replace(id.position, slot + 1);
+        const scope = outline.scope(source.slot(owner).scope);
+        let block = outline.spot(id).block;
+        while (block !== scope) {
+            const around = new Id<OperationRow>(outline.owner(block) - 1);
+            if (is<Choose>(rows.operations.at(around).operation)) result.replace(around.position, 1);
+            block = outline.spot(around).block;
+        }
+    }
+    return move(result);
 }

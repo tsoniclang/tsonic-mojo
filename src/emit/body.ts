@@ -129,7 +129,8 @@ export class Writer {
             }
         }
         // An error in a later input must still find the earlier owner in its place.
-        if (compute) this.frame.flush();
+        if (this.frame.pending() !== 0 && this.plan.variables.settles(this.frame.current)) this.frame.settled();
+        else if (compute) this.frame.flush();
         this.frame.take(count);
     }
 

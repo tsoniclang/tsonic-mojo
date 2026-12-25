@@ -271,3 +271,105 @@ test("the suffix can be a different owned field of the same receiver", () => {
     assert.match(text, /this\.xs\.extend\(/);
     assert.doesNotMatch(text, /appendcopied\(|\bjoin\(/);
 });
+
+function optionOutput(source) {
+    const { projects } = projectsOf({ source, accepted: ["run"], library: true });
+    return projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
+}
+
+function narrowed(type, initial, action, explicit) {
+    const value = explicit ? "move(next)" : "next";
+    const field = { string: "characterCount", Position: "code ?? 0", "Shared<int32>": "value", "int32[]": "count" };
+    const returns = action === "field" ? (type === "Shared<int32>" ? "int32" : "uint32") : action === "list" ? "uint32" : type;
+    const absent = returns === type ? initial : "0";
+    const lines = {
+        local: ["const x = " + value + ";", "return move(x);"],
+        variable: [`let x: ${type} = ${initial};`, "x = " + value + ";", "return move(x);"],
+        field: ["let box = new Box();", "box.field = " + value + ";", "return box.field." + field[type] + ";"],
+        list: [`const xs: ${type}[] = [${value}];`, "return xs.count;"],
+        argument: ["return consume(" + value + ");"],
+        result: ["return " + value + ";"],
+    };
+    const source = [];
+    if (action === "field") source.push(`class Box { field: ${type}; constructor() { this.field = ${initial}; } }`);
+    if (action === "argument") source.push(`function consume(x: owned<${type}>): ${type} { return move(x); }`);
+    return source.concat([
+        `function make(present: boolean): ${type} | null { if (!present) return null; return ${initial}; }`,
+        `export function run(present: boolean): ${returns} {`,
+        "    const next = make(present);",
+        `    if (next === null) return ${absent};`,
+        ...lines[action].map(line => "    " + line),
+        "}",
+    ]);
+}
+
+test("the last use of a narrowed optional takes its value once", () => {
+    const types = [["string", '"text"', false], ["Position", '"ab".start', false],
+        ["Shared<int32>", "new Shared<int32>(7)", true], ["int32[]", "[2, 3]", true]];
+    for (const [type, initial, explicit] of types) {
+        for (const action of ["local", "variable", "field", "list", "argument", "result"]) {
+            const text = optionOutput(narrowed(type, initial, action, explicit));
+            assert.equal(text.match(/takeoption\(next\^\)/g)?.length, 1, type + " " + action + "\n" + text);
+            assert.doesNotMatch(text, /next\.unsafe_value\(/);
+        }
+    }
+});
+
+test("a narrowed position can be read before the move into a field", () => {
+    const text = optionOutput([
+        "class Reader {",
+        "    at: Position; code: uint32;",
+        "    constructor(text: string) { this.at = text.start; this.code = 0; }",
+        "    take(this: mut<Reader>): void {",
+        "        const next = this.at.next();",
+        '        if (next === null) throw new Error("end");',
+        "        this.code = next.code ?? 1114112;",
+        "        this.at = next;",
+        "    }",
+        "}",
+        "export function run(text: string): uint32 { let r = new Reader(text); r.take(); return r.code; }",
+    ]);
+    assert.match(text, /codeatplace\(next\.unsafe_value\(\)\)[\s\S]*this\.at = takeoption\(next\^\)/);
+});
+
+test("a final read can share a statement with another read", () => {
+    const text = optionOutput([
+        "export function run(next: owned<string | null>): string[] {",
+        "    if (next === null) return [];",
+        "    return [next, next];",
+        "}",
+    ]);
+    assert.match(text, /var (\w+): String = next\.unsafe_value\(\)\s+return \[\1\^, takeoption\(next\^\)\]/);
+});
+
+test("a narrowed optional remains in place for a loan, another round, a copy or a finalizer", () => {
+    for (const [input, body] of [
+        ["string | null", "return next;"],
+        ["owned<string | null>", "return copy(next);"],
+        ["owned<string | null>", 'let x = ""; for (let i: int32 = 0; i < 2; i += 1) x = next; return x;'],
+        ["owned<string | null>", 'try { return next; } finally { if (next === "x") throw new Error("x"); }'],
+    ]) {
+        const text = optionOutput([
+            "export function run(next: " + input + "): string {",
+            '    if (next === null) return "";',
+            "    " + body,
+            "}",
+        ]);
+        assert.doesNotMatch(text, /takeoption\(next\^\)/);
+        assert.match(text, /next\.unsafe_value\(/);
+    }
+});
+
+test("a spare reading input keeps the original through the call, in either order", () => {
+    for (const inputs of ["x: string, y: owned<string>", "x: owned<string>, y: string"]) {
+        const text = optionOutput([
+            "function pair(" + inputs + "): string { return x + y; }",
+            "export function run(next: owned<string | null>): string {",
+            '    if (next === null) return "";',
+            "    return pair(next, next);",
+            "}",
+        ]);
+        assert.doesNotMatch(text, /takeoption\(next\^\)/);
+        assert.match(text, /next\.unsafe_value\(/);
+    }
+});

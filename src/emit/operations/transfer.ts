@@ -148,6 +148,12 @@ export function transfer(frame: mut<Frame>, source: Source, variables: Variables
 
 function copy(frame: mut<Frame>, source: Source, variables: Variables, operation: Copy): void {
     if (source.named(operation.result) !== null) return;
+    const last = variables.lastOptional(frame.current);
+    if (last !== null) {
+        const owner = whole(frame, source, last);
+        const value = armOut(frame.link, source.slot(last).type, source.slot(operation.result).type, owner);
+        return give(frame, source, variables, operation.result, new Result(value, false));
+    }
     const spot = placeSpot(frame, source, operation.place);
     // The call that gets the copy only reads it. If the value waits for something else, it gets a name, and that is a copy.
     const spare = source.spare(frame.current, operation.result) && frame.late;
