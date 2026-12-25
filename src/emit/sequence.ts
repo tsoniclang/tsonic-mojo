@@ -1,9 +1,9 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
 import type { mut, uint32 } from "@platform/core";
 import { rowAt, rowCount } from "@platform/list";
-import { kindMatch } from "@types/domains";
-import type { TypeId } from "@types/type-rows";
+import { kindMatch } from "@types/domains/domains";
+import type { TypeId } from "@types/rows/type-rows";
 import { runtimeAddress, runtimeEndsequence, runtimeEndsequencelooped, runtimeFailure, runtimeHeadat, runtimeMatches, runtimeNextitem,
     runtimeNextitemlooped, runtimeUnreached } from "../runtime/catalog.js";
 import { receiver } from "../tree/expression.js";

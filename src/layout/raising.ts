@@ -1,20 +1,20 @@
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { Block } from "@core/block";
-import type { BodyRows } from "@core/body";
-import { Call } from "@core/call";
-import { Advance, Choose, Leave, Loop, Protect, Scope, ThrowExit } from "@core/control";
-import type { InstanceKey } from "@core/key";
-import type { OperationId, OperationRow } from "@core/operation";
-import type { ScopeExit } from "@core/release";
-import type { Verified } from "@core/verified";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { Block } from "@core/storage/block";
+import type { BodyRows } from "@core/bodies/body";
+import { Call } from "@core/operations/call";
+import { Advance, Choose, Leave, Loop, Protect, Scope, ThrowExit } from "@core/operations/control";
+import type { InstanceKey } from "@core/storage/key";
+import type { OperationId, OperationRow } from "@core/operations/operation";
+import type { ScopeExit } from "@core/bodies/release";
+import type { Verified } from "@core/bodies/verified";
 import { is, type mut, type uint32 } from "@platform/core";
-import type { BodyList } from "@program/body-list";
-import { Exits } from "@program/exits";
-import { Outline } from "@program/outline";
-import type { Program } from "@program/program";
-import { Releases } from "@program/releases";
-import type { TypeRow } from "@types/type-rows";
+import type { BodyList } from "@program/rows/body-list";
+import { Exits } from "@program/targets/exits";
+import { Outline } from "@program/rows/outline";
+import type { Program } from "@program/rows/program";
+import { Releases } from "@program/targets/releases";
+import type { TypeRow } from "@types/rows/type-rows";
 import type { Releasing } from "./release.js";
 
 // Which operations and bodies can end with an error with the closed types of the program, also of a release. The facts of a body

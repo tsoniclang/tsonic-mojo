@@ -1,14 +1,14 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { BodyRows } from "@core/body";
-import { Advance } from "@core/control";
-import type { ClosureKey } from "@core/key";
-import type { OperationRow } from "@core/operation";
-import type { Slot, SlotId } from "@core/slot";
-import type { Verified } from "@core/verified";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { BodyRows } from "@core/bodies/body";
+import { Advance } from "@core/operations/control";
+import type { ClosureKey } from "@core/storage/key";
+import type { OperationRow } from "@core/operations/operation";
+import type { Slot, SlotId } from "@core/storage/slot";
+import type { Verified } from "@core/bodies/verified";
 import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
-import type { Program } from "@program/program";
-import type { TypeId } from "@types/type-rows";
+import type { Program } from "@program/rows/program";
+import type { TypeId } from "@types/rows/type-rows";
 import type { Layout } from "../layout/layout.js";
 import { runtimeAddress, runtimeBase, runtimeBeginsequence, runtimeFailure, runtimeMakeframe, runtimePlaceas, runtimePlaceat, runtimeRunframe,
     runtimeStep, runtimeStepped, runtimeSuspended } from "../runtime/catalog.js";

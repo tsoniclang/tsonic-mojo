@@ -1,4 +1,4 @@
-import { TextIndex } from "@base/text-index";
+import { TextIndex } from "@base/text/text-index";
 import { Error, type mut, type uint32 } from "@platform/core";
 import { findUnits, sliceUnits, unitLength } from "@platform/strings";
 import { concat } from "../platform/format.js";

@@ -1,12 +1,12 @@
 // The calls for `RegExp` and `Match`: LLD 04 section 13.
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { BuiltInTarget, type Call } from "@core/call";
-import type { OperationId } from "@core/operation";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { BuiltInTarget, type Call } from "@core/operations/call";
+import type { OperationId } from "@core/operations/operation";
 import { Error, is, type mut } from "@platform/core";
 import { builtDivide, builtGroup, builtGroupEnd, builtGroupStart, type BuiltIn, builtMatch, builtMatchEnd, builtMatches, builtMatchStart,
     builtMatchText, builtNamed, builtNamedEnd, builtNamedStart, builtRegExp, builtRewrite, builtRewriteAll, builtSwap, builtSwapAll,
-    builtTest } from "@types/operations";
+    builtTest } from "@types/builtins/operations";
 import { runtimeCreatepattern, runtimeDividetext, runtimeFindall, runtimeGroupend, runtimeGroupstart, runtimeGrouptext, runtimeMatchend, runtimeMatchstart,
     runtimeMatchtext, type RuntimeName, runtimeNamedend, runtimeNamedstart, runtimeNamedtext, runtimeRewriting, runtimeSearchfrom,
     runtimeSearchpattern, runtimeSwapevery, runtimeSwapfirst, runtimeTestpattern } from "../runtime/catalog.js";

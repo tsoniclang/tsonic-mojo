@@ -1,9 +1,9 @@
-import { IdList } from "@base/id-list";
-import type { Closure } from "@core/function";
-import type { ClosureId } from "@core/key";
-import type { Verified } from "@core/verified";
+import { IdList } from "@base/identity/list";
+import type { Closure } from "@core/bodies/function";
+import type { ClosureId } from "@core/storage/key";
+import type { Verified } from "@core/bodies/verified";
 import type { borrow, mut } from "@platform/core";
-import type { Program } from "@program/program";
+import type { Program } from "@program/rows/program";
 import type { Layout } from "../layout/layout.js";
 import { FunctionItem } from "../tree/item.js";
 import type { Parameter } from "../tree/routine.js";

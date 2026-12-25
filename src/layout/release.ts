@@ -1,13 +1,13 @@
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { ClassLayout } from "@core/layout";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { ClassLayout } from "@core/storage/layout";
 import { move, type uint32 } from "@platform/core";
-import type { BodyList } from "@program/body-list";
-import type { Program } from "@program/program";
-import { Releasing as Owners } from "@program/releasing";
-import type { TypeContents } from "@program/type-contents";
-import { kindGuard, kindInterface, kindShared, kindWeak, produces } from "@types/domains";
-import type { TypeId, TypeRow } from "@types/type-rows";
+import type { BodyList } from "@program/rows/body-list";
+import type { Program } from "@program/rows/program";
+import { Releasing as Owners } from "@program/targets/releasing";
+import type { TypeContents } from "@program/types/type-contents";
+import { kindGuard, kindInterface, kindShared, kindWeak, produces } from "@types/domains/domains";
+import type { TypeId, TypeRow } from "@types/rows/type-rows";
 import type { Environments } from "./environment.js";
 
 // A type of a Mojo library.

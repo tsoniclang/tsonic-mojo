@@ -1,9 +1,9 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { InstanceId } from "@core/key";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { InstanceId } from "@core/storage/key";
 import { move, type mut, type uint32 } from "@platform/core";
-import type { Program } from "@program/program";
-import type { TypeId } from "@types/type-rows";
+import type { Program } from "@program/rows/program";
+import type { TypeId } from "@types/rows/type-rows";
 import { emptyField, fieldAt, fieldRun } from "../layout/class.js";
 import type { Layout } from "../layout/layout.js";
 import { runtimeFailure, runtimePlaceas } from "../runtime/catalog.js";

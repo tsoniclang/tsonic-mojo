@@ -1,12 +1,12 @@
-import { Id } from "@base/id";
-import type { Body } from "@core/body";
-import { BreakExit, ContinueExit, type Exit, Leave, ReturnExit } from "@core/control";
-import type { Edge } from "@core/edge";
-import type { LoopId, LoopMark, ScopeId } from "@core/marks";
-import type { OperationId, OperationRow } from "@core/operation";
+import { Id } from "@base/identity/id";
+import type { Body } from "@core/bodies/body";
+import { BreakExit, ContinueExit, type Exit, Leave, ReturnExit } from "@core/operations/control";
+import type { Edge } from "@core/bodies/edge";
+import type { LoopId, LoopMark, ScopeId } from "@core/storage/marks";
+import type { OperationId, OperationRow } from "@core/operations/operation";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
-import type { Outline } from "@program/outline";
+import type { Outline } from "@program/rows/outline";
 import type { ExpressionId } from "./expression.js";
 import type { Source } from "./source.js";
 

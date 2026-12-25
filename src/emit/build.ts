@@ -1,9 +1,9 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Join, Widen } from "@core/build";
-import { FieldStep } from "@core/place";
-import type { Slot } from "@core/slot";
-import type { Write } from "@core/transfer";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Join, Widen } from "@core/operations/build";
+import { FieldStep } from "@core/storage/place";
+import type { Slot } from "@core/storage/slot";
+import type { Write } from "@core/operations/transfer";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { emptyField, fieldAt, fieldRun } from "../layout/class.js";
 import type { Expression } from "../tree/expression.js";

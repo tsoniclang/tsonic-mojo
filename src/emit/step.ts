@@ -1,9 +1,9 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
 import { move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { kindArray, kindList, kindMutex, kindShared, produces } from "@types/domains";
-import type { TypeId, TypeRow } from "@types/type-rows";
+import { kindArray, kindList, kindMutex, kindShared, produces } from "@types/domains/domains";
+import type { TypeId, TypeRow } from "@types/rows/type-rows";
 import { fieldAt, fieldRun } from "../layout/class.js";
 import { plainType } from "../layout/shape.js";
 import { insideOf } from "../layout/step.js";

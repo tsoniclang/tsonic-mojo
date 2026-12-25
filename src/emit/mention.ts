@@ -1,9 +1,9 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { Uint32Vector } from "@base/uint32-vector";
-import type { Slot, SlotId } from "@core/slot";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { Uint32Vector } from "@base/identity/uint32-vector";
+import type { Slot, SlotId } from "@core/storage/slot";
 import type { mut, uint32 } from "@platform/core";
-import { Spot } from "@program/outline";
+import { Spot } from "@program/rows/outline";
 
 // The places in the output where each slot is used.
 export class Mentions {

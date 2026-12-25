@@ -1,20 +1,19 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { Body } from "@core/body";
-import { ClosureBuild } from "@core/build";
-import { CallableConstant } from "@core/constant";
-import type { ClosureId, ClosureKey } from "@core/key";
-import type { OperationRow } from "@core/operation";
-import type { Slot } from "@core/slot";
-import { Release, type ReleaseStep } from "@core/release";
-import { FunctionEnd, type Verified } from "@core/verified";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { Body } from "@core/bodies/body";
+import { ClosureBuild } from "@core/operations/build";
+import type { ClosureId, ClosureKey } from "@core/storage/key";
+import type { OperationRow } from "@core/operations/operation";
+import type { Slot } from "@core/storage/slot";
+import { Release, type ReleaseStep } from "@core/bodies/release";
+import type { FunctionEnd, Verified } from "@core/bodies/verified";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
-import type { BodyList } from "@program/body-list";
-import type { Program } from "@program/program";
-import type { Releasing } from "@program/releasing";
-import { Stays } from "@program/stays";
-import type { TypeId } from "@types/type-rows";
+import type { BodyList } from "@program/rows/body-list";
+import type { Program } from "@program/rows/program";
+import type { Releasing } from "@program/targets/releasing";
+import { Stays } from "@program/targets/stays";
+import type { TypeId } from "@types/rows/type-rows";
 
 // Where the environment of each closure lies.
 export class Environments {
@@ -81,8 +80,7 @@ export class Environments {
         const build = code.body.rows.operations.at(new Id<OperationRow>(this.builds.at(id.position))).operation;
         if (!is<ClosureBuild>(build)) return null;
         const value = code.body.rows.captures.at(code.body.rows.pool.at(build.captures, position)).value;
-        if (is<Id<Slot>>(value)) return code.facts.ends.at(value);
-        return is<CallableConstant>(program.rows.constants.at(value)) ? new FunctionEnd(null) : null;
+        return code.facts.ends.at(value);
     }
 
     // An environment that contains something with a planned release is in a block too, so that only the release of the function

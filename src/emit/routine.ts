@@ -1,11 +1,11 @@
-import type { Id } from "@base/id";
-import type { IdList } from "@base/id-list";
-import type { InstanceId } from "@core/key";
-import type { Verified } from "@core/verified";
+import type { Id } from "@base/identity/id";
+import type { IdList } from "@base/identity/list";
+import type { InstanceId } from "@core/storage/key";
+import type { Verified } from "@core/bodies/verified";
 import type { borrow, mut, uint32 } from "@platform/core";
-import type { Program } from "@program/program";
-import { kindNever } from "@types/domains";
-import { ownedPassing, type TypeId } from "@types/type-rows";
+import type { Program } from "@program/rows/program";
+import { kindNever } from "@types/domains/domains";
+import { ownedPassing, type TypeId } from "@types/rows/type-rows";
 import type { Layout } from "../layout/layout.js";
 import { runtimeFailure } from "../runtime/catalog.js";
 import { receiver } from "../tree/expression.js";

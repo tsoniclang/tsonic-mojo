@@ -1,11 +1,11 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { Body } from "@core/body";
-import type { ClosureId } from "@core/key";
-import type { Slot } from "@core/slot";
-import type { FunctionEnd } from "@core/verified";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { Body } from "@core/bodies/body";
+import type { ClosureId } from "@core/storage/key";
+import type { Slot } from "@core/storage/slot";
+import type { FunctionEnd } from "@core/bodies/verified";
 import type { borrow, mut, uint32 } from "@platform/core";
-import type { Program } from "@program/program";
+import type { Program } from "@program/rows/program";
 import { releaseName } from "../layout/view.js";
 import { concat, decimal } from "../platform/format.js";
 import { runtimeFailure, runtimeTakeobject } from "../runtime/catalog.js";

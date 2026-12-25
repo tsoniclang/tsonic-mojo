@@ -1,11 +1,11 @@
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { Block } from "@core/block";
-import type { Body } from "@core/body";
-import { Advance, Await, Scope, Start, Yield } from "@core/control";
-import type { Operation, OperationId, OperationRow } from "@core/operation";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { Block } from "@core/storage/block";
+import type { Body } from "@core/bodies/body";
+import { Advance, Await, Scope, Start, Yield } from "@core/operations/control";
+import type { Operation, OperationId, OperationRow } from "@core/operations/operation";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import type { Outline } from "@program/outline";
+import type { Outline } from "@program/rows/outline";
 import type { Levels } from "./level.js";
 
 // The points in a block or in an operation: the numbers of the first and of the last one. Both are zero if there is none.

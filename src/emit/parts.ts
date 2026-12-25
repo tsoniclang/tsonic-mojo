@@ -1,14 +1,14 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { Constant } from "@core/constant";
-import type { OperationId } from "@core/operation";
-import { type NamedElement, type Parts, Unpack, UnpackList } from "@core/parts";
-import type { Taken } from "@core/place";
-import type { Run } from "@core/run";
-import type { Split } from "@core/split";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { Constant } from "@core/storage/constant";
+import type { OperationId } from "@core/operations/operation";
+import { type NamedElement, type Parts, Unpack, UnpackList } from "@core/operations/parts";
+import type { Taken } from "@core/storage/place";
+import type { Run } from "@core/storage/run";
+import type { Split } from "@core/operations/split";
 import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
-import { kindArray } from "@types/domains";
-import { ownedPassing, type TypeId } from "@types/type-rows";
+import { kindArray } from "@types/domains/domains";
+import { ownedPassing, type TypeId } from "@types/rows/type-rows";
 import { plainType } from "../layout/shape.js";
 import { onlyArm } from "../layout/union.js";
 import { runtimeFirstpart, runtimeForget, runtimeSecondpart, runtimeSkippedfrom, runtimeSkippedof, runtimeSpentlist, runtimeSplitcheck,

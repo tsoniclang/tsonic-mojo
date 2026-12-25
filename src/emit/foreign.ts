@@ -1,9 +1,9 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { ExternalId } from "@core/key";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { ExternalId } from "@core/storage/key";
 import { type mut, type uint32 } from "@platform/core";
-import { numeric } from "@types/domains";
-import type { TypeId } from "@types/type-rows";
+import { numeric } from "@types/domains/domains";
+import type { TypeId } from "@types/rows/type-rows";
 import { runtimeAnswers, runtimeFailure, runtimeState } from "../runtime/catalog.js";
 import { convertInt, convertNothing, convertUInt, type FunctionLink } from "../selection/links.js";
 import { Binding } from "../tree/binding.js";

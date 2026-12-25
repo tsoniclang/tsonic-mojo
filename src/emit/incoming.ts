@@ -1,6 +1,6 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { Slot, SlotId } from "@core/slot";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { Slot, SlotId } from "@core/storage/slot";
 import type { mut, uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
 import { Binding } from "../tree/binding.js";

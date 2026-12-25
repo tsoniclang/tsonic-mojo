@@ -1,10 +1,10 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { Uint32Vector } from "@base/uint32-vector";
-import { ByFlag, Either, type Release, type ReleaseStep } from "@core/release";
-import type { Slot } from "@core/slot";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { Uint32Vector } from "@base/identity/uint32-vector";
+import { ByFlag, Either, type Release, type ReleaseStep } from "@core/bodies/release";
+import type { Slot } from "@core/storage/slot";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
-import type { Releases } from "@program/releases";
+import type { Releases } from "@program/targets/releases";
 import { runtimeTakefrom } from "../runtime/catalog.js";
 import { TruthLiteral } from "../tree/literal.js";
 import { Assign, If, Protect, type Statement } from "../tree/statement.js";

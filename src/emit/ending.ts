@@ -1,10 +1,10 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { Uint32Vector } from "@base/uint32-vector";
-import type { InstanceId } from "@core/key";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { Uint32Vector } from "@base/identity/uint32-vector";
+import type { InstanceId } from "@core/storage/key";
 import { Error, move, type mut, type uint32 } from "@platform/core";
-import { kindArray, kindGuard, kindList, kindMap, kindMutex, kindSequence, kindShared, produces } from "@types/domains";
-import type { TypeId } from "@types/type-rows";
+import { kindArray, kindGuard, kindList, kindMap, kindMutex, kindSequence, kindShared, produces } from "@types/domains/domains";
+import type { TypeId } from "@types/rows/type-rows";
 import { ownStruct } from "../layout/class.js";
 import { insideOf } from "../layout/step.js";
 import { dispatched, onlyArm } from "../layout/union.js";

@@ -1,5 +1,5 @@
-import { IdList } from "@base/id-list";
-import type { ArrayBuild, ArrayFill } from "@core/build";
+import { IdList } from "@base/identity/list";
+import type { ArrayBuild, ArrayFill } from "@core/operations/build";
 import type { mut, uint32 } from "@platform/core";
 import type { Expression } from "../tree/expression.js";
 import { type ExpressionId, invoke0, list, typeValue } from "./expression.js";

@@ -1,7 +1,7 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
 import { Error, type mut } from "@platform/core";
-import type { TypeId } from "@types/type-rows";
+import type { TypeId } from "@types/rows/type-rows";
 import { runtimeAddressof, type RuntimeName, runtimePlaceat, runtimeTakefrom } from "../runtime/catalog.js";
 import type { Binding } from "../tree/binding.js";
 import type { Expression } from "../tree/expression.js";

@@ -1,9 +1,9 @@
-import type { Field } from "@core/layout";
-import type { Run } from "@core/run";
+import type { Field } from "@core/storage/layout";
+import type { Run } from "@core/storage/run";
 import { Error, type uint32 } from "@platform/core";
-import type { Program } from "@program/program";
-import { kindRecord } from "@types/domains";
-import type { TypeId } from "@types/type-rows";
+import type { Program } from "@program/rows/program";
+import { kindRecord } from "@types/domains/domains";
+import type { TypeId } from "@types/rows/type-rows";
 import { foreign } from "./release.js";
 import { tagged } from "./union.js";
 

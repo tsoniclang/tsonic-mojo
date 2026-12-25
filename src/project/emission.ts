@@ -1,10 +1,10 @@
 import { is, move, type owned, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import type { Entry } from "@program/boundary";
-import type { Program } from "@program/program";
-import { Reach } from "@program/reach";
-import { Refusal } from "@program/refusal";
-import { kindTask } from "@types/domains";
+import type { Entry } from "@program/rows/boundary";
+import type { Program } from "@program/rows/program";
+import { Reach } from "@program/targets/reach";
+import { Refusal } from "@program/targets/refusal";
+import { kindTask } from "@types/domains/domains";
 import { placeText } from "../emit/link.js";
 import { emitFrames, emitModule, emitTypes } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";

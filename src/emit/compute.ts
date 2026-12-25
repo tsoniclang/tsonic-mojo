@@ -1,10 +1,10 @@
-import type { Id } from "@base/id";
-import { Arithmetic, Bound, Compare, type Compute, Convert, Find, Not, OpenCompute, Test, Unary } from "@core/compute";
-import type { OperationId } from "@core/operation";
-import type { SlotId } from "@core/slot";
-import { NumericDomain } from "@names/standard";
+import type { Id } from "@base/identity/id";
+import { Arithmetic, Bound, Compare, type Compute, Convert, Find, Not, OpenCompute, Test, Unary } from "@core/operations/compute";
+import type { OperationId } from "@core/operations/operation";
+import type { SlotId } from "@core/storage/slot";
+import { NumericDomain } from "@names/declarations/standard";
 import { Error, is, type mut } from "@platform/core";
-import { compareIdentity, compareText, NumericOperation, PlainSubject, positions } from "@types/operators";
+import { compareIdentity, compareText, NumericOperation, PlainSubject, positions } from "@types/domains/operators";
 import { runtimeCompareplaces, runtimeSameobject, runtimeSameplace } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";

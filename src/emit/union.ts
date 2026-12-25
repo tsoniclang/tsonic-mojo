@@ -1,7 +1,7 @@
-import type { Widen } from "@core/build";
-import type { Test } from "@core/compute";
+import type { Widen } from "@core/operations/build";
+import type { Test } from "@core/operations/compute";
 import { Error, type mut, type uint32 } from "@platform/core";
-import type { TypeId } from "@types/type-rows";
+import type { TypeId } from "@types/rows/type-rows";
 import { loanForm, type LoanForm, loanMaybe, loanUnion, loanValue, loanWide } from "../layout/loan.js";
 import { absence, armTag, onlyArm, tagged } from "../layout/union.js";
 import { runtimeArmloan, runtimeLoanmaybe, runtimeMaybeloan, runtimeMaybewide, runtimeNarrowloan, runtimeWidearm,

@@ -1,6 +1,6 @@
 import { invalidRange, isUint32, type mut, type uint32 } from "@platform/core";
 import type { List } from "@platform/list";
-import type { Program } from "@program/program";
+import type { Program } from "@program/rows/program";
 import { emitProject, type MojoEmission } from "./project/emission.js";
 import { conversionOf, Needs, TypeLink } from "./selection/links.js";
 import { type ExternalSite, externalSites, type ExternalType, externalTypes } from "./selection/native.js";

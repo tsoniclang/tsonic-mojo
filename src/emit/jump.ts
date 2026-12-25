@@ -1,8 +1,8 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { Uint32Vector } from "@base/uint32-vector";
-import type { Block as CoreBlock } from "@core/block";
-import type { LoopId } from "@core/marks";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { Uint32Vector } from "@base/identity/uint32-vector";
+import type { Block as CoreBlock } from "@core/storage/block";
+import type { LoopId } from "@core/storage/marks";
 import { type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import { Binding } from "../tree/binding.js";

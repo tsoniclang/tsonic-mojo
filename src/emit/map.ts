@@ -1,12 +1,12 @@
-import type { Id } from "@base/id";
-import { BuiltInTarget, type Call } from "@core/call";
-import type { Find } from "@core/compute";
-import type { OperationId } from "@core/operation";
+import type { Id } from "@base/identity/id";
+import { BuiltInTarget, type Call } from "@core/operations/call";
+import type { Find } from "@core/operations/compute";
+import type { OperationId } from "@core/operations/operation";
 import { Error, is, type mut } from "@platform/core";
-import { kindMap } from "@types/domains";
+import { kindMap } from "@types/domains/domains";
 import { builtExclude, builtFirst, builtFollowing, builtFound, builtGet, builtHas, builtInclude, builtLook, builtMap, builtPut, builtReplace,
-    builtSet, builtTake } from "@types/operations";
-import type { TypeId } from "@types/type-rows";
+    builtSet, builtTake } from "@types/builtins/operations";
+import type { TypeId } from "@types/rows/type-rows";
 import { loanForm } from "../layout/loan.js";
 import { onlyArm } from "../layout/union.js";
 import { runtimeExcludekey, runtimeFlatoption, runtimeGetcopy, runtimeIncludekey, runtimeLookvalue, runtimeNeedentry, runtimeNothingleft,

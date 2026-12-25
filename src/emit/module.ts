@@ -1,10 +1,10 @@
-import { IdList } from "@base/id-list";
-import { TextConstant } from "@core/constant";
-import type { InstanceId, ModuleConstantId } from "@core/key";
+import { IdList } from "@base/identity/list";
+import { TextConstant } from "@core/storage/constant";
+import type { InstanceId, ModuleConstantId } from "@core/storage/key";
 import { type borrow, is, move, type mut, type owned, type uint32 } from "@platform/core";
-import type { Program } from "@program/program";
+import type { Program } from "@program/rows/program";
 import type { ModuleId } from "@source/project";
-import { kindSequence, kindUnion } from "@types/domains";
+import { kindSequence, kindUnion } from "@types/domains/domains";
 import { homeKept } from "../layout/constant.js";
 import type { Layout } from "../layout/layout.js";
 import { dispatched } from "../layout/union.js";

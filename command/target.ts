@@ -1,9 +1,9 @@
 // The target `mojo`.
-import { Id } from "@base/id";
+import { Id } from "@base/identity/id";
 import type { InputBytes } from "@platform/input";
 import { rowAt, rowCount } from "@platform/list";
-import type { Entry as ProgramEntry } from "@program/boundary";
-import type { Program } from "@program/program";
+import type { Entry as ProgramEntry } from "@program/rows/boundary";
+import type { Program } from "@program/rows/program";
 import { Output } from "@command/output/output";
 import { shown } from "@command/package/sources";
 import { Answer } from "@command/project/answer";

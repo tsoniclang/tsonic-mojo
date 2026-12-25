@@ -1,5 +1,5 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
 import { move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { rowAt, rowCount } from "@platform/list";

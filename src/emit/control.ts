@@ -1,4 +1,4 @@
-import { IdList } from "@base/id-list";
+import { IdList } from "@base/identity/list";
 import { is, type mut, type uint32 } from "@platform/core";
 import type { Block } from "../tree/block.js";
 import { Binary, Choice, Unary } from "../tree/expression.js";

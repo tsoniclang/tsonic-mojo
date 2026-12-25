@@ -2,7 +2,7 @@
 // Not here: the comparison of one declaration (`libraries/native`), whether each function has one link (`src/selection/links`).
 // Design: LLD 07 section 4, LLD 06 sections 7 and 8.
 import { List, rowAt, rowCount } from "@platform/list";
-import type { Program } from "@program/program";
+import type { Program } from "@program/rows/program";
 import { Output } from "@command/output/output";
 import { shown } from "@command/package/sources";
 import { Plan } from "@command/project/plan";

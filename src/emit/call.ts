@@ -1,11 +1,11 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { Uint32Vector } from "@base/uint32-vector";
-import { BuiltInTarget, type Call, OpenTarget, SlotTarget, ValueTarget } from "@core/call";
-import type { InstanceId, InstanceKey } from "@core/key";
-import type { OperationId } from "@core/operation";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { Uint32Vector } from "@base/identity/uint32-vector";
+import { BuiltInTarget, type Call, OpenTarget, SlotTarget, ValueTarget } from "@core/operations/call";
+import type { InstanceId, InstanceKey } from "@core/storage/key";
+import type { OperationId } from "@core/operations/operation";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
-import { builtError, builtRegExp, builtUnknown, familyList, familyMap, familyPlace, familyText } from "@types/operations";
+import { builtError, builtRegExp, builtUnknown, familyList, familyMap, familyPlace, familyText } from "@types/builtins/operations";
 import { runtimeExchangeplace, runtimeFailure, runtimeLendmut } from "../runtime/catalog.js";
 import { type Expression, Reference } from "../tree/expression.js";
 import { runtimeCall, runtimeCall2, whichConstructor } from "./apply.js";

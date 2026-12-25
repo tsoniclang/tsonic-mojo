@@ -19,6 +19,8 @@ For Mojo, native first means:
 | errors | `raises` with a typed error |
 | calls | functions of Mojo with their conventions for reading, changing and owning |
 
+**Build host.** Node 26.13.1 on Linux x64 builds the initial compiler. The [three source revisions](../../README.md#requirements) supply the shared compiler, the JavaScript target and the Node library. The finished native command runs without Node.
+
 **Version.** Mojo 1.3.0 of 2026-12-17. It is pinned, and a newer version replaces it after all tests have passed with it. There is one version at a time and no code for older ones. Only names that the manual or the documentation of the library describes are used. Names that begin with `__`, such as `__mlir_op`, are not used, because Mojo states that they can change.
 
 The language is described in the [specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/README.md) of the shared compiler. "Part 14 of the specification" is its low-level design with this number, and "part 4" alone is a part of this design. Ids such as P9 are rows of the [measurements](measurements.md).
@@ -138,4 +140,4 @@ Only Linux x64 is tested. ARM and macOS were never tried.
 
 ## 6. State
 
-The backend implements the [shared specification](https://github.com/tsoniclang/tsonic/tree/main/spec/current), runs the shared cases and compiles the compiler itself. [Work](../work.md) gives the checks. The [node:](https://github.com/tsoniclang/node-mojo) and [js:](https://github.com/tsoniclang/globals-mojo) libraries each describe their own coverage.
+The backend targets the [shared specification](https://github.com/tsoniclang/tsonic/tree/main/spec/current). The shared cases and the two generations of each compiler must be verified at the revisions of the current build. [Work](../work.md) gives the checks. The [node:](https://github.com/tsoniclang/node-mojo) and [js:](https://github.com/tsoniclang/globals-mojo) libraries each describe their own coverage.

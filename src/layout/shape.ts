@@ -1,10 +1,10 @@
 import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8,
-    type NumericDomain } from "@names/standard";
+    type NumericDomain } from "@names/declarations/standard";
 import { Error } from "@platform/core";
-import type { Program } from "@program/program";
+import type { Program } from "@program/rows/program";
 import { kindAbsence, kindBoolean, kindEntry, kindError, kindIndex, kindMatch, kindNever, kindPosition, kindRegExp, kindString, kindUnknown,
-    kindVoid, numeric } from "@types/domains";
-import type { TypeId } from "@types/type-rows";
+    kindVoid, numeric } from "@types/domains/domains";
+import type { TypeId } from "@types/rows/type-rows";
 import { runtimeFailure, runtimeMatch, type RuntimeName, runtimePosition, runtimeRegExp, runtimeUnknown } from "../runtime/catalog.js";
 import { type Intrinsic, intrinsicBool, intrinsicFloat32, intrinsicFloat64, intrinsicInt16, intrinsicInt32, intrinsicInt64, intrinsicInt8,
     intrinsicNever, intrinsicNoneType, intrinsicString, intrinsicUInt16, intrinsicUInt32, intrinsicUInt64,

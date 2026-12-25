@@ -1,9 +1,9 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { ClosureId, ClosureKey, DeliveryKey } from "@core/key";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { ClosureId, ClosureKey, DeliveryKey } from "@core/storage/key";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { rowAt, rowCount } from "@platform/list";
-import type { TypeId } from "@types/type-rows";
+import type { TypeId } from "@types/rows/type-rows";
 import { plainType } from "../layout/shape.js";
 import { runtimeKnown, runtimeStepblock, runtimeStepobject, runtimeTakeobject } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";

@@ -1,9 +1,9 @@
-import { BuiltInTarget, type Call } from "@core/call";
-import type { OperationId } from "@core/operation";
+import { BuiltInTarget, type Call } from "@core/operations/call";
+import type { OperationId } from "@core/operations/operation";
 import { Error, is, type mut } from "@platform/core";
-import { kindAbsence, kindBoolean, kindString, numeric } from "@types/domains";
-import { builtAsNumber, builtAsText, builtAsTruth, type BuiltIn, builtIsAbsent, builtUnknown } from "@types/operations";
-import type { TypeId } from "@types/type-rows";
+import { kindAbsence, kindBoolean, kindString, numeric } from "@types/domains/domains";
+import { builtAsNumber, builtAsText, builtAsTruth, type BuiltIn, builtIsAbsent, builtUnknown } from "@types/builtins/operations";
+import type { TypeId } from "@types/rows/type-rows";
 import { runtimeAbsentvalue, runtimeHandlevalue, type RuntimeName, runtimeNumbervalue, runtimeTextvalue, runtimeTruthvalue, runtimeUnknownabsent,
     runtimeUnknownnumber, runtimeUnknowntext, runtimeUnknowntruth } from "../runtime/catalog.js";
 import { applied, runtimeCall } from "./apply.js";

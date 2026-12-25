@@ -1,11 +1,11 @@
-import { Id } from "@base/id";
-import type { Constant } from "@core/constant";
-import type { Field } from "@core/layout";
-import { ArmStep, ElementStep, EntryStep, FieldStep, type PlaceId, SharedStep, type Step, TargetStep } from "@core/place";
-import type { Slot, SlotId } from "@core/slot";
+import { Id } from "@base/identity/id";
+import type { Constant } from "@core/storage/constant";
+import type { Field } from "@core/storage/layout";
+import { ArmStep, ElementStep, EntryStep, FieldStep, type PlaceId, SharedStep, type Step, TargetStep } from "@core/storage/place";
+import type { Slot, SlotId } from "@core/storage/slot";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import { kindArray, kindGuard, kindShared } from "@types/domains";
-import { ownedPassing, type PassingMode, readPassing, type TypeId } from "@types/type-rows";
+import { kindArray, kindGuard, kindShared } from "@types/domains/domains";
+import { ownedPassing, type PassingMode, readPassing, type TypeId } from "@types/rows/type-rows";
 import { fieldAt } from "../layout/class.js";
 import { homeKept, homeStatic } from "../layout/constant.js";
 import { type LoanForm, loanForm, loanMaybe, loanPointer, loanUnion, loanValue, loanView, loanWide } from "../layout/loan.js";

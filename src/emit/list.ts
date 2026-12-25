@@ -1,12 +1,12 @@
-import { IdList } from "@base/id-list";
-import { BuiltInTarget, type Call } from "@core/call";
-import type { Bound } from "@core/compute";
-import type { OperationId } from "@core/operation";
+import { IdList } from "@base/identity/list";
+import { BuiltInTarget, type Call } from "@core/operations/call";
+import type { Bound } from "@core/operations/compute";
+import type { OperationId } from "@core/operations/operation";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import { kindArray, kindList, kindMap, kindSet, kindSlice } from "@types/domains";
+import { kindArray, kindList, kindMap, kindSet, kindSlice } from "@types/domains/domains";
 import { builtAdd, builtAppend, builtAppendOwned, builtClear, builtCount, builtExchange, type BuiltIn, builtInsert, builtPart,
-    builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
-import type { TypeId } from "@types/type-rows";
+    builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/builtins/operations";
+import type { TypeId } from "@types/rows/type-rows";
 import { onlyArm } from "../layout/union.js";
 import { runtimeAppendarray, runtimeAppendcopied, runtimeAppendlist, runtimeCheckindex, runtimeClearentries, runtimeClearmap,
     runtimeClearplanned, runtimeExchangeat, runtimeExchangeplace, type RuntimeName, runtimePartfrom, runtimePartof, runtimePoplast,

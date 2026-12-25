@@ -1,7 +1,7 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
 import { Error, type mut, type uint32 } from "@platform/core";
-import { ownedPassing, readPassing, type TypeId } from "@types/type-rows";
+import { ownedPassing, readPassing, type TypeId } from "@types/rows/type-rows";
 import { loanForm, loanWide } from "../layout/loan.js";
 import { plainType } from "../layout/shape.js";
 import { absence, armTag, scalarUnion } from "../layout/union.js";

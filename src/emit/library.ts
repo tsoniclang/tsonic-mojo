@@ -1,8 +1,8 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { Call } from "@core/call";
-import type { ExternalKey } from "@core/key";
-import type { OperationId } from "@core/operation";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { Call } from "@core/operations/call";
+import type { ExternalKey } from "@core/storage/key";
+import type { OperationId } from "@core/operations/operation";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Expression } from "../tree/expression.js";
 import { Evaluate } from "../tree/statement.js";

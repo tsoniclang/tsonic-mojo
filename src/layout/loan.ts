@@ -1,10 +1,10 @@
-import type { Graph } from "@base/graph";
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
+import type { Graph } from "@base/order/graph";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { ImplicitlyCopyable, uint32 } from "@platform/core";
-import type { Program } from "@program/program";
-import { type Kind, kindAtomic, kindMutex, kindSlice, kindUnion } from "@types/domains";
-import type { TypeId, TypeRow } from "@types/type-rows";
+import type { Program } from "@program/rows/program";
+import { type Kind, kindAtomic, kindMutex, kindSlice, kindUnion } from "@types/domains/domains";
+import type { TypeId, TypeRow } from "@types/rows/type-rows";
 import { foreign } from "./release.js";
 import { absence, dispatched, onlyArm, scalar, scalarUnion } from "./union.js";
 

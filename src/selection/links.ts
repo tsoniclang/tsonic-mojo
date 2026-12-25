@@ -1,15 +1,15 @@
-import { Id } from "@base/id";
-import type { IdList } from "@base/id-list";
-import { TextIndex } from "@base/text-index";
-import { Uint32Vector, zeros } from "@base/uint32-vector";
-import type { ExternalId, ExternalKey } from "@core/key";
-import type { ClassLayout } from "@core/layout";
-import type { Origin } from "@core/origin";
+import { Id } from "@base/identity/id";
+import type { IdList } from "@base/identity/list";
+import { TextIndex } from "@base/text/text-index";
+import { Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { ExternalId, ExternalKey } from "@core/storage/key";
+import type { ClassLayout } from "@core/storage/layout";
+import type { Origin } from "@core/storage/origin";
 import { Error, type ImplicitlyCopyable, move, type mut, type owned, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, replaceRow, rowAt, rowCount } from "@platform/list";
-import type { Program } from "@program/program";
-import { Refusal, siteOf } from "@program/refusal";
-import { Supply } from "@program/supply";
+import type { Program } from "@program/rows/program";
+import { Refusal, siteOf } from "@program/targets/refusal";
+import { Supply } from "@program/targets/supply";
 import { concat } from "../platform/format.js";
 
 // What a value becomes for a library. The types of both sides differ only for these.

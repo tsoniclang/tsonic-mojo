@@ -1,5 +1,5 @@
-import type { Id } from "@base/id";
-import { Uint32Vector } from "@base/uint32-vector";
+import type { Id } from "@base/identity/id";
+import { Uint32Vector } from "@base/identity/uint32-vector";
 import type { mut, uint32 } from "@platform/core";
 import { Binding } from "../tree/binding.js";
 import { intrinsicUInt32 } from "../tree/intrinsic.js";

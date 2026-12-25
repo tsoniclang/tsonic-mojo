@@ -1,4 +1,4 @@
-import type { Id } from "@base/id";
+import type { Id } from "@base/identity/id";
 import type { ImplicitlyCopyable, uint32 } from "@platform/core";
 import type { Binding } from "./binding.js";
 import type { Intrinsic, NumberName } from "./intrinsic.js";

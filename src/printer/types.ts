@@ -1,4 +1,4 @@
-import { Id } from "@base/id";
+import { Id } from "@base/identity/id";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import { decimal } from "../platform/format.js";
 import type { Binding } from "../tree/binding.js";

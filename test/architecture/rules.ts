@@ -1,7 +1,7 @@
 import type { Rules } from "../../node_modules/@tsonic/host/test/architecture/rules.ts";
 
 // What the rows of a `Program` refer to.
-const program = ["@program/", "@core/", "@types/", "@names/standard", "@source/project", "@source/external", "@syntax/operators"];
+const program = ["@program/", "@core/", "@types/", "@names/declarations/standard", "@source/project", "@source/external", "@syntax/tokens/operators"];
 const general = ["@base/", "@platform/", "platform/format.ts"];
 
 // The rules of docs/design/lld/01-output.md, sections 1 and 2.

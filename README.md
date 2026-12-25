@@ -7,24 +7,18 @@ The [high-level design](docs/design/HLD.md) says what the backend is, and its [s
 ## Requirements
 
 - Mojo 1.3.0. The path of the program `mojo` is taken from `PATH`, or from the variable `TSONIC_MOJO`.
-- Node 22.18 or newer, for building and testing this repository. The finished command does not need it.
-- These repositories beside this one. The command uses the shared compiler’s `Answer.refuse`. Use these revisions together.
-
-| Repository | Commit | For |
-| --- | --- | --- |
-| [tsonic](https://github.com/tsoniclang/tsonic) | `5d8e64ac3` | the shared compiler and the shared cases |
-| [tsonic-js](https://github.com/tsoniclang/tsonic-js) | `cd7ec64` | the tests build the command with it, so that it runs on Node |
-| [node-js](https://github.com/tsoniclang/node-js) | `4854ce0` | `node:` for that command |
+- Node 26.13.1, for building and testing this repository. The finished command does not need it.
+- These repositories beside this one. Use the three revisions in the commands below together.
 
 ## Build and test
 
 In an empty folder:
 
-    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout 5d8e64ac3
-    git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout cd7ec64
-    git clone https://github.com/tsoniclang/node-js && git -C node-js checkout 4854ce0
+    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout b4bf04db691062070e24ea19504280909eed6ddd
+    git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout e0d43df62ae74492fe3ec879a0cdb5cbe18e268d
+    git clone https://github.com/tsoniclang/node-js && git -C node-js checkout 32cd32e48d6edaa8f99238ca4bf50990e290c518
     git clone https://github.com/tsoniclang/tsonic-mojo
-    for name in tsonic tsonic-js node-js; do (cd $name && npm ci && npm run build --if-present); done
+    for name in tsonic tsonic-js node-js; do (cd $name && npm ci --ignore-scripts && npm run build --if-present); done
     cd tsonic-mojo
-    npm ci
+    npm ci --ignore-scripts
     npm test

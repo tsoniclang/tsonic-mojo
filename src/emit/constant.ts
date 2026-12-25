@@ -1,14 +1,14 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
 import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, FilledConstant, PatternConstant, ScalarConstant,
-    TextConstant } from "@core/constant";
-import type { Run } from "@core/run";
-import { domainFloat32, NumericDomain } from "@names/standard";
+    TextConstant } from "@core/storage/constant";
+import type { Run } from "@core/storage/run";
+import { domainFloat32, NumericDomain } from "@names/declarations/standard";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
-import type { Program } from "@program/program";
-import { floating, kindArray, kindBoolean, kindList, kindString, kindUnion } from "@types/domains";
-import type { TypeId } from "@types/type-rows";
-import type { Scalar } from "@types/value";
+import type { Program } from "@program/rows/program";
+import { floating, kindArray, kindBoolean, kindList, kindString, kindUnion } from "@types/domains/domains";
+import type { TypeId } from "@types/rows/type-rows";
+import type { Scalar } from "@types/domains/value";
 import { fieldAt } from "../layout/class.js";
 import { homeKept, homeStatic } from "../layout/constant.js";
 import { loanForm } from "../layout/loan.js";

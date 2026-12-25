@@ -11,7 +11,7 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 | `emit/transfer` | `Move`, `Copy`, `Borrow`, `Write` | |
 | `emit/place` | a place as an expression: field, element, arm, referent, payload | |
 | `emit/moved` | whether Mojo follows a place, and moves out of it | |
-| `@program/releases`, `@program/exits` of the shared compiler | the lists of releases of a body without those that do nothing; the exits of each operation, and which releases can fail | what this target adds: the types of `layout/release`, and the places of `emit/space` |
+| `@program/targets/releases`, `@program/targets/exits` of the shared compiler | the lists of releases of a body without those that do nothing; the exits of each operation, and which releases can fail | what this target adds: the types of `layout/release`, and the places of `emit/space` |
 | `emit/plan` | builds both for a body, with everything else that is known about it before it is written | |
 | `emit/space`, `emit/home` | which slots are in a `Space`, a `Keep` or a field of the frame | |
 | `emit/variable` | the block in which each variable is declared: the innermost one with every use. A release that runs behind a finalizer is a use there, outside of the `try`. | |

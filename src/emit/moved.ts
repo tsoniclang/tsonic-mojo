@@ -1,6 +1,6 @@
 import { is, type mut } from "@platform/core";
-import type { Program } from "@program/program";
-import type { TypeId } from "@types/type-rows";
+import type { Program } from "@program/rows/program";
+import type { TypeId } from "@types/rows/type-rows";
 import { plainType } from "../layout/shape.js";
 import { dispatched } from "../layout/union.js";
 import { runtimeTakefrom } from "../runtime/catalog.js";

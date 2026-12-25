@@ -1,11 +1,11 @@
-import { Id } from "@base/id";
-import type { IdList } from "@base/id-list";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { Body } from "@core/body";
-import type { OperationId, OperationRow } from "@core/operation";
+import { Id } from "@base/identity/id";
+import type { IdList } from "@base/identity/list";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { Body } from "@core/bodies/body";
+import type { OperationId, OperationRow } from "@core/operations/operation";
 import type { mut, uint32 } from "@platform/core";
-import { written } from "@program/order";
-import { type Outline, Spot } from "@program/outline";
+import { written } from "@program/rows/order";
+import { type Outline, Spot } from "@program/rows/outline";
 
 // The blocks of the output: the blocks of core, but the body of a scope belongs to the block around it. The position of an
 // operation in a block is its place in the order in which the whole body is written.

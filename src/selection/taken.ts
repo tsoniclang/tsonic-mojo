@@ -1,5 +1,5 @@
-import { PairIndex } from "@base/pair-index";
-import { TextIndex } from "@base/text-index";
+import { PairIndex } from "@base/identity/pair-index";
+import { TextIndex } from "@base/text/text-index";
 import { Error, type mut, type uint32 } from "@platform/core";
 import { concat, decimal } from "../platform/format.js";
 

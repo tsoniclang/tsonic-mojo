@@ -1,5 +1,5 @@
 import type { mut } from "@platform/core";
-import type { TypeId } from "@types/type-rows";
+import type { TypeId } from "@types/rows/type-rows";
 import { absence, armTag, onlyArm, tagged } from "../layout/union.js";
 import { runtimeArmof, runtimeMaybearm, runtimeNoarm, runtimeOptionalof } from "../runtime/catalog.js";
 import { Choice } from "../tree/expression.js";

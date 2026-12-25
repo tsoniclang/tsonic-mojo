@@ -1,8 +1,8 @@
-import { Id } from "@base/id";
-import type { Constant } from "@core/constant";
-import { Advance, Await, type Start, Yield } from "@core/control";
+import { Id } from "@base/identity/id";
+import type { Constant } from "@core/storage/constant";
+import { Advance, Await, type Start, Yield } from "@core/operations/control";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import type { TypeId } from "@types/type-rows";
+import type { TypeId } from "@types/rows/type-rows";
 import { runtimeAddress, runtimeArrived, runtimeAsks, runtimeClosed, type RuntimeName, runtimeReceived, runtimeStepends, runtimeStepitem,
     runtimeStepwaits, runtimeTakeitem, runtimeWaits } from "../runtime/catalog.js";
 import { intrinsicOptional } from "../tree/intrinsic.js";

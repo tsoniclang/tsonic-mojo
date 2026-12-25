@@ -278,6 +278,7 @@ The folders have one order: tree, runtime, printer, layout, selection, emit, pro
 | `libraries` | `base`, `platform` |
 | `command` | the shared command, `src/index.ts`, `libraries` |
 
+- Imports from the shared compiler use the paths of the owning modules. Ids and lists of ids come from `base/identity`, graphs from `base/order`, text indexes from `base/text`. The program exposes its rows through `program/rows`, its decisions for targets through `program/targets` and its loans through `program/loans`. Operators and standard names come from `syntax/tokens/operators` and `names/declarations/standard`.
 - `tree` and `printer` do not know Tsonic.
 - `libraries` imports nothing from `src`, and `src` nothing from it. `command` is the only place that knows both.
 - No file of `src` contains the name of a library or compares a name of the program with a text.

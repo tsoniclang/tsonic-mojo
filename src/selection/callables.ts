@@ -1,18 +1,18 @@
-import { Id } from "@base/id";
-import type { IdList } from "@base/id-list";
-import { Uint32Vector, zeros } from "@base/uint32-vector";
-import type { BodyRows } from "@core/body";
-import { ClosureBuild, InterfaceBuild } from "@core/build";
-import { CallableConstant, type Constant, type ConstantId } from "@core/constant";
-import type { ClosureId, DeliveryId, ExternalId, ExternalKey, InstanceId, InstanceKey } from "@core/key";
-import type { OperationRow } from "@core/operation";
-import type { Verified } from "@core/verified";
+import { Id } from "@base/identity/id";
+import type { IdList } from "@base/identity/list";
+import { Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { BodyRows } from "@core/bodies/body";
+import { ClosureBuild, InterfaceBuild } from "@core/operations/build";
+import { CallableConstant, type Constant, type ConstantId } from "@core/storage/constant";
+import type { ClosureId, DeliveryId, ExternalId, ExternalKey, InstanceId, InstanceKey } from "@core/storage/key";
+import type { OperationRow } from "@core/operations/operation";
+import type { Verified } from "@core/bodies/verified";
 import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import type { BodyList } from "@program/body-list";
-import type { Program } from "@program/program";
-import type { Reach } from "@program/reach";
-import type { TypeId } from "@types/type-rows";
+import type { BodyList } from "@program/rows/body-list";
+import type { Program } from "@program/rows/program";
+import type { Reach } from "@program/targets/reach";
+import type { TypeId } from "@types/rows/type-rows";
 
 
 // A function that a function value can be, or a class behind an interface.

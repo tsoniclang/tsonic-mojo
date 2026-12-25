@@ -1,11 +1,11 @@
-import { Id } from "@base/id";
-import type { Instance } from "@core/function";
-import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
+import { Id } from "@base/identity/id";
+import type { Instance } from "@core/bodies/function";
+import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/storage/key";
 import { type borrow, Error, move, type owned, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
-import type { ModuleConstant } from "@program/boundary";
-import type { Program } from "@program/program";
-import type { Reach } from "@program/reach";
+import type { ModuleConstant } from "@program/rows/boundary";
+import type { Program } from "@program/rows/program";
+import type { Reach } from "@program/targets/reach";
 import type { Layout } from "../layout/layout.js";
 import { concat } from "../platform/format.js";
 import { Callables } from "./callables.js";

@@ -1,11 +1,11 @@
-import { Id } from "@base/id";
-import type { Closure } from "@core/function";
-import type { ClosureId, ClosureKey } from "@core/key";
+import { Id } from "@base/identity/id";
+import type { Closure } from "@core/bodies/function";
+import type { ClosureId, ClosureKey } from "@core/storage/key";
 import { type borrow, Error, type ImplicitlyCopyable, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, exchangeRow, type List, rowAt, rowCount } from "@platform/list";
-import type { BodyList } from "@program/body-list";
-import type { Program } from "@program/program";
-import type { Reach } from "@program/reach";
+import type { BodyList } from "@program/rows/body-list";
+import type { Program } from "@program/rows/program";
+import type { Reach } from "@program/targets/reach";
 import type { ModuleId } from "@source/project";
 import { concat } from "../platform/format.js";
 import type { TakenNames } from "./taken.js";

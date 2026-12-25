@@ -1,11 +1,11 @@
 // The operations of `Shared`, `Weak`, `Atomic` and `Mutex`, and the text of an error.
-import { BuiltInTarget, type Call } from "@core/call";
-import type { OperationId } from "@core/operation";
+import { BuiltInTarget, type Call } from "@core/operations/call";
+import type { OperationId } from "@core/operations/operation";
 import { Error, is, type mut } from "@platform/core";
-import { kindBoolean } from "@types/domains";
+import { kindBoolean } from "@types/domains/domains";
 import { builtAtomic, builtErrorText, type BuiltIn, builtLoad, builtLock, builtMutex, builtShared, builtStore, builtUpgrade,
-    builtWeaken } from "@types/operations";
-import type { TypeId } from "@types/type-rows";
+    builtWeaken } from "@types/builtins/operations";
+import type { TypeId } from "@types/rows/type-rows";
 import { runtimeLendstate, runtimeLockmutex, type RuntimeName, runtimeUpgradeweak, runtimeWeakof } from "../runtime/catalog.js";
 import { intrinsicUInt8 } from "../tree/intrinsic.js";
 import { operatorNotEqual } from "../tree/operator.js";

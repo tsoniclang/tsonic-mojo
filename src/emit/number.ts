@@ -1,14 +1,14 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { Convert } from "@core/compute";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { Convert } from "@core/operations/compute";
 import { domainFloat32, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8,
-    type NumericDomain } from "@names/standard";
+    type NumericDomain } from "@names/declarations/standard";
 import { Error, is, type mut } from "@platform/core";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opDivide, opMultiply, opNegate, opPositive, opPower, opRemainder,
-    opShiftLeft, opShiftRight, opShiftRightUnsigned, opSubtract, shift } from "@syntax/operators";
-import { floating } from "@types/domains";
+    opShiftLeft, opShiftRight, opShiftRightUnsigned, opSubtract, shift } from "@syntax/tokens/operators";
+import { floating } from "@types/domains/domains";
 import { modeChecked, NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess,
-    relationLessEqual } from "@types/operators";
+    relationLessEqual } from "@types/domains/operators";
 import { numberType } from "../layout/shape.js";
 import { runtimeDivide, runtimeDivideChecked, runtimeLeft, runtimeLeftChecked, runtimeMinus, runtimeModulo, type RuntimeName, runtimeNarrow,
     runtimeNegative, runtimePlus, runtimePower, runtimePowerchecked, runtimeQuotient, runtimeRemainder, runtimeRemainder32, runtimeRemainder64,

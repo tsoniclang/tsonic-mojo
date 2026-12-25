@@ -1,11 +1,11 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { ArmStep } from "@core/place";
-import type { Slot } from "@core/slot";
-import { Borrow, Copy, Move, type Transfer, Write } from "@core/transfer";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { ArmStep } from "@core/storage/place";
+import type { Slot } from "@core/storage/slot";
+import { Borrow, Copy, Move, type Transfer, Write } from "@core/operations/transfer";
 import { is, type mut, type uint32 } from "@platform/core";
-import { kindPosition, kindString } from "@types/domains";
-import { ownedPassing, type TypeId } from "@types/type-rows";
+import { kindPosition, kindString } from "@types/domains/domains";
+import { ownedPassing, type TypeId } from "@types/rows/type-rows";
 import { loanForm, loanMaybe, loanUnion, loanWide } from "../layout/loan.js";
 import { plainType } from "../layout/shape.js";
 import { onlyArm, tagged } from "../layout/union.js";

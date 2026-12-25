@@ -1,5 +1,5 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import { newLoopName } from "../emit/frames.js";
 import { printModule } from "../printer/module.js";

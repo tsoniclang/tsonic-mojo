@@ -1,7 +1,7 @@
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { OperationId } from "@core/operation";
-import type { Slot, SlotId } from "@core/slot";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { OperationId } from "@core/operations/operation";
+import type { Slot, SlotId } from "@core/storage/slot";
 import { type borrow, Error, type mut, type uint32 } from "@platform/core";
 import { Binding } from "../tree/binding.js";
 import { Evaluate, Variable } from "../tree/statement.js";
