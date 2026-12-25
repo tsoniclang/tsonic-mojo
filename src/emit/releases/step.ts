@@ -19,7 +19,7 @@ import { Parameter, Routine } from "../../tree/routine.js";
 import { Handler, If, Protect, type Statement, Variable, While } from "../../tree/statement.js";
 import { conventionChange, conventionOwn, Outcome } from "../../tree/type.js";
 import { applied, runtimeCall } from "../adapters/apply.js";
-import { containerRelease, hooked, stepRelease } from "./ending.js";
+import { containerRelease, hooked, releaseProducer, stepRelease } from "./ending.js";
 import { binary, integer, invoke1, invoke2, member, method0, method1, reference, take, typeValue } from "../frame/expression.js";
 import { hidden } from "../adapters/hidden.js";
 import type { Link } from "../frame/link.js";
@@ -158,8 +158,7 @@ function produced(step: mut<Step>): IdList<Statement> {
     let result = new IdList<Statement>();
     const place = step.place();
     const value = runtimeCall(step.link, runtimeTakefrom, place);
-    const loop = step.loop;
-    const end = loop === null ? method0(step.link.tree, value, "release") : method1(step.link.tree, value, "release", loop);
+    const end = releaseProducer(step.link, value, step.loop);
     step.call(result, end);
     return move(result);
 }

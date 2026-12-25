@@ -7,7 +7,7 @@ import { kindArray, kindGuard, kindList, kindMap, kindMutex, kindSequence, kindS
 import type { TypeId } from "@types/rows/type-rows";
 import { ownStruct } from "../../layout/class.js";
 import { insideOf } from "../../layout/step.js";
-import { dispatched, onlyArm } from "../../layout/union.js";
+import { dispatched } from "../../layout/union.js";
 import { concat, decimal } from "../../platform/format.js";
 import { runtimeEndvalue, runtimeFailure, type RuntimeName, runtimePlanned, runtimeReleasearray, runtimeReleaselist, runtimeReleasemap, runtimeReleasemaybe,
     runtimeReleaseshared, runtimeValueas } from "../../runtime/catalog.js";
@@ -35,13 +35,14 @@ export function planned(link: Link, type: TypeId): boolean {
     return ownStruct(link.program, type) || dispatched(kind) || kind.same(kindGuard);
 }
 
-function container(link: Link, type: TypeId): RuntimeName | null {
+// Both callers have the element from insideOf. The fifth form is the optional.
+function container(link: Link, type: TypeId): RuntimeName {
     const kind = link.program.types.kind(type);
     if (kind.same(kindList)) return runtimeReleaselist;
     if (kind.same(kindArray)) return runtimeReleasearray;
     if (kind.same(kindMap)) return runtimeReleasemap;
     if (kind.same(kindShared)) return runtimeReleaseshared;
-    return onlyArm(link.program, type) === null ? null : runtimeReleasemaybe;
+    return runtimeReleasemaybe;
 }
 
 // The call that ends a value with a planned release. `value` is moved into it.
@@ -58,10 +59,7 @@ export function released(link: mut<Link>, type: TypeId, value: ExpressionId, loo
     if (ownStruct(link.program, type) || dispatched(kind) || kind.same(kindGuard)) {
         return loop !== null && looped ? method1(link.tree, value, "release", loop) : method0(link.tree, value, "release");
     }
-    if (produces(kind)) {
-        if (loop === null) throw new Error("Expected a body that has the loop");
-        return method1(link.tree, value, "release", loop);
-    }
+    if (produces(kind)) return releaseProducer(link, value, loop);
     if (kind.same(kindMutex)) {
         const inside = link.program.types.argument(type, 0);
         const held = method0(link.tree, value, "take");
@@ -72,10 +70,16 @@ export function released(link: mut<Link>, type: TypeId, value: ExpressionId, loo
     return containerRelease(link, type, inside, value);
 }
 
+// A task or a sequence, whether released directly or as a step.
+export function releaseProducer(link: mut<Link>, value: ExpressionId, loop: ExpressionId | null): ExpressionId {
+    if (loop === null) throw new Error("Expected a body that has the loop");
+    return method1(link.tree, value, "release", loop);
+}
+
 // The call of the runtime that releases the values in a container, for values with a function `release`.
 export function containerRelease(link: mut<Link>, type: TypeId, inside: TypeId, value: ExpressionId): ExpressionId {
+    if (!planned(link, inside)) throw new Error("Expected a container of values with a release");
     const name = container(link, type);
-    if (name === null || !planned(link, inside)) throw new Error("Expected a container of values with a release");
     return runtimeCall(link, name, value);
 }
 

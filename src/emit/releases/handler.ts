@@ -2,7 +2,7 @@ import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { PairIndex } from "@base/identity/pair-index";
 import { Uint32Vector } from "@base/identity/uint32-vector";
-import { is, move, type mut, type uint32 } from "@platform/core";
+import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { Binding } from "../../tree/binding.js";
 import { Assign, Handler, Protect, type Statement, Variable } from "../../tree/statement.js";
 import { reference } from "../frame/expression.js";
@@ -24,9 +24,8 @@ export class Signatures {
         this.rests.append(0);
     }
 
-    // A list before the ones of the outer scopes.
+    // A nonempty list before the ones of the outer scopes.
     before(this: mut<Signatures>, list: uint32, rest: uint32): uint32 {
-        if (list === 0) return rest;
         const next = this.lists.count();
         const same = this.known.insert(list, rest, next);
         if (same !== null) return same;
@@ -75,7 +74,7 @@ export class Attempts {
         this.signature = 0;
         this.mark = 0;
         this.open = false;
-        if (inside.count() === 0) return;
+        if (inside.count() === 0) throw new Error("Expected a statement in a protected group");
         const body = hoisted(frame, inside);
         guard(frame, body, releases);
     }

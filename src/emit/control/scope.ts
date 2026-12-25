@@ -250,21 +250,16 @@ export class Scopes {
     // Before an operation that is no block. One that cannot fail stands wherever it is.
     before(this: mut<Scopes>, frame: mut<Frame>, operation: OperationId): void {
         this.flags.before(frame, operation);
-        const shortens = this.plan.exits.shortensThrows(operation);
-        if (!this.source.fails(operation) && !shortens) return;
-        const way = shortens ? wayReleased : wayFailed;
+        const releases = this.plan.exits.shortensThrows(operation) || this.plan.exits.replacedThrows(operation);
+        if (!this.source.fails(operation) && !releases) return;
+        const way = releases ? wayReleased : wayFailed;
         const signature = this.signature(operation, way, null);
         const mark = this.mark(operation, way);
         this.inside(frame, signature, mark);
     }
 
     // The release of the previous value of a `Write`, which comes before the store.
-    previous(this: mut<Scopes>, frame: mut<Frame>, operation: OperationId): IdList<Statement> {
-        if (this.plan.exits.replacedThrows(operation)) {
-            const signature = this.signature(operation, wayReleased, null);
-            const mark = this.mark(operation, wayReleased);
-            this.inside(frame, signature, mark);
-        }
+    previous(frame: mut<Frame>, operation: OperationId): IdList<Statement> {
         const list = this.plan.releases.of(this.source.code.facts.operations.at(operation).previous);
         const steps = releaseList(frame, this.source, new Lists(this.plan.releases, this.flags), list);
         return steps.finish(frame.link);
