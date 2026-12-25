@@ -1,8 +1,9 @@
 // The command as `tsonic-js` builds it: small packages are checked and built, and the line that it prints builds the program.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { runClient } from "./support/client.mjs";
 import { builtBy, folder, placed, run } from "./support/command.mjs";
 
 const greeter = { name: "greeter", version: "0.3.0", depends: ["acme >=1"], tsonic: "test/command/greeter" };
@@ -123,4 +124,24 @@ test("the version check also supplies the version of std", () => {
     const { code, errors } = run(at, "check");
     assert.equal(code, 0, errors);
     assert.equal(readFileSync(join(at, "queries"), "utf8"), "--version\ndoc\n");
+});
+
+test("an installed client inside the provider distinguishes an exit from a failed build", async () => {
+    const provider = join(folder, "provider"), at = join(provider, ".temp/client");
+    cpSync(other.tsonic, provider, { recursive: true });
+    writeFileSync(join(provider, "package.json"), JSON.stringify({ name: "@tsonic/other", version: other.version }));
+    mkdirSync(join(at, "src"), { recursive: true });
+    writeFileSync(join(at, "src/main.ts"), 'import { framed } from "other";\nexport function main(): void { throw new Error(framed("client error")); }\n');
+    const result = await runClient(at, provider);
+    assert.equal(result.ok, true, result.errors);
+    assert.equal(result.code, 1);
+    assert.equal(result.output, "");
+    assert.match(result.errors, /client error/);
+    const wrong = join(provider, ".temp/wrong");
+    mkdirSync(join(wrong, "src"), { recursive: true });
+    writeFileSync(join(wrong, "src/main.ts"), "export function main(): void { missing(); }\n");
+    const refused = await runClient(wrong, provider);
+    assert.equal(refused.ok, false);
+    assert.equal(refused.code, "build");
+    assert.match(refused.errors, /missing/);
 });

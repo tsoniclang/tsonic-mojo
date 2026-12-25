@@ -3,14 +3,14 @@ import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { commandPackage } from "../../scripts/command-package.mjs";
-import { limited, scratch } from "./build.mjs";
+import { limited, limitedAsync, scratch } from "./build.mjs";
 import { environment } from "./environment.mjs";
 
 const compiler = fileURLToPath(new URL("dist/start.mjs", new URL("..", import.meta.resolve("@tsonic/javascript"))));
 export const folder = scratch("command");
 const own = join(folder, "package"), start = join(own, "out/js/start.mjs");
 await commandPackage("js", own);
-const made = limited(process.execPath, [compiler, "build"], { cwd: own });
+const made = await limitedAsync(process.execPath, [compiler, "build"], own);
 if (made.code !== 0) throw new Error(made.errors.slice(0, 4000));
 
 // The words that start the command.
@@ -32,12 +32,19 @@ function writeChanged(path, change) {
     writeFileSync(path, text);
 }
 
+// The printed invocation in the environment of the client.
+export function buildLine(at, out, options = []) {
+    const words = out.split("\n").find(text => text.startsWith("mojo build "));
+    if (!words) throw new Error("No Mojo build line in " + out);
+    const root = join(at, ".pixi/envs/default");
+    return [join(root, "bin/mojo"), ["build", "-I", join(root, "lib/mojo"), ...options, ...words.split(" ").slice(2)]];
+}
+
 // Builds the package and then its program with the line that the command prints. `options` are more options of `mojo build`.
 export function builtBy(at, options = []) {
     const { code, out, errors } = run(at, "build");
     if (code !== 0) throw new Error(errors);
-    const words = out.split("\n").find(text => text.startsWith("mojo build ")).split(" ").slice(1);
-    const built = limited(join(at, ".pixi/envs/default/bin/mojo"), [words[0], "-I", join(at, ".pixi/envs/default/lib/mojo"), ...options, ...words.slice(1)], { cwd: at });
+    const built = limited(...buildLine(at, out, options), { cwd: at });
     if (built.code !== 0) throw new Error(built.errors);
     return limited(join(at, "app"), []);
 }

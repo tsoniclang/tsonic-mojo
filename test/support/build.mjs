@@ -1,24 +1,38 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Mojo from the environment of pixi or from `TSONIC_MOJO`.
 const mojo = process.env.TSONIC_MOJO ?? "mojo";
 const cores = 6, seconds = 600;
 const limits = ["--user", "--scope", "-q", "-p", "MemoryMax=8G", "-p", "MemorySwapMax=0", "-p", "TasksMax=400",
-    "taskset", "-c", "0-" + (cores - 1), "timeout", String(seconds)];
+    "-p", "RuntimeMaxSec=" + seconds, "taskset", "-c", "0-" + (cores - 1)];
 
 // The options of a build for a user. `programs.test.mjs` compares them with those of an output.
 export const production = ["--fp-mode", "contract=off", "-D", "TSONIC_BUILD"];
 
 // A new folder for the files of a test.
 export function scratch(name) {
-    mkdirSync(resolve(".temp"), { recursive: true });
-    return mkdtempSync(resolve(".temp", name + "-"));
+    const root = fileURLToPath(new URL("../../.temp", import.meta.url));
+    mkdirSync(root, { recursive: true });
+    return mkdtempSync(join(root, name + "-"));
+}
+
+const capture = { encoding: "utf8", maxBuffer: 1 << 28 };
+
+// Keep the event loop free for a server which the program under test calls.
+export function limitedAsync(command, args, cwd) {
+    return new Promise((resolve, reject) => {
+        execFile("systemd-run", [...limits, command, ...args], { ...capture, cwd }, (error, out, errors) => {
+            if (error && (typeof error.code !== "number" || error.signal || error.killed)) return reject(error);
+            resolve({ code: error?.code ?? 0, out, errors });
+        });
+    });
 }
 
 export function limited(command, args, options = {}) {
-    const child = spawnSync("systemd-run", [...limits, command, ...args], { encoding: "utf8", maxBuffer: 1 << 28, ...options });
+    const child = spawnSync("systemd-run", [...limits, command, ...args], { ...capture, ...options });
     if (child.error) throw child.error;
     return { code: child.status, out: child.stdout, errors: child.stderr };
 }

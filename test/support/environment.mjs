@@ -22,7 +22,10 @@ export function environment(folder, packages = []) {
     for (const { name, version, depends = [], mojo, tsonic } of packages) {
         writeFileSync(join(root, "conda-meta", `${name}-${version}-0.json`), JSON.stringify({ name, version, depends }));
         if (mojo !== undefined) cpSync(mojo, join(libraries, name), { recursive: true });
-        if (tsonic !== undefined) cpSync(tsonic, join(root, "share/tsonic", name), { recursive: true });
+        // Install the package contents only. The client's environment can itself be below the checkout.
+        if (tsonic !== undefined) for (const file of ["tsonic.json", "src"]) {
+            cpSync(join(tsonic, file), join(root, "share/tsonic", name, file), { recursive: true });
+        }
     }
     const wanted = packages.filter(row => row.direct !== false).map(row => `${row.name} = "*"\n`).join("");
     writeFileSync(join(folder, "pixi.toml"), `[workspace]\nname = "test"\n\n[dependencies]\n${wanted}`);

@@ -249,7 +249,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         blocks.c              counts blocks of the heap
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
-        client.mjs            builds and runs a client of an installed library (not written yet)
+        client.mjs            builds and runs a client of an installed library
         command.mjs           the command, and packages that it builds
         environment.mjs       a folder as pixi makes it
         emission.mjs          the outputs of every accepted case, or that it has no entry
