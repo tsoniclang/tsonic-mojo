@@ -92,6 +92,33 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 - The finished command needs neither Node nor npm (principle 6 in part 13).
 - **What a program needs to run.** A finished program needs four shared libraries of Mojo, together 6.2 MB, which the package `mojo` installs. They are not ours to change or to deliver.
 
+### Packages for pixi
+
+Each repository supplies a `recipe.yaml` for `rattler-build`. The command
+recipe takes the installation from `scripts/native-command.mjs`. It includes
+the program, its version, the runtime and the license. The program loads
+the Mojo runtime from the installed environment. An absolute search path
+into the machine that built the package is an error. Require the pinned
+Mojo version and the virtual package `__glibc` at least 2.38 on Linux x64.
+
+A library recipe takes the unscoped name, version, files and license from
+the repository's package metadata. It installs the files under
+`share/tsonic/<package>`. The import name stays in `tsonic.json`.
+Each recipe declares the exact Mojo version and the native libraries the
+package needs. The application needs only the installed package.
+
+Before release, `scripts/pixi.mjs` uses a separate pixi environment to run
+`rattler-build` with the four recipes. The output is one local channel.
+Install the command into a fresh environment. Check the executable's
+library search path and verify that the dynamic loader resolves
+`libKGENCompilerRTShared.so` inside that environment. Run `tsonic-mojo new`
+in two empty folders. For each one add the local channel and direct
+dependencies, run `pixi install`, compile with `tsonic-mojo build`, pass
+its build line to Mojo and run the result. One program uses only the JSON
+library. The other uses `js:` and `node:` together. Check the versions,
+installed files and results. This trial uses the real package channels
+and runs separately from `npm test`. It publishes nothing.
+
 ## 7. Tests
 
 | Proof | Group |
