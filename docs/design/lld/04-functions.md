@@ -177,7 +177,8 @@ A number and a pointer: which function it is, and its environment. Each function
 
 - **Environment in a block** otherwise. It has one owner, and the plan says when it is released.
 - `Stays.inside` of `Program` answers the first two. "In a block" is always correct.
-- **The release** is the method `release` of the struct, which exists if the type has a planned release. It has a branch for each environment in a block: `takeobject[Captures[Read]](self.object)` gives the struct and frees the block, and the planned captures are released, the last one first.
+- **A known nonthrowing release.** For the supplier in `Facts.ends`, the output uses the same end of the environment as its branch below. A value with no block is simply consumed. For a block, the end takes its object once and releases its owned captures in reverse order. A known captured function uses the proof from its source slot at construction. This proof is used only while the supplier is known. A release through an input, a choice, a field, a list or a changed function keeps the general dispatch.
+- **The general release** is the method `release` of the struct, which exists if the type has a planned release. It has a branch for each environment in a block: `takeobject[Captures[Read]](self.object)` gives the struct and frees the block, and the planned captures are released, the last one first.
 - **The environment** is a struct in the module of its closure, with a field for each capture: a value, or a loan as in a field of a class. The code of the closure is a function beside it, which gets a pointer to the environment before its other inputs. Without captures there is neither the struct nor this input.
 - A function value that is stored in a field, a list or a map is the same two fields.
 

@@ -333,8 +333,11 @@ The signature of the entry says whether it gives a task, not the form of its bod
         var loop = newloop()
         try:
             finish(program(loop), loop, "src/main.ts:1:1")
+            endprogram(loop^)
         except failure:
             report(failure)
+
+**Normal completion.** The first thread owns the process status. `Loop.status` is an optional `Int32`, initially empty. The library can set it or clear it. An empty status reads as `null` and means zero at the end. When the entry uses a loop, `start.mojo` calls `endprogram(loop^)` of `runtime/loop` once after a normal return or after `finish`. This is where the planned `beforeExit` and `exit` listeners will run, before the loop is released. The function saves the status, releases the loop and calls `exit` for a nonzero status. An entry without a loop has no status to apply. A library that requests immediate exit does not wait for this point.
 
 - **An error that nobody caught** is written as `Error: <text>` with its place to the error output, and the exit code is 1. `main` of Mojo could only raise its own `Error`. The report comes after the cleanup, because it ends the process. A failure after a wait gives the same text, place and code as one before it.
 - **If the loop fails while `main` waits**, because of a `Handler` or a wait that nothing can end, `finish` closes the task of `main` with all of its cleanup and then gives the failure on. If the cleanup fails too, its error is reported instead, as for every `finally` that fails.
