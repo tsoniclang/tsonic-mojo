@@ -1,7 +1,7 @@
 # Places in a text.
 
 from .fault import Failure, foreignplace, wrongorder
-from .text import characterat, characterwidth
+from .text import characterat
 
 
 struct Position(ImplicitlyCopyable):
@@ -102,13 +102,24 @@ def sliceto(text: String, start: Position, end: Position, place: StaticString) r
     return partbetween(text, start.at, end.at)
 
 
+@always_inline
+def widthat(text: String, at: Int) -> UInt32:
+    """The byte width at a character boundary before the end of the text."""
+    var first = text.as_bytes().unsafe_get(at)
+    if first < 0x80:
+        return 1
+    if first < 0xE0:
+        return 2
+    return 3 if first < 0xF0 else 4
+
+
 def offset16(text: String, at: Position, place: StaticString) raises Failure -> UInt32:
     """How many units of UTF-16 are before the position."""
     ownplace(text, at, place)
     var units: UInt32 = 0
     var next: UInt32 = 0
     while Int(next) < at.at:
-        var width = characterwidth(characterat(text, next))
+        var width = widthat(text, Int(next))
         units += UInt32(2) if width == 4 else UInt32(1)
         next += width
     return units
@@ -119,7 +130,7 @@ def place16(text: String, offset: UInt32) -> Optional[Position]:
     var units: UInt32 = 0
     var next: UInt32 = 0
     while units < offset and Int(next) < text.byte_length():
-        var width = characterwidth(characterat(text, next))
+        var width = widthat(text, Int(next))
         units += UInt32(2) if width == 4 else UInt32(1)
         next += width
     if units != offset:
@@ -137,7 +148,7 @@ def afterpart(at: Position, part: String) -> Optional[Position]:
 def nextplace(at: Position) -> Optional[Position]:
     if at.at == at.text.byte_length():
         return None
-    return Position(at.text, at.at + Int(characterwidth(characterat(at.text, UInt32(at.at)))))
+    return Position(at.text, at.at + Int(widthat(at.text, at.at)))
 
 
 def previousplace(at: Position) -> Optional[Position]:

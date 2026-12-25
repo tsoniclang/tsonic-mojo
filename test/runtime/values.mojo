@@ -188,7 +188,25 @@ def maps(mut r: Report) raises Failure:
     except failure: r.text(failure.text, "three")
     r.ordered("5 4 3 2 1 ")
 
+def widths(mut r: Report) raises Failure:
+    var text = String("aä中😀!")
+    var bytes: List[Int] = [0, 1, 3, 6, 10, 11]
+    var units: List[UInt32] = [0, 1, 2, 3, 5, 6]
+    var position = textstart(text)
+    for i in range(len(bytes)):
+        r.same(position.at, bytes[i])
+        r.number(offset16(text, position, "p"), units[i])
+        r.same(place16(text, units[i]).value().at, bytes[i])
+        if i + 1 < len(bytes):
+            position = nextplace(position).value()
+    r.same(nextplace(position) is None, True)
+    r.same(place16(text, 4) is None, True)
+    r.same(place16(text, 7) is None, True)
+    r.same(nextplace(textstart("")) is None, True)
+
+
 def positions(mut r: Report) raises Failure:
+    widths(r)
     var text = String("äb😀c")
     var second = nextplace(textstart(text)).value()
     r.same(second.at, 2)

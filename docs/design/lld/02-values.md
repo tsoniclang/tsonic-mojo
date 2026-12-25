@@ -167,7 +167,7 @@ Evaluate all later operands in order before changing the destination, including 
 
 `lower` of Mojo makes `ασ` of `ΑΣ`, where Unicode has `ας`, and `strip` leaves white space outside ASCII (P4). So these three are functions of the runtime.
 
-**`Position`** has the text and the offset in bytes. A position of an unequal text fails with the fault of the language. The comparison of the texts is first one of the pointer and the count, and only if they differ one of the bytes.
+**`Position`** has the text and the offset in bytes. A position is at a character boundary. Before the end of a valid text, the first byte alone gives the width of that character. `nextplace`, `offset16` and `place16` use that width. Only a four-byte character takes two units of UTF-16, and the offset between those units gives no position. Reading the code still decodes the character. A position of an unequal text fails with the fault of the language. The comparison of the texts is first one of the pointer and the count, and only if they differ one of the bytes.
 
 | Operation | Form, all in `runtime/text/position` |
 | --- | --- |
