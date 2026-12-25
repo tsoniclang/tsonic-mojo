@@ -145,12 +145,20 @@ test("an installed client inside the provider distinguishes an exit from a faile
     assert.equal(result.code, 1);
     assert.equal(result.output, "");
     assert.match(result.errors, /client error/);
+    const checked = join(provider, ".temp/checked");
+    cpSync(join(at, "src"), join(checked, "src"), { recursive: true });
+    const second = await runClient(checked, provider, ["-O1", "--sanitize", "address"]);
+    assert.equal(second.ok, true, second.errors);
+    assert.equal(second.code, result.code);
+    assert.equal(second.output, result.output);
+    assert.match(second.errors, /client error/);
     const wrong = join(provider, ".temp/wrong");
     mkdirSync(join(wrong, "src"), { recursive: true });
     writeFileSync(join(wrong, "src/main.ts"), "export function main(): void { missing(); }\n");
     const refused = await runClient(wrong, provider);
     assert.equal(refused.ok, false);
     assert.equal(refused.code, "build");
+    assert.equal(refused.buildCode, 1);
     assert.match(refused.errors, /missing/);
 });
 
