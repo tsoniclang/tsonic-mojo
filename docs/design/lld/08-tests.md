@@ -66,7 +66,7 @@ The tests run after a piece of work is written, not after each change.
 | those with threads | also `--sanitize thread` |
 
 - The address checker reported no lost block by itself (P6). So `blocks.c` replaces the two functions of Mojo's own runtime that allocate and free, and counts. `malloc` would show nothing, because Mojo does not use it.
-- With Mojo 1.3.0, `--sanitize address` missed the loan of an ended stack value in [P31](../measurements.md). Check the input of each address operation on the output tree as it is built for cases, generated sets and libraries. It must be a name with storage, a receiver, a part of a place or the place behind a pointer. Its Mojo type must already be the type being lent. A mismatch is an internal compiler error, as an implicit conversion would make a temporary. A literal, a conversion or a call returning a value has no such storage. A temporary may be read within a call if its loan ends there.
+- With Mojo 1.3.0, `--sanitize address` missed the loan of an ended stack value in [P32](../measurements.md). Check the input of each address operation on the output tree as it is built for cases, generated sets and libraries. It must be a name with storage, a receiver, a part of a place or the place behind a pointer. Its Mojo type must already be the type being lent. A mismatch is an internal compiler error, as an implicit conversion would make a temporary. A literal, a conversion or a call returning a value has no such storage. A temporary may be read within a call if its loan ends there.
 - A program is refused if `mojo build` warns, except for the three warnings of [part 1](01-output.md#5-printer).
 
 ## 5. Structure
