@@ -77,6 +77,8 @@ Each gap needs an exercising program, removal of the unused code, or a recorded 
 
 ## 4. Native runs
 
+The self-build test also builds the JavaScript target with this host. The executable runs the JavaScript command cases with `TSONIC_JS_NATIVE`. The checks compare the generated compiler to the output of Node and its next generation, and compare messages for a source with characters of different widths. With an empty tool path pure Tsonic still builds and a native JavaScript file gives one error naming the file.
+
 | Programs | Built with |
 | --- | --- |
 | all of `programs` | `-O0` and `-O3`, with the options of part 1. Results and traces must be equal. |

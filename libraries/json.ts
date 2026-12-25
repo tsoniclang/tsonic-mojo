@@ -31,6 +31,13 @@ export class ObjectValue {
         this.none = [];
     }
 
+    // The names of the fields in the order of a package manifest.
+    names(): string[] {
+        let result: string[] = [];
+        for (const entry of this.fields) result.add(entry.key);
+        return move(result);
+    }
+
     // The text of a field. Empty without one.
     text(name: string): string {
         if (!this.fields.has(name)) return "";

@@ -16,7 +16,7 @@ const shared = join(fileURLToPath(import.meta.resolve("@tsonic/host/build")), ".
 
 // The names `@command/run` and `@base/identity/id` as paths from the file at `path`.
 const placed = (path, text) => text.replace(/^import .* from "tsonic\/core";\n/m, "").replace(/ from "@([a-z0-9/-]+)";$/gm, (whole, name) => {
-    const target = posix.relative(posix.dirname(path), name.startsWith("command/") ? name : "frontend/" + name);
+    const target = posix.relative(posix.dirname(path), name.startsWith("command/") ? name : name.startsWith("mojo/") ? "backend/libraries/" + name.slice(5) : "frontend/" + name);
     return ` from "${target.startsWith(".") ? target : "./" + target}";`;
 });
 
@@ -67,9 +67,16 @@ export async function onMojo(sources) {
 }
 
 // What it has for Mojo: the files of `platform` in the place of the declarations, and the native files.
-async function forMojo(write, sources) {
+async function forMojo(write, sources, javascript) {
     const packages = new Set([""]), native = new Map(await onMojo(sources));
-    for (const file of (await readdir(join(root, "libraries"))).filter(name => name.endsWith(".mojo"))) native.set("backend/libraries/" + file, join(root, "libraries", file));
+    if (javascript) {
+        native.set("backend/command/reader.mojo", join(javascript, "command/reader.mojo"));
+        native.set("backend/command/installation.mojo", join(root, "libraries/installation.mojo"));
+    } else {
+        for (const file of (await readdir(join(root, "libraries"))).filter(name => name.endsWith(".mojo"))) {
+            native.set("backend/libraries/" + file, join(root, "libraries", file));
+        }
+    }
     for (const [path, file] of native) {
         await write("src/" + path, await readFile(file));
         for (let folder = posix.dirname(path); folder !== "."; folder = posix.dirname(folder)) packages.add(folder + "/");
@@ -77,14 +84,28 @@ async function forMojo(write, sources) {
     for (const folder of packages) await write(`src/${folder}__init__.mojo`, "");
 }
 
-export async function commandPackage(target, output) {
+// The JavaScript target supplies its sources. Only the host platform and reader differ.
+async function forJavaScript(javascript) {
+    const { commandSources } = await import(pathToFileURL(join(javascript, "scripts/command-package.mjs")));
+    const sources = await commandSources();
+    const reader = join(javascript, "command/reader.mojo");
+    const source = async (path, file, rules = null) => {
+        sources.set(path, { text: placed(path, await readFile(file, "utf8")), rules });
+    };
+    await source("backend/command/reader.ts", reader + ".ts", JSON.parse(await readFile(reader + ".rules.json", "utf8")));
+    await source("backend/libraries/json.ts", join(root, "libraries/json.ts"));
+    await source("backend/libraries/bytes.ts", join(root, "libraries/bytes.ts"));
+    return sources;
+}
+
+export async function commandPackage(target, output, javascript = null) {
     const write = async (path, content) => {
         await mkdir(dirname(join(output, path)), { recursive: true });
         await writeFile(join(output, path), content, { flag: "wx" });
     };
-    const sources = await commandSources();
+    const sources = javascript ? await forJavaScript(javascript) : await commandSources();
     if (target === "js") await forNode(write, output, sources);
-    else await forMojo(write, sources);
+    else await forMojo(write, sources, javascript);
     for (const [path, { text, rules }] of sources) {
         await write("src/" + path, text);
         if (rules !== null) await write("src/" + path.replace(/ts$/, "rules.json"), JSON.stringify(rules, null, 4) + "\n");

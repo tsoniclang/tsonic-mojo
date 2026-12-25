@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { commandPackage } from "../scripts/command-package.mjs";
 import { nativeCommand } from "../scripts/native-command.mjs";
@@ -35,4 +36,17 @@ test("the finished command works where neither `node` nor `npm` can be found", {
     const run = word => limited(join(finished, "bin/tsonic-mojo"), [word], { cwd: at, env: { ...env, PATH: empty + ":" + env.PATH } });
     assert.match(run("--version").out, /^tsonic-mojo \d/);
     for (const word of ["check", "build"]) assert.equal(run(word).code, 0, run(word).errors);
+});
+
+
+// The same JavaScript command on the native host, against its own command cases.
+test("the JavaScript compiler built by Mojo runs the JavaScript command suite", { skip }, async () => {
+    const javascript = fileURLToPath(new URL("..", import.meta.resolve("@tsonic/javascript")));
+    const project = join(folder, "javascript"), output = join(folder, "js-install");
+    await commandPackage("mojo", project, javascript);
+    environment(project, [{ name: "node", version: "0.1.0", tsonic: "test/platform" }]);
+    await nativeCommand(project, output, command, javascript);
+    const env = { ...process.env, TSONIC_JS_NATIVE: join(output, "bin/tsonic-js") };
+    const result = limited(process.execPath, ["--test", "test/command/command-js.test.mjs"], { cwd: javascript, env });
+    assert.equal(result.code, 0, result.out + result.errors);
 });

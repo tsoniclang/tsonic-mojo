@@ -201,6 +201,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       tool.ts                 what the reader needs from the computer: run `mojo doc`, read a file
       tool.mjs                the same functions on Node, only for building
       tool.mojo               the same functions in the finished command
+      installation.mojo       the location and version of a command built by Mojo
       tool.rules.json         the statements about them
     compiler/
       target.d.ts             the declarations of what `src/index.ts` exports, for a caller in JavaScript
