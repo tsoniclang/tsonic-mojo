@@ -102,4 +102,4 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 | every finding of `build` comes from `check` too, such as a function that is missing in a native file | command |
 | one version query with and without imports, refusal for missing or wrong Mojo, none for `--version` | command |
 | The finished command checks and builds a package in a folder in which `node` and `npm` cannot be found. That the compiler can compile itself does not show this. | self |
-| the compiler that Mojo built gives the same output as the one on Node | self |
+| the compiler that Mojo built gives the same output as the one on Node, and the compiler built from that result gives the same output again | self |

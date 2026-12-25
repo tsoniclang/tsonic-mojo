@@ -77,6 +77,8 @@ Each gap needs an exercising program, removal of the unused code, or a recorded 
 
 ## 4. Native runs
 
+The command on Node emits the Mojo compiler. Build that output with Mojo, run the resulting compiler on the same package and build the output again. Run this second compiler once more. Give each generation a fresh output directory. Compare each relative path, the raw bytes of files including the manifest and the runtime, and the targets of native symbolic links with the reference. A missing, additional or different entry fails the test.
+
 The self-build test also builds the JavaScript target with this host. The executable runs the JavaScript command cases with `TSONIC_JS_NATIVE`. The checks compare the generated compiler to the output of Node and its next generation, and compare messages for a source with characters of different widths. With an empty tool path pure Tsonic still builds and a native JavaScript file gives one error naming the file.
 
 | Programs | Built with |

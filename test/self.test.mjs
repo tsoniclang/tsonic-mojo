@@ -1,6 +1,6 @@
-// The finished command, compiled by itself. It takes a long time and 9 GB, so it runs only with TSONIC_SELF=1.
+// The finished command, compiled by itself. Run the two native generations with TSONIC_SELF=1.
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -11,22 +11,50 @@ import { command, folder, placed } from "./support/command.mjs";
 import { environment } from "./support/environment.mjs";
 
 const skip = process.env.TSONIC_SELF !== "1", own = join(folder, "compiler"), finished = join(folder, "finished");
-const contents = root => new Map(readdirSync(root, { recursive: true, withFileTypes: true }).filter(row => row.isFile())
-    .map(row => join(row.parentPath, row.name)).sort().map(path => [path.slice(root.length), readFileSync(path, "utf8")]));
 
-function same(first, second) {
-    assert.deepEqual([...second.keys()], [...first.keys()]);
-    for (const [path, text] of first) assert.equal(second.get(path) === text, true, path);
+// Keep each generation apart so that an old file cannot supply a missing output.
+function contents(root, saved) {
+    const files = new Map(), links = new Map(), directories = [];
+    const pending = [root];
+    while (pending.length) {
+        const parent = pending.pop();
+        for (const row of readdirSync(parent, { withFileTypes: true })) {
+            const path = join(parent, row.name), key = path.slice(root.length + 1);
+            if (row.isSymbolicLink()) links.set(key, readlinkSync(path));
+            else if (row.isDirectory()) {
+                directories.push(key);
+                pending.push(path);
+            } else {
+                assert.ok(row.isFile(), key);
+                files.set(key, readFileSync(path));
+            }
+        }
+    }
+    renameSync(root, join(folder, saved));
+    return { files, links, directories: directories.sort() };
 }
 
-test("the compiler that Mojo built gives the same output as the one on Node", { skip }, async () => {
+function same(first, second) {
+    assert.deepEqual(second.directories, first.directories);
+    assert.deepEqual(second.links, first.links);
+    assert.deepEqual([...second.files.keys()].sort(), [...first.files.keys()].sort());
+    for (const [path, bytes] of first.files) assert.ok(second.files.get(path).equals(bytes), path);
+}
+
+test("the compiler that Mojo built gives the same output as Node over two generations", { skip }, async context => {
     await commandPackage("mojo", own);
     environment(own, [{ name: "node", version: "0.1.0", tsonic: "test/platform" }]);
     await nativeCommand(own, finished, command);
-    const first = contents(join(own, "out/mojo"));
-    const { code, errors } = limited(join(finished, "bin/tsonic-mojo"), ["build"], { cwd: own });
+    const output = join(own, "out/mojo"), reference = contents(output, "node-output");
+    assert.ok(reference.files.has("start.mojo"));
+    const bytes = [...reference.files.values()].reduce((n, data) => n + data.length, 0);
+    context.diagnostic(reference.files.size + " files, " + bytes + " bytes, " + reference.links.size + " links");
+    const next = join(folder, "second");
+    await nativeCommand(own, next, [join(finished, "bin/tsonic-mojo")]);
+    same(reference, contents(output, "first-output"));
+    const { code, errors } = limited(join(next, "bin/tsonic-mojo"), ["build"], { cwd: own });
     assert.equal(code, 0, errors);
-    same(first, contents(join(own, "out/mojo")));
+    same(reference, contents(output, "second-output"));
 });
 
 test("the finished command works where neither `node` nor `npm` can be found", { skip }, () => {
@@ -35,9 +63,11 @@ test("the finished command works where neither `node` nor `npm` can be found", {
     for (const name of ["node", "npm"]) writeFileSync(join(empty, name), "#!/bin/sh\nexit 99\n", { mode: 0o755 });
     const run = word => limited(join(finished, "bin/tsonic-mojo"), [word], { cwd: at, env: { ...env, PATH: empty + ":" + env.PATH } });
     assert.match(run("--version").out, /^tsonic-mojo \d/);
-    for (const word of ["check", "build"]) assert.equal(run(word).code, 0, run(word).errors);
+    for (const word of ["check", "build"]) {
+        const { code, errors } = run(word);
+        assert.equal(code, 0, errors);
+    }
 });
-
 
 // The same JavaScript command on the native host, against its own command cases.
 test("the JavaScript compiler built by Mojo runs the JavaScript command suite", { skip }, async () => {
