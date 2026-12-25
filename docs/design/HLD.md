@@ -14,7 +14,7 @@ For Mojo, native first means:
 | --- | --- |
 | types | `Int32`, `String`, `List`, `Array`, `Span`, `Optional`, structs in place |
 | memory | values in place; Mojo frees a value after its last use; no collector |
-| scheduling | a task that can go on goes on at once; the loop only waits for what comes from outside |
+| scheduling | a task that can go on goes on at once; the loop waits for external events and lets the owner interrupt a descriptor wait on close |
 | threads | those of the operating system and of Mojo's library; atomic operations of Mojo |
 | errors | `raises` with a typed error |
 | calls | functions of Mojo with their conventions for reading, changing and owning |

@@ -117,9 +117,24 @@ struct Poller(Movable):
         ref watch = self.watches[Int(descriptor)]
         if watch.reader or watch.writer:
             _ = self.arm(descriptor)
-        elif watch.known:
+        else:
+            self.remove(descriptor)
+
+    def remove(mut self, descriptor: Int32):
+        ref watch = self.watches[Int(descriptor)]
+        if watch.known:
             _ = self.control(controlremove, descriptor, 0)
             watch.known = False
+
+    def interrupt(mut self, descriptor: Int32, mut ready: List[Token]):
+        """Detach both directions while the descriptor still belongs to us."""
+        if descriptor < 0 or Int(descriptor) >= len(self.watches):
+            return
+        ref watch = self.watches[Int(descriptor)]
+        if not watch.reader and not watch.writer:
+            return
+        self.answer(descriptor, readmask | writemask, ready)
+        self.remove(descriptor)
 
     def sleep(mut self, limit: Optional[UInt64], mut ready: List[Token]) -> Bool:
         """Waits for an answer, at most `limit` nanoseconds. True if the bell rang."""

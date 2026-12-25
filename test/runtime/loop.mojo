@@ -355,6 +355,60 @@ def descriptors(mut checks: Checks, mut loop: Loop) raises:
     checks.that(refuses(loop, file) == "The descriptor is not open" and loop.waiting == 0, "a closed descriptor")
 
 
+def deliverone(mut checks: Checks, mut loop: Loop):
+    try:
+        checks.that(loop.turn(), "a queued answer")
+    except failure:
+        checks.that(False, failure.text)
+
+
+def interrupting(mut checks: Checks, mut loop: Loop):
+    loop.interrupt(-1)
+    var pair = Array[Int32, 2](fill=0)
+    # AF_UNIX, SOCK_STREAM. Both directions are on the same descriptor.
+    _ = external_call["socketpair", Int32](Int32(1), Int32(1), Int32(0), Pointer(to=pair))
+    var reading = waits(loop, False, pair[0])
+    var writing = waits(loop, True, pair[0])
+    loop.interrupt(pair[0])
+    loop.interrupt(pair[0])
+    checks.that(len(loop.woken) == 2 and not reading.ready(loop) and not writing.ready(loop), "interrupt queues each direction once")
+    must(loop, reading^, none)
+    must(loop, writing^, none)
+    # Only the writer closed. The live reader tries again, before any byte arrives.
+    reading = waits(loop, False, pair[0])
+    var byte: UInt8 = 11
+    _ = external_call["write", Int](pair[1], Pointer(to=byte), UInt64(1))
+    loop.collect()
+    var count = len(loop.answers)
+    loop.interrupt(pair[0])
+    checks.that(count == 1 and len(loop.woken) == 0, "an answer already collected is not repeated")
+    must(loop, reading^, none)
+    byte = 0
+    _ = external_call["read", Int](pair[0], Pointer(to=byte), UInt64(1))
+    checks.that(byte == 11, "the reader can wait again")
+    reading = waits(loop, False, pair[0])
+    loop.interrupt(pair[0])
+    var first = pair[0]
+    _ = external_call["close", Int32](pair[0])
+    _ = external_call["close", Int32](pair[1])
+    _ = external_call["pipe", Int32](Pointer(to=pair))
+    checks.that(first == pair[0], "the number is reused before delivery")
+    var next = waits(loop, False, pair[0])
+    reading^.close(loop)
+    deliverone(checks, loop)
+    checks.that(not next.ready(loop) and refuses(loop, pair[0]) == "The descriptor has a wait of this kind already", "closing the old wait cannot detach the new one")
+    loop.interrupt(pair[0])
+    next^.close(loop)
+    var again = waits(loop, False, pair[0])
+    deliverone(checks, loop)
+    checks.that(not again.ready(loop), "stale interruption for a reused slot")
+    _ = external_call["write", Int](pair[1], Pointer(to=byte), UInt64(1))
+    must(loop, again^, none)
+    _ = external_call["close", Int32](pair[0])
+    _ = external_call["close", Int32](pair[1])
+    checks.that(loop.waiting == 0, "no wait after interrupt")
+
+
 def refuses(mut loop: Loop, descriptor: Int32) -> String:
     try:
         loop.readable(descriptor).close(loop)
@@ -441,6 +495,7 @@ def main() raises:
         restarts(checks, loop)
         retained(checks)
         ends(checks)
+        interrupting(checks, loop)
     except failure:
         checks.that(False, failure.text)
     try:

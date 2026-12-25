@@ -258,6 +258,15 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
     def writable(mut self, descriptor: Int32) raises -> Pending[NoneType]:
         return self.watch(descriptor, waitswriting)
 
+    def interrupt(mut self, descriptor: Int32):
+        """Detach both waits before closing. Waiters recheck the stream on a later turn."""
+        if not self.outside:
+            return
+        var start = len(self.woken)
+        self.outside.value().poller.interrupt(descriptor, self.woken)
+        for i in range(start, len(self.woken)):
+            self.places[Int(self.woken[i].slot)].descriptor = -1
+
     def watch(mut self, descriptor: Int32, kind: Kind) raises -> Pending[NoneType]:
         var token = self.begin(kind)
         var waits: Bool

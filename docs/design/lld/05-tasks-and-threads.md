@@ -227,6 +227,7 @@ Everything that ends later ends outside of the program: a descriptor, a time, an
 | --- | --- |
 | `loop.readable(descriptor: Int32) raises -> Pending[NoneType]` | ends when `read` or `accept` would not wait, and also when the other side has closed or there is an error, which the next call then reports. A regular file is always ready. |
 | `loop.writable(descriptor: Int32) raises -> Pending[NoneType]` | the same for `write` and for the end of `connect` |
+| `loop.interrupt(descriptor: Int32)` | removes both waits immediately and queues their answers. It does nothing if neither is pending. As for readiness, each waiter must check its state again. |
 | `loop.sleep(nanoseconds: UInt64) -> Pending[NoneType]` | ends after this time |
 | `loop.work(work: W) -> Pending[W.Result]` | runs `work` on a thread of the pool and gives its result or its error |
 | `Pending[T](value)` | a result that is there already |
@@ -274,7 +275,8 @@ On Linux a process (`pidfd_open`), a signal (`signalfd`) and a change of a folde
 
 **Rules for a native file.**
 
-- A descriptor has at most one wait for reading and one for writing. A second one raises. The descriptor stays open until its wait has ended or was closed.
+- A descriptor has at most one wait for reading and one for writing. A second one raises. Keep the descriptor open until the waits have ended, were given up, or were detached by `interrupt`.
+- On close, change the state of the stream first and interrupt before closing or reusing the descriptor. The poller removes both registrations in one operation. An answer already collected has no registration left. As with a signal, a waiter resumes on a later turn. It checks its own state before using the descriptor. A side that is still open can try again and register another wait. A wait given up before delivery cannot affect a new wait in the same slot.
 - A function that begins something keeps no loan of an input. It takes copies.
 - `Work`, its result and what a `Sender` sends change their thread. The author states that they can.
 - `run` and a sender have no `Loop` and call nothing of the program.
@@ -365,5 +367,5 @@ The signature of the entry says whether it gives a task, not the form of its bod
 | an entry that fails before it waits, fails later, fails and closes a task that fails too, waits for something that nothing can end | programs: `early`, `latefault`, `closing`, `stuck` |
 | a handler that fails while tasks, a sequence and a loop over it wait, with a cleanup that works and with one that fails too | programs: `handler`, `cleanup` |
 | an exported function with the loop as an input, called from Mojo, with one loop on each of two threads; with both checkers | programs: `loops` |
-| a sender that goes away, two waits for one descriptor, a closed pipe, a number of a descriptor that is used again, a regular file, 200 results of threads, work that fails, work that is closed while it runs, work that runs when the loop ends, a handler that fails, also during a wait, or cancels itself, a state | runtime: `loop` |
+| a sender that goes away, two waits for one descriptor, a closed pipe, interruption before and after collection, both directions and one side still open, a number of a descriptor that is used again, a regular file, 200 results of threads, work that fails, work that is closed while it runs, work that runs when the loop ends, a handler that fails, also during a wait, or cancels itself, a state | runtime: `loop` |
 | items of a sequence, five nested awaits | cost |
