@@ -78,6 +78,11 @@ def wrongarm() -> Never:
     abort("A defect of the compiler: a union without this arm")
 
 
+def handed[T: AnyType](value: T):
+    """An input of such a call that stays with its owner."""
+    pass
+
+
 def noclass[T: AnyType]() raises Failure -> T:
     """The result of a call through an interface that no class of the program has. No value has such a type, so nothing makes this call.
     Like every call through an interface it can fail for Mojo."""

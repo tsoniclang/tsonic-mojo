@@ -251,12 +251,13 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         build.mjs             `mojo build` with limits for memory, time and processes
         command.mjs           the command, and packages that it builds
         environment.mjs       a folder as pixi makes it
-        emission.mjs          the output of every accepted case
+        emission.mjs          the outputs of every accepted case, or that it has no entry
         join.mjs              many cases as one program
         natives.mjs           the functions of the native files in `programs`
         patterns.mjs          the list for the engine of patterns
         turns.mjs             the runtime for the shared cases
         program.mjs           compiles the sources of a folder and writes the output
+        signatures.mjs        small libraries with each kind of type in each place of a signature
 
 No authored file is longer than 600 lines, and 500 is preferred. A file is split by its subjects and not at a number of lines. `unicode.mojo` is generated and has its data in few long rows.
 

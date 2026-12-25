@@ -12,9 +12,9 @@ What is open, in which order it is written, and how it is checked. The design do
 | Command | What it does |
 | --- | --- |
 | `npm run build` | type-checks `src` and writes `dist` |
-| `node test/support/cases.mjs` | compiles all shared cases without Mojo and says why one has no output |
+| `node test/support/cases.mjs` | compiles all shared cases without Mojo, says why one has no output, and counts those without an entry |
 | `node test/support/cases.mjs lists/parts` | prints the output of the cases whose names begin so |
-| `node --test test/cases.test.mjs` | runs every shared case with a call with Mojo and compares the results, and builds the outputs of all other accepted cases |
+| `node --test test/cases.test.mjs` | runs every shared case with a call with Mojo and compares the results. It emits all other accepted cases that have an entry, and builds those that need no library. It builds the libraries of `support/signatures`. |
 | `node --test test/runtime.test.mjs` | each file of the runtime, optimized and with the address checker. `--test-name-pattern=text` takes one of them. |
 | `node --test test/command.test.mjs` | type-checks and builds `command` and `libraries` with `tsonic-js`, and builds a package with the result |
 | `TSONIC_SELF=1 node --test test/self.test.mjs` | builds the finished command, lets it compile itself and compares the output |

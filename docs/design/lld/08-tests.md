@@ -14,7 +14,8 @@ The tests run after a piece of work is written, not after each change.
 | `support/natives` | the functions of the native files in `programs`, as the reader of descriptions gives them | the reader |
 | `support/command` | the command, built once, and packages that it builds | |
 | `support/environment` | a folder as pixi makes it, with Mojo and packages | pixi |
-| `support/emission` | every accepted case with its output, or why it has none | Mojo |
+| `support/emission` | every accepted case with its outputs, that it has no entry, or why the emission failed | Mojo |
+| `support/signatures` | the kinds of types, the places of a signature, and which pairs the language refuses | the emission |
 | `support/join` | many cases as one program | |
 | `support/turns` | the change of the runtime for the shared cases: a body that waits always goes on in a later turn | |
 | `support/patterns` | patterns, texts and what Node finds, for `runtime/pattern.mojo` | |
@@ -38,7 +39,8 @@ The tests run after a piece of work is written, not after each change.
 
 ## 3. Shared cases
 
-- **Every accepted case has an output**, also without a call: a case in which something is only declared shows forms that no call needs. A case that exports two functions under one name is compiled once for each of them, because both together are refused ([part 1](01-output.md#8-selection)). A case with functions of a library gets links with invented names, since nobody builds it.
+- **Every accepted case with an entry has an output**, also without a call: a case in which something is only declared shows forms that no call needs. A case that exports two functions under one name is compiled once for each of them, because both together are refused ([part 1](01-output.md#8-selection)). Mojo builds the outputs without a call. The test counts apart what it did not do: a library in which no module exports a function has no entry, and its output is refused with MOJO_EXPORT; a case with functions of a library gets links with invented names, and is only emitted.
+- **Each kind of type in each place of a signature.** `support/signatures` writes small libraries: a number, a text, classes with and without a hook, an interface with and without a class, a union, a list and so on, each as input, result, field, item of a sequence, result of a task, and input and result of a function value and of an interface. Nobody calls them. Each has to be accepted by the shared compiler, emitted and built. The table names the pairs that the language refuses.
 - The cases of the shared compiler that have calls are compiled, and their results compared. All of them run twice: as a user builds them, and with `-O1` and the address checker. No call may leave a block of the heap behind.
 - A case that Mojo refuses is taken out of the program with its first error, and the others are built again. So one run shows every failure.
 - Many cases are joined into one program, because each build takes 3 s before it compiles anything (P13). Each case has its own folder of modules in it. Records and unions of each case are in a module of that folder.

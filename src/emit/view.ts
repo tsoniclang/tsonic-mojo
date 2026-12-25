@@ -7,11 +7,13 @@ import type { OperationId } from "@core/operation";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { kindSlice } from "@types/domains";
 import { readPassing, type TypeId } from "@types/type-rows";
+import { plainType } from "../layout/shape.js";
 import { memberName } from "../layout/view.js";
-import { runtimeNewobject, runtimeNoclass, runtimeObjectof, runtimeViewobject } from "../runtime/catalog.js";
+import { runtimeForget, runtimeHanded, runtimeNewobject, runtimeNoclass, runtimeObjectof, runtimeViewobject } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { intrinsicNever, intrinsicNoneType } from "../tree/intrinsic.js";
-import { appliedTo, runtimeCall } from "./apply.js";
+import { Evaluate } from "../tree/statement.js";
+import { applied, appliedTo, runtimeCall } from "./apply.js";
 import { giveLoop } from "./closure.js";
 import { requirement, valueOf } from "./dispatch.js";
 import { type ExpressionId, invoke, member } from "./expression.js";
@@ -20,7 +22,7 @@ import { counted } from "./list.js";
 import { finish, give, input, inputType, passed, taken } from "./operand.js";
 import { slotValue } from "./place.js";
 import type { Source } from "./source.js";
-import { contentType, valueType } from "./typing.js";
+import { contentType, inputForm, valueType } from "./typing.js";
 import type { Variables } from "./variable.js";
 
 
@@ -61,6 +63,26 @@ export function view(frame: mut<Frame>, source: Source, variables: Variables, op
     give(frame, source, variables, operation.result, new Result(kept, false));
 }
 
+// A call through an interface that no class of the program has. No value has this type, and nothing says the closed types of its
+// inputs. Each of them is handed over by itself, so that its owner ends as in every call.
+function nobody(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
+    for (let position: uint32 = 0; position < operation.inputs.count; position += 1) {
+        const given = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
+        if (is<Id<Constant>>(given)) continue;
+        const row = source.slot(given);
+        const value = passed(frame, source, given, row.type, row.content);
+        const gone = row.content.owned() && !plainType(source.program, row.type);
+        const form = inputForm(frame.link, row.type, row.content).type;
+        const call = applied(frame.link, gone ? runtimeForget : runtimeHanded, form, value);
+        frame.statement(new Evaluate(call, true));
+    }
+    const result = operation.result;
+    const row = result === null ? null : source.slot(result);
+    const nothing = source.completes(id) ? intrinsicNoneType : intrinsicNever;
+    const form = row === null ? frame.link.plain(nothing) : contentType(frame.link, row.type, row.content);
+    return appliedTo(frame.link, runtimeNoclass, form);
+}
+
 // shape.call_2(loop, a)
 export function viewCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
     const target = operation.target;
@@ -68,14 +90,8 @@ export function viewCall(frame: mut<Frame>, source: Source, variables: Variables
     const type = inputType(source, operation, 0);
     const signature = requirement(frame.link, type, target.position);
     if (signature === null) {
-        // No value has this type.
-        const result = operation.result;
-        const row = result === null ? null : source.slot(result);
-        const nothing = source.completes(id) ? intrinsicNoneType : intrinsicNever;
-        const form = row === null ? frame.link.plain(nothing) : contentType(frame.link, row.type, row.content);
-        const never = appliedTo(frame.link, runtimeNoclass, form);
-        finish(frame, source, variables, id, never);
-        return;
+        const never = nobody(frame, source, id, operation);
+        return finish(frame, source, variables, id, never);
     }
     const value = input(frame, source, operation, 0);
     let inputs = new IdList<Expression>();

@@ -46,6 +46,7 @@ const patternCreateFile = new RuntimeFile("pattern_create");
 const patternMatchesFile = new RuntimeFile("pattern_matches");
 
 export const runtimeFailure = new RuntimeName(faultFile, "Failure", false);
+export const runtimeHanded = new RuntimeName(faultFile, "handed", false);
 export const runtimeNoclass = new RuntimeName(faultFile, "noclass", false);
 export const runtimeReport = new RuntimeName(faultFile, "report", false);
 export const runtimeUnreached = new RuntimeName(faultFile, "unreached", false);
