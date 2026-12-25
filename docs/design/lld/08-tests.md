@@ -58,6 +58,14 @@ The tests run after a piece of work is written, not after each change.
 - **Loans of constants.** Run all the shared choices, with the address checker and in the optimized build. Compare each result in both.
 - **Applications and commands.** For a complete program build the files with the linked native operations and pass the arguments to the resulting application. Return the exit code and both streams. For the [shared command cases](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#10-tests) provide the command with the invented target and the actual command with its environment and printed build line. The shared steps check the files, findings and recovery. Tests of the form of Mojo packages, the native files and the command building itself belong here.
 
+### Evidence for the backend
+
+Run every shared rule and the common check of the forms reached from calls in [part 12](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#evidence-for-a-rule-a-form-and-a-target). The adapter does not sample the corpus. The exact pending list must be empty before release.
+
+Collect Node line and branch coverage of the emitter over the target tests, including files that no test loaded. Account for generated emitter positions at their authored source. For the Mojo runtime use line and branch coverage when the pinned tools support it. Otherwise require every runtime function to be used by the output of at least one program that runs. A file included in the build or a declaration alone does not count.
+
+Each gap needs an exercising program, removal of the unused code, or a recorded location and invariant showing why only a compiler defect can reach it. A missing reason or a stale entry fails. An aggregate percentage cannot satisfy this check. Verify the check with an unused runtime function.
+
 ## 4. Native runs
 
 | Programs | Built with |
