@@ -56,3 +56,17 @@ test("four forms of each generic function agree and release all values", async c
     const counts = await compareForms(compiler(api, emit), size, { runAll });
     context.diagnostic(JSON.stringify(counts));
 });
+
+test("nested values are released once and the last error arrives", async context => {
+    const { compareReleases } = await load("generated/releases.mjs");
+    const size = process.env.TSONIC_FULL === "1" ? 80 : 12;
+    context.diagnostic(JSON.stringify(await compareReleases(compiler(api, emit), size, { runAll })));
+});
+
+test("long chains and random trees are released in order", async context => {
+    const { chains, compareChains, compareTrees } = await load("generated/chains.mjs");
+    const full = process.env.TSONIC_FULL === "1", engine = compiler(api, emit);
+    const sample = chains.filter(({ name, outside }) => name === "next" || (outside && ["shared", "cell", "view", "call"].includes(name)));
+    context.diagnostic(JSON.stringify(await compareChains(engine, full ? chains : sample, { runAll })));
+    context.diagnostic(JSON.stringify(await compareTrees(engine, full ? 24 : 2, { runAll })));
+});
