@@ -271,3 +271,12 @@ for (const [what, definition, type, value] of [
     assert.notEqual(code, 0);
     assert.match(errors, /src\/main\.ts:4:.*MOJO_LINK .*planned release/);
 });
+
+test("the compiler platform checks row positions before growing the list and ends each owner once", () => {
+    const at = placed("rows", "test/command/callbacks", []);
+    cpSync("test/command/rows.ts", join(at, "src/main.ts"));
+    cpSync("platform/list.ts", join(at, "src/rows.ts"));
+    const { code, out, errors } = builtBy(at);
+    assert.equal(code, 0, errors);
+    assert.equal(out, "2\n3\n4\n5\n1\n6\n");
+});

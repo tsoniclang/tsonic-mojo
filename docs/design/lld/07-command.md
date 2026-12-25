@@ -78,7 +78,7 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 | File of `platform` | In Tsonic | Native |
 | --- | --- | --- |
 | `core`, `words`, `choice` | everything | |
-| `list` | a class around `T[]` | |
+| `list` | a class around `T[]`. Check the index against the original count. Exchange appends the incoming owner, swaps it with the chosen row and returns the last row. A list owns the incoming value on failure and the old value on replacement. An unconstrained element on its own or in a fixed array could require finishing. | |
 | `names` | a `Map<string, uint32>` and the texts in their order | |
 | `unicode` | a text is built as a list of parts, because the last part can be taken away again | |
 | `input`, `backend/bytes` | the bytes of a file, `uint8[]`. `bytes` makes an input from them (`@libraries/bytes`). | |
@@ -96,6 +96,7 @@ The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). 
 
 | Proof | Group |
 | --- | --- |
+| At the count and one above it, exchange and replacement fail without changing any row. Check texts and the release of each owner exactly once. | command |
 | packages that `check` and `build` accept and refuse; the files, the messages, the exit code; the printed line builds the program | command |
 | `new` in an empty folder, and in one with a `pixi.toml` or a `tsconfig.json` | command |
 | an installed package imports a package that only the application depends on: refused | command |
