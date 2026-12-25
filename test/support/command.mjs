@@ -8,10 +8,16 @@ import { environment } from "./environment.mjs";
 
 const compiler = fileURLToPath(new URL("dist/start.mjs", new URL("..", import.meta.resolve("@tsonic/javascript"))));
 export const folder = scratch("command");
-const own = join(folder, "package"), start = join(own, "out/js/start.mjs");
-await commandPackage("js", own);
-const made = await limitedAsync(process.execPath, [compiler, "build"], own);
-if (made.code !== 0) throw new Error(made.errors.slice(0, 4000));
+export async function buildCommand(name, entry) {
+    const own = join(folder, name);
+    await commandPackage("js", own);
+    if (entry) cpSync(entry, join(own, "src/backend/command/main.ts"));
+    const made = await limitedAsync(process.execPath, [compiler, "build"], own);
+    if (made.code !== 0) throw new Error(made.errors.slice(0, 4000));
+    return join(own, "out/js/start.mjs");
+}
+
+const start = await buildCommand("package");
 
 // The words that start the command.
 export const command = [process.execPath, "--max-old-space-size=8000", start];
@@ -44,6 +50,10 @@ export function buildLine(at, out, options = []) {
 export function builtBy(at, options = []) {
     const { code, out, errors } = run(at, "build");
     if (code !== 0) throw new Error(errors);
+    return runBuilt(at, out, options);
+}
+
+export function runBuilt(at, out, options = []) {
     const built = limited(...buildLine(at, out, options), { cwd: at });
     if (built.code !== 0) throw new Error(built.errors);
     return limited(join(at, "app"), []);

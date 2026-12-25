@@ -13,7 +13,7 @@ function standard() {
 }
 
 // `packages` has for each package its name, its version, what it depends on, and its folder with sources in Mojo (`mojo`) or in Tsonic (`tsonic`).
-export function environment(folder, packages = []) {
+export function environment(folder, packages = [], { manifest = true } = {}) {
     const root = join(folder, ".pixi/envs/default"), libraries = join(root, "lib/mojo");
     for (const path of [join(root, "bin"), libraries, join(root, "conda-meta"), join(root, "share/tsonic")]) mkdirSync(path, { recursive: true });
     writeFileSync(join(root, "bin/mojo"), `#!/bin/sh\nexec "${tool}" "$@"\n`);
@@ -27,6 +27,7 @@ export function environment(folder, packages = []) {
             cpSync(join(tsonic, file), join(root, "share/tsonic", name, file), { recursive: true });
         }
     }
+    if (!manifest) return libraries;
     const wanted = packages.filter(row => row.direct !== false).map(row => `${row.name} = "*"\n`).join("");
     writeFileSync(join(folder, "pixi.toml"), `[workspace]\nname = "test"\n\n[dependencies]\n${wanted}`);
     return libraries;

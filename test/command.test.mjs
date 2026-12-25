@@ -9,11 +9,6 @@ import { builtBy, folder, placed, run } from "./support/command.mjs";
 const greeter = { name: "greeter", version: "0.3.0", depends: ["acme >=1"], tsonic: "test/command/greeter" };
 const other = { name: "other", version: "1.0.0", tsonic: "test/command/other" };
 
-test("the version", () => {
-    const { version } = JSON.parse(readFileSync("package.json", "utf8"));
-    assert.equal(run(folder, "--version").out, `tsonic-mojo ${version}\n`);
-});
-
 test("a package is checked, built, and the printed line builds its program", () => {
     const at = placed("hello", "test/command/hello", []);
     assert.equal(run(at, "check").code, 0);

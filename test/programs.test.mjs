@@ -5,43 +5,69 @@ import test from "node:test";
 import { buildMojo, join, limited, production, scratch } from "./support/build.mjs";
 import { functions } from "./support/natives.mjs";
 import { createOptions, emitMojo, selectEntry } from "@tsonic/mojo";
-import { checkedProgram, compileFolder } from "./support/program.mjs";
+import { checkedProgram, compileFolder, write } from "./support/program.mjs";
 
 const blocks = pathOf(scratch("blocks"), "blocks.o"), optimized = ["-O3", "-Xlinker", blocks];
 assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
 
-// The folder, the code of the end, and the checkers. `loops` is a library that a program in Mojo uses.
-const programs = [
-    ["status", 3, ["address"]],
-    ["primes", 0, []], ["nulls", 0, []], ["holes", 0, ["address"]], ["lent", 0, ["address"]], ["foreign", 0, ["address"]], ["deep", 0, ["address"]], ["weak", 0, ["address"]], ["mixed", 0, ["address"]], ["closing", 1, ["address"]], ["early", 1, []],
-    ["fault", 1, []], ["tasks", 0, ["address", "thread"]], ["latefault", 1, ["address"]], ["stuck", 1, ["address"]],
-    ["handler", 1, ["address"]], ["cleanup", 1, ["address"]],
-    ["loops", 0, ["address", "thread"]],
-];
+const { applications, printing, runApplication } = await import(new URL("../test/cases/programs/run.mjs", import.meta.resolve("@tsonic/host/build")));
 
-// The standard output, the error and the code. No block of the heap may be left.
-for (const [name, code, checkers] of programs) for (const options of [["-O0"], optimized, ...checkers.map(row => ["-O1", "--sanitize", row])]) {
-    test(name + " " + options.filter(part => part !== blocks && part !== "-Xlinker").join(" "), () => {
-        const folder = "test/programs/" + name, library = name === "loops", counted = options === optimized;
-        const output = compileFolder(folder, { functions, library });
-        const source = join(output.folder, library ? "use.mojo" : "start.mojo");
-        const program = buildMojo(source, ["-I", output.folder, ...production, ...options]);
-        const { code: ended, out, errors } = limited(program, [], counted ? { env: { ...process.env, TSONIC_BLOCKS: "1" } } : {});
-        const expected = existsSync(join(folder, "error.txt")) ? readFileSync(join(folder, "error.txt"), "utf8") : "";
-        assert.equal(out, readFileSync(join(folder, "expected.txt"), "utf8"));
-        assert.equal(errors.split("\n").filter(line => !line.includes("Crashpad")).join("\n"), expected + (counted ? "blocks 0\n" : ""));
-        assert.equal(ended, code);
-    });
+// The linked function of the shared printing declaration.
+function withPrint(files) {
+    const folder = scratch("sources");
+    for (const [file, text] of Object.entries(files)) write(folder, file, text);
+    write(folder, "console.mojo", readFileSync("test/programs/console.mojo"));
+    return folder;
 }
 
+const fault = withPrint({ "console.ts": printing, "main.ts": readFileSync("test/programs/fault/main.ts", "utf8") });
+
+function invoke(folder, inputs, options, library = false) {
+    const output = compileFolder(folder, { functions, library });
+    const source = join(output.folder, library ? "use.mojo" : "start.mojo");
+    const program = buildMojo(source, ["-I", output.folder, ...production, ...options]);
+    const counted = options === optimized;
+    const { code, out, errors } = limited(program, inputs, counted ? { env: { ...process.env, TSONIC_BLOCKS: "1" } } : {});
+    const text = errors.split("\n").filter(line => !line.includes("Crashpad")).join("\n");
+    const suffix = counted ? "blocks 0\n" : "";
+    assert.ok(text.endsWith(suffix), text);
+    return { code, output: out, errors: text.slice(0, text.length - suffix.length) };
+}
+
+function builds(name, checkers, exercise) {
+    for (const options of [["-O0"], optimized, ...checkers.map(row => ["-O1", "--sanitize", row])]) {
+        const title = name + " " + options.filter(part => part !== blocks && part !== "-Xlinker").join(" ");
+        test(title, () => exercise(options));
+    }
+}
+
+for (const name of applications) {
+    builds(name, ["primes", "nulls"].includes(name) ? [] : ["address"], options =>
+        runApplication(name, (files, inputs) => invoke(withPrint(files), inputs, options)));
+}
+
+// The platform's loop, diagnostics and a library used from a native entry.
+const programs = [
+    ["status", 3, ["address"]], ["closing", 1, ["address"]], ["early", 1, []],
+    ["fault", 1, []], ["tasks", 0, ["address", "thread"]], ["latefault", 1, ["address"]], ["stuck", 1, ["address"]],
+    ["handler", 1, ["address"]], ["cleanup", 1, ["address"]], ["loops", 0, ["address", "thread"]],
+];
+
+for (const [name, code, checkers] of programs) builds(name, checkers, options => {
+    const folder = "test/programs/" + name;
+    const errors = existsSync(join(folder, "error.txt")) ? readFileSync(join(folder, "error.txt"), "utf8") : "";
+    const output = readFileSync(join(folder, "expected.txt"), "utf8");
+    assert.deepEqual(invoke(name === "fault" ? fault : folder, [], options, name === "loops"), { code, output, errors });
+});
+
 test("an output without the options of the build is refused", () => {
-    const output = compileFolder("test/programs/fault", { functions });
+    const output = compileFolder(fault, { functions });
     assert.deepEqual([...output.manifest.options], production);
     assert.throws(() => buildMojo(join(output.folder, "start.mojo"), ["-I", output.folder]), /Build with the command/);
 });
 
 test("a function without a link is refused at its first use", () => {
-    const folder = "test/programs/fault", program = checkedProgram(folder, { functions });
+    const folder = fault, program = checkedProgram(folder, { functions });
     const { project, diagnostic } = emitMojo(program, createOptions());
     assert.equal(project, null);
     assert.equal(diagnostic.code, "MOJO_LINK");
@@ -53,7 +79,7 @@ test("a function without a link is refused at its first use", () => {
 test("a selection error in the options has no source site", () => {
     const options = createOptions();
     selectEntry(options, 0);
-    const { project, diagnostic } = emitMojo(checkedProgram("test/programs/fault", { functions }), options);
+    const { project, diagnostic } = emitMojo(checkedProgram(fault, { functions }), options);
     assert.equal(project, null);
     assert.equal(diagnostic.code, "MOJO_EXPORT");
     assert.equal(diagnostic.site, null);
