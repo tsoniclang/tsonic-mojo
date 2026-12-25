@@ -292,6 +292,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         join.mjs              many cases as one program
         natives.mjs           the functions of the native files in `programs`
         patterns.mjs          the list for the engine of patterns
+        handbook.mjs          builds and runs handbook projects for the shared checker (not written yet)
         immediate.mjs         completed tasks in the nine release contexts
         program.mjs           compiles the sources of a folder and writes the output
         signatures.mjs        small libraries with each kind of type in each place of a signature
