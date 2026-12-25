@@ -1,0 +1,154 @@
+// The native files of a package against the declarations that they implement.
+// Not here: which declarations are used and where their files are (`command/links`).
+// Design: LLD 06 section 8.
+import { DocFunction, DocInput, DocModule, DocParameter, DocStruct } from "./document";
+import { has } from "./homes";
+import { NativeLink } from "./links";
+import { TypeText, typeText } from "./signatures";
+
+// An input or the result of a declaration as its native file has to write it. An empty type has no form there.
+export class Expected {
+    readonly convention: string;
+    readonly type: string;
+
+    constructor(convention: string, type: string) {
+        this.convention = convention;
+        this.type = type;
+    }
+}
+
+// A function without a body. `owner` is its class or empty, and `method` says whether the first input is its object.
+export class Declaration {
+    readonly id: string;
+    readonly owner: string;
+    readonly name: string;
+    readonly method: boolean;
+    readonly fails: boolean;
+    readonly inputs: Expected[];
+    readonly result: Expected;
+
+    constructor(id: string, owner: string, name: string, method: boolean, fails: boolean, inputs: owned<Expected[]>, result: owned<Expected>) {
+        this.id = id;
+        this.owner = owner;
+        this.name = name;
+        this.method = method;
+        this.fails = fails;
+        this.inputs = move(inputs);
+        this.result = move(result);
+    }
+
+    // `count(var String)`, as a message shows it.
+    text(): string {
+        let words: string[] = [];
+        for (const input of this.inputs) words.add(input.convention === "imm" ? input.type : `${input.convention} ${input.type}`);
+        const end = this.result.type === "NoneType" ? "" : ` -> ${this.result.type}`;
+        return `${this.owner === "" ? "" : `${this.owner}.`}${this.name}(${words.join(", ")})${end}`;
+    }
+}
+
+// Whether both are the same type, where a type parameter of the native function stands for any type, but always for the same one.
+function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], chosen: mut<Map<string, string>>): boolean {
+    for (const parameter of parameters) {
+        if (parameter.name !== found.name || found.inputs.count > 0) continue;
+        const text = wanted.text();
+        if (!chosen.has(parameter.name)) chosen.set(parameter.name, text);
+        return chosen[parameter.name] === text;
+    }
+    if (found.name === "Self") return chosen.has("Self") && chosen["Self"] === wanted.text();
+    // The origin of a slice says nothing about its type.
+    const view = wanted.name === "Span" && (found.name === "Span" || found.name === "ImmSpan" || found.name === "MutSpan");
+    if (view) return same(found.inputs[0], wanted.inputs[0], parameters, chosen);
+    if (found.name !== wanted.name || found.inputs.count !== wanted.inputs.count) return false;
+    for (let position: uint32 = 0; position < found.inputs.count; position += 1) {
+        if (!same(found.inputs[position], wanted.inputs[position], parameters, chosen)) return false;
+    }
+    return true;
+}
+
+function fits(found: string, wanted: string, parameters: DocParameter[], chosen: mut<Map<string, string>>): boolean {
+    const left = typeText(found);
+    const right = typeText(wanted);
+    return left !== null && right !== null && same(left, right, parameters, chosen);
+}
+
+// What stands before the inputs of the declaration.
+class Before {
+    readonly count: uint32;
+    readonly looped: boolean;
+    readonly state: string;
+
+    constructor(count: uint32, looped: boolean, state: string) {
+        this.count = count;
+        this.looped = looped;
+        this.state = state;
+    }
+}
+
+// `count` inputs of the function from `start` on are more than the declaration has: the loop, then one state. Null if they are
+// something else.
+function before(row: DocFunction, start: uint32, count: uint32, module: DocModule): Before | null {
+    let next = start;
+    const looped = count > 0 && row.inputs[next].type === "Loop" && row.inputs[next].convention === "mut";
+    if (looped) next += 1;
+    if (next === start + count) return new Before(count, looped, "");
+    if (next + 1 !== start + count || row.inputs[next].convention !== "mut") return null;
+    for (const struct of module.structs) {
+        if (struct.name === row.inputs[next].type && has(struct.traits, "Defaultable")) return new Before(count, looped, struct.name);
+    }
+    return null;
+}
+
+// `ref` is a loan for reading that keeps its place, and `deinit` an input that is used up.
+function takes(input: DocInput, wanted: Expected): boolean {
+    if (input.convention === wanted.convention) return true;
+    return (input.convention === "ref" && wanted.convention === "imm") || (input.convention === "deinit" && wanted.convention === "var");
+}
+
+// The link if the function implements the declaration.
+function linked(row: DocFunction, declaration: Declaration, module: DocModule, home: string): NativeLink | null {
+    const parameters: borrow<DocParameter[]> = row.parameters;
+    if (declaration.method && (row.inputs.count === 0 || !takes(row.inputs[0], declaration.inputs[0]))) return null;
+    if (row.waits || row.inputs.count < declaration.inputs.count) return null;
+    const ahead = before(row, declaration.method ? 1 : 0, row.inputs.count - declaration.inputs.count, module);
+    if (ahead === null) return null;
+    let chosen = new Map<string, string>();
+    chosen.set("Self", declaration.owner);
+    let conversions: string[] = [];
+    for (let position: uint32 = declaration.method ? 1 : 0; position < declaration.inputs.count; position += 1) {
+        const input: borrow<DocInput> = row.inputs[ahead.count + position];
+        const wanted: borrow<Expected> = declaration.inputs[position];
+        if (!takes(input, wanted) || !fits(input.type, wanted.type, parameters, chosen)) return null;
+    }
+    if (declaration.name !== "__init__") {
+        const result = row.result === "" ? "NoneType" : row.result.startsWith("ref[") ? row.result.slice(row.result.start.after("ref[") ?? row.result.start) : row.result;
+        const lent = result.split("] ");
+        const type = row.result.startsWith("ref[") ? lent.slice(1).join("] ") : result;
+        if (row.result.startsWith("ref[") !== (declaration.result.convention === "ref") || !fits(type, declaration.result.type, parameters, chosen)) return null;
+    }
+    return new NativeLink(declaration.id, home, declaration.owner, declaration.name, move(conversions), row.raises, ahead.looped, ahead.state);
+}
+
+function structOf(module: DocModule, name: string): borrow<DocStruct | null, module> {
+    for (const struct of module.structs) if (struct.name === name) return struct;
+    return null;
+}
+
+// The link of a declaration, or what is wrong with its native file, as the end of a sentence that begins with the file. `home` is the module
+// in the output.
+export function implement(declaration: Declaration, module: DocModule, home: string): NativeLink | string {
+    for (const input of declaration.inputs) if (input.type === "") return `cannot implement ${declaration.name}: one of its types has no form in Mojo`;
+    if (declaration.result.type === "") return `cannot implement ${declaration.name}: the type of its result has no form in Mojo`;
+    const struct: borrow<DocStruct | null> = declaration.owner === "" ? null : structOf(module, declaration.owner);
+    if (declaration.owner !== "" && struct === null) return `has no struct ${declaration.owner}`;
+    const rows: borrow<DocFunction[]> = struct === null ? module.functions : struct.functions;
+    let known = false;
+    for (const row of rows) {
+        if (row.name !== declaration.name) continue;
+        known = true;
+        const link = linked(row, declaration, module, home);
+        if (link === null) continue;
+        if (link.raises && !declaration.fails) return `has ${declaration.name}, which raises, and the rules say that it cannot fail`;
+        return move(link);
+    }
+    return known ? `has another ${declaration.name}. The declaration needs ${declaration.text()}` : `has no ${declaration.name}`;
+}

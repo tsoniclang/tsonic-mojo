@@ -1,0 +1,101 @@
+# The error of every function that can fail, and the failures of the language.
+
+from std.os import abort
+from std.sys import exit, stderr
+
+
+struct Failure(Copyable, Movable):
+    """An error with its text and the place in the source where it was made, such as `main.ts:3:9`."""
+
+    var text: String
+    var place: StaticString
+
+    def __init__(out self, var text: String, place: StaticString):
+        self.text = text^
+        self.place = place
+
+
+# The texts are the ones of `Fault` in the shared compiler, and `test/cases.test.mjs` compares them. They are constants, so an error of the language needs no memory.
+
+
+@no_inline
+def divisor(place: StaticString) -> Failure:
+    return Failure("Division by zero", place)
+
+
+@no_inline
+def overflow(place: StaticString) -> Failure:
+    return Failure("The result does not fit the type", place)
+
+
+@no_inline
+def shiftrange(place: StaticString) -> Failure:
+    return Failure("The shift count is out of range", place)
+
+
+@no_inline
+def conversion(place: StaticString) -> Failure:
+    return Failure("The value does not fit the type", place)
+
+
+@no_inline
+def bounds(place: StaticString) -> Failure:
+    return Failure("The index is out of range", place)
+
+
+@no_inline
+def missingkey(place: StaticString) -> Failure:
+    return Failure("The key is not in the map", place)
+
+
+@no_inline
+def foreignplace(place: StaticString) -> Failure:
+    return Failure("The position belongs to another text", place)
+
+
+@no_inline
+def wrongorder(place: StaticString) -> Failure:
+    return Failure("The end is before the start", place)
+
+
+@no_inline
+def emptyseparator(place: StaticString) -> Failure:
+    return Failure("The separator is empty", place)
+
+
+@no_inline
+def reentry(place: StaticString) -> Failure:
+    return Failure("The lock is already held", place)
+
+
+@no_inline
+def missinggroup(place: StaticString) -> Failure:
+    return Failure("The pattern has no such group", place)
+
+
+def wrongarm() -> Never:
+    """A union has an arm that its type does not have. Nothing of the arm was read."""
+    abort("A defect of the compiler: a union without this arm")
+
+
+def handed[T: AnyType](value: T):
+    """An input of such a call that stays with its owner."""
+    pass
+
+
+def noclass[T: AnyType]() raises Failure -> T:
+    """The result of a call through an interface that no class of the program has. No value has such a type, so nothing makes this call.
+    Like every call through an interface it can fail for Mojo."""
+    abort("A defect of the compiler: a value of an interface without a class")
+
+
+def report(failure: Failure):
+    """The end of a program whose error nobody caught."""
+    print("Error:", failure.text, file=stderr)
+    print("    at", failure.place, file=stderr)
+    exit(1)
+
+
+def unreached() -> Never:
+    """On a way that the program cannot take, where Mojo does not see that."""
+    abort("a defect of the compiler: a way that the program cannot take")

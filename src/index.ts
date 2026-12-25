@@ -1,1 +1,44 @@
-export * from "./public/index.js";
+import { invalidRange, isUint32, type mut, type uint32 } from "@platform/core";
+import type { List } from "@platform/list";
+import type { Program } from "@program/program";
+import { emitProject, type MojoEmission } from "./project/emission.js";
+import { conversionOf, Needs, TypeLink } from "./selection/links.js";
+import { type ExternalSite, externalSites, type ExternalType, externalTypes } from "./selection/native.js";
+import { MojoOptions } from "./selection/options.js";
+
+// For a caller in JavaScript: positions and texts, and objects that another function of this file returned.
+
+export function createOptions(): MojoOptions { return new MojoOptions(); }
+
+export function selectEntry(options: mut<MojoOptions>, entry: uint32): void {
+    // Nothing after this file asks whether a position is an unsigned number of 32 bits.
+    if (!isUint32(entry)) invalidRange("Invalid position");
+    options.select(entry);
+}
+
+// The functions and the classes without a body.
+export function externals(program: Program): List<ExternalSite> { return externalSites(program); }
+export function externalClasses(program: Program): List<ExternalType> { return externalTypes(program); }
+
+// The function of Mojo behind the one with this id. The module is a path of names with points between them, and `owner` is empty or the
+// struct of a method. Its conversions follow with `linkValue`, and what else it needs with `linkNeeds`.
+export function linkFunction(options: mut<MojoOptions>, id: string, module: string, owner: string, name: string): void {
+    options.links.add(id, module, owner === "" ? null : owner, name);
+}
+
+// The next conversion of the last function: one for each input, then one for the result.
+export function linkValue(options: mut<MojoOptions>, conversion: string): void {
+    options.links.convert(conversionOf(conversion));
+}
+
+// Whether the last function raises, whether it has the loop as an input, and the struct with its state, or an empty text.
+export function linkNeeds(options: mut<MojoOptions>, raises: boolean, looped: boolean, state: string): void {
+    options.links.needs(new Needs(raises, looped, state === "" ? null : state));
+}
+
+// The struct of Mojo behind the class with this id.
+export function linkClass(options: mut<MojoOptions>, id: string, module: string, name: string): void {
+    options.links.type(id, new TypeLink(module, name));
+}
+
+export function emitMojo(program: Program, options: MojoOptions): MojoEmission { return emitProject(program, options); }

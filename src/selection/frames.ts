@@ -1,0 +1,128 @@
+import { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
+import type { ClosureKey, ExternalId, InstanceKey } from "@core/key";
+import { Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
+import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
+import type { BodyList } from "@program/body-list";
+import type { Program } from "@program/program";
+import type { Reach } from "@program/reach";
+import type { ModuleId } from "@source/project";
+import { kindTask } from "@types/domains";
+import type { TypeId } from "@types/type-rows";
+import type { Layout } from "../layout/layout.js";
+import { concat } from "../platform/format.js";
+import type { TakenNames } from "./taken.js";
+
+// The module that steps and closes a frame by its number.
+export const framesModule = "tsonic_frames";
+
+// The frame of a body that waits or that gives a sequence.
+export class FrameName implements ImplicitlyCopyable {
+    // In `BodyList`.
+    readonly body: uint32;
+    // The module of the output with the frame.
+    readonly module: ModuleId;
+    // The struct, and the function with the code.
+    readonly name: string;
+    readonly step: string;
+    // The task or the sequence that a call gives.
+    readonly result: TypeId;
+
+    constructor(body: uint32, module: ModuleId, name: string, step: string, result: TypeId) {
+        this.body = body;
+        this.module = module;
+        this.name = name;
+        this.step = step;
+        this.result = result;
+    }
+}
+
+// A function of native code whose result comes later. Its task has a frame of the runtime.
+export class AnswerName implements ImplicitlyCopyable {
+    readonly external: ExternalId;
+    // The task that a call gives.
+    readonly result: TypeId;
+    readonly number: uint32;
+
+    constructor(external: ExternalId, result: TypeId, number: uint32) {
+        this.external = external;
+        this.result = result;
+        this.number = number;
+    }
+}
+
+// The frames of the program, with a number for each.
+export class FrameNames {
+    readonly answers: List<AnswerName>;
+    private rows: List<FrameName>;
+    // By body: its number, or zero.
+    private positions: Uint32Vector;
+
+    constructor(program: Program, reach: Reach, bodies: BodyList, names: mut<TakenNames>) {
+        this.rows = createList<FrameName>();
+        this.positions = zeros(bodies.count);
+        for (let position: uint32 = 0; position < reach.bodies.count(); position += 1) {
+            const body = reach.bodies.at(position);
+            const form = bodies.form(program, body);
+            if (!form.waits && !form.yields) continue;
+            const module = reach.homes.at(position);
+            const closure = body >= bodies.instances;
+            const arrow = new Id<ClosureKey>(closure ? body - bodies.instances : 0);
+            const instance = closure ? program.rows.closures.at(arrow).owner : new Id<InstanceKey>(body);
+            const result = closure ? program.rows.closures.at(arrow).signature.result : program.rows.instances.at(instance).signature.result;
+            const owner = program.rows.instances.at(instance).name;
+            const name = names.free(module.position, concat(owner, "_frame"));
+            const step = names.free(module.position, concat(owner, "_step"));
+            appendRow(this.rows, new FrameName(body, module, name, step, result));
+            this.positions.replace(body, rowCount(this.rows));
+        }
+        let answers = createList<AnswerName>();
+        for (let position: uint32 = 0; position < reach.externals.count(); position += 1) {
+            const id = reach.externals.at(position);
+            const result = program.rows.externals.at(id).signature.result;
+            if (!program.types.kind(result).same(kindTask)) continue;
+            const number = rowCount(this.rows) + rowCount(answers) + 1;
+            appendRow(answers, new AnswerName(id, result, number));
+        }
+        this.answers = move(answers);
+    }
+
+    // The number of the frame for the result of a function of native code, or null if it gives no task.
+    answer(id: ExternalId): uint32 | null {
+        for (let position: uint32 = 0; position < rowCount(this.answers); position += 1) {
+            const row = rowAt(this.answers, position);
+            if (row.external.same(id)) return row.number;
+        }
+        return null;
+    }
+
+    count(): uint32 { return rowCount(this.rows); }
+    row(position: uint32): FrameName { return rowAt(this.rows, position); }
+    has(body: uint32): boolean { return this.positions.at(body) !== 0; }
+
+    at(body: uint32): FrameName {
+        const position = this.positions.at(body);
+        if (position === 0) throw new Error("A body without a frame");
+        return this.row(position - 1);
+    }
+
+    // The number of the frame of a body. The first one has 1.
+    number(body: uint32): uint32 { return this.positions.at(body); }
+
+    // Whether the loop has a frame to step.
+    stepped(layout: Layout): boolean {
+        if (rowCount(this.answers) !== 0) return true;
+        for (let position: uint32 = 0; position < this.count(); position += 1) if (layout.looped(this.row(position).body)) return true;
+        return false;
+    }
+
+    // The generators of a type of a sequence.
+    of(type: TypeId): List<FrameName> {
+        let result = createList<FrameName>();
+        for (let position: uint32 = 0; position < this.count(); position += 1) {
+            const row = this.row(position);
+            if (row.result.same(type)) appendRow(result, row);
+        }
+        return move(result);
+    }
+}

@@ -1,0 +1,78 @@
+# 8. Tests
+
+The tests run after a piece of work is written, not after each change.
+
+## 1. Files
+
+| File | Owns | Excludes |
+| --- | --- | --- |
+| `<group>.test.mjs` | one group of section 2 | |
+| a folder with the name of the group | its programs, expected results, packages | |
+| `architecture/rules.ts` | the order of the folders and the reading of the list in [part 1](01-output.md#1-directory-structure) | the disk |
+| `support/build` | `mojo build` with the limits of section 7 | |
+| `support/program` | compiles the sources of a folder and writes the output | `mojo build` |
+| `support/natives` | the functions of the native files in `programs`, as the reader of descriptions gives them | the reader |
+| `support/command` | the command, built once, and packages that it builds | |
+| `support/environment` | a folder as pixi makes it, with Mojo and packages | pixi |
+| `support/emission` | every accepted case with its outputs, that it has no entry, or why the emission failed | Mojo |
+| `support/entries` | the libraries without an entry of which the shared case does not say what they export | the shared cases |
+| `support/signatures` | the kinds of types, the places of a signature, and which pairs the language refuses | the emission |
+| `support/join` | many cases as one program | |
+| `support/turns` | the change of the runtime for the shared cases: a body that waits always goes on in a later turn | |
+| `support/patterns` | patterns, texts and what Node finds, for `runtime/pattern.mojo` | |
+| `support/blocks.c` | counts blocks of the heap | |
+
+## 2. Groups
+
+| Group | Proves | How |
+| --- | --- | --- |
+| structure | section 5 | reads files |
+| output | the text of small bodies, one for each row of the tables in the design; codes of refusals with their places | compares texts |
+| runtime | each file of the runtime at its limits | programs in Mojo, with `-O3`, and with `-O1` and the address checker. Those with threads also run with the thread checker. |
+| programs | whole programs: output, error output, exit code, order of releases, no block left | `mojo build`, section 4 |
+| cases | the results of the shared cases | section 3 |
+| libraries | descriptions, calls, the list for Mojo's own library | small packages in the folder |
+| command | what the command writes and says | runs the command in packages |
+| self | the compiler that Mojo built compiles itself, and its output is that of the compiler on Node, byte for byte; it works without Node | [part 7](07-command.md#6-how-the-command-is-built). The command needs `node:fs`, `node:path` and `node:process` on Mojo. `test/platform` has the few functions that it uses, so the test needs no library of another repository. Only with `TSONIC_SELF=1`, because it takes 9 GB and many minutes. |
+| cost | time and number of blocks against Mojo written by hand | section 6 |
+
+**What each kind of proof shows.** A test shows that a form works. That the design holds, and that a rule is checked in the right place, is shown by reading the source.
+
+## 3. Shared cases
+
+- **Every accepted case with an entry has an output**, also without a call: a case in which something is only declared shows forms that no call needs. A case that exports two functions under one name is compiled once for each of them, because both together are refused ([part 1](01-output.md#8-selection)). Mojo builds the outputs without a call. The test counts apart what it did not do: a library whose main modules export no function without type parameters has no entry, and its output is refused with MOJO_EXPORT. The shared case expects this, or `support/entries` names it, and a difference in either direction fails; a case with functions of a library gets links with invented names, and is only emitted.
+- **Each kind of type in each place of a signature.** `support/signatures` writes small libraries: a number, a text, classes with and without a hook, an interface with and without a class, a union, a list and so on, each as input, result, field, item of a sequence, result of a task, and input and result of a function value and of an interface. Nobody calls them. Each has to be accepted by the shared compiler, emitted and built. The table names the pairs that the language refuses.
+- The cases of the shared compiler that have calls are compiled, and their results compared. All of them run twice: as a user builds them, and with `-O1` and the address checker. No call may leave a block of the heap behind.
+- A case that Mojo refuses is taken out of the program with its first error, and the others are built again. So one run shows every failure.
+- Many cases are joined into one program, because each build takes 3 s before it compiles anything (P13). Each case has its own folder of modules in it. Records and unions of each case are in a module of that folder.
+- Both programs are built with the options of [part 1](01-output.md#9-files-of-a-build), which `support/build` has for every test.
+- **No list of exceptions.** A refusal, a failure of `mojo build` and a wrong result always fail.
+- **When a waiting body goes on.** Mojo goes on at once if the task has ended ([part 5](05-tasks-and-threads.md)), and the language leaves this to the platform. In the shared cases nothing else than a task of the program is waited for. So with the runtime of a user no task of a case would be closed while it waits, and the cases that expect the errors of its cleanup would show nothing. `support/turns` changes the copy of `frame.mojo` for these cases: `waits` puts the body into the queue once also if the task has ended. So every point of a case is left and entered again. The programs and the tests of the runtime use the runtime as it is.
+
+## 4. Native runs
+
+| Programs | Built with |
+| --- | --- |
+| all of `programs` | `-O0` and `-O3`, with the options of part 1. Results and traces must be equal. |
+| those with loans or releases | also `-O1` with `--sanitize address` |
+| those with threads | also `--sanitize thread` |
+
+- The address checker reported no lost block by itself (P6). So `blocks.c` replaces the two functions of Mojo's own runtime that allocate and free, and counts. `malloc` would show nothing, because Mojo does not use it.
+- A program is refused if `mojo build` warns, except for the three warnings of [part 1](01-output.md#5-printer).
+
+## 5. Structure
+
+- The list of part 1 and the disk agree in both directions.
+- A folder imports only from earlier ones, no file imports in a circle, and nothing is declared without a use. These rules, and the limits for functions (60 lines, five inputs, eight for `src/index.ts`), are those of the shared compiler. Functions should have less than 40 lines.
+- No authored file has more than 600 lines: TypeScript, JavaScript, Mojo and C, also in `test`. A last line without a line break counts once. The number replaces no review of what a file owns.
+- Every link between the pages of `docs` leads to a page and a section that exist, and no page has more than 600 lines.
+
+## 6. Cost
+
+- The limit is 1.1 times for numbers, loops, calls and lists, 1.2 times for a sort by exchanges, whose positions are checked twice, 1.5 times for the items of a sequence and for maps, and 1.5 times for five nested awaits. The sequence is compared with a struct whose `next` is a call, because a sequence can leave its function; a struct that stays in its loop is 2.5 times faster still. The awaits are compared with frames that are written by hand, one block for each.
+- The number of blocks must not be larger than by hand, except for the frame of one sequence or task, which the optimizer removes from the program by hand.
+- Each function runs 15 times and the best time counts. The inputs come from outside, so that Mojo cannot compute the result while it builds.
+
+## 7. Limits of a run
+
+Every build and every program runs with a limit for memory (8 GB), without swap, with a limit for processes and processors, and with a limit of time. A program that is stopped by one of them has failed.

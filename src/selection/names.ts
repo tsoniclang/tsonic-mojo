@@ -1,0 +1,78 @@
+import { Id } from "@base/id";
+import type { Instance } from "@core/function";
+import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
+import { type borrow, Error, move, type owned, type uint32 } from "@platform/core";
+import { appendRow, createList, type List, rowAt } from "@platform/list";
+import type { ModuleConstant } from "@program/boundary";
+import type { Program } from "@program/program";
+import type { Reach } from "@program/reach";
+import type { Layout } from "../layout/layout.js";
+import { concat } from "../platform/format.js";
+import { Callables } from "./callables.js";
+import { ClosureNames } from "./closures.js";
+import { Constructors } from "./constructors.js";
+import { FrameNames } from "./frames.js";
+import type { FunctionLinks } from "./links.js";
+import { OutputModules } from "./modules.js";
+import { OutputStructs } from "./structs.js";
+import { TakenNames } from "./taken.js";
+
+// The name of each function and constant in its module. They are fixed before the first module is written, because a module
+// imports the others by them. The first of several functions with one name keeps it.
+export class OutputNames {
+    readonly modules: OutputModules;
+    readonly functions: FunctionLinks;
+    readonly structs: OutputStructs;
+    readonly constructors: Constructors;
+    readonly closures: ClosureNames;
+    readonly callables: Callables;
+    readonly frames: FrameNames;
+    // By instance and by module constant. Null if the output does not have it.
+    private instances: List<string | null>;
+    private constants: List<string | null>;
+
+    constructor(program: Program, reach: Reach, layout: Layout, functions: owned<FunctionLinks>) {
+        this.functions = move(functions);
+        this.instances = createList<string | null>();
+        this.constants = createList<string | null>();
+        let names = new TakenNames();
+        // In every module of Mojo `main` is the start of a program, and it cannot raise an error of our type.
+        for (let position: uint32 = 0; position < program.rows.modules.count(); position += 1) names.take(position, "main");
+        // A class keeps its name before a function gets it.
+        const structs = new OutputStructs(program, reach, layout, names);
+        const constructors = new Constructors(program, reach);
+        this.modules = new OutputModules(program, reach, structs, constructors);
+        for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
+            const row: borrow<Instance> = program.rows.instances.at(new Id<InstanceKey>(position));
+            const own = reach.instances.at(position) !== 0 && constructors.type(new Id<InstanceKey>(position)) === null;
+            appendRow<string | null>(this.instances, own ? names.free(row.module.position, row.name) : null);
+        }
+        for (let position: uint32 = 0; position < program.rows.moduleConstants.count(); position += 1) {
+            const row = program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position));
+            const wanted = constantName(program, row);
+            appendRow<string | null>(this.constants, reach.constants.at(position) === 0 ? null : names.free(row.module.position, wanted));
+        }
+        this.closures = new ClosureNames(program, reach, layout.bodies, names);
+        this.callables = new Callables(program, reach, layout.bodies);
+        this.frames = new FrameNames(program, reach, layout.bodies, names);
+        this.structs = move(structs);
+        this.constructors = move(constructors);
+    }
+
+    // Whether the program can call it. The hook of a type whose values are never made is none of these.
+    reached(id: InstanceId): boolean { return rowAt(this.instances, id.position) !== null; }
+    instance(id: InstanceId): string { return known(rowAt(this.instances, id.position)); }
+    constant(id: ModuleConstantId): string { return known(rowAt(this.constants, id.position)); }
+}
+
+// `Math.PI` is `Math_PI`.
+function constantName(program: Program, row: ModuleConstant): string {
+    const owner = row.owner;
+    if (owner === null) return row.name;
+    return concat(concat(program.rows.nameOfDeclaration(owner), "_"), row.name);
+}
+
+function known(name: string | null): string {
+    if (name === null) throw new Error("A reference to something that was not found before");
+    return name;
+}

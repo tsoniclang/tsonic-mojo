@@ -1,0 +1,50 @@
+import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8,
+    type NumericDomain } from "@names/standard";
+import { Error } from "@platform/core";
+import type { Program } from "@program/program";
+import { kindAbsence, kindBoolean, kindEntry, kindError, kindIndex, kindMatch, kindNever, kindPosition, kindRegExp, kindString, kindUnknown,
+    kindVoid, numeric } from "@types/domains";
+import type { TypeId } from "@types/type-rows";
+import { runtimeFailure, runtimeMatch, type RuntimeName, runtimePosition, runtimeRegExp, runtimeUnknown } from "../runtime/catalog.js";
+import { type Intrinsic, intrinsicBool, intrinsicFloat32, intrinsicFloat64, intrinsicInt16, intrinsicInt32, intrinsicInt64, intrinsicInt8,
+    intrinsicNever, intrinsicNoneType, intrinsicString, intrinsicUInt16, intrinsicUInt32, intrinsicUInt64,
+    intrinsicUInt8 } from "../tree/intrinsic.js";
+import { dispatched, scalar, scalarUnion } from "./union.js";
+
+export function numberType(domain: NumericDomain): Intrinsic {
+    if (domain.same(domainInt32)) return intrinsicInt32;
+    if (domain.same(domainUInt32)) return intrinsicUInt32;
+    if (domain.same(domainInt64)) return intrinsicInt64;
+    if (domain.same(domainUInt64)) return intrinsicUInt64;
+    if (domain.same(domainFloat64)) return intrinsicFloat64;
+    if (domain.same(domainFloat32)) return intrinsicFloat32;
+    if (domain.same(domainInt8)) return intrinsicInt8;
+    if (domain.same(domainUInt8)) return intrinsicUInt8;
+    if (domain.same(domainInt16)) return intrinsicInt16;
+    if (domain.same(domainUInt16)) return intrinsicUInt16;
+    throw new Error("Unknown number");
+}
+
+// The name of a type without parts: one of Mojo or one of the runtime. Null for a type that consists of others.
+export function typeName(program: Program, type: TypeId): Intrinsic | RuntimeName | null {
+    const kind = program.types.kind(type);
+    const domain = numeric(kind);
+    if (domain !== null) return numberType(domain);
+    if (kind.same(kindBoolean)) return intrinsicBool;
+    if (kind.same(kindString)) return intrinsicString;
+    if (kind.same(kindIndex)) return intrinsicUInt32;
+    if (kind.same(kindEntry)) return intrinsicInt32;
+    if (kind.same(kindError)) return runtimeFailure;
+    if (kind.same(kindNever)) return intrinsicNever;
+    if (kind.same(kindPosition)) return runtimePosition;
+    if (kind.same(kindRegExp)) return runtimeRegExp;
+    if (kind.same(kindMatch)) return runtimeMatch;
+    if (kind.same(kindUnknown)) return runtimeUnknown;
+    return kind.same(kindAbsence) || kind.same(kindVoid) ? intrinsicNoneType : null;
+}
+
+// Whether a value of the type can be used again after it was moved. Then the text of the output shows no move.
+export function plainType(program: Program, type: TypeId): boolean {
+    const kind = program.types.kind(type);
+    return scalar(kind) || dispatched(kind) || kind.same(kindAbsence) || scalarUnion(program, type);
+}

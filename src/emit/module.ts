@@ -1,0 +1,104 @@
+import { IdList } from "@base/id-list";
+import { TextConstant } from "@core/constant";
+import type { InstanceId, ModuleConstantId } from "@core/key";
+import { type borrow, is, move, type mut, type owned, type uint32 } from "@platform/core";
+import type { Program } from "@program/program";
+import type { ModuleId } from "@source/project";
+import { kindSequence, kindUnion } from "@types/domains";
+import { homeKept } from "../layout/constant.js";
+import type { Layout } from "../layout/layout.js";
+import { dispatched } from "../layout/union.js";
+import type { RuntimeFiles } from "../runtime/files.js";
+import type { OutputModule } from "../selection/modules.js";
+import type { OutputNames } from "../selection/names.js";
+import { intrinsicStaticString } from "../tree/intrinsic.js";
+import { ConstantItem, FunctionItem } from "../tree/item.js";
+import { type Parameter } from "../tree/routine.js";
+import { Tree } from "../tree/tree.js";
+import { activation } from "./activation.js";
+import { writeClosure } from "./arrow.js";
+import { constantValue, writeMaker } from "./constant.js";
+import { writeDispatch } from "./dispatch.js";
+import { writeFrames } from "./frames.js";
+import { Link } from "./link.js";
+import { instanceBody } from "./routine.js";
+import { writeSequence } from "./sequence.js";
+import { writeSteps } from "./step.js";
+import { writeStruct } from "./struct.js";
+import { valueType } from "./typing.js";
+import { writeUnion } from "./variant.js";
+
+function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: InstanceId): void {
+    const binding = link.instance(id);
+    const waits = link.names.frames.has(layout.bodies.instance(id));
+    const routine = waits ? activation(link, program, layout, layout.bodies.instance(id)) : instanceBody(link, program, layout, id, new IdList<Parameter>());
+    link.item(new FunctionItem(binding, routine));
+}
+
+function writeConstant(link: mut<Link>, program: Program, id: ModuleConstantId): void {
+    const row = program.rows.moduleConstants.at(id);
+    const value = constantValue(link, program, row.value);
+    if (link.layout.bits.home(program, row.value).same(homeKept)) {
+        const maker = link.constant(id);
+        return writeMaker(link, maker, row.type, value);
+    }
+    const text = is<TextConstant>(program.rows.constants.at(row.value));
+    const type = text ? link.plain(intrinsicStaticString) : valueType(link, row.type);
+    const binding = link.constant(id);
+    link.item(new ConstantItem(binding, type, value));
+}
+
+// The structs of one module, or of the module with the records and unions.
+function writeStructs(link: mut<Link>, program: Program, layout: Layout, names: OutputNames, module: ModuleId | null): void {
+    for (let position: uint32 = 0; position < names.structs.count(); position += 1) {
+        const row = names.structs.row(position);
+        const own = row.module;
+        const here = own === null ? module === null : module !== null && own.same(module);
+        const kind = link.program.types.kind(row.type);
+        if (!here) continue;
+        if (dispatched(kind)) writeDispatch(link, row.type);
+        else if (kind.same(kindSequence)) writeSequence(link, row.type);
+        else if (kind.same(kindUnion)) writeUnion(link, row.type);
+        else writeStruct(link, program, layout, row.type);
+    }
+}
+
+function finished(link: owned<Link>, runtime: mut<RuntimeFiles>): Tree {
+    link.finish(runtime);
+    const empty = new Tree();
+    const tree = move(link.tree);
+    link.tree = move(empty);
+    return move(tree);
+}
+
+// Writes one output module, and adds the runtime files that it uses.
+export function emitModule(program: Program, layout: Layout, names: OutputNames, file: uint32, runtime: mut<RuntimeFiles>): Tree {
+    const module: borrow<OutputModule> = names.modules.at(file);
+    let link = new Link(program, layout, names, module.module, false);
+    writeStructs(link, program, layout, names, module.module);
+    for (let position: uint32 = 0; position < module.constants.count(); position += 1) {
+        writeConstant(link, program, module.constants.at(position));
+    }
+    for (let position: uint32 = 0; position < module.functions.count(); position += 1) {
+        writeFunction(link, program, layout, module.functions.at(position));
+    }
+    for (let position: uint32 = 0; position < module.closures.count(); position += 1) {
+        writeClosure(link, program, layout, module.closures.at(position));
+    }
+    return finished(move(link), runtime);
+}
+
+// Writes the module with what belongs to no module of the program: the structs of records and unions, and the releases by steps.
+export function emitTypes(program: Program, layout: Layout, names: OutputNames, runtime: mut<RuntimeFiles>): Tree {
+    let link = new Link(program, layout, names, null, true);
+    writeStructs(link, program, layout, names, null);
+    writeSteps(link);
+    return finished(move(link), runtime);
+}
+
+// Writes the module with a branch for each frame of the program.
+export function emitFrames(program: Program, layout: Layout, names: OutputNames, runtime: mut<RuntimeFiles>): Tree {
+    let link = new Link(program, layout, names, null, false);
+    writeFrames(link);
+    return finished(move(link), runtime);
+}

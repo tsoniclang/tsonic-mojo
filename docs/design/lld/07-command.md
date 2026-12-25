@@ -1,0 +1,103 @@
+# 7. Command
+
+What `tsonic-mojo` adds to the command line of the shared compiler. [Part 21](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md) of the specification has the commands, the messages, the rounds in which sources are found, the rules for the output folder and the interface `Target`. The rules for packages are in [part 13](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md).
+
+## 1. Files
+
+| File | Owns | Excludes |
+| --- | --- | --- |
+| `main` | the start: makes the target, runs the shared command, ends with its code | everything else |
+| `target` | the class that implements `Target`: which file answers which question | the answers |
+| `settings` | the fields of `mojo` in `tsonic.json` | `output`, which every target has |
+| `describe` | the rows of the reader as calls of `Answer` | reading a package |
+| `links` | the rows of the reader and the functions of native files as links of the backend | which functions are reached |
+| `manifest` | the text of `manifest.json` | its data, which `project/manifest` has |
+| `create` | the files of `new` | |
+
+`command` is the only folder that knows both `src` and `libraries`.
+
+## 2. Settings
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `exports` | none | functions that code of Mojo calls: for each file a list of names. Only a package without `main` can have it. |
+| `output` | `out/mojo` | [part 13](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md#3-form-of-a-package) of the specification |
+
+    { "targets": { "mojo": { "exports": { "src/greet.ts": ["greet", "leave"] } } } }
+
+The version of Mojo, its options and the packages are in `pixi.toml` (rule B3). There is no field here that says whether a package can be trusted.
+
+## 3. New packages
+
+`tsonic-mojo new` writes `tsonic.json`, `src/main.ts` or `src/index.ts`, `pixi.toml` with the channels of Mojo and the pinned version, and the settings for an editor: a `tsconfig.json` with `"moduleSuffixes": [".mojo", ""]`, so that the editor opens the files of this target ([part 13, section 4](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md)). The shared command decides which of them are written and leaves files alone that exist.
+
+## 4. Check and build
+
+| Function of `Target` | Here |
+| --- | --- |
+| `name`, `program`, `ending` | `mojo`, `tsonic-mojo` with its version, `.mojo` |
+| `configure` | the fields of section 2 |
+| `installed` | the direct dependencies of the package that asks, with their versions and folders. For the package of the command these are the names below `[dependencies]` in `pixi.toml`, for an installed one those in its record in `conda-meta`. A package has its sources in Tsonic in `share/tsonic/<name>` of the environment, and one without this folder is no library of Tsonic. |
+| `describe` | runs `mojo --version` once, and `mojo doc` once for each package that something is imported from |
+| `emit` | runs `mojo doc` once for the native files of each package, compares them with their declarations, and gives the links, the backend, the files of the output |
+| `created` | the files of section 3 |
+
+- **`check`** does the same as `build`, also `emit`, and looks at the place of the output. It writes nothing. So both find the same.
+- **`build`** writes the folder of [part 1](01-output.md#9-files-of-a-build), with a link to the native files of each package (`output.link`), and never starts `mojo build` (rule B1).
+- **The next step.** The target gives the whole line for `mojo build` with `output.next`, and the command prints it. There is no command that prints only the options.
+
+      tsonic-mojo build
+      mojo build -I out/mojo --fp-mode contract=off -D TSONIC_BUILD out/mojo/start.mojo -o app
+
+- **Version.** The installed Mojo has to be the pinned one. Another one is MOJO_VERSION, with both versions.
+- A finding has a place in the source. For a file of a target it is the file `name.mojo.ts`.
+
+## 5. Manifest
+
+| Field | Contents |
+| --- | --- |
+| `target`, `version` | `mojo`, the version of `tsonic-mojo` |
+| `mojo` | the pinned version |
+| `options` | the options of `mojo build` |
+| `start` | `start.mojo`, or nothing for a library |
+| `files` | the files of the output |
+| `exports` | for each exported function its module, name in Tsonic, name in Mojo, whether it can fail or waits |
+| `packages` | name, version and content of each Mojo package that was described |
+
+`command/manifest` writes the text itself, field by field. There is no general writer for JSON.
+
+## 6. How the command is built
+
+- `src`, `libraries` and `command` are written in Tsonic. Code outside of the language is only in `libraries/tool`, with one file for each platform, and in `platform`.
+- **Until this backend can compile the compiler**, Node builds and runs the command.
+- **After it**, the same sources are compiled by it: `tsonic-mojo build` in the package that `scripts/command-package.mjs` writes, then `mojo build -O3`. `scripts/native-command.mjs` does both and puts the program and its files into a new folder, as the package for pixi has them: `bin/tsonic-mojo`, and `share/tsonic-mojo` with `version` and `mojo/tsonic_runtime`. The program finds them through its own path.
+- **`platform`** has for Mojo what the shared compiler and `src` declare and leave to the platform. The package has these files in the place of the declarations, with the same names. What the language can say is written in Tsonic, and only the rest has a native file.
+
+| File of `platform` | In Tsonic | Native |
+| --- | --- | --- |
+| `core`, `words`, `choice` | everything | |
+| `list` | a class around `T[]` | |
+| `names` | a `Map<string, uint32>` and the texts in their order | |
+| `unicode` | a text is built as a list of parts, because the last part can be taken away again | |
+| `input`, `bytes` | the bytes of a file, `uint8[]`. `bytes` makes an input from them (`@libraries/bytes`). | |
+| `utf8` | the limits, and the answer | whether bytes are UTF-8 |
+| `strings` | | a unit is a byte. A position inside of a character is none. |
+| `ieee` | the pair of words | the bits of a float |
+| `wide` | the pair of words | whole numbers of any size: a sign and a `List[UInt32]`, the lowest word first. Division is the one of Knuth (volume 2, 4.3.1, algorithm D). |
+| `format` | | numbers as text, with `runtime/number_text` |
+
+- **Offsets.** Inside of the finished command an offset counts bytes, and on Node units of UTF-16. The shared compiler converts what it gives to a caller ([part 1 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/01-source.md)), so both write the same lines and columns.
+- The finished command needs neither Node nor npm (principle 6 in part 13).
+- **What a program needs to run.** A finished program needs four shared libraries of Mojo, together 6.2 MB, which the package `mojo` installs. They are not ours to change or to deliver.
+
+## 7. Tests
+
+| Proof | Group |
+| --- | --- |
+| packages that `check` and `build` accept and refuse; the files, the messages, the exit code; the printed line builds the program | command |
+| `new` in an empty folder, and in one with a `pixi.toml` or a `tsconfig.json` | command |
+| an installed package imports a package that only the application depends on: refused | command |
+| every finding of `build` comes from `check` too, such as a function that is missing in a native file | command |
+| another version of Mojo is refused | command |
+| The finished command checks and builds a package in a folder in which `node` and `npm` cannot be found. That the compiler can compile itself does not show this. | self |
+| the compiler that Mojo built gives the same output as the one on Node | self |

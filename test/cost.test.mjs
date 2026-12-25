@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { join as pathOf } from "node:path";
+import test from "node:test";
+import { buildMojo, join, limited, production, scratch } from "./support/build.mjs";
+import { compileFolder, write } from "./support/program.mjs";
+
+const rounds = 15;
+
+// The functions of a folder with their inputs, and the largest ratio of our time to that of Mojo written by hand. The last word is for one that gets the loop, and for one that gives a task. `text`
+// is an input that both programs have as a text.
+const groups = {
+    basics: [
+        ["chains", ["300000"], 1.1], ["calls", ["34"], 1.1], ["divisions", ["30000000", "3"], 1.1],
+        ["series", ["30000000"], 1.1], ["texts", ["300000", "text"], 1.1],
+    ],
+    lists: [
+        ["sieve", ["3000000 UInt32"], 1.1], ["matrix", ["160 UInt32"], 1.1], ["sorted", ["300000 UInt32"], 1.2], ["points", ["2000000"], 1.1], ["words", ["200000", "text"], 1.1],
+        ["counted", ["1000000"], 1.5],
+    ],
+    waits: [["items", ["10000000"], 1.5, "loop"], ["nested", ["1000000"], 1.5, "task"]],
+};
+
+// An input as Mojo cannot know it while it builds. A name behind the number is its type.
+function given(input) {
+    const [value, type = "Int32"] = input.split(" ");
+    return value === "text" ? "text" : `${type}(external_call["tsonic_unknown", Int](${value}))`;
+}
+
+function measurement(functions) {
+    const names = functions.map(([name]) => name), loops = functions.some(([, , , waits]) => waits);
+    const part = (name, inputs, whose, callee, waits) => `
+    best = UInt.max
+    for _ in range(${rounds}):
+        var before = external_call["tsonic_blocks_made", Int]()
+        var start = perf_counter_ns()
+        var result = ${waits === "task" ? "finish(" : ""}${callee}(${waits ? "loop, " : ""}${inputs.map(given).join(", ")})${waits === "task" ? ', loop, "measure")' : ""}
+        best = min(best, UInt(perf_counter_ns() - start))
+        shown = String(external_call["tsonic_blocks_made", Int]() - before, " ", result)
+    print("${name} ${whose}", best, shown)
+`;
+    return `from std.ffi import external_call
+from std.time import perf_counter_ns
+from tsonic_runtime.fault import Failure
+${loops ? "from tsonic_frames import newloop\nfrom tsonic_runtime.frame import finish\n" : ""}from hand import ${names.map(name => name + " as hand_" + name).join(", ")}
+from tsonic_program.app.main import ${names.join(", ")}
+
+
+def run() raises Failure:
+    var text = String("a name of some length")
+    var best: UInt
+    var shown = String("")
+${loops ? "    var loop = newloop()\n" : ""}${functions.map(([name, inputs, , waits]) => part(name, inputs, "ours", name, waits) + part(name, inputs, "hand", "hand_" + name)).join("")}
+
+def main() raises:
+    try:
+        run()
+    except failure:
+        raise Error(failure.text)
+`;
+}
+
+for (const [group, functions] of Object.entries(groups)) test("the cost of " + group + " against Mojo written by hand", context => {
+    const output = compileFolder("test/cost/" + group, { library: true }), blocks = pathOf(scratch("blocks"), "blocks.o");
+    assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
+    write(output.folder, "measure.mojo", measurement(functions));
+    const program = buildMojo(join(output.folder, "measure.mojo"), ["-I", output.folder, ...production, "-Xlinker", blocks]);
+    const { code, out, errors } = limited(program, []);
+    assert.equal(code, 0, out + errors);
+    const found = new Map(out.trim().split("\n").map(line => line.split(" ")).map(([name, whose, time, made, result]) => [name + " " + whose, { time: Number(time), made: Number(made), result }]));
+    const slow = [];
+    for (const [name, , limit, waits] of functions) {
+        const ours = found.get(name + " ours"), hand = found.get(name + " hand"), ratio = ours.time / hand.time;
+        context.diagnostic(name + ": " + (ours.time / 1e6).toFixed(2) + " ms against " + (hand.time / 1e6).toFixed(2) + " ms, " + ratio.toFixed(2) + "; blocks " + ours.made + " against " + hand.made);
+        assert.equal(ours.result, hand.result, name);
+        if (ratio > limit || ours.made > hand.made + (waits ? 1 : 0)) slow.push(name + " " + ratio.toFixed(2) + " " + ours.made + "/" + hand.made);
+    }
+    assert.deepEqual(slow, []);
+});

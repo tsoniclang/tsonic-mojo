@@ -1,0 +1,59 @@
+import { Id } from "@base/id";
+import type { Closure } from "@core/function";
+import type { ClosureId, ClosureKey } from "@core/key";
+import { type borrow, Error, type ImplicitlyCopyable, type mut, type uint32 } from "@platform/core";
+import { appendRow, createList, exchangeRow, type List, rowAt, rowCount } from "@platform/list";
+import type { BodyList } from "@program/body-list";
+import type { Program } from "@program/program";
+import type { Reach } from "@program/reach";
+import type { ModuleId } from "@source/project";
+import { concat } from "../platform/format.js";
+import type { TakenNames } from "./taken.js";
+
+
+// Where the code of an arrow is in the output: a function in the module that builds it, and the struct of what it has captured.
+class ClosureName implements ImplicitlyCopyable {
+    readonly module: ModuleId;
+    readonly name: string;
+    // Empty if it has captured nothing.
+    readonly environment: string;
+
+    constructor(module: ModuleId, name: string, environment: string) {
+        this.module = module;
+        this.name = name;
+        this.environment = environment;
+    }
+}
+
+// The arrows of the program that something builds. Each has the name of the function around it.
+export class ClosureNames {
+    // By closure. Null if the output does not have it.
+    private rows: List<ClosureName | null>;
+
+    // `owners` has the name of the function of each body, or of the class that it makes.
+    constructor(program: Program, reach: Reach, bodies: BodyList, names: mut<TakenNames>) {
+        this.rows = createList<ClosureName | null>();
+        for (let position: uint32 = 0; position < program.rows.closures.count(); position += 1) appendRow<ClosureName | null>(this.rows, null);
+        for (let position: uint32 = 0; position < reach.bodies.count(); position += 1) {
+            const body = reach.bodies.at(position);
+            if (body < bodies.instances) continue;
+            const id = new Id<ClosureKey>(body - bodies.instances);
+            const closure: borrow<Closure> = program.rows.closures.at(id);
+            const module = reach.homes.at(position);
+            const owner = program.rows.instances.at(closure.owner).name;
+            const name = names.free(module.position, concat(owner, "_closure"));
+            const captures = closure.code.body.captures.count;
+            const environment = captures === 0 ? "" : names.free(module.position, concat(owner, "_captures"));
+            exchangeRow<ClosureName | null>(this.rows, id.position, new ClosureName(module, name, environment));
+        }
+    }
+
+    count(): uint32 { return rowCount(this.rows); }
+    has(id: ClosureId): boolean { return rowAt(this.rows, id.position) !== null; }
+
+    at(id: ClosureId): ClosureName {
+        const row = rowAt(this.rows, id.position);
+        if (row === null) throw new Error("An arrow that was not found before");
+        return row;
+    }
+}
