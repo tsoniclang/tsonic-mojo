@@ -2,26 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as api from "@tsonic/mojo";
 import { emittedCases, projectsOf } from "./support/emission.mjs";
-import { refusedByMojo, runJoined } from "./support/join.mjs";
+import { emit, runAll } from "./support/adapter.mjs";
+import { immediate } from "./support/immediate.mjs";
+import { refusedByMojo } from "./support/join.mjs";
 import { signatures } from "./support/signatures.mjs";
 
 // The cases and their runner belong to the repository of the shared compiler.
 const load = name => import(new URL("../test/cases/" + name, import.meta.resolve("@tsonic/host/build")));
 const [{ compiler }, { calledCases, runCalls }] = await Promise.all(["current.mjs", "runner.mjs"].map(load));
 
-function emit(program, root, names) {
-    const options = api.createOptions(), wanted = new Set(names);
-    api.programEntries(program).forEach(({ name }, position) => { if (wanted.has(name)) api.selectEntry(options, position); });
-    const { project, diagnostic } = api.emitMojo(program, options);
-    return diagnostic === null ? { files: project.files, exports: project.manifest.exports } : { failed: diagnostic.code + " " + diagnostic.message };
-}
-
 test("the output of every shared case gives the results of its calls", async context => {
-    const runAll = rows => runJoined(rows.map(({ output, calls }) => ({ ...output, calls })));
     const { ran, wrong } = await runCalls(compiler(api, emit), await calledCases(), { runAll });
     context.diagnostic(ran + " cases ran");
     assert.equal(wrong.length, 0, wrong.map(text => JSON.stringify(text) + ",").join("\n"));
     assert.ok(ran > 0);
+});
+
+test("a completed task continues in the same turn in each release context", async () => {
+    const cases = immediate(await calledCases());
+    const { ran, wrong } = await runCalls(compiler(api, emit), cases, { runAll });
+    assert.deepEqual(wrong, []);
+    assert.equal(ran, 9);
 });
 
 // Builds the outputs of all rows { name, projects }, and gives for each failure a line of text.

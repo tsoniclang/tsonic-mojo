@@ -246,7 +246,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         probes/               the programs of the measurements
       platform/               the part of `node:` that the command uses, for `self.test.mjs`
       support/
-        adapter.mjs           selects the exports and links the operations of shared tests (not written yet)
+        adapter.mjs           selects the exports and links the operations of shared tests
         blocks.c              counts blocks of the heap
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
@@ -258,8 +258,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         join.mjs              many cases as one program
         natives.mjs           the functions of the native files in `programs`
         patterns.mjs          the list for the engine of patterns
-        immediate.mjs         completed tasks in the nine release contexts (not written yet)
-        turns.mjs             the runtime for the shared cases
+        immediate.mjs         completed tasks in the nine release contexts
         program.mjs           compiles the sources of a folder and writes the output
         signatures.mjs        small libraries with each kind of type in each place of a signature
 

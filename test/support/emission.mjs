@@ -1,5 +1,6 @@
 // The outputs of shared cases without Mojo.
 import * as api from "@tsonic/mojo";
+import { linkTurn, turn } from "./adapter.mjs";
 import { withoutEntry } from "./entries.mjs";
 
 const load = name => import(new URL("../test/cases/" + name, import.meta.resolve("@tsonic/host/build")));
@@ -11,6 +12,7 @@ function linkAll(options, program) {
     for (const { id, fails } of api.externals(program)) {
         if (linked.has(id)) continue;
         linked.add(id);
+        if (id === turn) { linkTurn(options); continue; }
         const names = id.split("#").at(-1).split("."), name = names.pop(), module = "native";
         api.linkFunction(options, id, module, names.join("_"), name === "new" ? "__init__" : name);
         api.linkNeeds(options, fails, false, "");
@@ -52,7 +54,7 @@ export function projectsOf(content) {
         if (diagnostic !== null) throw new Error(diagnostic.code + " " + diagnostic.message);
         return project;
     });
-    return { projects, linked: [...api.externals(program), ...api.externalClasses(program)].length !== 0 };
+    return { projects, linked: api.externals(program).some(({ id }) => id !== turn) || api.externalClasses(program).length > 0 };
 }
 
 // Every accepted case whose name begins so: { name, projects, called, linked } or { name, failed }. There are no projects for a library

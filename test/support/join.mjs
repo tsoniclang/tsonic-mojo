@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildMojo, limited, production, said, scratch } from "./build.mjs";
 import { write } from "./program.mjs";
-import { waitAlways } from "./turns.mjs";
 
 const { called } = await import(new URL("../test/cases/values.mjs", import.meta.resolve("@tsonic/host/build")));
 
@@ -20,6 +19,12 @@ const support = `
 from std.ffi import external_call
 from std.memory import bitcast
 from tsonic_runtime.fault import Failure
+from tsonic_runtime.loop import Loop
+from tsonic_runtime.task import Pending
+
+
+def later(mut loop: Loop) -> Pending[NoneType]:
+    return loop.sleep(0)
 
 
 def blocks() -> Int:
@@ -291,7 +296,6 @@ export function refusedByMojo(outputs) {
 // `outputs` are { files, exports, calls }. The answer has the results of the calls of each one.
 export async function runJoined(outputs) {
     const folder = joinedFolder("cases"), rows = [], refused = new Map();
-    waitAlways(join(folder, "tsonic_runtime", "frame.mojo"));
     outputs.forEach((output, i) => {
         placeOutput(folder, i, output.files);
         try {
@@ -308,5 +312,8 @@ export async function runJoined(outputs) {
         if (!refused.has(row.i) && first.join("\n") !== second.join("\n")) refused.set(row.i, "another result with -O1: " + second.join(" "));
     }
     const results = new Map(await Promise.all([...found].map(async ([position, lines]) => [position, await resultOf(lines)])));
-    return outputs.map((output, i) => refused.has(i) ? output.calls.map(() => ({ throws: refused.get(i) })) : rows.filter(row => row.i === i).map(row => results.get(row.position)));
+    assert.equal(refused.size, 0, [...refused].map(([i, text]) => outputs[i].name + ": " + text).join("\n"));
+    const answers = outputs.map(() => []);
+    for (const row of rows) answers[row.i].push(results.get(row.position));
+    return answers;
 }
