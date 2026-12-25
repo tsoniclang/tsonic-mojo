@@ -29,3 +29,24 @@ In an empty folder:
     cd tsonic-mojo
     npm ci --ignore-scripts
     npm test
+
+## Test installation with Pixi
+
+Use Pixi 0.87.0 on Linux x64 with `readelf` and `ldd` available. Run the
+following from this checkout after `scripts/native-command.mjs` has made
+a new installation directory. Replace `INSTALL` with that directory.
+
+    node scripts/pixi.mjs INSTALL ../globals-mojo ../node-mojo ../libs/json
+
+The test uses conda-forge to install rattler-build in a separate
+workspace. It builds four packages into one local channel under `.temp`,
+installs the command in an empty environment and uses it to create two
+projects. It compiles and runs the JSON example and a program that uses
+both providers. The test prints the working directory and keeps the
+channel and projects there. It does not upload packages.
+
+To use the local packages in another project, put the channel first in
+the channels of `pixi.toml`. Use its absolute `file://` URL, ending in
+`/channel`. Add `json`, `globals-mojo` or `node-mojo` under
+`[dependencies]` and run `pixi install`. The imports are
+`@tsonic/json`, `js:globals` or `js:intl`, and `node:` module names.
