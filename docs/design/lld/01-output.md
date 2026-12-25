@@ -249,6 +249,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         blocks.c              counts blocks of the heap
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
+        client.mjs            builds and runs a client of an installed library (not written yet)
         command.mjs           the command, and packages that it builds
         environment.mjs       a folder as pixi makes it
         emission.mjs          the outputs of every accepted case, or that it has no entry
@@ -295,7 +296,7 @@ An answer that is the same for every backend is given by the shared compiler. No
 | whether a value can be copied | `copies` | `layout/release`, `emit/union` |
 | what a release does; whether it does something or can fail; which releases come back to their type | `cleanup`, `Releasing` | `layout/release`, `emit/release` |
 | when what is released | `exits`, `replaced`, `continuations`, `flags` | `emit/release`, `emit/flags`, `emit/finalizer` |
-| what can fail, and what ends | `fails`, `completes` | `emit/fault`, `emit/control` |
+| what can fail, and what ends | `fails`, `completes` | `emit/source`, `emit/body` |
 | which temporaries can be written at their use, and which operations are left out | `lateNesting`, `spares` | `emit/source` |
 | what lives across a suspension | `live` | `emit/home` |
 | from where a loan can come and what is done through it | `LoanFlow` | `layout/loan` |
@@ -307,7 +308,7 @@ An answer that is the same for every backend is given by the shared compiler. No
 | what an export needs | `Reach` | `selection/modules` |
 | the function that starts the program, the functions for callers outside | `main`, `entries` | `selection/exports`, `project/start` |
 | constants of a module and their names, every constant value | `moduleConstants`, `constants` | `selection/names`, `emit/constant` |
-| places in the source | `site`, `position` | `selection/diagnostic`, `emit/fault` |
+| places in the source | `site`, `position` | `selection/links`, `selection/native`, `emit/link` |
 
 `Releasing`, `Stays`, `Frames`, `Callers` and `SharedOwners` are described in part 24 of the specification.
 
@@ -397,9 +398,8 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | File | Owns | Excludes |
 | --- | --- | --- |
 | `options` | what the caller selects: an application or a library, exports, links | whether it is valid |
-| `diagnostic` | the codes and texts of what this target refuses, with the place | |
-| `exports` | the functions that a caller of the output can use | |
-| `links` | exactly one link for each external operation that is reached, with the same package, content and form | calling it |
+| `exports` | the functions that a caller of the output can use and refusals with `MOJO_EXPORT` | |
+| `links` | exactly one link for each external operation that is reached, with the same package, content and form, and refusals with `MOJO_LINK` | calling it |
 | `native` | the module of each native file in the output | its contents |
 | `modules` | the path of each output module, and what is defined in it | names inside |
 | `names`, `taken` | the name of each function and constant in its module | names inside a function |

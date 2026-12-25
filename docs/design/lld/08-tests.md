@@ -12,6 +12,7 @@ The tests run after a piece of work is written, not after each change.
 | `support/build` | `mojo build` with the limits of section 7 | |
 | `support/program` | compiles the sources of a folder and writes the output | `mojo build` |
 | `support/natives` | the functions of the native files in `programs`, as the reader of descriptions gives them | the reader |
+| `support/client` | installation, build and execution of a library client, section 8 | the clients and their expected results |
 | `support/command` | the command, built once, and packages that it builds | |
 | `support/environment` | a folder as pixi makes it, with Mojo and packages | pixi |
 | `support/emission` | every accepted case with its outputs, that it has no entry, or why the emission failed | Mojo |
@@ -76,3 +77,12 @@ The tests run after a piece of work is written, not after each change.
 ## 7. Limits of a run
 
 Every build and every program runs with a limit for memory (8 GB), without swap, with a limit for processes and processors, and with a limit of time. A program that is stopped by one of them has failed.
+
+## 8. Clients of installed libraries
+
+The reference library owns the programs, data, local servers and comparison in its `test/run.mjs`. It supplies the absolute path of `test/support/client.mjs` as `TSONIC_DRIVER` and the root of the provider as `TSONIC_PROVIDER`. Each provider lists the clients that still need a module and names that module. The runner fails a listed client that passes. The driver knows neither this list nor any client name.
+
+- `await runClient(folder, provider)` takes two absolute paths. The runner has written `src/main.ts` and the data of the client in a fresh folder. The driver writes the package description and creates an environment there with `support/environment`. It takes the unscoped name and version from the provider's package and installs only `tsonic.json` and `src` under `share/tsonic`. A client can live under the provider's own temporary folder.
+- The driver uses the command of `support/command`, built once. It runs `build`, the build line that the command prints and the resulting application in the client's folder. These steps are asynchronous so a local server in the runner can answer the client. Each has the limits of section 7.
+- The result has `ok`, `code`, `output` and `errors`. A normal exit gives `ok: true`, the numeric exit code, standard output and standard error, including line breaks. A build failure gives `ok: false`, code `"build"` and the diagnostics. Failure to execute or a limit also fails the run. Only an application exit can satisfy a test of an error exit.
+- Before choosing the number of concurrent builds, measure elapsed time and peak memory of one client at low optimization and at `-O3`. Keep simultaneous builds within the available memory. Run the affected group during work and the complete set at the end of the group.
