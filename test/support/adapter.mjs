@@ -1,5 +1,6 @@
 // Shared calls use the actual runtime. This operation stays pending until the loop runs again.
 import * as api from "@tsonic/mojo";
+import { boundaryFiles, linkBoundary } from "./boundary.mjs";
 import { runJoined } from "./join.mjs";
 
 export const turn = "turn#later";
@@ -13,8 +14,9 @@ export function emit(program, root, names) {
     const options = api.createOptions(), wanted = new Set(names);
     api.programEntries(program).forEach((entry, position) => { if (entry.root === root && wanted.has(entry.name)) api.selectEntry(options, position); });
     if (api.externals(program).some(({ id }) => id === turn)) linkTurn(options);
+    const used = linkBoundary(program, options);
     const { project, diagnostic } = api.emitMojo(program, options);
-    return diagnostic === null ? { files: project.files, exports: project.manifest.exports } : { failed: diagnostic.code + " " + diagnostic.message };
+    return diagnostic === null ? { files: boundaryFiles(project.files, used), exports: project.manifest.exports } : { failed: diagnostic.code + " " + diagnostic.message };
 }
 
 export const runAll = rows => runJoined(rows.map(({ name, output, calls }) => ({ name, ...output, calls })));

@@ -1,6 +1,7 @@
 // The outputs of shared cases without Mojo.
 import * as api from "@tsonic/mojo";
 import { linkTurn, turn } from "./adapter.mjs";
+import { linkBoundary, boundaryFiles } from "./boundary.mjs";
 import { withoutEntry } from "./entries.mjs";
 
 const load = name => import(new URL("../test/cases/" + name, import.meta.resolve("@tsonic/host/build")));
@@ -8,7 +9,7 @@ const [{ build, outcomeOf }, { projectOf, readCases }] = await Promise.all(["cur
 
 // Links with invented names for the functions and classes without a body.
 function linkAll(options, program) {
-    const linked = new Set();
+    const used = linkBoundary(program, options), linked = new Set(used);
     for (const { id, fails } of api.externals(program)) {
         if (linked.has(id)) continue;
         linked.add(id);
@@ -17,14 +18,17 @@ function linkAll(options, program) {
         api.linkFunction(options, id, module, names.join("_"), name === "new" ? "__init__" : name);
         api.linkNeeds(options, fails, false, "");
     }
-    for (const { id, name } of api.externalClasses(program)) api.linkClass(options, id, "native", name);
+    for (const { id, name } of api.externalClasses(program)) if (!used.has(id)) api.linkClass(options, id, "native", name);
+    return used;
 }
 
 function emitted(program, positions) {
     const options = api.createOptions();
     for (const position of positions) api.selectEntry(options, position);
-    linkAll(options, program);
-    return api.emitMojo(program, options);
+    const used = linkAll(options, program);
+    const { project, diagnostic } = api.emitMojo(program, options);
+    if (diagnostic !== null) return { diagnostic };
+    return { project: { ...project, files: boundaryFiles(project.files, used) }, diagnostic };
 }
 
 // A library has an entry, or none, as the case expects: `accepted` is the list of what it exports, or `true` if the case does not say it.
@@ -54,7 +58,8 @@ export function projectsOf(content) {
         if (diagnostic !== null) throw new Error(diagnostic.code + " " + diagnostic.message);
         return project;
     });
-    return { projects, linked: api.externals(program).some(({ id }) => id !== turn) || api.externalClasses(program).length > 0 };
+    const outside = [...api.externals(program), ...api.externalClasses(program)];
+    return { projects, linked: outside.some(({ id }) => id !== turn && !id.startsWith("boundary#")) };
 }
 
 // Every accepted case whose name begins so: { name, projects, called, linked } or { name, failed }. There are no projects for a library
