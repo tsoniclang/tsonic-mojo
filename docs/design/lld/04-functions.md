@@ -209,7 +209,7 @@ A number and a pointer: which class it is, and the object. Each interface that i
 
       function either(a: Tile): borrow<Shape | Dot, a> { return a; }
 
-- `mut<Shape>` is a pointer to the variable with the owned value, because another class can be stored there.
+- `mut<Shape>` is a pointer to the variable with the owned value, because another class can be stored there. The variable must already hold an interface. The shared compiler forbids converting a mutable loan of a concrete object. `emit/view` checks that neither the access nor the result of `InterfaceBuild` is mutable. It never takes the address of a temporary interface.
 - **From a slice.** A slice as `Indexed<T>` has no object that a pointer could name, because a loan of it is the view itself. If `delivery` has a slice for an interface type, the struct has a third field, the count, and `object` is the address of the first element. For every other class behind this interface the count is 0.
 - A branch gives the object the access of the receiver.
 - An interface as a bound of a type parameter needs none of this: the instance is closed and calls the function directly.
