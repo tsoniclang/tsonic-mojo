@@ -12,17 +12,17 @@ The [high-level design](docs/design/HLD.md) says what the backend is, and its [s
 
 | Repository | Commit | For |
 | --- | --- | --- |
-| [tsonic](https://github.com/tsoniclang/tsonic) | `102016064` | the shared compiler and the shared cases |
-| [tsonic-js](https://github.com/tsoniclang/tsonic-js) | `00bc5c0` | the tests build the command with it, so that it runs on Node |
-| [node-js](https://github.com/tsoniclang/node-js) | `8fc1ffb` | `node:` for that command |
+| [tsonic](https://github.com/tsoniclang/tsonic) | `5d8e64ac3` | the shared compiler and the shared cases |
+| [tsonic-js](https://github.com/tsoniclang/tsonic-js) | `cd7ec64` | the tests build the command with it, so that it runs on Node |
+| [node-js](https://github.com/tsoniclang/node-js) | `4854ce0` | `node:` for that command |
 
 ## Build and test
 
 In an empty folder:
 
-    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout 102016064
-    git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout 00bc5c0
-    git clone https://github.com/tsoniclang/node-js && git -C node-js checkout 8fc1ffb
+    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout 5d8e64ac3
+    git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout cd7ec64
+    git clone https://github.com/tsoniclang/node-js && git -C node-js checkout 4854ce0
     git clone https://github.com/tsoniclang/tsonic-mojo
     for name in tsonic tsonic-js node-js; do (cd $name && npm ci && npm run build --if-present); done
     cd tsonic-mojo
