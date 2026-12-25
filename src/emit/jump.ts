@@ -9,6 +9,7 @@ import { Binding } from "../tree/binding.js";
 import { intrinsicBool } from "../tree/intrinsic.js";
 import { Assign, jumpBreak, type Statement, Variable } from "../tree/statement.js";
 import { reference, truth } from "./expression.js";
+import type { PointRange } from "./point.js";
 import type { Frame } from "./frame.js";
 
 // A way out of an outer loop. Mojo has no labels: `leave = True`, then `break`, and behind each loop on the way `if leave: break`.
@@ -36,7 +37,11 @@ export class OpenLoop implements ImplicitlyCopyable {
     // The round around the body, which `continue` leaves. Null if the step stands behind the body as it is.
     readonly round: LoopId | null;
 
-    constructor(mark: LoopId, step: CoreBlock | null, round: LoopId | null) {
+    // The points inside this loop of the source. An artificial loop has none.
+    readonly points: PointRange | null;
+
+    constructor(mark: LoopId, step: CoreBlock | null, round: LoopId | null, points: PointRange | null) {
+        this.points = points;
         this.mark = mark;
         this.step = step;
         this.round = round;

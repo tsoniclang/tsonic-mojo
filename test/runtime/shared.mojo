@@ -157,6 +157,10 @@ def gone(var pending: Pending[Int]):
     """The list is empty, so nobody calls it."""
     var loop = Loop()
     pending^.close(loop)
+    try:
+        loop^.end()
+    except failure:
+        print(failure.text)
 
 
 def main():
@@ -166,6 +170,10 @@ def main():
     try:
         locks(checks)
         threads(checks, loop)
+    except failure:
+        checks.that(False, failure.text)
+    try:
+        loop^.end()
     except failure:
         checks.that(False, failure.text)
     print(checks.count, "checks")

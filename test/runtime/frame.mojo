@@ -239,3 +239,7 @@ def main() raises:
         endsequence[Count](other)
     except failure:
         print("failed", failure.text, failure.place)
+    try:
+        loop^.end()
+    except failure:
+        print("failed", failure.text, failure.place)

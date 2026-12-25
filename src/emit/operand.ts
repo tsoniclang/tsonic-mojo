@@ -149,7 +149,7 @@ export function give(frame: mut<Frame>, source: Source, variables: Variables, sl
     const type = contentType(frame.link, row.type, row.content);
     const held = heldAs(frame.link, row.type, row.content);
     if (source.nested(slot) || variables.returned(slot)) {
-        const moves = held.same(heldValue) && !still(frame.link.program, row.type);
+        const moves = held.same(heldValue) && !still(frame.link, row.type);
         return frame.push(new Open(value, type, held, result.late, moves));
     }
     if (!variables.read(slot)) {
@@ -169,7 +169,7 @@ export function give(frame: mut<Frame>, source: Source, variables: Variables, sl
     const place = frame.variable(slot);
     const target = holding(frame.link, place, held);
     const given = holding(frame.link, value, held);
-    const moves = !still(frame.link.program, row.type);
+    const moves = !still(frame.link, row.type);
     assign(frame, target, given, type, moves);
 }
 

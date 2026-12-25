@@ -2,7 +2,20 @@
 // Not here: which functions are used (`command/links`), the text of the call (`src/emit/library`).
 // Design: LLD 06 section 7.
 
+export class CallbackLink {
+    readonly input: uint32;
+    readonly module: string;
+    readonly trait: string;
+
+    constructor(input: uint32, module: string, trait: string) {
+        this.input = input;
+        this.module = module;
+        this.trait = trait;
+    }
+}
+
 export class NativeLink {
+    callbacks: CallbackLink[];
     readonly id: string;
     // The module that defines it, for example `std.math.math`.
     readonly module: string;
@@ -18,6 +31,7 @@ export class NativeLink {
     readonly state: string;
 
     constructor(id: string, module: string, owner: string, name: string, conversions: owned<string[]>, raises: boolean, looped: boolean, state: string) {
+        this.callbacks = [];
         this.id = id;
         this.module = module;
         this.owner = owner;

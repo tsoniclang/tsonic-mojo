@@ -150,3 +150,51 @@ test("an installed client inside the provider distinguishes an exit from a faile
     assert.equal(refused.code, "build");
     assert.match(refused.errors, /missing/);
 });
+
+test("native callbacks read, reenter, fail, cancel or end at shutdown", () => {
+    const at = placed("callbacks", "test/command/callbacks", []);
+    const { code, out, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
+    assert.equal(code, 0, errors);
+    assert.equal(out, "5\n6\n9\n8\n7\nstate\n");
+});
+
+test("native callback bounds must refine the runtime trait", () => {
+    const at = placed("unrelated", "test/command/callbacks", [], "src/edge.mojo",
+        text => text.replace("MapOne(Callback)", "MapOne(Movable)"));
+    const { code, errors } = run(at, "build");
+    assert.notEqual(code, 0);
+    assert.match(errors, /MOJO_LINK .*another apply/);
+});
+
+test("Mojo checks the signature of a native callback", () => {
+    const at = placed("signature", "test/command/callbacks", [], "src/edge.mojo",
+        text => text.replace("Loop, n: Int32)", "Loop, n: Int64)").replace("f.invoke(loop, n)", "f.invoke(loop, Int64(n))"));
+    assert.throws(() => builtBy(at), /does not conform|does not implement|conformance|signature mismatch/);
+});
+
+test("a failing native callback end leaves all handlers and library states cleaned up before reporting", () => {
+    const at = placed("failed-end", "test/command/callbacks", [], "src/edge.mojo",
+        text => text.replace("_ = loop.call(0, Job[F](f^, False))", "_ = loop.call(0, Job[F](f^, True))"));
+    const { code, out, errors } = builtBy(at);
+    assert.equal(code, 1, errors);
+    assert.equal(out, "5\n6\n9\n8\n7\nstate\n");
+    assert.equal(errors, "Error: end failed\n    at edge.mojo\n");
+});
+
+test("a native callback owning a drop cannot be abandoned by the native file", () => {
+    const at = placed("abandon", "test/command/callbacks", [], "src/edge.mojo",
+        text => text.replace("self.f^.end(loop)", "pass"));
+    assert.throws(() => builtBy(at), /abandoned without being explicitly destroyed|not deinit|not released/);
+});
+
+test("a native callback cannot require a generated class in the native trait", () => {
+    const at = placed("program-input", "test/command/callbacks", []);
+    const rules = join(at, "src/edge.rules.json");
+    const { cancel } = JSON.parse(readFileSync(rules, "utf8"));
+    writeFileSync(rules, JSON.stringify({ cancel }));
+    writeFileSync(join(at, "src/edge.ts"), "export class Box {}\nexport declare function cancel(f: owned<(b: Box) => void>): void;\n");
+    writeFileSync(join(at, "src/main.ts"), 'import { Box, cancel } from "./edge";\nexport function main(): void { cancel(move((b: Box): void => {})); }\n');
+    const { code, errors } = run(at, "build");
+    assert.notEqual(code, 0);
+    assert.match(errors, /MOJO_LINK .*\(\) => f\(value\)/);
+});

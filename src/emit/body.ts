@@ -255,7 +255,7 @@ export class Writer {
         // A step with points is written once, behind a round of its own for the body.
         const later = this.points(loop.step);
         const round = later.any() ? roundOf(id) : null;
-        this.jumps.enter(new OpenLoop(loop.mark, loop.step, round));
+        this.jumps.enter(new OpenLoop(loop.mark, loop.step, round, this.plan.points.within(id)));
         this.frame.enter();
         this.arrive(loop.body);
         if (round !== null) {
@@ -275,7 +275,7 @@ export class Writer {
 
     // The body of a loop, which a `continue` leaves. It is skipped on the way to a point in the step.
     private round(this: mut<Writer>, block: Block, mark: LoopId, later: PointRange): void {
-        this.jumps.enter(new OpenLoop(mark, null, null));
+        this.jumps.enter(new OpenLoop(mark, null, null, null));
         let inside = this.statements(block);
         this.jumps.leave();
         if (this.completes(block)) inside.append(this.frame.link.tree.addStatement(jumpBreak));
@@ -374,7 +374,7 @@ export class Writer {
         const guard = this.scopes.open(this.frame, id, this.jumps.depth(), ends, last.any());
         if (last.any()) waiting(this.frame, guard, false);
         this.group(id, null);
-        this.jumps.enter(new OpenLoop(roundOf(id), null, null));
+        this.jumps.enter(new OpenLoop(roundOf(id), null, null, null));
         this.frame.enter();
         if (protect.handler === null) this.inside(protect.body);
         else this.handled(protect, protect.finalizer === null);
@@ -451,9 +451,14 @@ export class Writer {
             return this.jumps.out(this.frame, roundOf(guard.protect));
         }
         if (is<ReturnExit>(exit)) return this.leaveBody(id, exit.value);
-        if (is<BreakExit>(exit)) return this.jumps.out(this.frame, exit.loop);
+        if (is<BreakExit>(exit)) {
+            const points = this.jumps.loop(exit.loop).points;
+            this.resume.arrive(this.frame, points);
+            return this.jumps.out(this.frame, exit.loop);
+        }
         if (!is<ContinueExit>(exit)) throw new Error("Expected a way that is no error");
         const loop = this.jumps.loop(exit.loop);
+        this.resume.arrive(this.frame, loop.points);
         const round = loop.round;
         if (round !== null) return this.jumps.out(this.frame, round);
         if (!this.jumps.innermost(exit.loop)) return this.jumps.start(this.frame, exit.loop, true);

@@ -10,6 +10,7 @@ import { appendRow, createList, type List, replaceRow, rowAt, rowCount } from "@
 import type { Program } from "@program/rows/program";
 import { Refusal, siteOf } from "@program/targets/refusal";
 import { Supply } from "@program/targets/supply";
+import { kindCallable } from "@types/domains/domains";
 import { concat } from "../platform/format.js";
 
 // What a value becomes for a library. The types of both sides differ only for these.
@@ -74,8 +75,22 @@ export class TypeLink implements ImplicitlyCopyable {
     }
 }
 
+// A trait bound on an input of a supplied function.
+class Bound implements ImplicitlyCopyable {
+    readonly row: uint32;
+    readonly input: uint32;
+    readonly trait: TypeLink;
+
+    constructor(row: uint32, input: uint32, trait: TypeLink) {
+        this.row = row;
+        this.input = input;
+        this.trait = trait;
+    }
+}
+
 // The links that the caller gives, each with the id of its function or class.
 export class SuppliedLinks {
+    bounds: List<Bound>;
     ids: List<string>;
     rows: List<FunctionLink>;
     conversions: Uint32Vector;
@@ -83,6 +98,7 @@ export class SuppliedLinks {
     private types: List<TypeLink>;
 
     constructor() {
+        this.bounds = createList<Bound>();
         this.ids = createList<string>();
         this.rows = createList<FunctionLink>();
         this.conversions = new Uint32Vector(0xffff_ffff);
@@ -93,6 +109,12 @@ export class SuppliedLinks {
     add(this: mut<SuppliedLinks>, id: string, module: string, owner: string | null, name: string): void {
         appendRow(this.ids, id);
         appendRow(this.rows, new FunctionLink(module, owner, name, this.conversions.count(), nothing));
+    }
+
+    callback(this: mut<SuppliedLinks>, input: uint32, trait: TypeLink): void {
+        const count = rowCount(this.rows);
+        if (count === 0) throw new Error("A callback needs a function link");
+        appendRow(this.bounds, new Bound(count - 1, input, trait));
     }
 
     // The next conversion of the last function: one for each input, then one for the result.
@@ -128,6 +150,8 @@ export class FunctionLinks {
     private classes: Uint32Vector;
     private types: List<TypeLink>;
     private states: TextIndex;
+    private callbacks: List<TypeLink>;
+    private callbackTypes: Uint32Vector;
 
     constructor(program: Program, supplied: SuppliedLinks) {
         this.rows = createList<FunctionLink>();
@@ -137,6 +161,8 @@ export class FunctionLinks {
         this.classes = zeros(program.types.count());
         this.types = createList<TypeLink>();
         this.states = new TextIndex(0xffff_fff0);
+        this.callbacks = createList<TypeLink>();
+        this.callbackTypes = new Uint32Vector(0xffff_ffff);
     }
 
     add(this: mut<FunctionLinks>, id: ExternalId, link: FunctionLink): void {
@@ -144,6 +170,30 @@ export class FunctionLinks {
         this.positions.replace(id.position, rowCount(this.rows));
         const state = link.needs.state;
         if (state !== null) this.states.intern(concat(concat(link.module, "."), state));
+    }
+
+    // Several functions can ask for the same trait of the same function type.
+    bind(this: mut<FunctionLinks>, type: uint32, trait: TypeLink): void {
+        for (let i: uint32 = 0; i < this.callbackTypes.count(); i += 1) {
+            if (this.callbackTypes.at(i) !== type) continue;
+            const other = rowAt(this.callbacks, i);
+            if (other.module === trait.module && other.name === trait.name) return;
+        }
+        appendRow(this.callbacks, trait);
+        this.callbackTypes.append(type);
+    }
+
+    hasCallback(type: uint32): boolean {
+        for (let i: uint32 = 0; i < this.callbackTypes.count(); i += 1) if (this.callbackTypes.at(i) === type) return true;
+        return false;
+    }
+
+    bounds(type: uint32): List<TypeLink> {
+        let result = createList<TypeLink>();
+        for (let i: uint32 = 0; i < this.callbackTypes.count(); i += 1) {
+            if (this.callbackTypes.at(i) === type) appendRow(result, rowAt(this.callbacks, i));
+        }
+        return move(result);
     }
 
     addType(this: mut<FunctionLinks>, type: uint32, link: TypeLink): void {
@@ -199,7 +249,17 @@ export function selectLinks(program: Program, used: IdList<ExternalKey>, origins
         const found = supply.at(position);
         const words = found === null ? "No link for " : supply.repeated(position) ? "Two links for " : null;
         if (words !== null) return new Refusal("MOJO_LINK", concat(words, rules), siteOf(program, rowAt(origins, position)));
-        if (found !== null) result.add(id, rowAt(supplied.rows, found));
+        if (found === null) continue;
+        result.add(id, rowAt(supplied.rows, found));
+        const inputs = program.rows.externals.at(id).signature.inputs;
+        for (let i: uint32 = 0; i < rowCount(supplied.bounds); i += 1) {
+            const bound = rowAt(supplied.bounds, i);
+            if (bound.row !== found) continue;
+            if (bound.input >= inputs.count) return new Refusal("MOJO_LINK", "Missing callback input", siteOf(program, rowAt(origins, position)));
+            const input = program.rows.inputs.at(program.rows.pool.at(inputs, bound.input));
+            if (!program.types.kind(input.type).same(kindCallable)) return new Refusal("MOJO_LINK", "Expected a function input", siteOf(program, rowAt(origins, position)));
+            result.bind(input.type.position, bound.trait);
+        }
     }
     return linkedTypes(program, move(result), supplied);
 }

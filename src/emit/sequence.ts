@@ -88,7 +88,7 @@ export function writeSequence(link: mut<Link>, type: TypeId): void {
     methods.append(link.tree.methods.add(next));
     const release = branching(link, type, "release", null);
     methods.append(link.tree.methods.add(release));
-    const form = structForm(link, type, copyNever);
+    const form = structForm(link, type, copyNever, null);
     const all = link.tree.fields.run(fields);
     const functions = link.tree.methods.run(methods);
     link.item(new StructItem(binding, form, all, functions));

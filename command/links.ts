@@ -8,7 +8,7 @@ import { shown } from "@command/package/sources";
 import { Plan } from "@command/project/plan";
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
-import { externalClasses, externals, linkClass, linkFunction, linkNeeds, linkValue } from "../src/index";
+import { externalClasses, externals, linkCallback, linkClass, linkFunction, linkNeeds, linkValue } from "../src/index";
 import { ExternalSite, ExternalType } from "../src/selection/native";
 import { MojoOptions } from "../src/selection/options";
 import { Reader } from "../libraries/describe";
@@ -23,6 +23,7 @@ const code = "MOJO_LINK";
 function supply(options: mut<MojoOptions>, row: NativeLink): void {
     linkFunction(options, row.id, row.module, row.owner, row.name);
     for (const conversion of row.conversions) linkValue(options, conversion);
+    for (const callback of row.callbacks) linkCallback(options, callback.input, callback.module, callback.trait);
     linkNeeds(options, row.raises, row.looped, row.state);
 }
 
@@ -152,7 +153,7 @@ function declarationOf(row: ExternalSite, member: Member): Declaration {
     let inputs: Expected[] = [];
     for (let position: uint32 = 0; position < rowCount(row.inputs); position += 1) {
         const input = rowAt(row.inputs, position);
-        inputs.add(new Expected(input.convention, input.type));
+        inputs.add(new Expected(input.convention, input.type, input.callback));
     }
-    return new Declaration(row.id, member.owner, member.name, row.method, row.fails, move(inputs), new Expected(row.result.convention, row.result.type));
+    return new Declaration(row.id, member.owner, member.name, row.method, row.fails, move(inputs), new Expected(row.result.convention, row.result.type, false));
 }

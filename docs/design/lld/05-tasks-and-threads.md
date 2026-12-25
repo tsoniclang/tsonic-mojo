@@ -167,7 +167,8 @@ Each thread that runs async code has one `Loop`. When nothing can go on, the thr
 At a point, a frame that is closing writes the releases of the way `closed` and raises the failure `closed()`, which nobody sees outside of `closeframe`:
 
 - The list is the one of the exits up to the next finalizer around the point. The finalizer runs, and what follows it is behind it ([part 4](04-functions.md#11-errors)).
-- **It passes every handler.** An `except` whose body contains a point begins with `if frame.base.head.closing: raise failure^`. A handler without points inside belongs to a finalizer or to what a finalizer calls and works as always. CLOSE01 of the shared compiler guarantees that the cleanup does not wait.
+- **Arrival at a loop.** A break or continue from a closing finalizer keeps the closing edge through every intervening finalizer. At its destination clear both closing and the local resume number before running a step, another round or the code after the loop. The loop must enclose the suspension. A jump inside a loop local to the finalizer cannot end the outer closing edge. A return continues outwards. This is the closed edge of part 9 of the shared specification.
+- **While closing it passes every enclosing handler.** An `except` whose body contains a point begins with `if frame.base.head.closing: raise failure^`. A handler without points inside belongs to a finalizer or to what a finalizer calls and works as always. CLOSE01 of the shared compiler guarantees that the cleanup does not wait.
 - A request that is open while a sequence closes gets the end, and no item.
 - An error of the inner frame is kept while the outer one cleans up. The last one goes to whoever closed.
 - A chain of tasks in which each one has the next closes by nested calls, because each close runs a body. This is the exception to the rule for [deep structures](03-loans-and-releases.md#9-deep-structures): at a great depth the native stack ends, and with it the program, as in every recursion that is too deep. Such a chain arises only if a program puts each task into the next one, as in `t = link(move(t))`. One that comes from calls was made with the same depth of stack.
@@ -233,14 +234,15 @@ Everything that ends later ends outside of the program: a descriptor, a time, an
 | `sender.send(value)`, `sender.fail(text)` | gives it, on any thread. Both use the sender up. A sender that goes away without either gives the error `The operation ended without a result`. |
 | `Signal(loop)`, then `signal.pending() -> Pending[NoneType]`, once, and `signal.wake(loop)` | a wait that the same thread ends, without a value and without the inbox. Nothing goes on inside of `wake`; the wait ends with the next turn of the loop. A second `wake`, and one after the wait was closed, do nothing. The loop does not count a signal before it is given, because nothing outside ends it. |
 | `loop.finish(pending, place) -> T` | runs the loop until this result is there. Only for programs that are written by hand, such as the tests of a library. |
-| `loop.call(nanoseconds: UInt64, handler: H) -> Timer`, `loop.cancel(timer)` | calls a handler on the thread of the loop after this time, without a task. `cancel` releases it. A timer that has ended is ignored. |
+| `loop.call(nanoseconds: UInt64, handler: H) -> Timer`, `loop.cancel(timer)` | calls a handler on the thread of the loop after this time, without a task. `cancel` detaches it without running user code. A timer that has ended is ignored. |
 
     trait Work(Movable, Deinitable):
         comptime Result: Movable & Deinitable
         def run(deinit self) raises -> Self.Result: ...                          # on another thread
 
-    trait Handler(Movable, Deinitable):
+    trait Handler(Movable):
         def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]: ...   # the time until the next call, or None
+        def end(deinit self, mut loop: Loop) raises Failure: ...
 
 A function that gives a `Task<T>` in its declaration returns a `Pending[T]`. The call makes the task of it.
 
@@ -275,6 +277,9 @@ On Linux a process (`pidfd_open`), a signal (`signalfd`) and a change of a folde
 - A function that begins something keeps no loan of an input. It takes copies.
 - `Work`, its result and what a `Sender` sends change their thread. The author states that they can.
 - `run` and a sender have no `Loop` and call nothing of the program.
+- The loop owns a handler in one block. The two thin functions of `Called` invoke it in place or take it out, free the block and call `end` once. A handler can own a [callback](06-libraries.md#8-native-files) with a planned release. Every handler implements `end`.
+- Remove the handler from its place while calling it. Put it back only if its token still names that wait and another call is due. After a last call, a failure or self-cancellation, detach the wait before ending the handler. An end that fails replaces the call error. Cancellation from outside detaches immediately and puts the handler aside for the start of the next turn or shutdown. It cannot fail or reenter the program.
+- On shutdown detach all remaining handlers and end them before releasing library states. Repeat for handlers registered by their ends. Run no further timer or task. Finish all ends even after failure and report the last error by section 11.
 - A failure of a `Handler` ends the program like an error of `main` that nobody caught. It leaves `loop.turn()`, so whoever turns the loop closes what it waits for, once, before the failure goes on: `finish` the frame of `main`, `loop.finish` its `Pending`.
 
 **Waiting.** The loop sleeps in `epoll_pwait2` until the earliest time. A descriptor is registered at its first wait. The inbox has an `eventfd` with which another thread wakes the loop. Both are made at the first wait for something outside, so a program without one opens nothing. After waking the loop handles the inbox, then the descriptors, then the times. A program must not rely on this order. macOS needs `kqueue` in the same place.
@@ -336,10 +341,11 @@ The signature of the entry says whether it gives a task, not the form of its bod
             finish(program(loop), loop, "src/main.ts:1:1")
             endprogram(loop^)
         except failure:
-            report(failure)
+            endprogram(loop^, failure^)
 
 **Normal completion.** The first thread owns the process status. `Loop.status` is an optional `Int32`, initially empty. The library can set it or clear it. An empty status reads as `null` and means zero at the end. When the entry uses a loop, `start.mojo` calls `endprogram(loop^)` of `runtime/loop` once after a normal return or after `finish`. This is where the planned `beforeExit` and `exit` listeners will run, before the loop is released. The function saves the status, releases the loop and calls `exit` for a nonzero status. An entry without a loop has no status to apply. A library that requests immediate exit does not wait for this point.
 
+- **One consuming end.** A loop is `not Deinitable`. Every creator ends it with `loop^.end() raises Failure` on all paths. The end detaches and ends all handlers, closes the pool and inbox, drops answers, releases library states and then constants in reverse construction order, and only then gives the last failure to the caller. A worker can handle that failure without changing the process status. Only `endprogram` on the first thread reports an unhandled failure and applies the status. If `main` failed, pass that failure into `endprogram`. As in `finally`, a failure of the end replaces it.
 - **An error that nobody caught** is written as `Error: <text>` with its place to the error output, and the exit code is 1. `main` of Mojo could only raise its own `Error`. The report comes after the cleanup, because it ends the process. A failure after a wait gives the same text, place and code as one before it.
 - **If the loop fails while `main` waits**, because of a `Handler` or a wait that nothing can end, `finish` closes the task of `main` with all of its cleanup and then gives the failure on. If the cleanup fails too, its error is reported instead, as for every `finally` that fails.
 - **A wait that nothing can end** ([section 5](#5-the-loop-of-a-thread)) is reported in the same way. As long as a registration is there, the program sleeps without a limit of time.

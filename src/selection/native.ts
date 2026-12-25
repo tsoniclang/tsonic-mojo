@@ -5,7 +5,7 @@ import { type ImplicitlyCopyable, is, move, type uint32 } from "@platform/core";
 import { appendRow, createList, type List } from "@platform/list";
 import type { External } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
-import { kindArray, kindList, kindSlice, kindTask } from "@types/domains/domains";
+import { kindArray, kindCallable, kindList, kindSlice, kindTask } from "@types/domains/domains";
 import type { TypeId } from "@types/rows/type-rows";
 import { foreign } from "../layout/release.js";
 import { typeName } from "../layout/shape.js";
@@ -18,7 +18,10 @@ export class ExternalInput implements ImplicitlyCopyable {
     readonly convention: string;
     readonly type: string;
 
-    constructor(convention: string, type: string) {
+    readonly callback: boolean;
+
+    constructor(convention: string, type: string, callback: boolean) {
+        this.callback = callback;
         this.convention = convention;
         this.type = type;
     }
@@ -53,14 +56,19 @@ export class ExternalSite {
             const input = program.rows.inputs.at(program.rows.pool.at(signature.inputs, position));
             if (input.content.mutable() && program.types.kind(input.type).same(kindSlice)) {
                 const item = nativeType(program, program.types.argument(input.type, 0));
-                appendRow(this.inputs, new ExternalInput("imm", around("MutSpan", item)));
+                appendRow(this.inputs, new ExternalInput("imm", around("MutSpan", item), false));
                 continue;
             }
             const owned = input.content.owned();
             const convention = owned ? "var" : input.content.mutable() ? "mut" : "imm";
-            appendRow(this.inputs, new ExternalInput(convention, owned || lent(program, input.type) ? nativeType(program, input.type) : ""));
+            if (program.types.kind(input.type).same(kindCallable)) {
+                const available = !input.content.mutable() && nativeCallback(program, input.type);
+                appendRow(this.inputs, new ExternalInput(convention, available ? "Callback" : "", true));
+                continue;
+            }
+            appendRow(this.inputs, new ExternalInput(convention, owned || lent(program, input.type) ? nativeType(program, input.type) : "", false));
         }
-        this.result = new ExternalInput(signature.content.owned() ? "" : "ref", nativeType(program, signature.result));
+        this.result = new ExternalInput(signature.content.owned() ? "" : "ref", nativeType(program, signature.result), false);
     }
 }
 
@@ -84,6 +92,17 @@ export class ExternalType implements ImplicitlyCopyable {
         this.name = layout.name;
         this.parameters = program.types.argumentCount(layout.type);
     }
+}
+
+// A native trait cannot refer to a generated type or to the frame of an asynchronous result.
+function nativeCallback(program: Program, type: TypeId): boolean {
+    const result = program.types.resultType(type);
+    if (program.types.kind(result).same(kindTask) || nativeType(program, result) === "") return false;
+    for (let position: uint32 = 0; position < program.types.parameterCount(type); position += 1) {
+        const input = program.types.input(type, position).type;
+        if (program.types.kind(input).same(kindTask) || nativeType(program, input) === "") return false;
+    }
+    return true;
 }
 
 // Whether a loan of a value of this type is a loan of the same type in Mojo.

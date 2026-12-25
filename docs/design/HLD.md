@@ -19,6 +19,8 @@ For Mojo, native first means:
 | errors | `raises` with a typed error |
 | calls | functions of Mojo with their conventions for reading, changing and owning |
 
+**Native callbacks.** The native package declares a trait for the signature it uses. The generated function type conforms to that trait, with its existing plan for release. Mojo checks the calls and the moves. [Part 4](lld/04-functions.md#6-function-values) defines the methods and [part 6](lld/06-libraries.md#8-native-files) defines the link.
+
 **Build host.** Node 26.13.1 on Linux x64 builds the initial compiler. The [three source revisions](../../README.md#requirements) supply the shared compiler, the JavaScript target and the Node library. The finished native command runs without Node.
 
 **Version.** Mojo 1.3.0 of 2026-12-17. It is pinned, and a newer version replaces it after all tests have passed with it. There is one version at a time and no code for older ones. Only names that the manual or the documentation of the library describes are used. Names that begin with `__`, such as `__mlir_op`, are not used, because Mojo states that they can change.

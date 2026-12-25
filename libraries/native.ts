@@ -3,7 +3,7 @@
 // Design: LLD 06 section 8.
 import { DocFunction, DocInput, DocModule, DocParameter, DocStruct } from "./document";
 import { has } from "./homes";
-import { NativeLink } from "./links";
+import { CallbackLink, NativeLink } from "./links";
 import { TypeText, typeText } from "./signatures";
 
 // An input or the result of a declaration as its native file has to write it. An empty type has no form there.
@@ -11,7 +11,10 @@ export class Expected {
     readonly convention: string;
     readonly type: string;
 
-    constructor(convention: string, type: string) {
+    readonly callback: boolean;
+
+    constructor(convention: string, type: string, callback: boolean) {
+        this.callback = callback;
         this.convention = convention;
         this.type = type;
     }
@@ -110,6 +113,18 @@ function takes(input: DocInput, wanted: Expected): boolean {
     return (input.convention === "ref" && wanted.convention === "imm") || (input.convention === "deinit" && wanted.convention === "var");
 }
 
+// The module of a documented path /package/sub/module/Trait inside the linked native package.
+function callbackOf(row: DocFunction, input: DocInput, home: string, position: uint32): CallbackLink | null {
+    for (const parameter of row.parameters) {
+        if (!parameter.inferred || input.type !== parameter.name || parameter.callback === "") continue;
+        const names = parameter.callback.split("/");
+        const root = home.split(".").slice(0, 2).join(".");
+        const inside = names.slice(2, names.count - 1).join(".");
+        return new CallbackLink(position, inside === "" ? root : `${root}.${inside}`, parameter.bound);
+    }
+    return null;
+}
+
 // The link if the function implements the declaration.
 function linked(row: DocFunction, declaration: Declaration, module: DocModule, home: string): NativeLink | null {
     const parameters: borrow<DocParameter[]> = row.parameters;
@@ -119,11 +134,16 @@ function linked(row: DocFunction, declaration: Declaration, module: DocModule, h
     if (ahead === null) return null;
     let chosen = new Map<string, string>();
     chosen.set("Self", declaration.owner);
-    let conversions: string[] = [];
+    let link = new NativeLink(declaration.id, home, declaration.owner, declaration.name, [], row.raises, ahead.looped, ahead.state);
     for (let position: uint32 = declaration.method ? 1 : 0; position < declaration.inputs.count; position += 1) {
         const input: borrow<DocInput> = row.inputs[ahead.count + position];
         const wanted: borrow<Expected> = declaration.inputs[position];
-        if (!takes(input, wanted) || !fits(input.type, wanted.type, parameters, chosen)) return null;
+        if (!takes(input, wanted)) return null;
+        if (wanted.callback) {
+            const callback = callbackOf(row, input, home, position);
+            if (callback === null) return null;
+            link.callbacks.add(move(callback));
+        } else if (!fits(input.type, wanted.type, parameters, chosen)) return null;
     }
     if (declaration.name !== "__init__") {
         const result = row.result === "" ? "NoneType" : row.result.startsWith("ref[") ? row.result.slice(row.result.start.after("ref[") ?? row.result.start) : row.result;
@@ -131,7 +151,7 @@ function linked(row: DocFunction, declaration: Declaration, module: DocModule, h
         const type = row.result.startsWith("ref[") ? lent.slice(1).join("] ") : result;
         if (row.result.startsWith("ref[") !== (declaration.result.convention === "ref") || !fits(type, declaration.result.type, parameters, chosen)) return null;
     }
-    return new NativeLink(declaration.id, home, declaration.owner, declaration.name, move(conversions), row.raises, ahead.looped, ahead.state);
+    return move(link);
 }
 
 function structOf(module: DocModule, name: string): borrow<DocStruct | null, module> {
@@ -142,7 +162,11 @@ function structOf(module: DocModule, name: string): borrow<DocStruct | null, mod
 // The link of a declaration, or what is wrong with its native file, as the end of a sentence that begins with the file. `home` is the module
 // in the output.
 export function implement(declaration: Declaration, module: DocModule, home: string): NativeLink | string {
-    for (const input of declaration.inputs) if (input.type === "") return `cannot implement ${declaration.name}: one of its types has no form in Mojo`;
+    for (const input of declaration.inputs) {
+        if (input.type !== "") continue;
+        if (input.callback) return `cannot implement ${declaration.name}: the callback uses a program type or a task. Pass a function such as () => f(value) with only native inputs and result`;
+        return `cannot implement ${declaration.name}: one of its types has no form in Mojo`;
+    }
     if (declaration.result.type === "") return `cannot implement ${declaration.name}: the type of its result has no form in Mojo`;
     const struct: borrow<DocStruct | null> = declaration.owner === "" ? null : structOf(module, declaration.owner);
     if (declaration.owner !== "" && struct === null) return `has no struct ${declaration.owner}`;

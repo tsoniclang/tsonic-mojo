@@ -1,10 +1,11 @@
-// Per program because the transaction and the callback have the types of this output.
+// Each program supplies its own transaction and implements the callback trait of this module.
 import * as api from "@tsonic/mojo";
 
 const module = "tsonic_program.boundary";
 const links = new Map([
     ["reset", ["reset"]],
     ["record", ["record", "Count"]],
+    ["notes", ["notes", "Count"]],
     ["drain", ["drain", "Count"]],
     ["failClose", ["failClose", "Count", true]],
     ["abs(int32)", ["magnitude"]],
@@ -23,7 +24,9 @@ export function linkBoundary(program, options) {
         if (!id.startsWith("boundary#") || used.has(id)) continue;
         const [name, state = "", raises = false, owner = ""] = links.get(id.slice("boundary#".length));
         api.linkFunction(options, id, module, owner, name);
-        api.linkNeeds(options, raises, false, state);
+        const callback = name === "apply" || name === "keep";
+        if (callback) api.linkCallback(options, 0, module, "Get");
+        api.linkNeeds(options, raises, callback || name === "callKept", state);
         used.add(id);
     }
     for (const { id, name } of api.externalClasses(program)) {
@@ -36,19 +39,26 @@ export function linkBoundary(program, options) {
 
 const ordinary = `
 struct Count(Defaultable, Movable):
-    var total: Int32
+    var values: List[Int32]
 
     def __init__(out self):
-        self.total = 0
+        self.values = []
 
 
 def record(mut count: Count, n: Int32):
-    count.total += n
+    count.values.append(n)
+
+
+def notes(mut count: Count) -> List[Int32]:
+    var taken = count.values^
+    count.values = []
+    return taken^
 
 
 def drain(mut count: Count) -> Int32:
-    var n = count.total
-    count.total = 0
+    var n: Int32 = 0
+    for value in notes(count):
+        n += value
     return n
 
 
@@ -82,71 +92,79 @@ def reset(mut tx: Tx):
 `;
 
 const invoke = `
-def apply(f: Callback) raises -> Int32:
+from tsonic_runtime.callback import Callback
+from tsonic_runtime.fault import Failure
+from tsonic_runtime.loop import Loop
+
+
+trait Get(Callback):
+    def invoke(self, mut loop: Loop) raises Failure -> Int32:
+        ...
+
+
+def apply[F: Get, //](mut loop: Loop, f: F) raises -> Int32:
     try:
-        return f.call()
+        return f.invoke(loop)
     except failure:
         raise Error(failure.text)
 `;
 
 const saved = `
-from tsonic_runtime.frame import Keep
-from tsonic_runtime.place import Planned
+from tsonic_runtime.inbox import Token
+from tsonic_runtime.loop import Handler, Timer, waitssender
+from tsonic_runtime.task import Pending, Sender
 
 
-def discard[T: Planned](var f: T) raises T.Error:
-    f^.release()
-
-
-def discard[T: Movable](f: T) where not conforms_to(T, Planned):
-    pass
-
-
-struct Stored[origin_r: ImmOrigin](Defaultable, Movable):
-    var slot: Keep[Closure[Self.origin_r]]
+struct Saved(Defaultable, Movable):
+    var timer: Optional[Timer]
+    var answer: Optional[Token]
 
     def __init__(out self):
-        self.slot = Keep[Closure[Self.origin_r]]()
-
-    def __deinit__(deinit self):
-        if self.slot.there:
-            discard(self.slot.take())
+        self.timer = None
+        self.answer = None
 
 
-comptime Saved = Stored[ImmUnsafeAnyOrigin]
+@fieldwise_init
+struct Kept[F: Get](Handler, not Deinitable):
+    var f: Self.F
+    var answer: Optional[Sender[Int32]]
+
+    def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
+        var result = self.f.invoke(loop)
+        self.answer.take().send(result)
+        return None
+
+    def end(deinit self, mut loop: Loop) raises Failure:
+        self.f^.end(loop)
 
 
-def keep(mut saved: Saved, f: Callback):
-    if saved.slot.there:
-        discard(saved.slot.take())
-    saved.slot.fill(f)
+def keep[F: Get, //](mut loop: Loop, mut saved: Saved, var f: F):
+    if saved.timer:
+        loop.cancel(saved.timer.take())
+        loop.leave(saved.answer.take())
+    var token = loop.begin(waitssender)
+    var answer = Sender[Int32](loop.outside.value().inbox, token)
+    saved.answer = token
+    saved.timer = loop.call(0, Kept[F](f^, answer^))
 
 
-def callKept(mut saved: Saved) raises -> Int32:
-    if not saved.slot.there:
+def callKept(mut loop: Loop, mut saved: Saved) raises -> Int32:
+    if not saved.timer:
         raise Error("No saved callback")
-    var f = saved.slot.take()
+    saved.timer = None
+    var pending = Pending[Int32](0, saved.answer.take())
     try:
-        return apply(f)
-    finally:
-        discard(f)
+        return loop.finish(pending^, "callKept")
+    except failure:
+        raise Error(failure.text)
 `;
-
-// Use the type of () => int32, whose number belongs to this particular program.
-function callback(files) {
-    const types = files.find(file => file.path === "tsonic_types.mojo").text;
-    const matches = types.split(/^struct /m).filter(body => /^Function_\d+\[/.test(body) && body.includes("    def call(self) raises Failure -> Int32:"));
-    if (matches.length !== 1) throw new Error("Expected one type of a callback from the boundary module");
-    const name = matches[0].split("[")[0];
-    return "from tsonic_types import " + name + " as Closure\ncomptime Callback = Closure[ImmUnsafeAnyOrigin]\n" + invoke;
-}
 
 export function boundaryFiles(files, used) {
     if (used.size === 0) return files;
     let text = ordinary;
     if (used.has("boundary#reset")) text += reset;
     const retained = used.has("boundary#keep") || used.has("boundary#callKept");
-    if (retained || used.has("boundary#apply")) text += callback(files);
+    if (retained || used.has("boundary#apply")) text += invoke;
     if (retained) text += saved;
     return [...files, { path: "tsonic_program/boundary.mojo", text }];
 }

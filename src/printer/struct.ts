@@ -1,4 +1,4 @@
-import type { mut } from "@platform/core";
+import type { mut, uint32 } from "@platform/core";
 import type { StructForm } from "../tree/item.js";
 import { originChange, type OriginName, originRead } from "../tree/type.js";
 import type { TypePrinter } from "./types.js";
@@ -21,9 +21,16 @@ export function structHead(text: mut<TypePrinter>, form: StructForm): void {
     text.out.text("(");
     const end = form.end;
     const planned = end === null ? null : end.trait;
-    const trait = planned ?? form.frame;
-    if (trait === null) text.intrinsic("Movable");
-    else text.name(trait);
+    const traits = form.traits;
+    if (planned !== null) text.name(planned);
+    else if (traits === null) text.intrinsic("Movable");
+    if (traits !== null) {
+        for (let i: uint32 = 0; i < traits.count; i += 1) {
+            if (i !== 0 || planned !== null) text.out.text(", ");
+            const trait = text.tree.bindings.item(traits, i);
+            text.name(trait);
+        }
+    }
     const copies = form.copies.trait;
     if (copies !== null) {
         text.out.text(", ");

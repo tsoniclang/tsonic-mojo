@@ -182,7 +182,9 @@ function writeFrame(link: mut<Link>, source: Source, fields: FrameFields, inner:
     }
     const trait = link.runtime(source.looped ? runtimeSuspended : runtimeStepped);
     const loans = loansOf(link, source.body);
-    const form = new StructForm(loans.reads, loans.changes, copyNever, null, trait);
+    let traits = new IdList<Binding>();
+    traits.append(trait);
+    const form = new StructForm(loans.reads, loans.changes, copyNever, null, link.tree.bindings.run(traits));
     const binding = link.frame(source.body);
     const all = link.tree.fields.run(rows);
     const steps = link.tree.methods.run(methods);

@@ -127,7 +127,7 @@ export function writeStruct(link: mut<Link>, program: Program, layout: Layout, t
     const binding = link.struct(type);
     // Mojo copies the constants of a module into static memory.
     const copies = link.program.copies(type) || link.layout.bits.has(type) ? copyWritten : copyNever;
-    const form = structForm(link, type, copies);
+    const form = structForm(link, type, copies, null);
     const rows = fields(link, type);
     let methods = new IdList<Method>();
     for (let next = link.names.constructors.first(type); next !== null; next = link.names.constructors.after(next)) {

@@ -45,7 +45,7 @@ function fields(frame: mut<Frame>, source: Source, variables: Variables, operati
     for (let position: uint32 = 0; position < operation.parts.count; position += 1) {
         const slot = source.code.body.rows.pool.at(operation.parts, position);
         const spot = field(frame.link, source, new Spot(object, type, ownedPassing), position);
-        const moves = spot.content.owned() && !still(source.program, spot.type);
+        const moves = spot.content.owned() && !still(frame.link, spot.type);
         if (moves) empties = true;
         const part = moves ? runtimeCall(frame.link, runtimeTakefrom, spot.value) : spot.value;
         give(frame, source, variables, slot, new Result(part, false));

@@ -8,21 +8,21 @@ import { rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import { kindNever, kindSlice, kindVoid } from "@types/domains/domains";
 import type { PassingMode, TypeId } from "@types/rows/type-rows";
-import { plainType } from "../layout/shape.js";
+import { still } from "./moved.js";
 import { memberName, releaseName } from "../layout/view.js";
 import { concat } from "../platform/format.js";
-import { runtimeFailure, runtimeKnown, runtimeKnownview, runtimeNoobject, runtimeTakeobject, runtimeUnreached } from "../runtime/catalog.js";
+import { runtimeCallback, runtimeFailure, runtimeKnown, runtimeKnownview, runtimeNoobject, runtimeTakeobject, runtimeUnreached } from "../runtime/catalog.js";
 import type { Callable } from "../selection/callables.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, receiver } from "../tree/expression.js";
 import { intrinsicNever, intrinsicNoneType, intrinsicUInt32 } from "../tree/intrinsic.js";
-import { copyBits, Method, StructField, StructItem } from "../tree/item.js";
+import { copyBits, copyNever, Method, StructField, type StructForm, StructItem } from "../tree/item.js";
 import { operatorEqual } from "../tree/operator.js";
 import { Parameter, Routine } from "../tree/routine.js";
 import { Evaluate, If, Return, type Statement } from "../tree/statement.js";
 import { type Convention, conventionEnd, conventionRead, Outcome, type Type } from "../tree/type.js";
 import { applied, applied2 } from "./apply.js";
-import { ending, structForm } from "./ending.js";
+import { ending, released, structForm } from "./ending.js";
 import { endObject, environmentType, objectName } from "./environment.js";
 import { binary, type ExpressionId, integer, invoke, invoke0, invoke2, invoke3, load, member, reference, take, text,
     typeValue } from "./expression.js";
@@ -84,7 +84,7 @@ class Dispatch {
         const form = inputForm(this.link, type, content);
         this.parameters.append(this.link.tree.parameters.add(new Parameter(form.convention, binding, form.type)));
         this.names.append(binding);
-        this.owned.append(content.owned() && !plainType(this.link.program, type) ? 1 : 0);
+        this.owned.append(content.owned() && !still(this.link, type) ? 1 : 0);
     }
 
     // The inputs of the function, for one that takes this many of them.
@@ -135,6 +135,12 @@ class Dispatch {
         const callee = reference(this.link.tree, unreached);
         const call = invoke0(this.link.tree, callee);
         this.statements.append(this.link.tree.addStatement(new Evaluate(call, true)));
+    }
+
+    // The public method of a native callback delegates to its ordinary method.
+    forward(this: mut<Dispatch>, value: ExpressionId, gives: GivenResult): void {
+        const row: Statement = gives.same(givesValue) ? new Return(value) : new Evaluate(value, true);
+        this.statements.append(this.link.tree.addStatement(row));
     }
 
     // The function, with what follows if no branch was taken.
@@ -305,6 +311,59 @@ function releasing(link: mut<Link>, type: TypeId): Method {
     return dispatch.finish(releaseName, conventionEnd, null, throws);
 }
 
+// The trait boundary always has the loop and the typed error. The internal call keeps its own signature.
+function callbackMethod(link: mut<Link>, type: TypeId): Method {
+    const access = link.program.types.resultBinding(type).access;
+    const given = link.program.types.resultType(type);
+    const result = givenType(link, given, access.value(), access.mutable());
+    const gives = resultOf(link, given);
+    const count = link.program.types.parameterCount(type);
+    let dispatch = new Dispatch(link);
+    dispatch.takesLoop();
+    for (let i: uint32 = 0; i < count; i += 1) {
+        const input = dispatch.link.program.types.input(type, i);
+        dispatch.takes(input.type, input.access);
+    }
+    let inputs = new IdList<Expression>();
+    giveLoop(dispatch, inputs, dispatch.link.layout.valueLooped(type));
+    dispatch.passes(inputs, count);
+    const callee = dispatch.part("call");
+    const value = invoke(dispatch.link.tree, callee, inputs);
+    dispatch.forward(value, gives);
+    return dispatch.finish("invoke", conventionRead, result, true);
+}
+
+function callbackEnd(link: mut<Link>, type: TypeId): Method {
+    let dispatch = new Dispatch(link);
+    dispatch.takesLoop();
+    if (dispatch.link.layout.releasing.has(type)) {
+        const self = dispatch.link.tree.expressions.add(receiver);
+        const owner = take(dispatch.link.tree, self);
+        const loop = dispatch.loop;
+        const value = released(dispatch.link, type, owner, loop);
+        dispatch.forward(value, givesNothing);
+    }
+    return dispatch.finish("end", conventionEnd, null, true);
+}
+
+function dispatchForm(link: mut<Link>, type: TypeId, methods: mut<IdList<Method>>): StructForm {
+    if (!link.names.functions.hasCallback(type.position)) return structForm(link, type, copyBits, null);
+    const bounds = link.names.functions.bounds(type.position);
+    let traits = new IdList<Binding>();
+    link.needs(runtimeCallback);
+    for (let i: uint32 = 0; i < rowCount(bounds); i += 1) {
+        const trait = rowAt(bounds, i);
+        traits.append(link.library(trait.module, trait.name));
+    }
+    const invoke = callbackMethod(link, type);
+    methods.append(link.tree.methods.add(invoke));
+    const end = callbackEnd(link, type);
+    methods.append(link.tree.methods.add(end));
+    const copies = link.layout.releasing.has(type) ? copyNever : copyBits;
+    const run = link.tree.bindings.run(traits);
+    return structForm(link, type, copies, run);
+}
+
 // The struct of a function type or of an interface: a number that says which function or class it is, and its object.
 export function writeDispatch(link: mut<Link>, type: TypeId): void {
     const seen = link.program.rows.interfaceLayout(type);
@@ -334,7 +393,7 @@ export function writeDispatch(link: mut<Link>, type: TypeId): void {
         const method = releasing(link, type);
         methods.append(link.tree.methods.add(method));
     }
-    const form = structForm(link, type, copyBits);
+    const form = dispatchForm(link, type, methods);
     const all = link.tree.fields.run(fields);
     const functions = link.tree.methods.run(methods);
     link.item(new StructItem(binding, form, all, functions));

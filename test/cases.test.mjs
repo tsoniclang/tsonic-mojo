@@ -75,3 +75,18 @@ test("choices of constants survive another call and a wait", async context => {
     const { compareConstants } = await load("generated/constants.mjs");
     context.diagnostic(JSON.stringify(await compareConstants(compiler(api, emit), { runAll })));
 });
+
+test("awaiting a completed task continues in this turn", async () => {
+    const source = [
+        'import { record, notes } from "./boundary";',
+        'async function step(): Task<int32> { return 9; }',
+        'async function body(): Task<void> { try { record(await step()); } finally { record(7); } }',
+        'export function cancel(): void { const pending = body(); record(8); }',
+        'export function events(): int32[] { return notes(); }',
+    ];
+    const calls = [{ call: "cancel" }, { call: "events", gives: [9, 7, 8] }];
+    const row = { name: "completed task", content: { source, calls, boundary: true, library: true, accepted: true } };
+    const { ran, wrong } = await runCalls(compiler(api, emit), [row], { runAll });
+    assert.deepEqual(wrong, []);
+    assert.equal(ran, 1);
+});

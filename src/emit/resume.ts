@@ -1,12 +1,14 @@
 import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
 import { Uint32Vector } from "@base/identity/uint32-vector";
 import type { mut, uint32 } from "@platform/core";
 import { Binding } from "../tree/binding.js";
 import { intrinsicUInt32 } from "../tree/intrinsic.js";
 import { operatorAnd, operatorEqual, operatorLess, operatorLessEqual } from "../tree/operator.js";
 import { Assign, If, type Statement, Variable } from "../tree/statement.js";
-import { binary, type ExpressionId, integer, reference } from "./expression.js";
+import { binary, type ExpressionId, integer, reference, truth } from "./expression.js";
 import type { Frame } from "./frame.js";
+import { headPart } from "./suspend.js";
 import type { PointRange } from "./point.js";
 
 // The way back to a point: the step begins at the top and skips what is before its point.
@@ -64,6 +66,21 @@ export class Resume {
         const name = reference(frame.link.tree, this.binding);
         const value = integer(frame.link.tree, number);
         return new Assign(name, value);
+    }
+
+    // Only a jump to a loop surrounding the suspension ends the closing edge.
+    arrive(frame: mut<Frame>, points: PointRange | null): void {
+        if (points === null || !points.any()) return;
+        const closing = headPart(frame, "closing");
+        const inside = this.among(frame, points);
+        const current = binary(frame.link.tree, operatorAnd, closing, inside);
+        const no = truth(frame.link.tree, false);
+        const reset = this.set(frame, 0);
+        let end = new IdList<Statement>();
+        end.append(frame.link.tree.addStatement(new Assign(closing, no)));
+        end.append(frame.link.tree.addStatement(reset));
+        const block = frame.link.tree.block(end);
+        frame.statement(new If(current, block, null));
     }
 
     // resume == 2

@@ -120,7 +120,7 @@ export function put(frame: mut<Frame>, target: Spot, value: ExpressionId): void 
     const type = contentType(frame.link, target.type, target.content);
     const place = holding(frame.link, target.value, held);
     const given = holding(frame.link, value, held);
-    const moves = !still(frame.link.program, target.type);
+    const moves = !still(frame.link, target.type);
     assign(frame, place, given, type, moves);
 }
 

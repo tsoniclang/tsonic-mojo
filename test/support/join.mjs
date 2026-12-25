@@ -17,6 +17,7 @@ const floats = {
 
 const support = `
 from std.ffi import external_call
+from std.os import abort
 from std.memory import bitcast
 from tsonic_runtime.fault import Failure
 from tsonic_runtime.loop import Loop
@@ -25,6 +26,10 @@ from tsonic_runtime.task import Pending
 
 def later(mut loop: Loop) -> Pending[NoneType]:
     return loop.sleep(0)
+
+
+def unexpected[T: Movable](var value: T):
+    abort("a mutable input still has an owner")
 
 
 def blocks() -> Int:
@@ -106,6 +111,12 @@ def show[D: DType](values: List[Scalar[D]]):
         show(value)
 
 
+def show[D: DType, n: Int, //](values: Array[Scalar[D], n]):
+    print("list", len(values), flush=True)
+    for value in values:
+        show(value)
+
+
 # A failing call can have a result outside the case format. A variadic fallback loses to every exact printer.
 def show[T: AnyType](*values: T):
     print("unsupported", flush=True)
@@ -146,8 +157,10 @@ function signature(files, module, symbol) {
     const name = symbol.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const found = new RegExp("^def (`?" + name + "`?)\\((.*)\\)(?: raises \\w+)?(?: -> (.*))?:$", "m").exec(file.text);
     if (found === null) throw new Error("no function " + symbol + " in " + module);
-    const types = found[2] === "" ? [] : found[2].split(", ").map(input => input.slice(input.indexOf(": ") + 2));
-    return { name: found[1], types, result: found[3] ?? null };
+    const parameters = found[2] === "" ? [] : found[2].split(/, (?=(?:mut |var |ref |read )?`?\w+`?: )/);
+    const types = parameters.map(input => input.slice(input.indexOf(": ") + 2));
+    const mutable = parameters.map(input => input.startsWith("mut "));
+    return { name: found[1], mutable, types, result: found[3] ?? null };
 }
 
 // The arms of each union of an output, with their numbers.
@@ -181,27 +194,43 @@ function shown(union, name) {
 // The module in the joined program. A part of its path can be a number or a word of Mojo.
 const placed = (module, folder) => folder + module.slice("tsonic_program".length).replaceAll(/[^.]+/g, "`$&`");
 
-function writeCall({ files, exports }, folder, row, position) {
+function writeCall({ files, exports }, folder, row, position, shared) {
     const { module, symbol, fails } = exports.find(entry => entry.name === row.call);
-    const { name, types, result: type } = signature(files, module, symbol), unions = unionsOf(files);
+    const { name, mutable, types, result: type } = signature(files, module, symbol), unions = unionsOf(files);
     // A task runs to its end, and its result is what counts.
     const waits = type?.startsWith("Task[") ?? false, inner = waits ? type.slice(5, -1) : type, result = inner === "NoneType" ? null : inner;
     const frames = files.some(row => row.path === "tsonic_frames.mojo"), maker = frames ? "newloop_" + position : "Loop";
     // A function that can start a task, or that reads what the loop keeps, has the loop as its first input.
-    const loop = types[0] === "Loop" ? [{ before: "var loop = " + maker + "()", input: "loop", union: null }] : [], own = types.slice(loop.length);
-    const inputs = [...loop, ...(row.with ?? []).map((value, i) => given(value, own[i], "input_" + i, unions))];
+    const loop = types[0] === "Loop" ? [{ before: shared ? "" : "var loop = " + maker + "()", input: "loop", union: null }] : [], own = types.slice(loop.length);
+    const inputs = [...loop, ...(row.with ?? []).map((value, i) => {
+        const key = "input_" + i, type = own[i];
+        if (!mutable[i + loop.length]) return given(value, type, key, unions);
+        const element = /^List\[(\w+)\]$/.exec(type)?.[1];
+        const local = element && files.some(file => file.text.includes("struct " + element + "("));
+        const alias = element + "_of_" + position;
+        const form = local ? "List[" + alias + "]" : type;
+        return {
+            input: key, before: "var " + key + ": " + form + " = " + literal(value, type),
+            head: local ? "from " + placed(module, folder) + " import " + element + " as " + alias + "\n" : "",
+            end: local ? key + "^.deinit_with(unexpected[" + alias + "])" : "",
+        };
+    })];
     const union = unions.find(found => found.name === result), alias = "call_" + position, printer = union === undefined ? "show" : "show_" + position;
     const names = new Set([...inputs.map(input => input.union), union?.name].filter(Boolean));
     const started = alias + "(" + inputs.map(input => input.input).join(", ") + ")", run = waits ? "finish(" + started + ', loop, "test")' : started;
     const lines = [...inputs.map(input => input.before).filter(Boolean), result === null ? (waits ? "_ = " : "") + run : printer + "(" + run + ")"];
+    lines.push(...inputs.map(input => input.end).filter(Boolean).reverse());
+    const init = loop.length !== 0 && !shared ? "    " + lines.shift() + "\n" : "";
     const body = fails || waits ? "    try:\n" + lines.map(line => "        " + line + "\n").join("") + "    except failure:\n        thrown(failure)\n" : lines.map(line => "    " + line + "\n").join("");
+    const external = shared && loop.length !== 0;
     const renamed = [...names].reduce((text, used) => text.replaceAll(new RegExp("\\b" + used + "\\b", "g"), used + "_of_" + position), body);
     return {
-        head: "from " + placed(module, folder) + " import " + name + " as " + alias + "\n" +
+        maker: external ? maker : null,
+        head: inputs.map(input => input.head ?? "").join("") + "from " + placed(module, folder) + " import " + name + " as " + alias + "\n" +
             (frames && loop.length !== 0 ? "from " + folder + "_frames import newloop as " + maker + "\n" : "") +
             [...names].map(used => "from " + folder + "_types import " + used + " as " + used + "_of_" + position + "\n").join(""),
-        body: (union === undefined ? "" : shown({ ...union, name: union.name + "_of_" + position }, printer)) + "\n\ndef run_" + position + "():\n    begin(" + position + ")\n" + renamed,
-        line: "    run_" + position + "()\n",
+        body: (union === undefined ? "" : shown({ ...union, name: union.name + "_of_" + position }, printer)) + "\n\ndef run_" + position + (external ? "(mut loop: Loop)" : "()") + ":\n    begin(" + position + ")\n" + init + renamed + (init ? "    endprogram(loop^)\n" : ""),
+        line: "    run_" + position + (external ? "(loop)\n" : "()\n"),
     };
 }
 
@@ -231,14 +260,34 @@ function valueOf(line) {
     return kind === "none" ? null : kind === "text" ? Buffer.from(rest.split(",").filter(Boolean).map(Number)).toString() : kind === "truth" ? rest === "1" : number(kind, rest);
 }
 
-const start = "from std.memory import bitcast\nfrom std.sys import argv\nfrom support import begin, blocks, hold, left, show, thrown\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.frame import finish\nfrom tsonic_runtime.loop import Loop\nfrom tsonic_runtime.place import lend\n";
+const start = "from std.memory import bitcast\nfrom std.sys import argv\nfrom support import begin, blocks, hold, left, show, thrown, unexpected\nfrom tsonic_runtime.arm import UnionLoan, armof, unionarm\nfrom tsonic_runtime.frame import finish\nfrom tsonic_runtime.loop import Loop, endprogram\nfrom tsonic_runtime.place import lend\n";
+
+// A call of the same program can read the state left by an earlier one.
+function together(rows) {
+    let result = "";
+    for (let at = 0; at < rows.length;) {
+        const row = rows[at++];
+        result += "    if first <= " + row.position + ":\n        open = blocks()\n";
+        if (row.shared) {
+            let last = at;
+            while (last < rows.length && rows[last].i === row.i) last++;
+            const group = rows.slice(at - 1, last), maker = group.find(call => call.maker)?.maker;
+            if (maker) result += "        var loop = " + maker + "()\n";
+            result += group.map(call => "    " + call.line).join("");
+            if (maker) result += "        endprogram(loop^)\n";
+            at = last;
+        } else result += "    " + row.line;
+        result += "        left(open)\n";
+    }
+    return result;
+}
 
 // Builds the program with the calls of these cases. A case that Mojo refuses is taken out, with its first error, and the others are
 // built again.
 function builtWithout(folder, rows, refused, options) {
     for (;;) {
         const used = rows.filter(row => !refused.has(row.i));
-        const lines = used.map(row => "    if first <= " + row.position + ":\n        open = blocks()\n    " + row.line + "        left(open)\n").join("");
+        const lines = together(used);
         write(folder, "main.mojo", start + used.map(row => row.head).join("") + used.map(row => row.body).join("") +
             "\n\ndef main() raises:\n    var first = Int(argv()[1])\n    var open = blocks()\n" + lines);
         try {
@@ -310,7 +359,8 @@ export async function runJoined(outputs) {
     outputs.forEach((output, i) => {
         placeOutput(folder, i, output.files);
         try {
-            for (const call of output.calls) rows.push({ i, position: rows.length, ...writeCall(output, "case_" + i, call, rows.length) });
+            const shared = output.calls.length > 1 && output.files.some(file => file.path === "tsonic_program/boundary.mojo");
+            for (const call of output.calls) rows.push({ i, shared, position: rows.length, ...writeCall(output, "case_" + i, call, rows.length, shared) });
         } catch (error) {
             refused.set(i, "the test cannot call it: " + error.message);
         }

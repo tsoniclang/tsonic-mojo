@@ -21,9 +21,24 @@ import { buildFlag } from "./options.js";
 
 const startPath = "start.mojo";
 
-function single(tree: mut<Tree>, statement: Statement): Block {
+// A failure that reaches the entry. Only the first thread reports an unhandled error.
+function failed(tree: mut<Tree>, files: mut<RuntimeFiles>, loop: Id<Binding> | null, end: Id<Binding> | null, error: Id<Binding>): Block {
     let statements = new IdList<Statement>();
-    statements.append(tree.addStatement(statement));
+    if (loop !== null && end !== null) {
+        const callee = tree.expressions.add(new Reference(end));
+        let inputs = new IdList<Expression>();
+        const owner = tree.expressions.add(new Reference(loop));
+        inputs.append(tree.expressions.add(new Take(owner)));
+        const value = tree.expressions.add(new Reference(error));
+        inputs.append(tree.expressions.add(new Take(value)));
+        const run = tree.expressions.run(inputs);
+        const sent = tree.expressions.add(new Invoke(callee, run, false));
+        statements.append(tree.addStatement(new Evaluate(sent, true)));
+    } else {
+        const report = runtime(tree, files, runtimeReport);
+        const handler = call(tree, report, error, false);
+        statements.append(tree.addStatement(handler));
+    }
     return tree.block(statements);
 }
 
@@ -114,17 +129,15 @@ export function startModule(files: mut<RuntimeFiles>, entrance: Entrance): MojoF
     const first = tree.addStatement(row);
     let body = new IdList<Statement>();
     body.append(first);
-    if (loop !== null) {
-        const end = runtime(tree, files, runtimeEndprogram);
+    const end = loop === null ? null : runtime(tree, files, runtimeEndprogram);
+    if (end !== null) {
         const statement = call(tree, end, loop, true);
         body.append(tree.addStatement(statement));
     }
     if (guarded) {
-        const report = runtime(tree, files, runtimeReport);
         const error = tree.bindings.add(new Binding("failure"));
         const block = tree.block(body);
-        const handler = call(tree, report, error, false);
-        const caught = single(tree, handler);
+        const caught = failed(tree, files, loop, end, error);
         statements.append(tree.addStatement(new Protect(block, new Handler(error, caught), null)));
     } else {
         for (let position: uint32 = 0; position < body.count(); position += 1) statements.append(body.at(position));

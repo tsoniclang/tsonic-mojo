@@ -4,21 +4,24 @@ from std.os import abort
 from std.sys import exit
 from std.time import perf_counter_ns
 
-from .block import Address, Block
-from .fault import Failure
+from .block import Address, Block, freeblock, makeblock
+from .fault import Failure, report
 from .frame import headat
 from .inbox import InboxShare, Letter, Raw, Token
-from .place import endvalue
 from .poller import Poller
 from .pool import PoolShare
 from .task import Pending, Work
 
 
-trait Handler(Deinitable, Movable):
+trait Handler(Movable):
     """Something that the loop calls after a time."""
 
     def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
         """Gives the nanoseconds until the next call, or nothing if there is none."""
+        ...
+
+    def end(deinit self, mut loop: Loop) raises Failure:
+        """Ends an isolated handler, including any function that it kept."""
         ...
 
 
@@ -45,16 +48,25 @@ def noend(at: Address, mut loop: Loop) raises Failure:
 
 
 struct Called(Movable):
-    var handler: Block
+    var at: Raw
+    var finish: def(Raw, mut Loop) raises Failure thin -> None
     var call: def(Raw, mut Loop) raises Failure thin -> Optional[UInt64]
 
     def __init__[H: Handler](out self, var handler: H):
-        self.handler = Block(handler^)
+        self.at = makeblock(handler^).unsafe_bitcast[NoneType]()
+        self.finish = ended[H]
         self.call = called[H]
 
 
 def called[H: Handler](at: Raw, mut loop: Loop) raises Failure -> Optional[UInt64]:
     return at.unsafe_bitcast[H]()[].call(loop)
+
+
+def ended[H: Handler](at: Raw, mut loop: Loop) raises Failure:
+    var pointer = at.unsafe_bitcast[H]()
+    var handler = pointer.unsafe_take_pointee()
+    freeblock(pointer)
+    handler^.end(loop)
 
 
 struct Kind(ImplicitlyCopyable, Movable):
@@ -132,7 +144,7 @@ struct Outside(Movable):
         self.poller = Poller(self.inbox.at[].bell)
 
 
-struct Loop(Movable):
+struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
     # Only the first thread supplies the status at the normal end of the program.
     var status: Optional[Int32]
     # The functions that step and close a frame by its number. The program itself uses no address of a function, because Mojo
@@ -143,6 +155,7 @@ struct Loop(Movable):
     var ready: List[Optional[Address]]
     var resumed: Int
     var places: List[Place]
+    var detached: List[Called]
     var free: List[UInt32]
     # How many waits have no answer yet.
     var waiting: Int
@@ -167,6 +180,7 @@ struct Loop(Movable):
         self.ready = {}
         self.resumed = 0
         self.places = {}
+        self.detached = {}
         self.free = {}
         self.waiting = 0
         self.answers = {}
@@ -179,7 +193,9 @@ struct Loop(Movable):
         self.states = {}
         self.made = {}
 
-    def __deinit__(deinit self):
+    def end(deinit self) raises Failure:
+        """Finish all cleanup on this thread before returning its failure."""
+        var error = self.endhandlers()
         # First nothing new can arrive. A state can still use a constant, so the constants go last.
         if self.pool:
             self.pool.value().close()
@@ -191,6 +207,8 @@ struct Loop(Movable):
             _ = self.states.pop()
         while len(self.constants) > 0:
             _ = self.constants.pop()
+        if error:
+            raise error.take()
 
     # What the loop keeps: constants, and the states of libraries. The backend gives each a number.
 
@@ -273,7 +291,27 @@ struct Loop(Movable):
 
     def cancel(mut self, timer: Timer):
         if self.valid(timer.token):
+            ref place = self.places[Int(timer.token.slot)]
+            if place.called:
+                self.detached.append(place.called.take())
             self.leave(timer.token)
+
+    def endhandlers(mut self) -> Optional[Failure]:
+        """Only release. An end can register another handler or cancel one."""
+        var error: Optional[Failure] = None
+        while True:
+            for i in range(len(self.places)):
+                if self.places[i].called:
+                    self.cancel(Timer(Token(UInt32(i), self.places[i].turn)))
+            if len(self.detached) == 0:
+                break
+            while len(self.detached) > 0:
+                var handler = self.detached.pop()
+                try:
+                    handler.finish(handler.at, self)
+                except failure:
+                    error = failure^
+        return error^
 
     # Waits.
 
@@ -351,6 +389,9 @@ struct Loop(Movable):
 
     def turn(mut self) raises Failure -> Bool:
         """One step of a frame, or one answer. Sleeps until there is one. False if nothing outside is waited for."""
+        while len(self.detached) > 0:
+            var handler = self.detached.pop()
+            handler.finish(handler.at, self)
         if self.resume():
             return True
         while len(self.answers) == 0:
@@ -405,18 +446,19 @@ struct Loop(Movable):
         var called = self.places[Int(token.slot)].called.take()
         var next: Optional[UInt64]
         try:
-            next = called.call(called.handler.at, self)
+            next = called.call(called.at, self)
         except failure:
             if self.valid(token):
                 self.leave(token)
+            called.finish(called.at, self)
             raise failure^
-        if not self.valid(token):
-            return
-        if next:
-            self.places[Int(token.slot)].called = called^
-            self.schedule(token, next.value())
-        else:
+        if self.valid(token):
+            if next:
+                self.places[Int(token.slot)].called = called^
+                self.schedule(token, next.value())
+                return
             self.leave(token)
+        called.finish(called.at, self)
 
     def finish[T: Deinitable & Movable](mut self, var pending: Pending[T], place: StaticString) raises Failure -> T:
         """Runs until the result is there."""
@@ -486,9 +528,14 @@ def state[T: Defaultable & Deinitable & Movable](mut loop: Loop, number: Int) ->
     return loop.at[T](number)
 
 
-def endprogram(var loop: Loop):
+def endprogram(var loop: Loop, var previous: Optional[Failure] = None):
     """Release the first thread's loop before applying its status."""
     var status = loop.status
-    endvalue(loop^)
+    try:
+        loop^.end()
+    except failure:
+        return report(failure)
+    if previous:
+        return report(previous.value())
     if status is not None and status.value() != 0:
         exit(status.value())

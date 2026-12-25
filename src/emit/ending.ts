@@ -14,6 +14,7 @@ import { runtimeEndvalue, runtimeFailure, type RuntimeName, runtimePlanned, runt
 import { Binding } from "../tree/binding.js";
 import { type Expression, receiver } from "../tree/expression.js";
 import { intrinsicOptional } from "../tree/intrinsic.js";
+import type { Run } from "../tree/run.js";
 import { type CopyForm, StructEnd, StructForm } from "../tree/item.js";
 import { absent } from "../tree/literal.js";
 import { operatorIsNot } from "../tree/operator.js";
@@ -182,7 +183,7 @@ export function hooked(link: mut<Link>, hook: InstanceId, value: ExpressionId, l
 }
 
 // The head of the struct of a type.
-export function structForm(link: mut<Link>, type: TypeId, copies: CopyForm): StructForm {
+export function structForm(link: mut<Link>, type: TypeId, copies: CopyForm, traits: Run<Binding> | null): StructForm {
     let end: StructEnd | null = null;
     if (link.layout.releasing.has(type)) {
         const plain = planned(link, type);
@@ -192,5 +193,5 @@ export function structForm(link: mut<Link>, type: TypeId, copies: CopyForm): Str
     }
     // A sequence has only the address of its frame.
     if (link.program.types.kind(type).same(kindSequence)) return new StructForm(false, false, copies, end, null);
-    return new StructForm(readsLoans(link, type), changesLoans(link, type), copies, end, null);
+    return new StructForm(readsLoans(link, type), changesLoans(link, type), copies, end, traits);
 }

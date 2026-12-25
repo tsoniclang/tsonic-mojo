@@ -27,11 +27,15 @@ export class DocParameter {
     readonly name: string;
     readonly bound: string;
     readonly inferred: boolean;
+    // The path of a trait from this package that refines the runtime callback, or empty.
+    readonly callback: string;
 
-    constructor(row: ObjectValue) {
+    constructor(row: ObjectValue, callbacks: Set<string>) {
         this.name = row.text("name");
         this.bound = row.text("type");
         this.inferred = row.text("passingKind") === "inferred";
+        const path = row.text("path");
+        this.callback = callbacks.has(path) ? path : "";
     }
 }
 
@@ -50,7 +54,7 @@ export class DocFunction {
     // The documentation.
     readonly text: string;
 
-    constructor(name: string, row: ObjectValue) {
+    constructor(name: string, row: ObjectValue, callbacks: Set<string>) {
         this.name = name;
         this.signature = row.text("signature");
         let inputs: DocInput[] = [];
@@ -60,7 +64,7 @@ export class DocFunction {
         }
         this.inputs = move(inputs);
         let parameters: DocParameter[] = [];
-        for (const value of row.list("parameters")) if (is<ObjectValue>(value)) parameters.add(new DocParameter(value));
+        for (const value of row.list("parameters")) if (is<ObjectValue>(value)) parameters.add(new DocParameter(value, callbacks));
         this.parameters = move(parameters);
         const result: borrow<ObjectValue | null> = row.object("returns");
         this.result = result === null ? "" : result.text("type");
@@ -78,15 +82,15 @@ export class DocStruct {
     readonly traits: string[];
     readonly functions: DocFunction[];
 
-    constructor(row: ObjectValue) {
+    constructor(row: ObjectValue, callbacks: Set<string>) {
         this.name = row.text("name");
         let parameters: DocParameter[] = [];
-        for (const value of row.list("parameters")) if (is<ObjectValue>(value)) parameters.add(new DocParameter(value));
+        for (const value of row.list("parameters")) if (is<ObjectValue>(value)) parameters.add(new DocParameter(value, callbacks));
         this.parameters = move(parameters);
         let traits: string[] = [];
         for (const value of row.list("parentTraits")) if (is<ObjectValue>(value)) traits.add(value.text("name"));
         this.traits = move(traits);
-        this.functions = functionsOf(row);
+        this.functions = functionsOf(row, callbacks);
     }
 }
 
@@ -96,30 +100,46 @@ export class DocModule {
     readonly functions: DocFunction[];
     readonly structs: DocStruct[];
 
-    constructor(path: string, row: ObjectValue) {
+    constructor(path: string, row: ObjectValue, callbacks: Set<string>) {
         this.path = path;
-        this.functions = functionsOf(row);
+        this.functions = functionsOf(row, callbacks);
         let structs: DocStruct[] = [];
-        for (const value of row.list("structs")) if (is<ObjectValue>(value)) structs.add(new DocStruct(value));
+        for (const value of row.list("structs")) if (is<ObjectValue>(value)) structs.add(new DocStruct(value, callbacks));
         this.structs = move(structs);
     }
 }
 
-function functionsOf(row: ObjectValue): DocFunction[] {
+function functionsOf(row: ObjectValue, callbacks: Set<string>): DocFunction[] {
     let result: DocFunction[] = [];
     for (const value of row.list("functions")) {
         if (!is<ObjectValue>(value)) continue;
-        for (const overload of value.list("overloads")) if (is<ObjectValue>(overload)) result.add(new DocFunction(value.text("name"), overload));
+        for (const overload of value.list("overloads")) if (is<ObjectValue>(overload)) result.add(new DocFunction(value.text("name"), overload, callbacks));
     }
     return move(result);
 }
 
-function collect(row: ObjectValue, folder: string, modules: mut<DocModule[]>): void {
+// Verify identity by the documented path. A different native trait named Callback is unrelated.
+function traits(row: ObjectValue, folder: string, callbacks: mut<Set<string>>): void {
+    const name = row.text("name");
+    const path = name === "__init__" ? folder : `${folder}/${name}`;
+    for (const trait of row.list("traits")) {
+        if (!is<ObjectValue>(trait)) continue;
+        for (const parent of trait.list("parentTraits")) {
+            if (is<ObjectValue>(parent) && parent.text("path") === "/tsonic_runtime/callback/Callback") {
+                callbacks.add(`${path}/${trait.text("name")}`);
+            }
+        }
+    }
+    for (const item of row.list("modules")) if (is<ObjectValue>(item)) traits(item, path, callbacks);
+    for (const item of row.list("packages")) if (is<ObjectValue>(item)) traits(item, path, callbacks);
+}
+
+function collect(row: ObjectValue, folder: string, modules: mut<DocModule[]>, callbacks: Set<string>): void {
     const name = row.text("name");
     const path = folder === "" ? name : modulePath(folder, name);
-    if (row.text("kind") === "module") modules.add(new DocModule(path, row));
-    for (const value of row.list("modules")) if (is<ObjectValue>(value)) collect(value, path, modules);
-    for (const value of row.list("packages")) if (is<ObjectValue>(value)) collect(value, path, modules);
+    if (row.text("kind") === "module") modules.add(new DocModule(path, row, callbacks));
+    for (const value of row.list("modules")) if (is<ObjectValue>(value)) collect(value, path, modules, callbacks);
+    for (const value of row.list("packages")) if (is<ObjectValue>(value)) collect(value, path, modules, callbacks);
 }
 
 // The modules of a package, in the order of the text.
@@ -127,6 +147,10 @@ export function documentOf(text: string): DocModule[] {
     const whole = jsonOf(text);
     let modules: DocModule[] = [];
     const row: borrow<ObjectValue | null> = whole.object("decl");
-    if (row !== null) collect(row, "", modules);
+    if (row !== null) {
+        let callbacks = new Set<string>();
+        traits(row, "", callbacks);
+        collect(row, "", modules, callbacks);
+    }
     return move(modules);
 }

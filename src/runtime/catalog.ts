@@ -37,6 +37,7 @@ const mapFile = new RuntimeFile("map");
 const objectFile = new RuntimeFile("object");
 const sharedFile = new RuntimeFile("shared");
 const mutexFile = new RuntimeFile("mutex");
+const callbackFile = new RuntimeFile("callback");
 const loopFile = new RuntimeFile("loop");
 const taskFile = new RuntimeFile("task");
 const frameFile = new RuntimeFile("frame");
@@ -241,6 +242,7 @@ export const runtimeGuard = new RuntimeName(mutexFile, "Guard", false);
 export const runtimeLockmutex = new RuntimeName(mutexFile, "lockmutex", true);
 
 export const runtimeEndprogram = new RuntimeName(loopFile, "endprogram", false);
+export const runtimeCallback = new RuntimeName(callbackFile, "Callback", false);
 export const runtimeLoop = new RuntimeName(loopFile, "Loop", false);
 export const runtimeState = new RuntimeName(loopFile, "state", false);
 
@@ -324,6 +326,7 @@ export function filesFor(file: RuntimeFile): string {
     if (file.same(sharedFile)) return "block count fault place";
     if (file.same(unknownFile)) return "block count fault place";
     if (file.same(mutexFile)) return "fault place";
+    if (file.same(callbackFile)) return "block count fault frame inbox loop place poller pool task";
     if (file.same(loopFile)) return "block count fault frame inbox place poller pool task";
     if (file.same(taskFile)) return "block count fault frame inbox loop place poller pool";
     if (file.same(frameFile)) return "block count fault inbox loop place poller pool task";

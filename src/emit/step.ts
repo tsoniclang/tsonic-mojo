@@ -253,7 +253,7 @@ function writeRelease(link: mut<Link>, type: TypeId, number: uint32): void {
     call(link, running, started);
     const body = link.tree.block(running);
     let end = new IdList<Statement>();
-    const last = still(link.program, type) ? held : take(link.tree, held);
+    const last = still(link, type) ? held : take(link.tree, held);
     const forget = runtimeCall(link, runtimeForget, last);
     call(link, end, forget);
     if (link.layout.releasing.throws(type)) {

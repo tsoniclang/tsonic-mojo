@@ -46,6 +46,9 @@ struct Beat(Handler):
         self.left = left
         self.trace = trace
 
+    def end(deinit self, mut loop: Loop) raises Failure:
+        pass
+
     def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
         self.trace[].append(self.left)
         self.left -= 1
@@ -66,9 +69,64 @@ struct Own(Handler):
         self.timer = timer
         self.text = String("a text of the handler that needs a block of its own")
 
+    def end(deinit self, mut loop: Loop) raises Failure:
+        pass
+
     def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
         loop.cancel(self.timer[])
         return UInt64(self.text.byte_length())
+
+
+struct Retained(Handler, not Deinitable):
+    var trace: Pointer[List[Int], MutUntrackedOrigin]
+    var n: Int
+
+    def __init__(out self, trace: Pointer[List[Int], MutUntrackedOrigin], n: Int):
+        self.trace = trace
+        self.n = n
+
+    def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
+        self.trace[].append(self.n)
+        if self.n == 2:
+            raise Failure("call failed", "test")
+        return None
+
+    def end(deinit self, mut loop: Loop) raises Failure:
+        self.trace[].append(-self.n)
+        if self.n == 3:
+            _ = loop.call(0, Retained(self.trace, 4))
+        if self.n == 5:
+            raise Failure("end failed", "test")
+
+
+def retained(mut checks: Checks) raises Failure:
+    var trace = List[Int]()
+    var at = Pointer(to=trace).unsafe_origin_cast[MutUntrackedOrigin]()
+    var loop = Loop()
+    try:
+        var timer = loop.call(0, Retained(at, 1))
+        loop.cancel(timer)
+        loop.cancel(timer)
+        checks.that(len(trace) == 0, "no user code from cancel")
+        _ = loop.turn()
+        checks.that(trace == [-1], "one end on the next turn")
+        _ = loop.call(0, Retained(at, 2))
+        try:
+            _ = loop.turn()
+        except failure:
+            checks.that(failure.text == "call failed", "call failure")
+        checks.that(trace == [-1, 2, -2], "end after throw")
+        loop.cancel(loop.call(0, Retained(at, 5)))
+        try:
+            _ = loop.turn()
+            checks.that(False, "an end failure must escape the turn")
+        except failure:
+            checks.that(failure.text == "end failed", "end failure")
+        _ = loop.call(0, Retained(at, 3))
+    finally:
+        loop^.end()
+    checks.that(trace == [-1, 2, -2, -5, -3, -4], "end all registrations without calls")
+    _ = trace^
 
 
 struct Counts(Defaultable, Movable):
@@ -95,7 +153,7 @@ def ended[number: Int]() -> Ended[number]:
     return Ended[number]()
 
 
-def ends(mut checks: Checks):
+def ends(mut checks: Checks) raises Failure:
     """The states of the libraries end first, the last one first, and then the constants."""
     var trace = List[Int]()
     var at = Pointer(to=trace).unsafe_origin_cast[MutUntrackedOrigin]()
@@ -105,9 +163,30 @@ def ends(mut checks: Checks):
     state[Ended[3]](loop, 2)[].trace = at
     loop.keep(1, ended[4])[].trace = at
     state[Ended[5]](loop, 7)[].trace = at
-    _ = loop^
+    loop^.end()
     checks.that(trace == [5, 3, 1, 4, 2], "states end before constants, the last one first")
     _ = trace^
+
+
+struct Shutdown(Work):
+    def __init__(out self):
+        pass
+
+    comptime Result = Int
+
+    def run(deinit self) raises -> Int:
+        var trace = List[Int]()
+        var at = Pointer(to=trace).unsafe_origin_cast[MutUntrackedOrigin]()
+        var loop = Loop()
+        state[Ended[6]](loop, 0)[].trace = at
+        _ = loop.call(0, Retained(at, 2))
+        _ = loop.call(0, Retained(at, 5))
+        try:
+            loop^.end()
+        except failure:
+            if failure.text == "end failed" and trace == [-5, -2, 6]:
+                return 1
+        return 0
 
 
 def table() -> List[String]:
@@ -140,6 +219,10 @@ def gone[T: Deinitable & Movable](var pending: Pending[T]):
     """The list is empty, so nobody calls it."""
     var loop = Loop()
     pending^.close(loop)
+    try:
+        loop^.end()
+    except failure:
+        print(failure.text)
 
 
 def times(mut checks: Checks, mut loop: Loop) raises Failure:
@@ -232,6 +315,7 @@ def refuses(mut loop: Loop, descriptor: Int32) -> String:
 
 
 def threads(mut checks: Checks, mut loop: Loop) raises Failure:
+    checks.that(loop.finish(loop.work(Shutdown()), "worker") == 1, "worker cleans after failed end")
     var all = List[Pending[String]]()
     for i in range(200):
         all.append(loop.work(Text(String(i), 10)))
@@ -305,13 +389,20 @@ def main() raises:
         signals(checks, loop)
         threads(checks, loop)
         handlers(checks, loop)
+        retained(checks)
+        ends(checks)
     except failure:
         checks.that(False, failure.text)
-    descriptors(checks, loop)
-    ends(checks)
+    try:
+        descriptors(checks, loop)
+    except error:
+        checks.that(False, String(error))
     # Work that still runs when the loop ends.
     loop.work(Text("late", 20000)).close(loop)
-    _ = loop^
+    try:
+        loop^.end()
+    except failure:
+        checks.that(False, failure.text)
     _ = external_call["usleep", Int32](UInt32(40000))
     print(checks.count, "checks")
     if checks.wrong != 0:

@@ -108,6 +108,9 @@ export class Link {
         return binding;
     }
 
+    // A native import also needs its runtime dependencies even if the output never names them.
+    needs(this: mut<Link>, target: RuntimeName): void { appendRow(this.runtimeFiles, target.file); }
+
     // A function, a type or a constant of the runtime.
     runtime(this: mut<Link>, needed: RuntimeName): Id<Binding> {
         const position = this.runtimeNames.intern(needed.name);
@@ -115,7 +118,7 @@ export class Link {
         if (position < this.runtimeBindings.count()) return this.runtimeBindings.at(position);
         const binding = this.use(runtimeModule(needed.file), needed.name, needed.name);
         this.runtimeBindings.append(binding);
-        appendRow(this.runtimeFiles, needed.file);
+        this.needs(needed);
         return binding;
     }
 

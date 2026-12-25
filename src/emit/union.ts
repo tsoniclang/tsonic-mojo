@@ -7,6 +7,7 @@ import { absence, armTag, onlyArm, tagged } from "../layout/union.js";
 import { runtimeArmloan, runtimeLoanmaybe, runtimeMaybeloan, runtimeMaybewide, runtimeNarrowloan, runtimeWidearm,
     runtimeWidemaybe } from "../runtime/catalog.js";
 import { intrinsicUInt32 } from "../tree/intrinsic.js";
+import { Evaluate } from "../tree/statement.js";
 import { absent } from "../tree/literal.js";
 import { operatorEqual, operatorIs, operatorIsNot, operatorOr } from "../tree/operator.js";
 import { applied, applied2, runtimeCall } from "./apply.js";
@@ -28,8 +29,9 @@ function presence(link: mut<Link>, union: ExpressionId, arm: TypeId): Expression
 
 export function test(frame: mut<Frame>, source: Source, variables: Variables, operation: Test): void {
     const spot = placeSpot(frame, source, operation.place);
-    // The type of an instance can decide the test. Reading a place does nothing.
+    // A known answer can still have a nested operand that must run now.
     if (operation.arms.count === 0 || operation.arms.count === source.program.types.memberCount(spot.type)) {
+        if (!frame.late) frame.statement(new Evaluate(spot.value, false));
         const known = truth(frame.link.tree, operation.arms.count !== 0);
         return give(frame, source, variables, operation.result, new Result(known, true));
     }

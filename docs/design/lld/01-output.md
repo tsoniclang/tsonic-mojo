@@ -36,6 +36,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       runtime/                modules that a program gets if it uses them
         arm.mojo              the words and the loans of a union with a tag
         block.mojo            a block with one owner, and the list of a release by steps
+        callback.mojo         the common end of a native callback
         catalog.ts            the list of all functions and types of the runtime
         fault.mojo            the error of the language
         files.ts              the runtime files that the output uses
@@ -371,6 +372,7 @@ The runtime is copied as source, not compiled in advance. A compiled package wor
 | `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `fault`, `unicode` |
 | `position` | `Position` and its functions | `text`, `fault` |
 | `block` | `Block`: a value in a block that does not name its type. `Box`: a block with one owner; make, take, free. `Releases`: what is still to be released of types that contain themselves | `fault` |
+| `callback` | `Callback`, the trait of a function given to a native file | `fault`, `loop` |
 | `place` | `lend`, `lendmut`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `UnionLoan` and `WideLoan`. `takefrom`, `fillplace` and `exchangeplace` for a place that Mojo does not follow. `Space`: storage of a variable that is empty on some ways. `Planned`: the trait of a type with a planned release, and the releases of an optional value, a list and an array of such a type. `Which`: the mark of a constructor. | `fault` |
 | `list` | append of copies and of moved elements, remove, resize, release of a list of planned elements, taking elements out for a pattern, an array with changes | `fault`, `place`, `slice` |
 | `slice` | arrays and lists as slices, the check of an index, checked part, split, exchange | `fault`, `place` |

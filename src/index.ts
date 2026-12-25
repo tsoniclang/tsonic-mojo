@@ -31,6 +31,12 @@ export function linkValue(options: mut<MojoOptions>, conversion: string): void {
     options.links.convert(conversionOf(conversion));
 }
 
+// The native trait required by one input of the last function.
+export function linkCallback(options: mut<MojoOptions>, input: uint32, module: string, trait: string): void {
+    if (!isUint32(input)) invalidRange("Invalid position");
+    options.links.callback(input, new TypeLink(module, trait));
+}
+
 // Whether the last function raises, whether it has the loop as an input, and the struct with its state, or an empty text.
 export function linkNeeds(options: mut<MojoOptions>, raises: boolean, looped: boolean, state: string): void {
     options.links.needs(new Needs(raises, looped, state === "" ? null : state));

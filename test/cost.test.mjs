@@ -38,6 +38,8 @@ function measurement(functions) {
         shown = String(external_call["tsonic_blocks_made", Int]() - before, " ", result)
     print("${name} ${whose}", best, shown)
 `;
+    const samples = functions.map(([name, inputs, , waits]) => part(name, inputs, "ours", name, waits) + part(name, inputs, "hand", "hand_" + name)).join("");
+    const timed = loops ? "    var loop = newloop()\n    try:" + samples.replaceAll("\n    ", "\n        ") + "    finally:\n        loop^.end()\n" : samples;
     return `from std.ffi import external_call
 from std.time import perf_counter_ns
 from tsonic_runtime.fault import Failure
@@ -49,7 +51,7 @@ def run() raises Failure:
     var text = String("a name of some length")
     var best: UInt
     var shown = String("")
-${loops ? "    var loop = newloop()\n" : ""}${functions.map(([name, inputs, , waits]) => part(name, inputs, "ours", name, waits) + part(name, inputs, "hand", "hand_" + name)).join("")}
+${timed}
 
 def main() raises:
     try:
