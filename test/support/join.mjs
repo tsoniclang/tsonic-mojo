@@ -122,6 +122,11 @@ function text(value) {
 
 // A literal of the type that the function wants.
 function literal(value, type) {
+    if (Array.isArray(value)) {
+        if (!type.startsWith("List[") || !type.endsWith("]")) throw new Error("A list argument needs a list type");
+        const element = type.slice(5, -1);
+        return "[" + value.map(item => literal(item, element)).join(", ") + "]";
+    }
     if (value === null) return "None";
     if (typeof value === "string") return text(value);
     if (typeof value === "boolean") return value ? "True" : "False";
