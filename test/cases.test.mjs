@@ -49,3 +49,10 @@ test("Mojo accepts each kind of type in each place of a signature", context => {
     context.diagnostic(count + " libraries built");
     assert.equal(wrong.length, 0, wrong.join("\n"));
 });
+
+test("four forms of each generic function agree and release all values", async context => {
+    const { compareForms } = await load("generated/forms/programs.mjs");
+    const size = process.env.TSONIC_FULL === "1" ? 37 : 8;
+    const counts = await compareForms(compiler(api, emit), size, { runAll });
+    context.diagnostic(JSON.stringify(counts));
+});
