@@ -112,3 +112,39 @@ test("the size of a run of releases grows at most linearly per exit", context =>
         previous = perExit;
     }
 });
+
+// All three non-scalar arms are pointers when lent. Only the two kinds of text need work after copying the words.
+function unionOf(arms, count = 1) {
+    const source = [
+        "class Byte implements ImplicitlyCopyable { readonly n: uint8; constructor(n: uint8) { this.n = n; } }",
+        "class Label implements ImplicitlyCopyable { readonly text: string; constructor(text: string) { this.text = text; } }",
+        "class Pair implements ImplicitlyCopyable { readonly one: Byte | int32; constructor(one: Byte | int32) { this.one = one; } }",
+        "type Value = " + arms + ";",
+        "export function run(value: Value): Value { return value; }",
+    ];
+    const { projects } = projectsOf({ source, accepted: ["run"], library: true });
+    const types = projects[0].files.find(file => file.path.endsWith("tsonic_types.mojo")).text;
+    const unions = types.split(/\n(?=\S)/).filter(item => item.startsWith("struct Union_"));
+    assert.equal(unions.length, count);
+    return unions.join("\n");
+}
+
+test("a union tests its tag once per operation and skips arms already copied in the words", () => {
+    const scalar = unionOf("boolean | int32");
+    assert.match(scalar, /copy: Self/);
+    assert.doesNotMatch(scalar, /if copy.tag|__deinit__/);
+    const bits = unionOf("Byte | int32 | null");
+    assert.doesNotMatch(bits, /copy: Self|__deinit__/);
+    assert.match(bits, /putbits\(self.words,/);
+    const nested = unionOf("Pair | boolean", 2);
+    assert.doesNotMatch(nested, /copy: Self|__deinit__/);
+    const mixed = unionOf("Byte | int32 | Label | string | null");
+    const methods = mixed.split("\n    def ");
+    for (const [signature, tag, arms] of [["copy: Self", "copy", 2], ["loan: UnionLoan", "loan", 4], ["lent(", "self", 4], ["__deinit__", "self", 2]]) {
+        const body = methods.find(part => part.includes(signature));
+        assert.ok(body, signature);
+        const tests = [...body.matchAll(/^        (if|elif) (\w+)\.tag == /gm)];
+        assert.deepEqual(tests.map(test => test[1]), ["if", ...Array(arms - 1).fill("elif")], body);
+        assert.ok(tests.every(test => test[2] === tag), body);
+    }
+});

@@ -76,6 +76,9 @@ export class Layout {
 
     reads(type: TypeId): boolean { return this.read.at(type.position) !== 0; }
 
+    // Neither copying the words nor ending the union calls an operation for these values.
+    bitsOnly(type: TypeId): boolean { return this.bits.whole(type) && !this.releasing.has(type); }
+
     // What a call of the body gives.
     result(program: Program, body: uint32): TypeId {
         const first = this.bodies.instances;

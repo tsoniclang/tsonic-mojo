@@ -100,6 +100,7 @@ The self-build test also builds the JavaScript target with this host. The execut
 
 ## 6. Cost
 
+- For a tagged union of scalar and small struct values, check that Mojo supplies the copy and no explicit destructor is emitted. For a union that also has two arms containing text, count the tests in the chain for copying, copying a loan, lending and ending. The shared union programs exercise each form.
 - The cost suite counts the emitted release steps and the size of the body per failure site for 10, 20 and 40 owners. A run cannot place a release tail inside a Mojo `finally`. The shared program fails after each of 40 acquisitions and checks the complete release order and which failure arrives. See the [build measurements](../measurements.md#4-release-runs-in-a-fetch-client).
 - The limit is 1.1 times for numbers, loops, calls and lists, 1.2 times for a sort by exchanges, whose positions are checked twice, 1.5 times for the items of a sequence and for maps, and 1.5 times for five nested awaits. The sequence is compared with a struct whose `next` is a call, because a sequence can leave its function; a struct that stays in its loop is 2.5 times faster still. The awaits are compared with frames that are written by hand, one block for each.
 - The number of blocks must not be larger than by hand, except for the frame of one sequence or task, which the optimizer removes from the program by hand.

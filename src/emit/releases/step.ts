@@ -26,7 +26,7 @@ import type { Link } from "../frame/link.js";
 import { still } from "../slots/moved.js";
 import { add, call, Step } from "./stepped.js";
 import { armType, loopParameter, valueType } from "../types/typing.js";
-import { isArm } from "../types/variant.js";
+import { armBranch } from "../types/variant.js";
 
 const runner = "runsteps";
 // The same for types whose release needs the loop.
@@ -119,9 +119,10 @@ function branches(step: mut<Step>, blocks: List<Block>): IdList<Statement> {
 // The arm that is there.
 function arms(step: mut<Step>): IdList<Statement> {
     let result = new IdList<Statement>();
-    for (let position: uint32 = 0; position < step.link.program.types.memberCount(step.type); position += 1) {
-        const arm = step.link.program.types.member(step.type, position);
-        if (plainType(step.link.program, arm) && !step.link.layout.releasing.has(arm)) continue;
+    let chain: If | null = null;
+    for (let position = step.link.program.types.memberCount(step.type); position > 0; position -= 1) {
+        const arm = step.link.program.types.member(step.type, position - 1);
+        if (step.link.layout.bitsOnly(arm)) continue;
         const union = step.place();
         const words = member(step.link.tree, union, "words");
         const inside = armType(step.link, arm);
@@ -135,10 +136,10 @@ function arms(step: mut<Step>): IdList<Statement> {
             call(step.link, one, drop);
         }
         const tag = member(step.link.tree, union, "tag");
-        const test = isArm(step.link, arm, tag);
         const yes = step.link.tree.block(one);
-        add(step.link, result, new If(test, yes, null));
+        chain = armBranch(step.link, arm, tag, yes, chain);
     }
+    if (chain !== null) add(step.link, result, chain);
     return move(result);
 }
 

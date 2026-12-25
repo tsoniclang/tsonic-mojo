@@ -13,7 +13,7 @@ import type { TypeId, TypeRow } from "@types/rows/type-rows";
 import type { Boxes } from "./box.js";
 import { fieldAt, ownStruct } from "./class.js";
 import { plainType } from "./shape.js";
-import { onlyArm } from "./union.js";
+import { tagged } from "./union.js";
 
 // Where a constant is.
 class ConstantHome implements ImplicitlyCopyable {
@@ -32,20 +32,26 @@ export const homeStatic = new ConstantHome("static");
 // In a block that the loop of the thread keeps.
 export const homeKept = new ConstantHome("kept");
 
-// The types whose bits are their whole value, so that a constant of them can stand in static memory.
+// Which values consist of bits, and which constants of them can stand in static memory.
 export class Bits {
     private others: Uint32Vector;
+    // A tagged union with a non-scalar arm has its own loan. Keep it out of static storage even inside another value.
+    private tags: Uint32Vector;
     // By constant: its number among those that the loop keeps, or zero. Equal constants have one.
     private numbers: Uint32Vector;
     private last: uint32;
 
     constructor(program: Program, bodies: BodyList, places: Graph, boxes: Boxes) {
         this.others = zeros(program.types.count());
+        this.tags = zeros(program.types.count());
         for (let position: uint32 = 0; position < program.types.count(); position += 1) {
             const type = new Id<TypeRow>(position);
-            if (!program.types.open(type) && !simple(program, boxes, type)) this.others.replace(position, 1);
+            if (program.types.open(type)) continue;
+            if (boxes.has(type) || !simple(program, type)) this.others.replace(position, 1);
+            if (tagged(program, type) && !plainType(program, type)) this.tags.replace(position, 1);
         }
         places.spread(this.others);
+        places.spread(this.tags);
         this.numbers = zeros(program.rows.constants.count());
         this.last = 0;
         for (let position: uint32 = 0; position < program.rows.constants.count(); position += 1) {
@@ -86,7 +92,10 @@ export class Bits {
         }
     }
 
-    has(type: TypeId): boolean { return this.others.at(type.position) === 0; }
+    whole(type: TypeId): boolean { return this.others.at(type.position) === 0; }
+
+    // Whether a constant can be copied into static memory.
+    has(type: TypeId): boolean { return this.whole(type) && this.tags.at(type.position) === 0; }
 
     home(program: Program, id: ConstantId): ConstantHome {
         const row = program.rows.constants.at(id);
@@ -108,14 +117,10 @@ function unionConstant(program: Program, id: ConstantId): boolean {
     return is<AggregateConstant>(row) && program.types.kind(row.type).same(kindUnion);
 }
 
-// A number, a union of numbers, or a type that only has parts in place.
-function simple(program: Program, boxes: Boxes, type: TypeId): boolean {
+// The graph accounts for the contents of an array, a union or a struct.
+function simple(program: Program, type: TypeId): boolean {
     const kind = program.types.kind(type);
-    if (plainType(program, type) || kind.same(kindArray)) return true;
-    if (kind.same(kindUnion)) {
-        const arm = onlyArm(program, type);
-        return arm !== null && !boxes.has(arm);
-    }
+    if (kind.same(kindUnion) || kind.same(kindArray) || plainType(program, type)) return true;
     if (!ownStruct(program, type)) return false;
     const fields = program.rows.fieldsOf(type);
     // A type that no value of the running program has.

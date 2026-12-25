@@ -1,7 +1,7 @@
 # Places, lists, slices, maps, blocks, positions and functions of the runtime, with owners that count their releases.
 from std.memory import ArcPointer
 from std.sys import exit
-from tsonic_runtime.arm import armloan, armof, droparm, loanarm, loanwide, putarm, takearm, unionarm, widearm
+from tsonic_runtime.arm import armloan, armof, droparm, loanarm, loanwide, putarm, putbits, takearm, unionarm, widearm
 from tsonic_runtime.block import Box, Releases, freeblock, makeblock
 from tsonic_runtime.fault import Failure
 from tsonic_runtime.list import clearplanned, poplast, removeat, resizelist, shrinkplanned, spentlist, tailof, takeelement
@@ -65,6 +65,14 @@ def places(mut r: Report):
     r.text(loanarm[Pointer[String, Read]](loan)[], "other")
     r.same(loanwide[Int64](widearm(Int64(-9), 1)), -9)
     var words = Array[UInt64, 3](fill=0)
+    var nine = Array[UInt8, 9](fill=37)
+    putbits(words, lend(nine))
+    r.same(unionarm[Array[UInt8, 16]](words)[8], UInt8(37))
+    r.same(unionarm[Array[UInt8, 16]](words)[9], UInt8(0))
+    var one = UInt8(42)
+    putbits(words, lend(one))
+    r.same(unionarm[UInt8](words), UInt8(42))
+    r.same(unionarm[Array[UInt8, 16]](words)[1], UInt8(37))
     putarm(words, String("in the words of a union, longer than the small form"))
     r.text(unionarm[String](words), "in the words of a union, longer than the small form")
     droparm[String](words)

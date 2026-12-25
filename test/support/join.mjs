@@ -167,7 +167,7 @@ function signature(files, module, symbol) {
 function unionsOf(files) {
     const text = files.find(row => row.path === "tsonic_types.mojo")?.text ?? "";
     return [...text.matchAll(/^struct (Union_\d+)[^]*?(?=^struct |^def |(?![^]))/gm)].map(([body, name]) => ({
-        name, arms: [...body.matchAll(/if self\.tag == (\d+):\n\s+return armloan.*unionarm\[(\w+)\]/g)].map(([, tag, type]) => ({ tag, type })),
+        name, arms: [...body.matchAll(/\b(?:if|elif) self\.tag == (\d+):\n\s+return armloan.*unionarm\[(\w+)\]/g)].map(([, tag, type]) => ({ tag, type })),
     }));
 }
 

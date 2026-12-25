@@ -90,6 +90,12 @@ def putarm[T: Movable](mut words: Array[UInt64, _], var value: T):
 
 
 @always_inline
+def putbits[T: AnyType](mut words: Array[UInt64, _], source: Pointer[T, Read]):
+    """Copy exactly one arm whose entire value is its bits. Its source can be smaller than a word."""
+    unsafe_memcpy(dest=Pointer(to=words).unsafe_bitcast[T](), src=source, count=1)
+
+
+@always_inline
 def takearm[T: Movable](var parts: UnionParts[_]) -> T:
     """The value of the arm that is there."""
     return takefrom(unionarm[T](parts.words))

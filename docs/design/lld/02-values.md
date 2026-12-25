@@ -85,7 +85,7 @@ There is one struct or function for each closed instance, and no parameters of M
 
 - **The tag** is 0 for absence. Otherwise it is a number that belongs to the type of the arm in the whole program, so it stays the same when a value goes into a wider union. `A | B` and `A | B | null` have one struct.
 - The tag is a `UInt32` for every union. The words are aligned to 8 bytes, so a smaller number would save nothing.
-- `UnionParts` of `runtime/storage/arm` is a value on its way into a union: words and a tag. `armof(value, tag)` makes it from one arm, `maybearm` from `T | null`, `noarm` from `null`, and `open` from another union. The struct has one constructor, which takes it. `emit/types/variant` writes the struct, and `__deinit__` or `release` in it ends the arm that its tag names.
+- `UnionParts` of `runtime/storage/arm` is a value on its way into a union: words and a tag. `armof(value, tag)` makes it from one arm, `maybearm` from `T | null`, `noarm` from `null`, and `open` from another union. One constructor takes these parts. The other constructors copy an owned union or a loan. In each operation on the tag, `emit/types/variant` writes a single chain of mutually exclusive tests. The release, including a release by steps, tests only arms with something to end. A box and a planned release always count.
 - `Widen` of an owned value is `Union_2(armof(x^, 7))` or `Union_2(x^.open())`. After a test the destination can have fewer arms, also only `T | null`: `optionalof[T](x^.open(), 7)`. If the form is the same, it is nothing. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-that-can-be-missing).
 - **From a value that is only `null`** a union needs nothing. What gave it, such as a call of a function whose result is `null`, still runs: it is a statement of its own at its place, and the union is `None` or `noarm`.
 - A union of only numbers and truth values has the trait `ImplicitlyCopyable`, because its bits are the whole value.
@@ -100,8 +100,9 @@ There is one struct or function for each closed instance, and no parameters of M
 
 **Copying after a test.** A `Copy` can name the whole union although `is` has excluded some arms. The tag and the form of the whole union stay.
 
-- Only an arm for which `program.copies(arm)` says yes has a path in the copy function. A class with a loan for change has none. A tag that reaches no path is an internal error before anything of the arm is read. The source is never used instead.
-- For a permitted arm the active payload is read by its own type, an independent value is made, and the tag is written after that. Loans for reading stay loans, also a loan of a list. Owned fields are copied by their own operations, and `Shared` gets one more owner. The words of an owned value are never copied as bits if its copy needs a function.
+- A copy is permitted only for the arms that remain after the test. A class with a loan for change has no copy. The checked program has already excluded these arms before the copy runs. A tag contradicting that proof is an internal error. No fallback to the original owner is permitted.
+- For an owned union, copy the words and tag once. An unboxed arm whose value consists of its bits and has no planned release needs no test. Layout propagates this property through all fields in place, including nested tagged unions. The additional restrictions on constants in section 11 do not apply to an ordinary copy. If all arms are like this, Mojo supplies the whole `Copyable` copy. A union of scalars needs the implicit convention. Mojo cannot synthesize an implicit copy of `Array[UInt64, N]`, so write only those two assignments for this convention. Otherwise replace the active payload in the new words with its own copy whenever it needs one. The raw words are storage and never a second owner. Loans for reading stay loans, including a loan of a list. An owned `Shared` gets one more owner.
+- A loan carries a number or a pointer in place of the owned words. Read the active arm only. From a pointer to a value consisting of bits, copy exactly its size, including for a value smaller than one word. Use the copy of the arm for other owned values.
 - For an `Optional` the test comes first, and absence touches no payload.
 
 ## 5. Fixed arrays
@@ -215,9 +216,9 @@ A truth value in an `Atomic` is a `UInt8`, because Mojo changes only numbers in 
 | numbers, truth values, positions without a text, loans for reading | the bits |
 | texts, `Shared`, `Weak`, `RegExp`, `Unknown` | the copy of Mojo or of the runtime, which counts |
 | class, record | the copy that Mojo makes from those of the fields |
-| union with a tag | the written copy of its struct: the arm that the tag names |
+| union with a tag | the words and tag, then the copy of the active arm only if needed |
 
-A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes its copy field by field; a union has a written one, which copies the arm that its tag names. In Mojo this trait allows only the written copy, `x.copy()`, and not a silent one (P30). So a function of a library with `T: Copyable` takes the types that the language lets it copy, and no others. `ImplicitlyCopyable` is given only to loans for reading and to unions of numbers. So Mojo never copies without an operation in core, and refuses an output that would (P30).
+A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes its copy field by field; a union needs a written copy when the words and tag are insufficient or Mojo needs the implicit convention for scalar arms. In Mojo this trait allows only the written copy, `x.copy()`, and not a silent one (P30). So a function of a library with `T: Copyable` takes the types that the language lets it copy, and no others. `ImplicitlyCopyable` is given only to loans for reading and to unions of numbers. So Mojo never copies without an operation in core, and refuses an output that would (P30).
 
 ## 11. Constants
 
@@ -228,7 +229,7 @@ A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes i
 | array, class, record, union that has only numbers inside | a `comptime` value of the module, in static memory through `global_constant` | a pointer to there (P28) |
 | every other one: a pattern, a list, or one with a text or a list inside | in a block that the loop of the thread keeps | a pointer to there (P28) |
 
-- `global_constant` takes only types whose copy is one of the bits, so no `String` and no `List` (P28).
+- `global_constant` takes only types whose copy is one of the bits, so no `String` and no `List` (P28). A tagged union with a non-scalar arm still uses the union representation for loans. It and the types containing it stay out of static storage even when all the payloads copy as bits.
 - For a local loan of text, give the converted `String` one name in the body before any branch, or a field of the frame of a body that can suspend. The name of a module text by itself has type `StaticString`. Follow `LoanFlow` back from results, fields and outside code to find module texts whose loans can leave. Use the loop for these. A literal passed directly has no origin outside the body.
 - **The last row.** Mojo has no variables outside of functions. The [loop](05-tasks-and-threads.md#5-the-loop-of-a-thread) has a place for each of these constants. `loop.keep(k, make)` makes the value at the first use, where `make` is the function with the name of the constant and `k` its number among the constants that the loop keeps, and gives a loan of it, and the end of the loop releases it, after the states of the libraries. So a table of texts is made once, and a loan of a row can leave the function that found it. A function that reaches such a constant gets the loop as an input.
 - `layout/constant` decides the row by the type and not by the value: `null` of the type `string | null` is in the last row, because `global_constant` looks at the type too.

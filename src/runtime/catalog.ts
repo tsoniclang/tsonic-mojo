@@ -55,6 +55,7 @@ export const runtimeWordsin = new RuntimeName(armFile, "wordsin", false);
 export const runtimeOptionalof = new RuntimeName(armFile, "optionalof", false);
 export const runtimeUnionarm = new RuntimeName(armFile, "unionarm", false);
 export const runtimePutarm = new RuntimeName(armFile, "putarm", false);
+export const runtimePutbits = new RuntimeName(armFile, "putbits", false);
 export const runtimeTakearm = new RuntimeName(armFile, "takearm", false);
 export const runtimeDroparm = new RuntimeName(armFile, "droparm", false);
 export const runtimeUnionLoan = new RuntimeName(armFile, "UnionLoan", false);

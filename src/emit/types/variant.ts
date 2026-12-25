@@ -5,10 +5,11 @@ import { ownedPassing, readPassing, type TypeId } from "@types/rows/type-rows";
 import { loanForm, loanWide } from "../../layout/loan.js";
 import { plainType } from "../../layout/shape.js";
 import { absence, armTag, scalarUnion } from "../../layout/union.js";
-import { runtimeArmloan, runtimeDroparm, runtimeFailure, runtimeLoanarm, runtimeLoanwide, runtimePartsof, runtimePutarm, runtimeTakefrom,
+import { runtimeArmloan, runtimeDroparm, runtimeFailure, runtimeLoanarm, runtimeLoanwide, runtimePartsof, runtimePutarm, runtimePutbits, runtimeTakefrom,
     runtimeUnionarm, runtimeUnionLoan, runtimeUnionParts, runtimeUnionwords, runtimeWidearm, runtimeWideLoan,
     runtimeWordsin } from "../../runtime/catalog.js";
 import { Binding } from "../../tree/binding.js";
+import type { Block } from "../../tree/block.js";
 import { receiver } from "../../tree/expression.js";
 import { intrinsicAny, intrinsicArray, intrinsicRead, intrinsicSelf, intrinsicUInt32, intrinsicUInt64 } from "../../tree/intrinsic.js";
 import { copyNever, copySilent, copyWritten, Method, StructField, StructItem } from "../../tree/item.js";
@@ -91,27 +92,33 @@ function stored(link: mut<Link>, arm: TypeId, words: ExpressionId): ExpressionId
     return applied(link, runtimeUnionarm, inside, words);
 }
 
-// Whether the tag is the one of this arm.
-export function isArm(link: mut<Link>, arm: TypeId, tag: ExpressionId): ExpressionId {
+// Add an arm in front of the remaining alternatives. The printer writes a single if … elif chain.
+export function armBranch(link: mut<Link>, arm: TypeId, tag: ExpressionId, yes: Block, tail: If | null): If {
+    let rest: Block | null = null;
+    if (tail !== null) {
+        let rows = new IdList<Statement>();
+        add(link, rows, tail);
+        rest = link.tree.block(rows);
+    }
     const number = integer(link.tree, armTag(link.program, arm));
-    return binary(link.tree, operatorEqual, tag, number);
+    const test = binary(link.tree, operatorEqual, tag, number);
+    return new If(test, yes, rest);
 }
 
-// if self.tag == n: statement
-function onlyFor(link: mut<Link>, arm: TypeId, tag: ExpressionId, statement: Statement): Statement {
+function onlyFor(link: mut<Link>, arm: TypeId, tag: ExpressionId, statement: Statement, tail: If | null): If {
     let inside = new IdList<Statement>();
     add(link, inside, statement);
-    const test = isArm(link, arm, tag);
     const yes = link.tree.block(inside);
-    return new If(test, yes, null);
+    return armBranch(link, arm, tag, yes, tail);
 }
 
 // def lent(self) -> UnionLoan[Read]: the loan of the arm that is there.
 function lending(link: mut<Link>, type: TypeId): Method {
     const wide = loanForm(link.program, type, false).same(loanWide);
     let statements = new IdList<Statement>();
-    for (let position: uint32 = 0; position < link.program.types.memberCount(type); position += 1) {
-        const arm = link.program.types.member(type, position);
+    let chain: If | null = null;
+    for (let position = link.program.types.memberCount(type); position > 0; position -= 1) {
+        const arm = link.program.types.member(type, position - 1);
         if (absence(link.program, arm)) continue;
         const words = own(link, "words");
         let place = stored(link, arm, words);
@@ -123,9 +130,9 @@ function lending(link: mut<Link>, type: TypeId): Method {
         const inside = loanType(link, arm, false);
         const value = applied2(link, wide ? runtimeWidearm : runtimeArmloan, inside, loan, tag);
         const test = own(link, "tag");
-        const row = onlyFor(link, arm, test, new Return(value));
-        add(link, statements, row);
+        chain = onlyFor(link, arm, test, new Return(value), chain);
     }
+    if (chain !== null) add(link, statements, chain);
     const from = link.plain(intrinsicRead);
     const name = link.runtime(wide ? runtimeWideLoan : runtimeUnionLoan);
     const result = typeOf1(link, name, from);
@@ -150,16 +157,17 @@ function copying(link: mut<Link>, type: TypeId): Method {
     const tag = own(link, "tag");
     const number = member(link.tree, other, "tag");
     add(link, statements, new Assign(tag, number));
-    for (let position: uint32 = 0; position < link.program.types.memberCount(type); position += 1) {
-        const arm = link.program.types.member(type, position);
-        if (plainType(link.program, arm) || !link.program.copies(arm)) continue;
+    let chain: If | null = null;
+    for (let position = link.program.types.memberCount(type); position > 0; position -= 1) {
+        const arm = link.program.types.member(type, position - 1);
+        if (link.layout.bitsOnly(arm) || plainType(link.program, arm) || !link.program.copies(arm)) continue;
         if (link.layout.boxes.has(arm)) throw new Error("A class cannot be copied, so no arm in a box can");
         const place = stored(link, arm, from);
         const value = method0(link.tree, place, "copy");
         const store = runtimeCall2(link, runtimePutarm, words, value);
-        const row = onlyFor(link, arm, number, new Evaluate(store, true));
-        add(link, statements, row);
+        chain = onlyFor(link, arm, number, new Evaluate(store, true), chain);
     }
+    if (chain !== null) add(link, statements, chain);
     const itself = link.plain(intrinsicSelf);
     let inputs = new IdList<Parameter>();
     inputs.append(link.tree.parameters.add(new Parameter(conventionNamed, given, itself)));
@@ -184,20 +192,24 @@ function copyingLoan(link: mut<Link>, type: TypeId): Method {
     let statements = new IdList<Statement>();
     add(link, statements, new Assign(words, empty));
     add(link, statements, new Assign(tag, number));
-    for (let position: uint32 = 0; position < link.program.types.memberCount(type); position += 1) {
-        const arm = link.program.types.member(type, position);
-        if (absence(link.program, arm)) continue;
+    let chain: If | null = null;
+    for (let position = link.program.types.memberCount(type); position > 0; position -= 1) {
+        const arm = link.program.types.member(type, position - 1);
+        if (absence(link.program, arm) || !link.program.copies(arm)) continue;
         const inside = loanType(link, arm, false);
         const held = applied(link, wide ? runtimeLoanwide : runtimeLoanarm, inside, loan);
-        // The program has tested that this arm is not there.
-        if (!link.program.copies(arm)) continue;
         const pointer = !loanForm(link.program, arm, false).whole;
+        if (pointer && link.layout.bitsOnly(arm)) {
+            const transfer = runtimeCall2(link, runtimePutbits, words, held);
+            chain = onlyFor(link, arm, number, new Evaluate(transfer, true), chain);
+            continue;
+        }
         const place = pointer ? load(link.tree, held, false) : held;
         const value = plainType(link.program, arm) ? place : method0(link.tree, place, "copy");
         const store = runtimeCall2(link, runtimePutarm, words, value);
-        const row = onlyFor(link, arm, number, new Evaluate(store, true));
-        add(link, statements, row);
+        chain = onlyFor(link, arm, number, new Evaluate(store, true), chain);
     }
+    if (chain !== null) add(link, statements, chain);
     let inputs = new IdList<Parameter>();
     inputs.append(link.tree.parameters.add(new Parameter(conventionRead, given, form)));
     const written = routine(link, inputs, new Outcome(null, null), statements);
@@ -209,9 +221,10 @@ function endingArm(link: mut<Link>, type: TypeId, planned: boolean): Method {
     let inputs = new IdList<Parameter>();
     const loop = planned && link.layout.releaseLooped(type) ? loopParameter(link, inputs) : null;
     let statements = new IdList<Statement>();
-    for (let position: uint32 = 0; position < link.program.types.memberCount(type); position += 1) {
-        const arm = link.program.types.member(type, position);
-        if (plainType(link.program, arm) && !link.layout.releasing.has(arm)) continue;
+    let chain: If | null = null;
+    for (let position = link.program.types.memberCount(type); position > 0; position -= 1) {
+        const arm = link.program.types.member(type, position - 1);
+        if (link.layout.bitsOnly(arm)) continue;
         const words = own(link, "words");
         let end: Statement = new Evaluate(words, false);
         if (link.layout.releasing.has(arm)) {
@@ -224,9 +237,9 @@ function endingArm(link: mut<Link>, type: TypeId, planned: boolean): Method {
             end = new Evaluate(drop, true);
         }
         const tag = own(link, "tag");
-        const row = onlyFor(link, arm, tag, end);
-        add(link, statements, row);
+        chain = onlyFor(link, arm, tag, end, chain);
     }
+    if (chain !== null) add(link, statements, chain);
     const error = planned && link.layout.releasing.throws(type) ? link.runtimeType(runtimeFailure) : null;
     const written = routine(link, inputs, new Outcome(null, error), statements);
     return new Method(planned ? "release" : "__deinit__", conventionEnd, null, written);
@@ -235,9 +248,10 @@ function endingArm(link: mut<Link>, type: TypeId, planned: boolean): Method {
 // The struct of a union with a tag: the words of the largest arm, and which arm is there.
 export function writeUnion(link: mut<Link>, type: TypeId): void {
     const binding = link.struct(type);
-    const bits = scalarUnion(link.program, type);
+    const scalar = scalarUnion(link.program, type);
+    const bits = link.layout.bitsOnly(type);
     const copies = link.program.copies(type);
-    const form = structForm(link, type, bits ? copySilent : copies ? copyWritten : copyNever, null);
+    const form = structForm(link, type, scalar ? copySilent : copies ? copyWritten : copyNever, null);
     const count = wordCount(link, type);
     const word = link.plain(intrinsicUInt64);
     let fields = new IdList<StructField>();
@@ -248,11 +262,12 @@ export function writeUnion(link: mut<Link>, type: TypeId): void {
     let methods = new IdList<Method>();
     const make = making(link, type);
     methods.append(link.tree.methods.add(make));
-    if (bits || copies) {
+    // The words are Copyable but never ImplicitlyCopyable. Mojo needs the two assignments for the scalar convention.
+    if (scalar || (!bits && copies)) {
         const copy = copying(link, type);
         methods.append(link.tree.methods.add(copy));
     }
-    if (!bits) {
+    if (!scalar) {
         const copy = copyingLoan(link, type);
         methods.append(link.tree.methods.add(copy));
     }
