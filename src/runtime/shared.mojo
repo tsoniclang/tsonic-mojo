@@ -6,23 +6,23 @@ from .count import Counts, addowner, addunlessgone, leaveblock, leaveowner
 from .place import Planned, Read
 
 
-struct Counted[T: Movable](Movable, not Deinitable else "a defect of the compiler: a block whose value is not released"):
+struct Counted[T: AnyType](Movable where conforms_to(T, Movable), not Deinitable else "a defect of the compiler: a block whose value is not released"):
     var strong: UInt32
     var weak: UInt32
     var value: Self.T
 
-    def __init__(out self, var value: Self.T):
+    def __init__(out self, var value: Self.T) where conforms_to(Self.T, Movable):
         self.strong = 1
         self.weak = 1
         self.value = value^
 
 
-struct Shared[T: Movable, atomic: Bool](Movable, Copyable, Deinitable where conforms_to(T, Deinitable)):
+struct Shared[T: AnyType, atomic: Bool](Movable, Copyable, Deinitable where conforms_to(T, Deinitable) and conforms_to(T, Movable)):
     """An owner. If the value has a planned release, its last owner has too."""
 
     var block: Pointer[Counted[Self.T], MutUntrackedOrigin]
 
-    def __init__(out self, var value: Self.T):
+    def __init__(out self, var value: Self.T) where conforms_to(Self.T, Movable):
         self.block = makeblock(Counted(value^))
 
     def __init__(out self, block: Pointer[Counted[Self.T], MutUntrackedOrigin]):
@@ -33,7 +33,7 @@ struct Shared[T: Movable, atomic: Bool](Movable, Copyable, Deinitable where conf
         addowner[Self.atomic](copy.counts())
         self.block = copy.block
 
-    def __deinit__(deinit self) where conforms_to(Self.T, Deinitable):
+    def __deinit__(deinit self) where conforms_to(Self.T, Deinitable) and conforms_to(Self.T, Movable):
         var counts = self.block.unsafe_bitcast[UInt32]()
         if leaveowner[Self.atomic](counts):
             _ = Pointer(to=self.block[].value).unsafe_take_pointee()
@@ -49,7 +49,7 @@ struct Shared[T: Movable, atomic: Bool](Movable, Copyable, Deinitable where conf
         return self.block
 
 
-struct Weak[T: Movable, atomic: Bool](Movable, Copyable):
+struct Weak[T: AnyType, atomic: Bool](Movable, Copyable):
     var block: Pointer[Counted[Self.T], MutUntrackedOrigin]
 
     def __init__(out self, block: Pointer[Counted[Self.T], MutUntrackedOrigin]):

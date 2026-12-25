@@ -123,9 +123,19 @@ export class Writer {
         const source: borrow<Source> = this.source;
         this.inputs.read(source.code.body.rows, operation);
         let count: uint32 = 0;
+        let takes = false;
+        let compute = false;
         for (let position: uint32 = 0; position < this.inputs.count(); position += 1) {
-            if (source.nested(this.inputs.at(position).slot)) count += 1;
+            const input = this.inputs.at(position);
+            if (source.nested(input.slot)) {
+                if (takes) compute = true;
+                count += 1;
+            } else if (input.taken && source.slot(input.slot).content.owned()) {
+                if (source.layout.releasing.has(source.slot(input.slot).type) || this.frame.space(input.slot) !== null) takes = true;
+            }
         }
+        // An error in a later input must still find the earlier owner in its place.
+        if (compute) this.frame.flush();
         this.frame.take(count);
     }
 

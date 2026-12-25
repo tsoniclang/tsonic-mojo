@@ -11,12 +11,12 @@ comptime free: Int32 = -1
 comptime gone: Int32 = -2
 
 
-def nothingleft[T: Movable](var value: Optional[T]):
+def nothingleft[T: AnyType](var value: Optional[T]):
     value^.deinit_assert_empty()
 
 
-struct OrderedMap[K: MapKey, V: Movable](
-    Movable,
+struct OrderedMap[K: MapKey, V: AnyType](
+    Movable where conforms_to(V, Movable),
     Copyable where conforms_to(V, Copyable),
     Deinitable where conforms_to(V, Deinitable) else "a defect of the compiler: a map that is not released",
 ):
@@ -31,7 +31,7 @@ struct OrderedMap[K: MapKey, V: Movable](
     # How many places of the table are not free.
     var used: Int
 
-    def __init__(out self):
+    def __init__(out self) where conforms_to(Self.V, Movable):
         self.keys = []
         self.values = []
         self.hashes = []
@@ -86,7 +86,7 @@ struct OrderedMap[K: MapKey, V: Movable](
     def valueat(ref self, entry: Int32) -> ref[Around[origin_of(self).mut]] Self.V:
         return Pointer(to=self.values.unsafe_get(Int(entry)).unsafe_value()).unsafe_origin_cast[Around[origin_of(self).mut]]()[]
 
-    def reserve(mut self, count: UInt32):
+    def reserve(mut self, count: UInt32) where conforms_to(Self.V, Movable):
         self.keys.reserve(Int(count))
         self.values.reserve(Int(count))
         self.hashes.reserve(Int(count))
@@ -96,7 +96,7 @@ struct OrderedMap[K: MapKey, V: Movable](
         if size > len(self.table):
             self.rebuild(size)
 
-    def rebuild(mut self, size: Int):
+    def rebuild(mut self, size: Int) where conforms_to(Self.V, Movable):
         """Closes the gaps and fills a new table."""
         if self.gaps != 0:
             self.close()
@@ -108,7 +108,7 @@ struct OrderedMap[K: MapKey, V: Movable](
                 at = (at + 1) & (size - 1)
             self.table.unsafe_get(at) = Int32(entry)
 
-    def close(mut self):
+    def close(mut self) where conforms_to(Self.V, Movable):
         """Moves the entries together."""
         var to = 0
         for entry in range(len(self.keys)):
@@ -125,7 +125,7 @@ struct OrderedMap[K: MapKey, V: Movable](
             _ = self.hashes.pop()
         self.gaps = 0
 
-    def add(mut self, var key: Self.K, code: UInt64, var value: Self.V):
+    def add(mut self, var key: Self.K, code: UInt64, var value: Self.V) where conforms_to(Self.V, Movable):
         """A key that is not in the map."""
         if (self.used + 1) * 4 > len(self.table) * 3 or self.gaps * 2 > len(self.keys):
             var size = max(len(self.table), 8)
@@ -142,7 +142,7 @@ struct OrderedMap[K: MapKey, V: Movable](
         self.values.append(value^)
         self.hashes.append(code)
 
-    def replace(mut self, var key: Self.K, var value: Self.V) -> Optional[Self.V]:
+    def replace(mut self, var key: Self.K, var value: Self.V) -> Optional[Self.V] where conforms_to(Self.V, Movable):
         """Stores the value, and gives the old one."""
         var code = hash(key)
         var at = self.spot(key, code)
@@ -154,7 +154,7 @@ struct OrderedMap[K: MapKey, V: Movable](
         fillplace(place, value^)
         return old^
 
-    def take(mut self, key: Self.K) -> Optional[Self.V]:
+    def take(mut self, key: Self.K) -> Optional[Self.V] where conforms_to(Self.V, Movable):
         """Removes the key, and gives its value."""
         var at = self.spot(key, hash(key))
         if at < 0:
@@ -165,7 +165,7 @@ struct OrderedMap[K: MapKey, V: Movable](
         self.gaps += 1
         return self.values.unsafe_get(entry).unsafe_take()
 
-    def last(mut self) -> Optional[Self.V]:
+    def last(mut self) -> Optional[Self.V] where conforms_to(Self.V, Movable):
         """Removes the last entry, for a release in this order. The table is wrong until `empty`."""
         while len(self.keys) > 0:
             var key = self.keys.pop()
@@ -183,11 +183,11 @@ struct OrderedMap[K: MapKey, V: Movable](
         self.gaps = 0
         self.used = 0
 
-    def leave(deinit self):
+    def leave(deinit self) where conforms_to(Self.V, Movable):
         """The end of a map whose values were released in their places."""
         self.values^.deinit_with(forget[Optional[Self.V]])
 
-    def spent(deinit self):
+    def spent(deinit self) where conforms_to(Self.V, Movable):
         """The end of a map without entries."""
         self.values^.deinit_with(nothingleft[Self.V])
 

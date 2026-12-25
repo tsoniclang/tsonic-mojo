@@ -20,7 +20,7 @@ def cell[T: Movable & Deinitable](ref place: T) -> ref[Change] Atomic[T]:
     return lendstate(place).unsafe_bitcast[Atomic[T]]()[]
 
 
-struct Mutex[T: Movable](Movable, Deinitable where conforms_to(T, Deinitable)):
+struct Mutex[T: AnyType](Movable where conforms_to(T, Movable), Deinitable where conforms_to(T, Deinitable)):
     # The thread that has the lock, or 0.
     var owner: UInt64
     # Changes with each `leave` for which somebody waits.
@@ -28,13 +28,13 @@ struct Mutex[T: Movable](Movable, Deinitable where conforms_to(T, Deinitable)):
     var waiting: Int32
     var value: Self.T
 
-    def __init__(out self, var value: Self.T):
+    def __init__(out self, var value: Self.T) where conforms_to(Self.T, Movable):
         self.owner = 0
         self.turn = 0
         self.waiting = 0
         self.value = value^
 
-    def take(deinit self) -> Self.T:
+    def take(deinit self) -> Self.T where conforms_to(Self.T, Movable):
         """The end of the lock. What it protects is released by its own rules."""
         return self.value^
 
