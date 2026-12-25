@@ -25,7 +25,7 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 | --- | --- | --- |
 | `int8` … `uint64`, `float32`, `float64` | `Int8` … `UInt64`, `Float32`, `Float64` | the same |
 | `boolean` | `Bool` | the same |
-| `Index<N>` | `UInt32` | the same |
+| `Index<N>` | `UInt32`, also for a constant index whose bits are those of an unsigned number | the same |
 | `string` | `String`: UTF-8, 24 bytes in place, long texts shared with an atomic count | the same |
 | `Position` | a struct with a `String` and an `Int` | an `Int` |
 | class, also with `@reference`; record | a struct in place | the same |
@@ -86,7 +86,7 @@ There is one struct or function for each closed instance, and no parameters of M
 - **The tag** is 0 for absence. Otherwise it is a number that belongs to the type of the arm in the whole program, so it stays the same when a value goes into a wider union. `A | B` and `A | B | null` have one struct.
 - The tag is a `UInt32` for every union. The words are aligned to 8 bytes, so a smaller number would save nothing.
 - `UnionParts` of `runtime/storage/arm` is a value on its way into a union: words and a tag. `armof(value, tag)` makes it from one arm, `maybearm` from `T | null`, `noarm` from `null`, and `open` from another union. One constructor takes these parts. The other constructors copy an owned union or a loan. In each operation on the tag, `emit/types/variant` writes a single chain of mutually exclusive tests. The release, including a release by steps, tests only arms with something to end. A box and a planned release always count.
-- `Widen` of an owned value is `Union_2(armof(x^, 7))` or `Union_2(x^.open())`. After a test the destination can have fewer arms, also only `T | null`: `optionalof[T](x^.open(), 7)`. If the form is the same, it is nothing. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-that-can-be-missing).
+- `Widen` of an owned value is `Union_2(armof(x^, 7))` or `Union_2(x^.open())`. After a test the destination can have fewer arms, also only `T | null`: `optionalof[T](x^.open(), 7)`. The shared compiler uses a write for identical types. Two different optional types can share only absence, which a test has already selected before the conversion. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-that-can-be-missing).
 - **From a value that is only `null`** a union needs nothing. What gave it, such as a call of a function whose result is `null`, still runs: it is a statement of its own at its place, and the union is `None` or `noarm`.
 - A union of only numbers and truth values has the trait `ImplicitlyCopyable`, because its bits are the whole value.
 - **A test** is `x is not None` or a comparison of the tag. A test with several arms, such as `has<{ name: string }>(x)`, compares the tag with each of them, or with the first and the last if they follow each other.
@@ -238,7 +238,7 @@ A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes i
 - If the constant is taken and not lent, a new value is made in place. A constant without a name in the source, such as `comptime(names())` as an input, gets one in the module that lends it. If it belongs to the last row, that is the name of the function that makes it.
 - A filled array whose elements are mostly equal is `changed(Array[T, N](), [positions], [values])`, which Mojo computes at compile time for a constant of a module.
 - A constant of the source has its written name.
-- A function as a constant, also one made by `code`, is a function value with the empty environment ([part 4](04-functions.md#6-function-values)).
+- A function as a constant, also one made by `code`, is a function value with the empty environment ([part 4](04-functions.md#6-function-values)). The evaluator cannot store a function inside an aggregate constant. A union containing a function is built by the ordinary operations of the program.
 - A pattern is a call that gives a pointer to its table, which is in static memory. Only a pattern with a name is in the last row, because a loan of it can leave a function: [part 4](04-functions.md#13-regular-expressions).
 
 ## 12. Sizes

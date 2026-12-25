@@ -1,4 +1,4 @@
-import type { mut } from "@platform/core";
+import { Error, type mut } from "@platform/core";
 import type { TypeId } from "@types/rows/type-rows";
 import { absence, armTag, onlyArm, tagged } from "../../layout/union.js";
 import { runtimeArmof, runtimeMaybearm, runtimeNoarm, runtimeOptionalof } from "../../runtime/catalog.js";
@@ -43,7 +43,7 @@ export function widenValue(link: mut<Link>, from: TypeId, to: TypeId, value: Exp
     }
     const only = onlyArm(link.program, from);
     if (only !== null) {
-        if (narrow !== null) return value;
+        if (narrow !== null) throw new Error("Expected a tagged union when widening an optional value");
         const type = armType(link, only);
         const tag = typedNumber(link, only);
         const parts = applied2(link, runtimeMaybearm, type, value, tag);

@@ -52,9 +52,8 @@ export function test(frame: mut<Frame>, source: Source, variables: Variables, op
         const one = binary(frame.link.tree, operatorEqual, tag, number);
         result = result === null ? one : binary(frame.link.tree, operatorOr, result, one);
     }
-    if (result === null) return;
-    const value = result;
-    give(frame, source, variables, operation.result, new Result(value, false));
+    if (result === null) throw new Error("Expected at least one arm to test");
+    give(frame, source, variables, operation.result, new Result(result, false));
 }
 
 // The form of the loan of a union that is wanted, from the loan of one arm or of another union.

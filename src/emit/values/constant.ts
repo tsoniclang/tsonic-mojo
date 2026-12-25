@@ -7,6 +7,7 @@ import { domainFloat32, NumericDomain } from "@names/declarations/standard";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/rows/program";
 import { floating, kindArray, kindBoolean, kindList, kindString, kindUnion } from "@types/domains/domains";
+import { signedInteger } from "@types/domains/numbers";
 import type { TypeId } from "@types/rows/type-rows";
 import type { Scalar } from "@types/domains/value";
 import { fieldAt } from "../../layout/class.js";
@@ -29,7 +30,6 @@ import { plainFunction } from "../types/dispatch.js";
 import { type ExpressionId, integer, invoke0, list, load, method2, named, reference, text, truth, typeValue, unary } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
-import { signed } from "./number.js";
 import { valueType } from "../types/typing.js";
 
 const singleInfinity: uint32 = 0x7f80_0000;
@@ -51,7 +51,7 @@ function special(link: mut<Link>, single: boolean, high: uint32, low: uint32): E
 }
 
 function number(link: mut<Link>, domain: NumericDomain, high: uint32, low: uint32): ExpressionId {
-    if (!floating(domain)) return link.tree.expressions.add(new IntegerLiteral(high, low, signed(domain)));
+    if (!floating(domain)) return link.tree.expressions.add(new IntegerLiteral(high, low, signedInteger(domain)));
     const single = domain.same(domainFloat32);
     const other = special(link, single, high, low);
     return other === null ? link.tree.expressions.add(new FloatLiteral(high, low, single)) : other;
@@ -61,8 +61,7 @@ function scalar(link: mut<Link>, value: Scalar): ExpressionId {
     const subject = value.kind.subject;
     if (is<NumericDomain>(subject)) return number(link, subject, value.bits.high, value.bits.low);
     if (value.kind.same(kindBoolean)) return truth(link.tree, value.bits.low !== 0);
-    // An index.
-    return link.tree.expressions.add(new IntegerLiteral(0, value.bits.low, false));
+    throw new Error("Expected a number or a truth value");
 }
 
 // literalpattern["a+", "i"](), whose table is computed while the program is built.
@@ -212,7 +211,6 @@ function armOf(program: Program, union: AggregateConstant): TypeId {
     if (is<PatternConstant>(value)) return value.type;
     if (is<AggregateConstant>(value)) return value.type;
     if (is<FilledConstant>(value)) return value.type;
-    if (is<CallableConstant>(value)) return value.type;
     if (!is<TextConstant>(value)) throw new Error("A body of an instance has a constant of a template");
     for (let position: uint32 = 0; position < program.types.memberCount(union.type); position += 1) {
         const arm = program.types.member(union.type, position);

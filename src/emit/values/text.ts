@@ -86,7 +86,7 @@ function joinList(frame: mut<Frame>, source: Source, operation: Call): Expressio
 function parse(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
     const text = input(frame, source, operation, 0);
     const result = operation.result;
-    if (result === null) return text;
+    if (result === null) throw new Error("Expected a result for a number parsed from text");
     const number = onlyArm(source.program, source.slot(result).type);
     const domain = number === null ? null : numeric(source.program.types.kind(number));
     if (domain === null) throw new Error("Expected a number type");

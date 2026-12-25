@@ -19,7 +19,7 @@ import { operatorEqual } from "../../tree/operator.js";
 import { applied, runtimeCall } from "../adapters/apply.js";
 import { constantValue, inMemory, kept, textPlace } from "./constant.js";
 import { binary, type ExpressionId, integer, invoke1, load, member, method0, method1, reference } from "../frame/expression.js";
-import { behind, type Frame, heldChange, heldRead, heldValue, holding, literal } from "../frame/frame.js";
+import { behind, type Frame, heldChange, heldRead, holding, literal } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import type { Source } from "../frame/source.js";
 import { armType, loanType } from "../types/typing.js";
@@ -155,8 +155,7 @@ function payload(link: mut<Link>, source: Source, spot: Spot, type: TypeId): Spo
 // The field that every member has: one branch on the tag. The place is the one behind a pointer to it.
 function common(frame: mut<Frame>, source: Source, spot: Spot, step: SharedStep): Spot {
     let result: ExpressionId | null = null;
-    let content = ownedPassing;
-    let held = heldValue;
+    const held = spot.content.owned() ? heldChange : heldRead;
     const tag = member(frame.link.tree, spot.value, "tag");
     for (let position: uint32 = 0; position < step.fields.count; position += 1) {
         const row = source.code.body.rows.members.at(source.code.body.rows.pool.at(step.fields, position));
@@ -164,9 +163,7 @@ function common(frame: mut<Frame>, source: Source, spot: Spot, step: SharedStep)
         if (at === null) throw new Error("A field that only an instance knows");
         const inside = arm(frame.link, spot, row.member);
         const place = field(frame.link, source, inside, at);
-        content = place.content;
-        if (content.owned()) held = spot.content.owned() ? heldChange : heldRead;
-        else if (!loanForm(source.program, place.type, content.mutable()).whole) held = content.mutable() ? heldChange : heldRead;
+        if (!place.content.owned()) throw new Error("Expected a shared field that holds a value");
         const pointer = holding(frame.link, place.value, held);
         if (result === null) result = pointer;
         else {
@@ -176,7 +173,7 @@ function common(frame: mut<Frame>, source: Source, spot: Spot, step: SharedStep)
         }
     }
     if (result === null) throw new Error("A union without members");
-    return new Spot(behind(frame.link.tree, result, held), step.type, content);
+    return new Spot(behind(frame.link.tree, result, held), step.type, ownedPassing);
 }
 
 // The loan of what is in a place.

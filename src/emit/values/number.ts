@@ -7,6 +7,7 @@ import { Error, is, type mut } from "@platform/core";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opDivide, opMultiply, opNegate, opPositive, opPower, opRemainder,
     opShiftLeft, opShiftRight, opShiftRightUnsigned, opSubtract, shift } from "@syntax/tokens/operators";
 import { floating } from "@types/domains/domains";
+import { signedInteger } from "@types/domains/numbers";
 import { modeChecked, NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess,
     relationLessEqual } from "@types/domains/operators";
 import { numberType } from "../../layout/shape.js";
@@ -24,10 +25,6 @@ import type { Type } from "../../tree/type.js";
 import { binary, type ExpressionId, invoke, invoke1, reference, unary } from "../frame/expression.js";
 import { literal } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
-
-export function signed(domain: NumericDomain): boolean {
-    return domain.same(domainInt8) || domain.same(domainInt16) || domain.same(domainInt32) || domain.same(domainInt64);
-}
 
 export function numberKind(domain: NumericDomain): NumberName {
     if (domain.same(domainInt8)) return numberInt8;
@@ -107,18 +104,19 @@ function decimalNumber(link: mut<Link>, operation: NumericOperation, left: Expre
 function divided(link: mut<Link>, operation: NumericOperation, left: ExpressionId, right: ExpressionId, place: ExpressionId | null): ExpressionId {
     const domain = operation.domain;
     const rest = operation.operator.same(opRemainder);
-    if (place === null && !signed(domain)) return operands(link, domain, rest ? operatorModulo : operatorFloorDivide, left, right);
+    if (place === null && !signedInteger(domain)) return operands(link, domain, rest ? operatorModulo : operatorFloorDivide, left, right);
     const first = typed(link, domain, left);
     if (place === null) return runtime(link, rest ? runtimeRemainder : runtimeQuotient, first, right, null);
     if (rest) return runtime(link, runtimeModulo, first, right, place);
     return runtime(link, operation.policy.same(modeChecked) ? runtimeDivideChecked : runtimeDivide, first, right, place);
 }
 
+// Only called for signed integers.
 function unsigned(domain: NumericDomain): NumericDomain {
     if (domain.same(domainInt8)) return domainUInt8;
     if (domain.same(domainInt16)) return domainUInt16;
     if (domain.same(domainInt32)) return domainUInt32;
-    return domain.same(domainInt64) ? domainUInt64 : domain;
+    return domainUInt64;
 }
 
 // `>>>` fills with zeros: Mojo does that for an unsigned type.
@@ -134,7 +132,7 @@ function filled(link: mut<Link>, operation: NumericOperation, left: ExpressionId
 
 function shifted(link: mut<Link>, operation: NumericOperation, left: ExpressionId, right: ExpressionId, place: ExpressionId | null): ExpressionId {
     const domain = operation.domain;
-    if (signed(domain) && operation.operator.same(opShiftRightUnsigned)) return filled(link, operation, left, right, place);
+    if (signedInteger(domain) && operation.operator.same(opShiftRightUnsigned)) return filled(link, operation, left, right, place);
     const up = operation.operator.same(opShiftLeft);
     if (place !== null) {
         const first = typed(link, domain, left);

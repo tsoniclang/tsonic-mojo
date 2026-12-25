@@ -113,10 +113,11 @@ A loan for reading that can be missing is a loan of a union with `null`. Mojo ne
         var word: UInt64        # a pointer to the arm, or the bits of a number
         var tag: UInt32
 
-- The tag is that of the arm in the whole program ([part 2](02-values.md#4-absence-and-unions)), and absence is 0 without a meaning of the word. So one struct of `runtime/storage/place` serves every union. Its parameter `r` keeps the owner alive, also if no field uses it (P26).
+- The tag is that of the arm in the whole program ([part 2](02-values.md#4-absence-and-unions)), and absence is 0 without a meaning of the word. The two structs in `runtime/storage/arm` serve all tagged union loans. Their parameter `r` keeps the owner alive, also if no field uses it (P26).
 - **It is made** from a stored union by reading the tag and taking the address of the arm. The tag cannot change while the loan lives. An operation that lends a union for change gives the pointer to the whole union, and when it is lent on for reading, the loan is made in the same way.
 - **`Widen` of a loan** is nothing between two such unions, or adds words that nobody reads. From a single type or from `V | null` it adds the tag, which is a constant or 0. After a test the destination can be `V | null`: then it is the loan of the arm, or `None` for the tag 0. So the address of the arm stays: two loans of one object are equal, and `x.n.store(5)` on an `Atomic` behind `x: A | B` changes the object itself (P26).
 - **A test** compares the tag, and the loan of the arm is the word.
+- A field shared by several members belongs to the stored value in each member. The common compiler excludes fields that hold loans from shapes. The target selects the address by the tag and takes its access from the union.
 - A record, an array or a slice with a union inside is lent as a whole and never widened. The loan of the union is made when the field or the element is lent.
 - An input of the type `A | B` for reading is passed as this struct of two words. A call through it took 1.37 ns, and one with a reference to the stored union 1.26 (P26).
 

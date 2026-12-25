@@ -334,7 +334,7 @@ These cannot fail, except for `Split` and a `Bound` beside them. Each is one pas
 | `/`, `%` of unsigned integers | the check for zero, then `//`, `%` |
 | `%` of floats | a function of the runtime, because the one of Mojo follows the divisor: `5.5 % -2.0` is -0.5 (P4) |
 | shifts | the check of the count, then the operator |
-| `>>>` of a signed integer | the same check, then through the unsigned type: `Int32(UInt32(x) >> n)` |
+| `>>>` of a signed integer | the same check, then through the unsigned type of the same width for the four signed integer domains of the shared compiler, as in `Int32(UInt32(x) >> n)` |
 | `**` of integers | `power` of the runtime: at most two products for each bit of the exponent. It wraps, and with `checked` it fails. The exponent 0 gives 1. |
 | `**` of floats | `**` of Mojo. It is never computed at compile time, and a program must not rely on its last digits. |
 | `checked(…)` | functions of the runtime that find an overflow |

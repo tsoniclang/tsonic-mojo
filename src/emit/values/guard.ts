@@ -6,20 +6,12 @@ import { Binding } from "../../tree/binding.js";
 import { Reference } from "../../tree/expression.js";
 import { intrinsicOptional, intrinsicUInt32 } from "../../tree/intrinsic.js";
 import { absent } from "../../tree/literal.js";
-import { Assign, Handler, jumpBreak, Protect, type Statement, Variable, While } from "../../tree/statement.js";
+import { Assign, Handler, jumpBreak, Protect, type Statement, Variable } from "../../tree/statement.js";
 import type { Type } from "../../tree/type.js";
 import { type ExpressionId, integer, reference, take } from "../frame/expression.js";
 import type { Guard } from "../control/finalizer.js";
 import type { Frame } from "../frame/frame.js";
 import { typeOf1 } from "../types/typing.js";
-
-// while True: …
-export function rounds(frame: mut<Frame>, body: IdList<Statement>): IdList<Statement> {
-    const block = frame.link.tree.block(body);
-    let result = new IdList<Statement>();
-    result.append(frame.link.tree.addStatement(new While(null, block)));
-    return move(result);
-}
 
 // A variable of a finalizer before the `try`, or the field of the frame that stands for it.
 function begin(frame: mut<Frame>, place: ExpressionId, type: Id<Type>, value: ExpressionId): void {

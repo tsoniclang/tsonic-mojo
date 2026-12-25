@@ -27,7 +27,7 @@ function errorText(frame: mut<Frame>, source: Source, operation: Call): Expressi
 function made(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
     const value = input(frame, source, operation, 0);
     const result = operation.result;
-    if (result === null) return value;
+    if (result === null) throw new Error("Expected a result for a resource constructor");
     const type = valueType(frame.link, source.slot(result).type);
     const callee = typeValue(frame.link.tree, type);
     return invoke1(frame.link.tree, callee, value);
@@ -46,7 +46,7 @@ function asNumber(frame: mut<Frame>, value: ExpressionId): ExpressionId {
 function atomic(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
     const value = input(frame, source, operation, 0);
     const result = operation.result;
-    if (result === null) return value;
+    if (result === null) throw new Error("Expected a result for an atomic constructor");
     const type = source.slot(result).type;
     const given = truths(source, source.program.types.argument(type, 0)) ? asNumber(frame, value) : value;
     const form = valueType(frame.link, type);
