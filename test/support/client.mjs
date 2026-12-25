@@ -14,6 +14,7 @@ export async function runClient(folder, provider) {
     const emitted = await limitedAsync(start, [...args, "build"], folder);
     const built = emitted.code === 0 ? await limitedAsync(...buildLine(folder, emitted.out), folder) : emitted;
     if (built.code !== 0) return { ok: false, code: "build", output: built.out, errors: built.errors };
-    const { code, out, errors } = await limitedAsync(join(folder, "app"), [], folder);
-    return { ok: true, code, output: out, errors };
+    const app = join(folder, "app");
+    const { code, out, errors } = await limitedAsync(app, [], folder);
+    return { ok: true, code, output: out, errors, command: [app] };
 }

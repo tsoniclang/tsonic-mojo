@@ -1,5 +1,5 @@
 import { execFile, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,6 +8,25 @@ const mojo = process.env.TSONIC_MOJO ?? "mojo";
 const cores = 6, seconds = 600;
 const limits = ["--user", "--scope", "-q", "-p", "MemoryMax=8G", "-p", "MemorySwapMax=0", "-p", "TasksMax=400",
     "-p", "RuntimeMaxSec=" + seconds, "taskset", "-c", "0-" + (cores - 1)];
+
+// Keep parallel clients inside their shared user scope. A new systemd scope would escape that budget.
+function launcher() {
+    if (process.env.TSONIC_MOJO_SCOPE !== "inherit") return ["systemd-run", ...limits];
+    const group = readFileSync("/proc/self/cgroup", "utf8").trim().split("::")[1];
+    const read = name => readFileSync(join("/sys/fs/cgroup", group, name), "utf8").trim();
+    const cpus = readFileSync("/proc/self/status", "utf8").match(/^Cpus_allowed_list:\s*(.+)$/m)[1].split(",").reduce((n, range) => {
+        const [first, last = first] = range.split("-").map(Number);
+        return n + last - first + 1;
+    }, 0);
+    const quota = read("cpu.max").split(" ").map(Number);
+    if (!(Number(read("memory.max")) <= 14 * 2 ** 30 && read("memory.swap.max") === "0"
+        && Number.isFinite(Number(read("pids.max"))) && (cpus <= 8 || quota[0] <= 8 * quota[1]))) {
+        throw new Error("TSONIC_MOJO_SCOPE=inherit needs a bounded scope with swap off and at most 8 cores and 14 GiB");
+    }
+    return ["timeout", "--kill-after=16s", String(seconds)];
+}
+
+const [launch, ...guard] = launcher();
 
 // The options of a build for a user. `programs.test.mjs` compares them with those of an output.
 export const production = ["--fp-mode", "contract=off", "-D", "TSONIC_BUILD"];
@@ -24,7 +43,7 @@ const capture = { encoding: "utf8", maxBuffer: 1 << 28 };
 // Keep the event loop free for a server which the program under test calls.
 export function limitedAsync(command, args, cwd) {
     return new Promise((resolve, reject) => {
-        execFile("systemd-run", [...limits, command, ...args], { ...capture, cwd }, (error, out, errors) => {
+        execFile(launch, [...guard, command, ...args], { ...capture, cwd }, (error, out, errors) => {
             if (error && (typeof error.code !== "number" || error.signal || error.killed)) return reject(error);
             resolve({ code: error?.code ?? 0, out, errors });
         });
@@ -32,7 +51,7 @@ export function limitedAsync(command, args, cwd) {
 }
 
 export function limited(command, args, options = {}) {
-    const child = spawnSync("systemd-run", [...limits, command, ...args], { ...capture, ...options });
+    const child = spawnSync(launch, [...guard, command, ...args], { ...capture, ...options });
     if (child.error) throw child.error;
     return { code: child.status, out: child.stdout, errors: child.stderr };
 }

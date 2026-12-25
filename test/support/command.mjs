@@ -1,6 +1,6 @@
 // The command and the readers as one package that `tsonic-js` builds, once for each test file, and packages that it builds.
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { commandPackage } from "../../scripts/command-package.mjs";
 import { limited, limitedAsync, scratch } from "./build.mjs";
@@ -17,7 +17,8 @@ export async function buildCommand(name, entry) {
     return join(own, "out/js/start.mjs");
 }
 
-const start = await buildCommand("package");
+const start = process.env.TSONIC_MOJO_COMMAND ?? await buildCommand("package");
+if (!isAbsolute(start)) throw new Error("TSONIC_MOJO_COMMAND must name an absolute path");
 
 // The words that start the command.
 export const command = [process.execPath, "--max-old-space-size=8000", start];
