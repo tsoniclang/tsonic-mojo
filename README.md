@@ -12,7 +12,7 @@ The [high-level design](docs/design/HLD.md) says what the backend is, and its [s
 
 | Repository | Commit | For |
 | --- | --- | --- |
-| [tsonic](https://github.com/tsoniclang/tsonic) | `c4400c119` | the shared compiler and the shared cases |
+| [tsonic](https://github.com/tsoniclang/tsonic) | `7e4d89bdd` | the shared compiler and the shared cases |
 | [tsonic-js](https://github.com/tsoniclang/tsonic-js) | `63df30b` | the tests build the command with it, so that it runs on Node |
 | [node-js](https://github.com/tsoniclang/node-js) | `508ef97` | `node:` for that command |
 
@@ -20,7 +20,7 @@ The [high-level design](docs/design/HLD.md) says what the backend is, and its [s
 
 In an empty folder:
 
-    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout c4400c119
+    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout 7e4d89bdd
     git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout 63df30b
     git clone https://github.com/tsoniclang/node-js && git -C node-js checkout 508ef97
     git clone https://github.com/tsoniclang/tsonic-mojo
