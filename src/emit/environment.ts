@@ -3,21 +3,29 @@ import { IdList } from "@base/id-list";
 import type { Body } from "@core/body";
 import type { ClosureId } from "@core/key";
 import type { Slot } from "@core/slot";
+import type { FunctionEnd } from "@core/verified";
 import type { borrow, mut, uint32 } from "@platform/core";
 import type { Program } from "@program/program";
+import { releaseName } from "../layout/view.js";
 import { concat, decimal } from "../platform/format.js";
-import { runtimeFailure } from "../runtime/catalog.js";
+import { runtimeFailure, runtimeTakeobject } from "../runtime/catalog.js";
+import { receiver } from "../tree/expression.js";
 import { Binding } from "../tree/binding.js";
 import { copyNever, Method, StructEnd, StructField, StructForm, StructItem } from "../tree/item.js";
 import { Parameter, Routine } from "../tree/routine.js";
+import { Evaluate, type Statement } from "../tree/statement.js";
 import { conventionEnd, conventionRead, Outcome, Type } from "../tree/type.js";
+import { applied } from "./apply.js";
 import { endField, Endings } from "./ending.js";
-import { type ExpressionId, load, member, reference } from "./expression.js";
+import { type ExpressionId, load, member, method0, method1, reference } from "./expression.js";
 import { behind, type Frame, heldAs } from "./frame.js";
 import type { Link } from "./link.js";
 import type { Source } from "./source.js";
 import { changesLoans, contentType, loopParameter, origin, pointerTo, readsLoans } from "./typing.js";
 
+
+export const objectName = "object";
+const provedName = "release_known";
 
 // The name of a capture in the source.
 function wantedName(program: Program, id: ClosureId, position: uint32): string | null {
@@ -95,8 +103,25 @@ export function endsThrowing(link: Link, id: ClosureId): boolean {
     return false;
 }
 
+// The same end of a block in a dispatch branch and at a known release.
+export function endObject(link: mut<Link>, id: ClosureId, object: ExpressionId, loop: ExpressionId | null, proved: boolean): Statement {
+    const form = environmentType(link, id);
+    const value = applied(link, runtimeTakeobject, form, object);
+    if (!endsPlanned(link, id)) return new Evaluate(value, false);
+    const method = proved && endsThrowing(link, id) ? provedName : releaseName;
+    if (loop === null || !endsLooped(link, id)) return new Evaluate(method0(link.tree, value, method), true);
+    return new Evaluate(method1(link.tree, value, method, loop), true);
+}
+
+export function endKnown(link: mut<Link>, end: FunctionEnd, value: ExpressionId, loop: ExpressionId | null): Statement {
+    const id = end.closure;
+    if (id === null || !link.layout.environments.block(id)) return new Evaluate(value, false);
+    const object = member(link.tree, value, objectName);
+    return endObject(link, id, object, loop, true);
+}
+
 // def release(deinit self): the captures with a planned release, the last one first.
-function releasing(link: mut<Link>, id: ClosureId): Method {
+function releasing(link: mut<Link>, id: ClosureId, proved: boolean): Method {
     let endings = new Endings();
     let inputs = new IdList<Parameter>();
     const loop = endsLooped(link, id) ? loopParameter(link, inputs) : null;
@@ -104,13 +129,21 @@ function releasing(link: mut<Link>, id: ClosureId): Method {
         const slot = captureSlot(link.program, id, position - 1);
         if (!slot.content.owned() || !link.layout.releasing.has(slot.type)) continue;
         const name = captureName(link.program, id, position - 1);
-        endField(link, endings, name, slot.type, loop);
+        const known = proved && link.layout.releasing.throws(slot.type)
+            ? link.layout.environments.captured(link.program, link.layout.bodies, id, position - 1) : null;
+        if (known === null) endField(link, endings, name, slot.type, loop);
+        else {
+            const self = link.tree.expressions.add(receiver);
+            const place = member(link.tree, self, name);
+            const statement = endKnown(link, known, place, loop);
+            endings.add(link, statement, false);
+        }
     }
     const statements = endings.finish(link);
     const body = link.tree.block(statements);
-    const error = endsThrowing(link, id) ? link.runtimeType(runtimeFailure) : null;
+    const error = !proved && endsThrowing(link, id) ? link.runtimeType(runtimeFailure) : null;
     const parameters = link.tree.parameters.run(inputs);
-    return new Method("release", conventionEnd, null, new Routine(parameters, new Outcome(null, error), body, false));
+    return new Method(proved ? provedName : releaseName, conventionEnd, null, new Routine(parameters, new Outcome(null, error), body, false));
 }
 
 // The struct with a field for each capture.
@@ -127,8 +160,12 @@ export function writeEnvironment(link: mut<Link>, id: ClosureId): void {
     let methods = new IdList<Method>();
     const planned = endsPlanned(link, id);
     if (planned) {
-        const method = releasing(link, id);
+        const method = releasing(link, id, false);
         methods.append(link.tree.methods.add(method));
+        if (link.layout.environments.needsEnd(id) && endsThrowing(link, id)) {
+            const known = releasing(link, id, true);
+            methods.append(link.tree.methods.add(known));
+        }
     }
     const form = new StructForm(lends(link, id, false), lends(link, id, true), copyNever, planned ? new StructEnd(null, null) : null, null);
     const fields = link.tree.fields.run(rows);

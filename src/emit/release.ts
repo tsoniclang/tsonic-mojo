@@ -10,6 +10,7 @@ import { TruthLiteral } from "../tree/literal.js";
 import { Assign, If, Protect, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import { runtimeCall } from "./apply.js";
+import { endKnown } from "./environment.js";
 import { ending } from "./ending.js";
 import { type ExpressionId, method0 } from "./expression.js";
 import type { Flags } from "./flags.js";
@@ -87,7 +88,8 @@ function owner(frame: mut<Frame>, source: Source, step: Release): ExpressionId {
 function release(frame: mut<Frame>, source: Source, plan: Lists, id: Id<ReleaseStep>, step: Release): Statement {
     const value = owner(frame, source, step);
     const loop = frame.loop;
-    const call = ending(frame.link, step.type, value, loop);
+    const known = frame.link.layout.releasing.throws(step.type) ? source.code.end(step.place) : null;
+    const call = known === null ? ending(frame.link, step.type, value, loop) : endKnown(frame.link, known, value, loop);
     const condition = step.when;
     if (!is<ByFlag>(condition)) return call;
     let body = new IdList<Statement>();

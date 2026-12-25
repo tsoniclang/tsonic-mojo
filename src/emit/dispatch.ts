@@ -23,8 +23,8 @@ import { Evaluate, If, Return, type Statement } from "../tree/statement.js";
 import { type Convention, conventionEnd, conventionRead, Outcome, type Type } from "../tree/type.js";
 import { applied, applied2 } from "./apply.js";
 import { ending, structForm } from "./ending.js";
-import { endsLooped, endsPlanned, environmentType } from "./environment.js";
-import { binary, type ExpressionId, integer, invoke, invoke0, invoke2, invoke3, load, member, method0, method1, reference, take, text,
+import { endObject, environmentType, objectName } from "./environment.js";
+import { binary, type ExpressionId, integer, invoke, invoke0, invoke2, invoke3, load, member, reference, take, text,
     typeValue } from "./expression.js";
 import { caught, foreignCall } from "./foreign.js";
 import type { Link } from "./link.js";
@@ -32,7 +32,6 @@ import { inputForm, loopParameter, pointerTo, resultType, valueType } from "./ty
 
 
 export const codeName = "code";
-export const objectName = "object";
 // Beside the first element of a slice.
 const countName = "count";
 
@@ -279,13 +278,9 @@ function requiring(link: mut<Link>, type: TypeId, position: uint32, signature: C
 function endOf(dispatch: mut<Dispatch>, target: ClosureId | InstanceId | DeliveryId | ExternalId): Statement | null {
     if (is<Id<ClosureKey>>(target)) {
         if (!dispatch.link.layout.environments.block(target)) return null;
-        const form = environmentType(dispatch.link, target);
         const object = dispatch.part(objectName);
-        const value = applied(dispatch.link, runtimeTakeobject, form, object);
-        if (!endsPlanned(dispatch.link, target)) return new Evaluate(value, false);
         const loop = dispatch.loop;
-        if (loop === null || !endsLooped(dispatch.link, target)) return new Evaluate(method0(dispatch.link.tree, value, releaseName), true);
-        return new Evaluate(method1(dispatch.link.tree, value, releaseName, loop), true);
+        return endObject(dispatch.link, target, object, loop, false);
     }
     if (!is<Id<DeliveryKey>>(target) || !dispatch.link.names.callables.owns(target)) return null;
     const concrete = dispatch.link.program.rows.deliveries.at(target).concrete;

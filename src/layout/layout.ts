@@ -57,7 +57,7 @@ export class Layout {
         const bits = new Bits(program, places, boxes);
         this.boxes = move(boxes);
         const releasing = new Releasing(program, bodies, this.contents, environments);
-        environments.planned(program, releasing.owners);
+        environments.planned(program, bodies, releasing.owners);
         this.loans = new Loans(program, places);
         this.views = new Views(program);
         this.threads = new Threads(program, bodies);
