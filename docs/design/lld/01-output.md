@@ -239,6 +239,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       libraries.test.mjs
       libraries/              small Mojo packages, their descriptions; calls at the limits for `standard.ts`
       command.test.mjs        packages that the command builds
+      contract.test.mjs       shared checks with the invented and actual targets
       command/
       cost.test.mjs           ours against Mojo written by hand
       cost/
