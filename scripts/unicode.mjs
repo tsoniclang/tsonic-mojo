@@ -125,12 +125,6 @@ const properties = `struct PropertySet(ImplicitlyCopyable, RegisterPassable):
     def has(self, code: UInt32) -> Bool:
         return within(sets, code, self.start * 6, self.count)
 
-    def first(self, range: Int) -> UInt32:
-        return codeat(sets, (self.start + range) * 6)
-
-    def last(self, range: Int) -> UInt32:
-        return codeat(sets, (self.start + range) * 6 + 3)
-
 
 def propertyset(kind: Int, name: String) -> Optional[PropertySet]:
     """The set of a name, or nothing if this kind does not have it. The kind is 0 for a category, 1 for a property, 2 for a script, 3 for the scripts that use it."""

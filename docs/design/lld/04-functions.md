@@ -382,7 +382,7 @@ The instruction can be reached only through `__mlir_op`, which Mojo calls unstab
 | the beginning and the end of a look | the end of a positive look gives up the forks inside of it and keeps its groups. The end of a negative one goes back to the beginning, and the way fails. |
 | the end | a match |
 
-- **A set** has 128 bits for the characters of ASCII, where the answer is complete, then sorted ranges, then references to the ranges of properties in `unicode`, which are not copied.
+- **A set** has 128 bits for the characters of ASCII, where the answer is complete, then sorted ranges, then references to the ranges of properties in `unicode`. A property has a start and a count. Membership is tested in the shared table.
 - **With `i`** a character of the pattern is folded here and one of the text in the search. The ranges of a set get the folded form of each character that has another one. In a look behind the parts of a sequence are written in the opposite order, as the edition says.
 
 **Search.** It goes from character to character on the bytes of UTF-8, never into the middle of one. It tries the ways in the order of the edition and goes back to the last fork when one fails. The open forks and the previous values of the registers are in one list on the heap, so neither a long text nor 256 nested groups need a deep native stack. A repetition that matched nothing ends, as the edition says. If the pattern begins with a character, the search looks for its first byte. Some patterns need very long for some texts, which part 19 allows.
