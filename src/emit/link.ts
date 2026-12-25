@@ -17,7 +17,7 @@ import { type RuntimeFiles, runtimeModule } from "../runtime/files.js";
 import type { OutputNames } from "../selection/names.js";
 import { typesModule } from "../selection/structs.js";
 import { Binding } from "../tree/binding.js";
-import { type Expression, Invoke, Reference } from "../tree/expression.js";
+import { type Expression, Invoke, Reference, Specialize } from "../tree/expression.js";
 import { Import, type Item } from "../tree/item.js";
 import { TextLiteral } from "../tree/literal.js";
 import type { Run } from "../tree/run.js";
@@ -124,7 +124,16 @@ export class Link {
         const row = this.tree.expressions.at(value);
         const callee = is<Invoke>(row) ? this.tree.expressions.at(row.callee) : row;
         const known = this.runtimeNames.lookup(called.name);
-        return is<Reference>(callee) && known !== null && callee.binding.same(this.runtimeBindings.at(known));
+        if (known === null) return false;
+        const binding = this.runtimeBindings.at(known);
+        if (is<Specialize>(callee)) return callee.callee.same(binding);
+        return is<Reference>(callee) && callee.binding.same(binding);
+    }
+
+    // The sole library call that gives a place in static memory.
+    staticPlace(binding: Id<Binding>): boolean {
+        const known = this.libraryNames.lookup("std.builtin.globals.global_constant");
+        return known !== null && binding.same(this.libraryBindings.at(known));
     }
 
     // The own binding of a module for something of this or another module.

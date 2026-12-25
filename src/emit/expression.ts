@@ -24,7 +24,7 @@ export function unary(tree: mut<Tree>, operator: UnaryOperator, operand: Express
 
 export function invoke(tree: mut<Tree>, callee: ExpressionId, inputs: IdList<Expression>): ExpressionId {
     const run = tree.expressions.run(inputs);
-    return tree.expressions.add(new Invoke(callee, run));
+    return tree.expressions.add(new Invoke(callee, run, false));
 }
 
 export function invoke1(tree: mut<Tree>, callee: ExpressionId, input: ExpressionId): ExpressionId {

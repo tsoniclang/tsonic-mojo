@@ -13,7 +13,7 @@ import { fieldAt } from "../layout/class.js";
 import { homeKept, homeStatic } from "../layout/constant.js";
 import { loanForm } from "../layout/loan.js";
 import { concat } from "../platform/format.js";
-import { runtimeChanged, runtimeInfinity32, runtimeInfinity64, runtimeLend, runtimeLiteralpattern, runtimeNan32,
+import { runtimeChanged, runtimeInfinity32, runtimeInfinity64, runtimeLiteralpattern, runtimeNan32,
     runtimeNan64 } from "../runtime/catalog.js";
 import type { Binding } from "../tree/binding.js";
 import { type Expression, Specialize } from "../tree/expression.js";
@@ -23,7 +23,7 @@ import { operatorNegate } from "../tree/operator.js";
 import { type Parameter, Routine } from "../tree/routine.js";
 import { Return, type Statement } from "../tree/statement.js";
 import { Outcome, TextName, type Type } from "../tree/type.js";
-import { newObject, runtimeCall, runtimeCalls, whichConstructor } from "./apply.js";
+import { newObject, requireLoanType, runtimeCalls, whichConstructor } from "./apply.js";
 import { widenValue } from "./arm.js";
 import { plainFunction } from "./dispatch.js";
 import { type ExpressionId, integer, invoke0, list, load, method2, named, reference, text, truth, typeValue, unary } from "./expression.js";
@@ -103,7 +103,8 @@ export function kept(frame: mut<Frame>, maker: Id<Binding>, id: ConstantId): Exp
     const number = integer(frame.link.tree, frame.link.layout.bits.position(id));
     const make = reference(frame.link.tree, maker);
     const pointer = method2(frame.link.tree, loop, "keep", number, make);
-    return load(frame.link.tree, pointer, false);
+    // Loop.keep gives a mutable pointer. A stored read loan must reborrow its referent.
+    return load(frame.link.tree, pointer, true);
 }
 
 // The function that makes a constant which the loop keeps. It has the name of the constant.
@@ -117,9 +118,20 @@ export function writeMaker(link: mut<Link>, binding: Id<Binding>, type: TypeId, 
     link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(result, null), body, false)));
 }
 
-// A constant as a loan of this type. A number is its own loan, and a text without an owner is a loan of static memory.
+// A text literal and a module text both have to become a String before the program takes an address.
+export function textPlace(frame: mut<Frame>, id: ConstantId, type: TypeId, value: ExpressionId): ExpressionId {
+    if (!frame.link.program.types.kind(type).same(kindString)) throw new Error("A text loan requires a String");
+    const form = valueType(frame.link, type);
+    return frame.textPlace(id, form, value);
+}
+
+// A constant as a place. The caller takes its address only for a loan that is stored as a pointer.
 export function constantLoan(frame: mut<Frame>, program: Program, id: ConstantId, type: TypeId): ExpressionId {
     if (loanForm(program, type, false).whole) return constantValue(frame.link, program, id);
+    const row = program.rows.constants.at(id);
+    if (is<AggregateConstant>(row)) requireLoanType(frame.link, row.type, type);
+    else if (is<FilledConstant>(row)) requireLoanType(frame.link, row.type, type);
+    else if (is<PatternConstant>(row)) requireLoanType(frame.link, row.type, type);
     const home = frame.link.layout.bits.home(program, id);
     if (home.same(homeKept)) {
         const known = frame.link.knownValue(id);
@@ -130,9 +142,9 @@ export function constantLoan(frame: mut<Frame>, program: Program, id: ConstantId
         }
         return kept(frame, maker, id);
     }
-    const place = home.same(homeStatic) ? shared(frame.link, program, id, type) : constantValue(frame.link, program, id);
-    const pointer = runtimeCall(frame.link, runtimeLend, place);
-    return load(frame.link.tree, pointer, false);
+    if (home.same(homeStatic)) return shared(frame.link, program, id, type);
+    const value = constantValue(frame.link, program, id);
+    return textPlace(frame, id, type, value);
 }
 
 // global_constant[name](), the place of a constant of numbers.

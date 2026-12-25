@@ -1,6 +1,8 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
+import { PairIndex } from "@base/pair-index";
 import { Uint32Vector, zeros } from "@base/uint32-vector";
+import type { ConstantId } from "@core/constant";
 import type { OperationId, OperationRow } from "@core/operation";
 import type { SlotId } from "@core/slot";
 import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
@@ -15,7 +17,8 @@ import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree
 import { type Statement, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import type { Type } from "../tree/type.js";
-import { type ExpressionId, invoke1, load, member, method0, reference } from "./expression.js";
+import { runtimeCall } from "./apply.js";
+import { type ExpressionId, load, member, method0, reference } from "./expression.js";
 import { FrameFields } from "./field.js";
 import type { Link } from "./link.js";
 
@@ -105,9 +108,7 @@ export function holding(link: mut<Link>, value: ExpressionId, held: Held): Expre
     const change = held.same(heldChange);
     const row = link.tree.expressions.at(value);
     if (is<Load>(row) && row.change === change) return row.pointer;
-    const name = link.runtime(change ? runtimeLendmut : runtimeLend);
-    const callee = reference(link.tree, name);
-    return invoke1(link.tree, callee, value);
+    return runtimeCall(link, change ? runtimeLendmut : runtimeLend, value);
 }
 
 // The statements of one body while it is written, and its open expressions.
@@ -124,6 +125,9 @@ export class Frame {
     // By slot: one more than the expression of its `Space` or `Keep`, or zero.
     private spaces: Uint32Vector;
     private statements: IdList<Statement>;
+    // A text can be lent in several branches. Its String has one place in the enclosing body.
+    private texts: PairIndex;
+    private first: IdList<Statement>;
     // Where the statements and the open expressions of each open block begin.
     private starts: Uint32Vector;
     private bases: Uint32Vector;
@@ -144,6 +148,8 @@ export class Frame {
         this.variables = zeros(slots);
         this.spaces = zeros(slots);
         this.statements = new IdList<Statement>();
+        this.texts = new PairIndex();
+        this.first = new IdList<Statement>();
         this.starts = new Uint32Vector(0xffff_ffff);
         this.bases = new Uint32Vector(0xffff_ffff);
         this.open = createList<Open>();
@@ -285,6 +291,20 @@ export class Frame {
         this.statements.append(id);
     }
 
+    // A loan can outlive the branch that chose it and the step that computed it.
+    textPlace(this: mut<Frame>, id: ConstantId, type: Id<Type>, value: ExpressionId): ExpressionId {
+        const known = this.texts.lookup(id.position, 0);
+        if (known !== null) return new Id<Expression>(known);
+        let place = this.field("text", type, value);
+        if (place === null) {
+            const binding = this.link.tree.bindings.add(new Binding(null));
+            this.first.append(this.link.tree.addStatement(new Variable(binding, type, value)));
+            place = reference(this.link.tree, binding);
+        }
+        this.texts.insert(id.position, 0, place.position);
+        return place;
+    }
+
     // Gives an expression a name, so that it can be used more than once.
     keep(this: mut<Frame>, value: ExpressionId, type: Id<Type>): ExpressionId {
         this.flush();
@@ -332,6 +352,8 @@ export class Frame {
     // The statements of a body that is complete.
     finish(this: mut<Frame>): Block {
         if (this.starts.count() !== 0 || rowCount(this.open) !== 0) throw new Error("The body is not complete");
-        return this.link.tree.block(this.statements);
+        if (this.first.count() === 0) return this.link.tree.block(this.statements);
+        for (let i: uint32 = 0; i < this.statements.count(); i += 1) this.first.append(this.statements.at(i));
+        return this.link.tree.block(this.first);
     }
 }

@@ -7,7 +7,7 @@ import type { TypeId } from "@types/type-rows";
 import { runtimeAnswers, runtimeFailure, runtimeState } from "../runtime/catalog.js";
 import { convertInt, convertNothing, convertUInt, type FunctionLink } from "../selection/links.js";
 import { Binding } from "../tree/binding.js";
-import { type Expression, Specialize } from "../tree/expression.js";
+import { type Expression, Invoke, Specialize } from "../tree/expression.js";
 import { intrinsicInt, intrinsicString, intrinsicStringSpan, intrinsicUInt } from "../tree/intrinsic.js";
 import { Handler, Protect, Raise, type Statement } from "../tree/statement.js";
 import type { Type } from "../tree/type.js";
@@ -78,7 +78,10 @@ function calling(link: mut<Link>, loop: ExpressionId | null, id: ExternalId, giv
         inputs.append(converted(link, conversion, value, type));
     }
     const callee = called(link, row, object);
-    return invoke(link.tree, callee, inputs);
+    const signature = link.program.rows.externals.at(id).signature;
+    if (signature.content.owned()) return invoke(link.tree, callee, inputs);
+    const run = link.tree.expressions.run(inputs);
+    return link.tree.expressions.add(new Invoke(callee, run, true));
 }
 
 // The call, with its result as the program has it: a task for a result that comes later, `Int64(…)` for an `Int`. `place` is where

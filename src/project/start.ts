@@ -35,7 +35,7 @@ function call(tree: mut<Tree>, callee: Id<Binding>, input: Id<Binding> | null, c
         inputs.append(consume ? tree.expressions.add(new Take(value)) : value);
     }
     const run = tree.expressions.run(inputs);
-    return new Evaluate(tree.expressions.add(new Invoke(target, run)), true);
+    return new Evaluate(tree.expressions.add(new Invoke(target, run, false)), true);
 }
 
 function link(tree: mut<Tree>, module: string, name: string, wanted: string): Id<Binding> {
@@ -75,7 +75,7 @@ function makeLoop(tree: mut<Tree>, files: mut<RuntimeFiles>, frames: boolean, lo
     const maker = frames ? link(tree, framesModule, newLoopName, newLoopName) : type;
     const target = tree.expressions.add(new Reference(maker));
     const none = tree.expressions.run(new IdList<Expression>());
-    const value = tree.expressions.add(new Invoke(target, none));
+    const value = tree.expressions.add(new Invoke(target, none, false));
     const nothing = tree.types.run(new IdList<Type>());
     const form = tree.types.add(new Type(type, nothing));
     return new Variable(loop, form, value);
@@ -92,7 +92,7 @@ function run(tree: mut<Tree>, files: mut<RuntimeFiles>, entrance: Entrance, prog
     const finish = runtime(tree, files, runtimeFinish);
     const target = tree.expressions.add(new Reference(finish));
     const all = tree.expressions.run(inputs);
-    return new Evaluate(tree.expressions.add(new Invoke(target, all)), true);
+    return new Evaluate(tree.expressions.add(new Invoke(target, all, false)), true);
 }
 
 // The module that `mojo build` gets. It calls the program, and reports an error that nobody caught.

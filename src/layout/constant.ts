@@ -1,9 +1,12 @@
 import type { Graph } from "@base/graph";
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import { AggregateConstant, type Constant, type ConstantId, FilledConstant, PatternConstant } from "@core/constant";
+import { AggregateConstant, type Constant, type ConstantId, FilledConstant, PatternConstant, TextConstant } from "@core/constant";
 import type { ModuleConstantKey } from "@core/key";
-import { type borrow, type ImplicitlyCopyable, is, type uint32 } from "@platform/core";
+import { type borrow, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
+import type { Field } from "@core/layout";
+import type { BodyList } from "@program/body-list";
+import { LoanFlow } from "@program/loan-flow";
 import type { Program } from "@program/program";
 import { kindArray, kindUnion } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
@@ -36,7 +39,7 @@ export class Bits {
     private numbers: Uint32Vector;
     private last: uint32;
 
-    constructor(program: Program, places: Graph, boxes: Boxes) {
+    constructor(program: Program, bodies: BodyList, places: Graph, boxes: Boxes) {
         this.others = zeros(program.types.count());
         for (let position: uint32 = 0; position < program.types.count(); position += 1) {
             const type = new Id<TypeRow>(position);
@@ -53,10 +56,31 @@ export class Bits {
             this.last += 1;
             this.numbers.replace(position, this.last);
         }
+        let texts = false;
         for (let position: uint32 = 0; position < program.rows.moduleConstants.count(); position += 1) {
             const value = program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position)).value;
+            if (is<TextConstant>(program.rows.constants.at(value))) texts = true;
             const home = this.home(program, value);
             if (!home.same(homeKept) || this.numbers.at(value.position) !== 0) continue;
+            this.last += 1;
+            this.numbers.replace(value.position, this.last);
+        }
+        const loans = new LoanFlow(program, bodies);
+        if (texts) this.escaping(program, bodies, loans);
+    }
+
+    // A module text that can be returned, stored in another object or lent to outside code needs a place beyond this call.
+    private escaping(this: mut<Bits>, program: Program, bodies: BodyList, loans: LoanFlow): void {
+        let leaves = zeros(loans.nodes.count());
+        leaves.replace(loans.nodes.outside, 1);
+        for (let body: uint32 = 0; body < bodies.count; body += 1) leaves.replace(loans.nodes.slots.result(program, bodies, body), 1);
+        for (let field: uint32 = 0; field < program.rows.fields.count(); field += 1) leaves.replace(loans.nodes.field(new Id<Field>(field)), 1);
+        loans.towardsOrigins(leaves, zeros(loans.edgeCount()));
+        for (let position: uint32 = 0; position < program.rows.moduleConstants.count(); position += 1) {
+            const id = new Id<ModuleConstantKey>(position);
+            const value = program.rows.moduleConstants.at(id).value;
+            if (!is<TextConstant>(program.rows.constants.at(value)) || this.numbers.at(value.position) !== 0) continue;
+            if (leaves.at(loans.nodes.constant(id)) === 0) continue;
             this.last += 1;
             this.numbers.replace(value.position, this.last);
         }
@@ -66,6 +90,7 @@ export class Bits {
 
     home(program: Program, id: ConstantId): ConstantHome {
         const row = program.rows.constants.at(id);
+        if (is<TextConstant>(row) && this.numbers.at(id.position) !== 0) return homeKept;
         if (is<AggregateConstant>(row)) return this.has(row.type) ? homeStatic : homeKept;
         if (is<FilledConstant>(row)) return this.has(row.type) ? homeStatic : homeKept;
         return is<PatternConstant>(row) ? homeKept : homeInline;

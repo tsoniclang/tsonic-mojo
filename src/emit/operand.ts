@@ -14,7 +14,7 @@ import { Intrinsic, intrinsicString } from "../tree/intrinsic.js";
 import { Assign, Evaluate, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import type { Type } from "../tree/type.js";
-import { runtimeCall } from "./apply.js";
+import { requireLoanType, requirePlace, runtimeCall } from "./apply.js";
 import { constantLoan, constantValue } from "./constant.js";
 import { type ExpressionId, invoke, load, method0, method1, reference } from "./expression.js";
 import { behind, type Frame, heldAs, heldValue, holding, Open, Result } from "./frame.js";
@@ -54,10 +54,17 @@ export function taken(frame: mut<Frame>, source: Source, value: Taken): Expressi
     return is<Id<Constant>>(value) ? constantValue(frame.link, source.program, value) : whole(frame, source, value);
 }
 
+// The value or place to store, before the destination takes its address.
+export function forStorage(frame: mut<Frame>, source: Source, value: Taken, type: TypeId, content: PassingMode): ExpressionId {
+    if (content.owned()) return taken(frame, source, value);
+    if (is<Id<Constant>>(value)) return constantLoan(frame, source.program, value, type);
+    if (!heldAs(frame.link, type, content).same(heldValue)) requireLoanType(frame.link, source.slot(value).type, type);
+    return whole(frame, source, value);
+}
+
 // What a place that stores it gets, such as a field: a pointer for a loan of this form.
 export function stored(frame: mut<Frame>, source: Source, value: Taken, type: TypeId, content: PassingMode): ExpressionId {
-    if (is<Id<Constant>>(value)) return content.owned() ? constantValue(frame.link, source.program, value) : constantLoan(frame, source.program, value, type);
-    const given = whole(frame, source, value);
+    const given = forStorage(frame, source, value, type, content);
     const held = heldAs(frame.link, type, content);
     return holding(frame.link, given, held);
 }
@@ -66,6 +73,9 @@ export function stored(frame: mut<Frame>, source: Source, value: Taken, type: Ty
 export function passed(frame: mut<Frame>, source: Source, value: Taken, type: TypeId, content: PassingMode): ExpressionId {
     if (is<Id<Constant>>(value)) return content.owned() ? constantValue(frame.link, source.program, value) : constantLoan(frame, source.program, value, type);
     const given = content.owned() ? whole(frame, source, value) : slotValue(frame, source, value);
+    if (heldAs(frame.link, type, content).same(heldValue)) return given;
+    requireLoanType(frame.link, source.slot(value).type, type);
+    requirePlace(frame.link, given);
     if (!content.read() || !frame.link.layout.loans.keeps(type) || is<Load>(frame.link.tree.expressions.at(given))) return given;
     // A type whose address the input keeps.
     const pointer = runtimeCall(frame.link, runtimeLend, given);

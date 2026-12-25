@@ -150,7 +150,7 @@ function takeValues(builder: mut<Builder>): Run<Expression> {
 }
 export function invoke(builder: mut<Builder>, callee: uint32): uint32 {
     const items = takeValues(builder);
-    return builder.tree.expressions.add(new Invoke(expression(callee), items)).position;
+    return builder.tree.expressions.add(new Invoke(expression(callee), items, false)).position;
 }
 
 function add(builder: mut<Builder>, row: Statement): uint32 { return builder.tree.addStatement(row).position; }

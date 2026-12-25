@@ -1,6 +1,5 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import type { Constant } from "@core/constant";
 import { ArmStep } from "@core/place";
 import type { Slot } from "@core/slot";
 import { Borrow, Copy, Move, type Transfer, Write } from "@core/transfer";
@@ -12,13 +11,13 @@ import { plainType } from "../layout/shape.js";
 import { onlyArm, tagged } from "../layout/union.js";
 import { runtimeCopymaybe, runtimeFillplace, runtimeTakearm, runtimeTakeOption } from "../runtime/catalog.js";
 import { Assign, Evaluate, Protect, type Statement } from "../tree/statement.js";
-import { applied, runtimeCall, runtimeCall2 } from "./apply.js";
+import { applied, requireLoanType, runtimeCall, runtimeCall2 } from "./apply.js";
 import { inUnion } from "./arm.js";
 import { type ExpressionId, method0, method1 } from "./expression.js";
 import { type Frame, heldAs, holding, literal, Result } from "./frame.js";
 import type { Link } from "./link.js";
 import { followed, movedOut, onward, still } from "./moved.js";
-import { assign, give, stored, taken, whole } from "./operand.js";
+import { assign, forStorage, give, taken, whole } from "./operand.js";
 import { lentSpot, placeSpot, placeUntil, Spot } from "./place.js";
 import type { Source } from "./source.js";
 import { armType, contentType } from "./typing.js";
@@ -92,6 +91,7 @@ function copyOf(link: mut<Link>, spot: Spot): ExpressionId {
 
 function lend(frame: mut<Frame>, source: Source, operation: Borrow): ExpressionId {
     const spot = placeSpot(frame, source, operation.place);
+    requireLoanType(frame.link, spot.type, source.slot(operation.result).type);
     return lentSpot(frame.link, spot, operation.access);
 }
 
@@ -100,13 +100,12 @@ function write(frame: mut<Frame>, source: Source, variables: Variables, operatio
     const root = place.root;
     if (is<Id<Slot>>(root) && place.steps.count === 0) {
         const row = source.slot(root);
-        const lent = is<Id<Constant>>(operation.value) && !row.content.owned();
-        const value = lent ? stored(frame, source, operation.value, row.type, row.content) : taken(frame, source, operation.value);
+        const value = forStorage(frame, source, operation.value, row.type, row.content);
         const late = frame.late || literal(frame.link.tree, value);
         return give(frame, source, variables, root, new Result(value, late));
     }
     const target = placeSpot(frame, source, operation.place);
-    const value = taken(frame, source, operation.value);
+    const value = forStorage(frame, source, operation.value, target.type, target.content);
     const made = is<Id<Slot>>(root) && source.object !== null && root.same(source.object);
     const empty = frame.link.layout.releasing.has(target.type) || (source.hole(operation.place) && !followed(frame.link.tree, target.value));
     if (made || !target.content.owned() || !empty) return put(frame, target, value);

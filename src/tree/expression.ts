@@ -28,9 +28,13 @@ export class Invoke implements ImplicitlyCopyable {
     readonly callee: Id<Expression>;
     readonly inputs: Run<Expression>;
 
-    constructor(callee: Id<Expression>, inputs: Run<Expression>) {
+    // A native call whose declaration returns a place by reference.
+    readonly byReference: boolean;
+
+    constructor(callee: Id<Expression>, inputs: Run<Expression>, byReference: boolean) {
         this.callee = callee;
         this.inputs = inputs;
+        this.byReference = byReference;
     }
 }
 

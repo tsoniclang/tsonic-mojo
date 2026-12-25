@@ -17,7 +17,7 @@ import { intrinsicInt } from "../tree/intrinsic.js";
 import { absent } from "../tree/literal.js";
 import { operatorEqual } from "../tree/operator.js";
 import { applied, runtimeCall } from "./apply.js";
-import { constantValue, inMemory, kept } from "./constant.js";
+import { constantValue, inMemory, kept, textPlace } from "./constant.js";
 import { binary, type ExpressionId, integer, invoke1, load, member, method0, method1, reference } from "./expression.js";
 import { behind, type Frame, heldChange, heldRead, heldValue, holding, literal } from "./frame.js";
 import type { Link } from "./link.js";
@@ -75,7 +75,8 @@ function constantSpot(frame: mut<Frame>, source: Source, id: PlaceId): Spot {
     const home = frame.link.layout.bits.home(source.program, row.value);
     const binding = frame.link.constant(root);
     if (home.same(homeKept)) return new Spot(kept(frame, binding, row.value), row.type, ownedPassing);
-    const value = home.same(homeStatic) ? inMemory(frame.link, binding) : reference(frame.link.tree, binding);
+    let value = home.same(homeStatic) ? inMemory(frame.link, binding) : reference(frame.link.tree, binding);
+    if (frame.link.text(binding)) value = textPlace(frame, row.value, row.type, value);
     return new Spot(value, row.type, ownedPassing);
 }
 

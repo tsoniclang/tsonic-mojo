@@ -54,7 +54,7 @@ export class Layout {
         this.contents = new TypeContents(program);
         this.read = lending(program, this.contents);
         const boxes = new Boxes(places);
-        const bits = new Bits(program, places, boxes);
+        const bits = new Bits(program, bodies, places, boxes);
         this.boxes = move(boxes);
         const releasing = new Releasing(program, bodies, this.contents, environments);
         environments.planned(program, bodies, releasing.owners);

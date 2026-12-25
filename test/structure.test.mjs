@@ -86,7 +86,7 @@ test("only the owners of loans make them, and no output casts one", async () => 
     for (const path of (await filesOf("src/emit")).filter(path => path.endsWith(".ts"))) {
         if (/runtimeLend(mut|state)?\b/.test(await readFile(path, "utf8"))) lending.push(path);
     }
-    assert.deepEqual(lending.sort(), ["call", "constant", "frame", "operand", "shared"].map(name => `src/emit/${name}.ts`));
+    assert.deepEqual(lending.sort(), ["apply", "call", "frame", "operand", "shared"].map(name => `src/emit/${name}.ts`));
     assert.doesNotMatch(await readFile("src/tree/intrinsic.ts", "utf8"), /cast|Untracked/);
 });
 
