@@ -76,7 +76,9 @@ Each body that can wait has a struct, the **frame**, and a function with its cod
 - An operation with points that is followed by another point is skipped if `resume` is larger than its last one.
 - A `try` is entered again. The `try` around a group ([part 3](03-loans-and-releases.md#7-releases)) ends with the group.
 - A handler with points stands behind its `try`: the `except` keeps the error and sets a variable, and the block behind it is taken like a branch.
-- A step of a loop that contains a point is written once, behind an inner loop with one round for the body, and `continue` leaves this inner loop.
+- A step of a loop that contains a point is written once, behind an inner loop with one round for the body. A `continue` leaves the inner loop. Enter this round if `resume` is smaller than the first point of the step. The round has its own groups. Start the first group of the step **after** the round. Otherwise its test for zero hides the way back to a point in the body.
+
+**Check while writing.** `emit/control/resume` writes the equality test of each entry with its own number. These numbers must increase in the order written. Unreachable code can leave gaps. Keep the last entry written at the start of each group. A test for zero must enclose no new entry. A test for an upper bound must admit the last entry inside it. Violation of either rule is a compiler error.
 
 The other form, one loop over numbered states, was measured with the same generator (P11):
 

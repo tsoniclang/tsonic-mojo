@@ -1,7 +1,7 @@
 import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { Uint32Vector } from "@base/identity/uint32-vector";
-import type { mut, uint32 } from "@platform/core";
+import { Error, type mut, type uint32 } from "@platform/core";
 import { Binding } from "../../tree/binding.js";
 import { intrinsicUInt32 } from "../../tree/intrinsic.js";
 import { operatorAnd, operatorEqual, operatorLess, operatorLessEqual } from "../../tree/operator.js";
@@ -14,13 +14,17 @@ import type { PointRange } from "../slots/point.js";
 // The way back to a point: the step begins at the top and skips what is before its point.
 export class Resume {
     private readonly binding: Id<Binding>;
-    // Where the statements begin that belong together, for each open block of the output.
+    // For each open block, the first statement of its group and the last entry before it.
     private starts: Uint32Vector;
+    private entries: Uint32Vector;
+    private last: uint32;
 
     // `used` says whether the body has points.
     constructor(frame: mut<Frame>, used: boolean) {
         this.binding = frame.link.tree.bindings.add(new Binding(used ? "resume" : null));
         this.starts = new Uint32Vector(0xffff_ffff);
+        this.entries = new Uint32Vector(0xffff_ffff);
+        this.last = 0;
     }
 
     // var resume = frame.base.head.state
@@ -29,14 +33,29 @@ export class Resume {
         frame.statement(new Variable(this.binding, type, state));
     }
 
-    enter(this: mut<Resume>, frame: Frame): void { this.starts.append(frame.written()); }
-    leave(this: mut<Resume>): void { this.starts.pop(); }
+    enter(this: mut<Resume>, frame: Frame): void {
+        this.starts.append(frame.written());
+        this.entries.append(this.last);
+    }
+
+    leave(this: mut<Resume>): void {
+        this.starts.pop();
+        this.entries.pop();
+    }
+
+    // Only the entry itself consumes its number. The writer may omit unreachable operations.
+    entry(this: mut<Resume>, frame: mut<Frame>, number: uint32): ExpressionId {
+        if (number <= this.last) throw new Error("Resume entries must be written once and in order");
+        this.last = number;
+        return this.at(frame, number);
+    }
 
     // The end of the statements before an operation with a point: they run only if the step does not go further. `declared` is a
     // variable that they fill.
     group(this: mut<Resume>, frame: mut<Frame>, declared: Statement | null): void {
         frame.flush();
         const start = this.starts.pop();
+        if (this.entries.at(this.entries.count() - 1) !== this.last) throw new Error("A fresh entry test would hide a resume point");
         const inside = frame.cut(start);
         if (declared !== null) frame.statement(declared);
         if (inside.count() !== 0) {
@@ -51,7 +70,10 @@ export class Resume {
     behind(this: mut<Resume>, frame: mut<Frame>, last: uint32 | null): void {
         frame.flush();
         const start = this.starts.pop();
+        this.entries.pop();
+        this.entries.append(this.last);
         if (last !== null) {
+            if (last < this.last) throw new Error("A resume point lies beyond its group");
             const inside = frame.cut(start);
             const name = reference(frame.link.tree, this.binding);
             const end = integer(frame.link.tree, last);
@@ -84,7 +106,7 @@ export class Resume {
     }
 
     // resume == 2
-    at(frame: mut<Frame>, number: uint32): ExpressionId {
+    private at(frame: mut<Frame>, number: uint32): ExpressionId {
         const name = reference(frame.link.tree, this.binding);
         const value = integer(frame.link.tree, number);
         return binary(frame.link.tree, operatorEqual, name, value);
@@ -92,6 +114,7 @@ export class Resume {
 
     // resume < 2
     before(frame: mut<Frame>, number: uint32): ExpressionId {
+        if (number <= this.last) throw new Error("A resume point lies in the following group");
         const name = reference(frame.link.tree, this.binding);
         const value = integer(frame.link.tree, number);
         return binary(frame.link.tree, operatorLess, name, value);

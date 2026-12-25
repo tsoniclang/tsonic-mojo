@@ -263,15 +263,13 @@ export class Writer {
         const round = later.any() ? roundOf(id) : null;
         this.jumps.enter(new OpenLoop(loop.mark, loop.step, round, this.plan.points.within(id)));
         this.frame.enter();
-        this.arrive(loop.body);
-        if (round !== null) {
-            if (!this.points(loop.body).any()) this.arrive(loop.step);
-            this.round(loop.body, round, later);
-        } else this.block(loop.body);
+        if (round !== null) this.round(loop.body, round, later);
+        const grouped = round === null ? loop.body : loop.step;
+        this.arrive(grouped);
+        if (round === null) this.block(loop.body);
         if (round !== null || this.completes(loop.body)) this.block(loop.step);
         this.scopes.close(this.frame);
-        if (this.points(loop.body).any()) this.depart(loop.body);
-        else this.depart(loop.step);
+        this.depart(grouped);
         const body = this.frame.leave();
         this.jumps.leave();
         const whole = this.jumps.declared(this.frame, loop.mark, body);
@@ -532,7 +530,7 @@ export class Writer {
         const over = this.resume.set(this.frame, 0);
         this.frame.statement(over);
         const inside = this.frame.leave();
-        const here = this.resume.at(this.frame, number);
+        const here = this.resume.entry(this.frame, number);
         this.when(here, inside);
         this.resume.behind(this.frame, null);
         this.declarations.write(this.frame, this.source, this.plan.homes, id);
