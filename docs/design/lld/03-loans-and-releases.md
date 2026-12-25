@@ -184,6 +184,8 @@ Mojo destroys a value after its last use and not at the end of the scope (P1). F
 
 For a planned type Mojo refuses a program that forgets a release or makes it twice, on every way: end, early return, loop, error (P1). So a mistake in the plan or in this backend is found by `mojo build`. The struct is declared `not Deinitable else "…"`, and the text names the type and says that it is a defect of the compiler.
 
+**Owners in inputs.** Until every input has succeeded, the earlier owners remain where the release list for a failed input names them. Only then does the operation take them. [Part 4](04-functions.md#4-order-of-reading) gives the order at emission.
+
 **Lists.** The plan comes from `Program`. A list of releases is written at each way out of its scope: the end of the block, before `return`, `break` and `continue`, and in the handler of a failure. Releases of automatic values are left out.
 
     def save(items: List[Int32]) raises Failure -> Int32:
@@ -223,6 +225,8 @@ For a planned type Mojo refuses a program that forgets a release or makes it twi
 A release that can fail is in a `try`, and the rest of the list is in its `finally`. So the rest runs, and a new error takes the place of the one that was on its way: the `finally` of Mojo does the same. If the body fails with E and the releases then throw A and B, each release runs once and B goes on. The same holds for a list, for closing a frame and for a chain. It ran in all three (P19, P21).
 
 ## 9. Deep structures
+
+A shared block breaks the cycle in the size of its owner. A recursive payload in this block has exactly the layout of [part 2](02-values.md#9-shared-weak-atomic-and-mutex). Its release still belongs to the group of the recursive type. A weak handle releases only its count.
 
 A chain of any length can be released: the release of a type that can contain itself uses no native stack that grows with the depth. Order, "exactly once" and errors are those of nested releases. The rule holds for every target.
 

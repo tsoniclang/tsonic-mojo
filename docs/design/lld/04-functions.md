@@ -118,6 +118,8 @@ A value that was computed is safe, a place is not. A conversion that changes not
 
 Only `emit/source` asks this, once for each body. Whether an address, a copy or a block can be left out is decided separately, in `layout`.
 
+**Taking inputs.** A read that can wait and a transfer are different. In `Pair(owner, fail())`, the error of `fail` releases `owner` in its original place. A `take` inside the first argument would empty it too early. At the common reader of `Inputs`, if an operation takes an owner with a planned release or takes from a space and a later input still has work, `emit/body` first asks `emit/frame` to compute the open expressions in order. Reads already proved stable can stay open. The operation then takes its inputs. With no open work after a transfer the expression stays as it was. This applies to calls and construction, including containers and captures. An object written with named fields combines only consecutive field writes with no intervening computation.
+
 **Slots.** A slot is one variable, declared where it is first written. If branches write it, it is declared before them without a value, and Mojo checks that every way fills it. A slot that nothing reads has no variable.
 
 **A temporary that is lent out of a block.** In `(when ? name.split("/")[0] : name).split(".")` the list of the first arm is lent, and the loan is used behind the branch. The list belongs to the full expression, but Mojo ends a variable with its block. So if a loan leaves a block, the lent temporaries of the block are declared further out, at most in the scope that they have in core. Only one way fills them, so each is a `Keep`.
