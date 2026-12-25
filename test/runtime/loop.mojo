@@ -148,6 +148,75 @@ struct Retained(Handler, not Deinitable):
             raise Failure("end failed", "test")
 
 
+@fieldwise_init
+struct Observed(Handler, not Deinitable):
+    var timer: Pointer[Timer, MutUntrackedOrigin]
+    var trace: Pointer[List[Int], MutUntrackedOrigin]
+
+    def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
+        var call = len(self.trace[]) + 1
+        self.trace[].append(call)
+        if call == 1:
+            loop.refresh(self.timer[], 1_000_000_000)
+            loop.refresh(self.timer[], 0)
+            loop.finish(loop.sleep(0), "nested")
+        if call == 3:
+            return UInt64(0)
+        if call == 4:
+            loop.refresh(self.timer[], 0)
+            loop.cancel(self.timer[])
+            self.trace[].append(5)
+            return UInt64(0)
+        return None
+
+    def end(deinit self, mut loop: Loop) raises Failure:
+        self.trace[].append(-1)
+
+
+def registered(mut checks: Checks) raises Failure:
+    var trace = List[Int]()
+    var at = Pointer(to=trace).unsafe_origin_cast[MutUntrackedOrigin]()
+    var loop = Loop()
+    try:
+        var timer = loop.register(Retained(at, 6))
+        checks.that(loop.waiting == 0 and not loop.turn(), "idle registration")
+        loop.cancel(timer)
+        loop.cancel(timer)
+        var old = timer
+        timer = loop.register(Observed(Pointer(to=timer).unsafe_origin_cast[MutUntrackedOrigin](), at))
+        loop.refresh(old, 0)
+        checks.that(not loop.turn() and trace == [-6], "idle cancel and stale refresh")
+        trace.clear()
+        loop.refresh(timer, 0)
+        loop.collect()
+        loop.refresh(timer, 1_000_000_000)
+        loop.refresh(timer, 0)
+        checks.that(loop.turn() and len(trace) == 0 and loop.waiting == 1, "one replacement for a collected deadline")
+        checks.that(loop.turn() and trace == [1] and loop.waiting == 1, "own refresh on return of None")
+        checks.that(loop.turn() and trace == [1, 2] and loop.waiting == 0, "return to idle")
+        checks.that(not loop.turn(), "idle after delivery")
+        loop.refresh(timer, 0)
+        checks.that(loop.turn() and trace == [1, 2, 3] and loop.waiting == 1, "interval")
+        checks.that(loop.turn() and trace == [1, 2, 3, 4, 5, -1], "end once after self cancellation")
+        checks.that(not loop.turn() and not loop.valid(timer.token), "no time left")
+        timer = loop.register(Retained(at, 2))
+        loop.refresh(timer, 0)
+        try:
+            _ = loop.turn()
+            checks.that(False, "failed registration")
+        except failure:
+            checks.that(failure.text == "call failed" and not loop.valid(timer.token), "failure detaches")
+        timer = loop.register(Retained(at, 7))
+        loop.refresh(timer, 1_000_000_000)
+        loop.cancel(timer)
+        checks.that(loop.waiting == 0 and not loop.turn(), "scheduled cancel")
+        _ = loop.register(Retained(at, 8))
+    finally:
+        loop^.end()
+    checks.that(trace == [1, 2, 3, 4, 5, -1, 2, -2, -7, -8], "each registration ended once")
+    _ = trace^
+
+
 def retained(mut checks: Checks) raises Failure:
     var trace = List[Int]()
     var at = Pointer(to=trace).unsafe_origin_cast[MutUntrackedOrigin]()
@@ -493,6 +562,7 @@ def main() raises:
         threads(checks, loop)
         handlers(checks, loop)
         restarts(checks, loop)
+        registered(checks)
         retained(checks)
         ends(checks)
         interrupting(checks, loop)

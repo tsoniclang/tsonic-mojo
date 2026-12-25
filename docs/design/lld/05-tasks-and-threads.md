@@ -236,11 +236,14 @@ Everything that ends later ends outside of the program: a descriptor, a time, an
 | `Signal(loop)`, then `signal.pending() -> Pending[NoneType]`, once, and `signal.wake(loop)` | a wait that the same thread ends, without a value and without the inbox. Nothing goes on inside of `wake`; the wait ends with the next turn of the loop. A second `wake`, and one after the wait was closed, do nothing. The loop does not count a signal before it is given, because nothing outside ends it. |
 | `loop.finish(pending, place) -> T` | runs the loop until this result is there. Only for programs that are written by hand, such as the tests of a library. |
 | `loop.call(nanoseconds: UInt64, handler: H) -> Timer`, `loop.cancel(timer)` | calls a handler on the thread of the loop after this time, without a task. `cancel` detaches it without running user code. A timer that has ended is ignored. |
+| `loop.register(handler: H) -> Timer` | keeps the same kind of handler without a deadline. It first runs after a refresh. A result of `None` makes it idle again. An interval schedules another call. |
 | `loop.refresh(timer, nanoseconds)` | starts the time again on the same token. After cancellation or the last call it does nothing. During a call the new deadline takes precedence over the interval returned by the handler. |
 
     trait Work(Movable, Deinitable):
         comptime Result: Movable & Deinitable
         def run(deinit self) raises -> Self.Result: ...                          # on another thread
+
+A registration uses the timer’s place, with a wait for refresh. It counts as a reason to sleep only while its deadline is in the heap. An idle registration cannot keep a turn waiting. Repeated refreshes replace that one deadline. A refresh during a call survives its return, including a return of `None`. Cancellation takes priority and ends the handler once, after a running call returns. A failed call and the end of the loop also end it, as for timers.
 
     trait Handler(Movable):
         def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]: ...   # the time until the next call, or None

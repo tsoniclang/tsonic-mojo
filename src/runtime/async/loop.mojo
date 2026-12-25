@@ -86,6 +86,12 @@ comptime waitsreading = Kind(1)
 comptime waitswriting = Kind(2)
 comptime waitstime = Kind(3)
 comptime waitssignal = Kind(4)
+comptime waitsrefresh = Kind(5)
+
+
+def counted(kind: Kind) -> Bool:
+    """A signal counts when sent. A registration counts while scheduled."""
+    return not (kind == waitssignal or kind == waitsrefresh)
 
 
 struct Place(Movable):
@@ -301,6 +307,12 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
         self.schedule(token, nanoseconds)
         return Timer(token)
 
+    def register[H: Handler](mut self, var handler: H) -> Timer:
+        """Keeps the handler until cancel or loop end. Refresh sets the first deadline."""
+        var token = self.begin(waitsrefresh)
+        self.places[Int(token.slot)].called = Called(handler^)
+        return Timer(token)
+
     def refresh(mut self, timer: Timer, nanoseconds: UInt64):
         """Restart a live timer without replacing its handler."""
         var token = timer.token
@@ -350,8 +362,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
         var slot = self.free.pop()
         ref place = self.places[Int(slot)]
         place.kind = kind
-        # Nothing outside ends a signal, so it does not count before it is given.
-        if not kind == waitssignal:
+        if counted(kind):
             self.waiting += 1
         return Token(slot, place.turn)
 
@@ -369,7 +380,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
         """Gives a wait up. An answer that is there and that nobody took is released."""
         ref place = self.places[Int(token.slot)]
         if not place.arrived:
-            if not place.kind == waitssignal:
+            if counted(place.kind):
                 self.waiting -= 1
             var spot = place.spot
             if place.descriptor >= 0:
@@ -489,6 +500,9 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
                 place.called = called^
                 self.scheduleat(token, deadline)
                 return
+            if place.kind == waitsrefresh:
+                place.called = called^
+                return
             self.leave(token)
         called.finish(called.at, self)
 
@@ -509,12 +523,17 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
         self.scheduleat(token, now() + nanoseconds)
 
     def scheduleat(mut self, token: Token, deadline: UInt64):
+        if self.places[Int(token.slot)].kind == waitsrefresh:
+            self.waiting += 1
         self.order += 1
         self.times.append(Moment(deadline, self.order, token.slot))
         self.rise(len(self.times) - 1)
 
     def unschedule(mut self, spot: Int):
-        self.places[Int(self.times[spot].slot)].spot = -1
+        ref place = self.places[Int(self.times[spot].slot)]
+        if place.kind == waitsrefresh:
+            self.waiting -= 1
+        place.spot = -1
         var last = self.times.pop()
         if spot == len(self.times):
             return
