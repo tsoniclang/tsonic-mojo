@@ -6,13 +6,13 @@ import { Borrow, Copy, Move, type Transfer, Write } from "@core/operations/trans
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { kindPosition, kindString } from "@types/domains/domains";
 import { ownedPassing, type TypeId } from "@types/rows/type-rows";
-import { loanForm, loanMaybe, loanUnion, loanWide } from "../../layout/loan.js";
+import { loanForm } from "../../layout/loan.js";
 import { plainType } from "../../layout/shape.js";
 import { onlyArm, tagged } from "../../layout/union.js";
-import { runtimeCopymaybe, runtimeFillplace, runtimeTakearm, runtimeTakeOption } from "../../runtime/catalog.js";
+import { runtimeFillplace, runtimeTakearm, runtimeTakeOption } from "../../runtime/catalog.js";
 import { Assign, Evaluate, Protect, type Statement } from "../../tree/statement.js";
 import { applied, requireLoanType, runtimeCall, runtimeCall2 } from "../adapters/apply.js";
-import { inUnion } from "../values/arm.js";
+import { copiedArm, inUnion } from "../values/arm.js";
 import { type ExpressionId, method0, method1 } from "../frame/expression.js";
 import { type Frame, heldAs, holding, literal, Result } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
@@ -85,9 +85,7 @@ function copyOf(link: mut<Link>, spot: Spot): ExpressionId {
         const lent = method0(link.tree, spot.value, "lent");
         return inUnion(link, spot.type, lent);
     }
-    if (form.same(loanMaybe)) return runtimeCall(link, runtimeCopymaybe, spot.value);
-    if (form.same(loanUnion) || form.same(loanWide)) return inUnion(link, spot.type, spot.value);
-    return spot.value;
+    return copiedArm(link, spot.type, form, spot.value);
 }
 
 function lend(frame: mut<Frame>, source: Source, operation: Borrow): ExpressionId {

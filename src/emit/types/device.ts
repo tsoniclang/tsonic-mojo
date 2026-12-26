@@ -5,6 +5,7 @@ import { rowAt } from "@platform/list";
 import type { KernelLaunch } from "@program/rows/kernels";
 import type { TypeId } from "@types/rows/type-rows";
 import { kindArray, kindUnion } from "@types/domains/domains";
+import { loanForm } from "../../layout/loan.js";
 import { absence, armTag, onlyArm } from "../../layout/union.js";
 import { ownedPassing } from "@types/rows/type-rows";
 import { runtimeArmof } from "../../runtime/catalog.js";
@@ -12,7 +13,7 @@ import { intrinsicArray, intrinsicOptional } from "../../tree/intrinsic.js";
 import { absent } from "../../tree/literal.js";
 import { operatorEqual, operatorIsNot } from "../../tree/operator.js";
 import { applied2 } from "../adapters/apply.js";
-import { noArm } from "../values/arm.js";
+import { copiedArm, noArm } from "../values/arm.js";
 import { fieldAt } from "../../layout/class.js";
 import { Binding } from "../../tree/binding.js";
 import { Choice, type Expression } from "../../tree/expression.js";
@@ -189,7 +190,11 @@ export function encode(link: mut<Link>, launch: KernelLaunch, at: Projection, sp
     const type = spot.type;
     const value = spot.value;
     const form = link.gpu.forms.lookup(type.position, 0);
-    if (form === null) return value;
+    if (form === null) {
+        if (!spot.content.read() || !link.program.types.kind(type).same(kindUnion)) return value;
+        const loan = loanForm(link.program, type, false);
+        return copiedArm(link, type, loan, value);
+    }
     const layout = link.program.rows.classLayout(type);
     if (layout !== null && layout.form.encoded) {
         const access = at.mode(link, launch);

@@ -201,3 +201,24 @@ export async function main(): Task<void> {
     assert.match(core, /DeviceCapture\[DeviceValue_\d+\]/);
     assert.match(core, /DeviceCapture\[DeviceEnvironment\]/);
 });
+
+kernel("optional-record", "a borrowed optional record is copied before entering the launch", `import { Gpu } from "gpu:core";
+
+function offset(enabled: boolean): { delta: uint32 } | null {
+    return enabled ? { delta: uint32(7) } : null;
+}
+
+export async function main(): Task<void> {
+    const gpu = await Gpu.first();
+    if (gpu === null) throw new Error("No device");
+    const opt = offset(true);
+    const out = gpu.empty<uint32>(2);
+    gpu.each(2, at => {
+        if (opt !== null) at.set(out, opt.delta + at.index);
+    });
+    const result = await out.read();
+    if (result[0] !== 7 || result[1] !== 8) throw new Error("optional record");
+}
+`, core => {
+    assert.match(core, /copymaybe\(placeas\[main_captures/);
+});

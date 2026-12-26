@@ -11,7 +11,7 @@ import { Spot } from "../values/place.js";
 import { typeOf1 } from "../types/typing.js";
 import type { Layout } from "../../layout/layout.js";
 import { concat, decimal } from "../../platform/format.js";
-import { runtimeKnown } from "../../runtime/catalog.js";
+import { runtimeKnown, runtimePlaceas } from "../../runtime/catalog.js";
 import { Binding } from "../../tree/binding.js";
 import type { Block } from "../../tree/block.js";
 import { type Expression, receiver } from "../../tree/expression.js";
@@ -164,7 +164,9 @@ class Submission {
         if (id === null) return;
         const self = link.tree.expressions.add(receiver);
         const pointer = member(link.tree, self, "captured");
-        const object = load(link.tree, pointer, true);
+        const stored = load(link.tree, pointer, true);
+        const form = environmentType(link, id);
+        const object = link.tree.types.at(form).inputs.count === 0 ? stored : applied(link, runtimePlaceas, form, stored);
         for (let i: uint32 = 0; i < captureCount(link.program, id); i += 1) {
             const value = this.projected(link, fixed, object, i);
             const slot = captureSlot(link.program, id, i);
@@ -175,10 +177,10 @@ class Submission {
             if (link.gpu.needsPacking(type.position)) {
                 const module = link.gpu.provider;
                 const wrapper = link.library(module, "DeviceCapture");
-                const form = typeOf1(link, wrapper, type);
-                const make = typeValue(link.tree, form);
+                const carrier = typeOf1(link, wrapper, type);
+                const make = typeValue(link.tree, carrier);
                 const packed = invoke1(link.tree, make, value);
-                this.body.append(link.tree.addStatement(new Variable(binding, form, packed)));
+                this.body.append(link.tree.addStatement(new Variable(binding, carrier, packed)));
                 inputs.append(method0(link.tree, input, "value"));
             } else {
                 this.body.append(link.tree.addStatement(new Variable(binding, type, value)));

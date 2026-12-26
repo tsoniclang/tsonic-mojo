@@ -1,11 +1,12 @@
 import { Error, type mut } from "@platform/core";
 import type { TypeId } from "@types/rows/type-rows";
+import { type LoanForm, loanMaybe, loanUnion, loanWide } from "../../layout/loan.js";
 import { absence, armTag, onlyArm, tagged } from "../../layout/union.js";
-import { runtimeArmof, runtimeMaybearm, runtimeNoarm, runtimeOptionalof } from "../../runtime/catalog.js";
+import { runtimeArmof, runtimeCopymaybe, runtimeMaybearm, runtimeNoarm, runtimeOptionalof } from "../../runtime/catalog.js";
 import { Evaluate } from "../../tree/statement.js";
 import { Choice } from "../../tree/expression.js";
 import { absent } from "../../tree/literal.js";
-import { applied2 } from "../adapters/apply.js";
+import { applied2, runtimeCall } from "../adapters/apply.js";
 import { type ExpressionId, integer, invoke0, invoke1, method0, reference, typeValue } from "../frame/expression.js";
 import { bare, type Frame } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
@@ -16,6 +17,13 @@ export function inUnion(link: mut<Link>, union: TypeId, parts: ExpressionId): Ex
     const type = valueType(link, union);
     const callee = typeValue(link.tree, type);
     return invoke1(link.tree, callee, parts);
+}
+
+// A loan containing the arm itself needs no conversion. Other loans must supply the stored payload.
+export function copiedArm(link: mut<Link>, type: TypeId, form: LoanForm, value: ExpressionId): ExpressionId {
+    if (form.same(loanMaybe)) return runtimeCall(link, runtimeCopymaybe, value);
+    if (form.same(loanUnion) || form.same(loanWide)) return inUnion(link, type, value);
+    return value;
 }
 
 export function noArm(link: mut<Link>): ExpressionId {
