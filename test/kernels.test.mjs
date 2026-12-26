@@ -294,7 +294,7 @@ export async function main(): Task<void> {
     try {
         await gpu.done();
     } catch (error) {
-        if (!error.message.contains("main.ts:8:") || !error.message.contains("index")) throw error;
+        if (!error.message.contains("main.ts:8:") || !error.message.contains("index")) throw move(error);
         gpu.each(2, at => at.set(output, unsafe(() => at.read(input)[at.index])));
         const result = await output.read();
         if (result[0] === 11 && result[1] === 12) return;
