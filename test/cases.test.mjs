@@ -13,7 +13,18 @@ const { checkForms } = await load("evidence/check.mjs");
 
 test("the output of every shared case gives the results of its calls", async context => {
     const cases = await calledCases();
-    const { ran, wrong } = await runCalls(compiler(), cases, { runAll });
+    const warnings = new Map([
+        ["modules/attributes/places:stacked-generic", ["app/entry.mojo:4:12: warning: Try double"]],
+        ["modules/attributes/places:members-and-constructor", [
+            "app/entry.mojo:14:14: warning: Use Counter",
+            "app/entry.mojo:14:20: warning: Use Counter",
+            "app/entry.mojo:14:23: warning: use create",
+            "app/entry.mojo:15:12: warning: read",
+            "app/entry.mojo:20:15: warning: Use Counter",
+        ]],
+    ]);
+    for (const name of warnings.keys()) assert.ok(cases.some(row => row.name === name), name);
+    const { ran, wrong } = await runCalls(compiler(), cases, { runAll: rows => runAll(rows, warnings) });
     context.diagnostic(ran + " cases ran");
     assert.equal(wrong.length, 0, wrong.map(text => JSON.stringify(text) + ",").join("\n"));
     assert.equal(ran, cases.length);

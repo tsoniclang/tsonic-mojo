@@ -302,14 +302,16 @@ function together(rows) {
 
 // Builds the program with the calls of these cases. A case that Mojo refuses is taken out, with its first error, and the others are
 // built again.
-function builtWithout(folder, rows, refused, options) {
+function builtWithout(folder, rows, refused, options, outputs = []) {
     for (;;) {
         const used = rows.filter(row => !refused.has(row.i));
         const lines = together(used);
         write(folder, "main.mojo", start + used.map(row => row.head).join("") + used.map(row => row.body).join("") +
             "\n\ndef main() raises:\n    var first = Int(argv()[1])\n    var open = blocks()\n" + lines);
         try {
-            return buildMojo(join(folder, "main.mojo"), ["-I", folder, "-Xlinker", join(folder, "blocks.o"), ...options]);
+            const expected = outputs.flatMap(({ warnings }, i) => refused.has(i) || !warnings ? [] :
+                warnings.map(line => join(folder, "case_" + i, line)));
+            return buildMojo(join(folder, "main.mojo"), ["-I", folder, "-Xlinker", join(folder, "blocks.o"), ...options], expected);
         } catch (failure) {
             const before = refused.size;
             for (const [, i, text] of (failure.output ?? "").split("\n").filter(line => !said.test(line)).join("\n").matchAll(/\/case_(\d+)(?:_(?:types|frames)\.mojo|\/).*? (?:error|warning): (.*)/g)) if (!refused.has(Number(i))) refused.set(Number(i), "Mojo refuses it: " + text);
@@ -371,7 +373,7 @@ export function refusedByMojo(outputs) {
     return refused;
 }
 
-// `outputs` are { files, exports, calls }. The answer has the results of the calls of each one.
+// `outputs` are { name, files, exports, calls, warnings? }. The answer has the results of the calls of each one.
 export async function runJoined(outputs) {
     const folder = joinedFolder("cases"), rows = [], refused = new Map();
     outputs.forEach((output, i) => {
@@ -383,9 +385,9 @@ export async function runJoined(outputs) {
             refused.set(i, "the test cannot call it: " + error.message);
         }
     });
-    const found = runEach(builtWithout(folder, rows, refused, []), rows, refused);
+    const found = runEach(builtWithout(folder, rows, refused, [], outputs), rows, refused);
     // The same with the address checker and another level of the optimizer.
-    const checked = runEach(builtWithout(folder, rows, refused, ["-O1", "--sanitize", "address"]), rows, refused);
+    const checked = runEach(builtWithout(folder, rows, refused, ["-O1", "--sanitize", "address"], outputs), rows, refused);
     for (const row of rows) {
         const first = found.get(row.position), second = checked.get(row.position);
         if (!refused.has(row.i) && first.join("\n") !== second.join("\n")) refused.set(row.i, "another result with -O1: " + second.join(" "));

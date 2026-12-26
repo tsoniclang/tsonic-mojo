@@ -37,6 +37,20 @@ function emit(program, options, missing) {
     return project;
 }
 
+test("an embedded build selects bounds checks on the same verified program", () => {
+    const program = checked("export function run(xs: int32[], i: uint32): int32 { return unsafe(() => xs[i]); }");
+    const options = select(program);
+    assert.equal(options.test, false);
+    const guards = () => emit(program, options).files
+        .filter(file => file.path.endsWith("/entry.mojo"))
+        .flatMap(file => file.text.match(/checkindex\(/g) ?? []).length;
+    assert.equal(guards(), 0);
+    options.test = true;
+    assert.equal(guards(), 1);
+    options.test = false;
+    assert.equal(guards(), 0);
+});
+
 function facts(...inputs) { return { fails: false, thread: "any", requires: "nothing", inputs }; }
 const read = { escapes: "no", calls: [] };
 function link(options, name, owner = "") {
@@ -196,6 +210,19 @@ test("a native callback input may have only one wrapper", () => {
 
 test("a selection index from outside the program must fit a uint32", () => {
     for (const index of [-1, 2 ** 32, 1.5]) assert.throws(() => api.selectEntry(api.createOptions(), index), /Invalid position/);
+});
+
+test("a described marker without a Mojo implementation is refused at its use", async () => {
+    const { describedAttribute } = await shared("attributes.mjs");
+    const { program } = describedAttribute(api);
+    assert.ok(program);
+    const { project, diagnostic } = api.emitMojo(program, select(program));
+    assert.equal(project, null);
+    assert.equal(diagnostic?.code, "MOJO_ATTRIBUTE");
+    assert.equal(diagnostic.site.instance, "app");
+    assert.equal(diagnostic.site.source, "entry");
+    assert.equal(diagnostic.site.start, 48);
+    assert.equal(diagnostic.message, "Mojo cannot apply mapping.Table to Point. This library marker has no Mojo implementation.");
 });
 
 test("native attributes follow the declaration, including fields and a method", () => {

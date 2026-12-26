@@ -20,7 +20,8 @@ export function emit(program, root, names) {
     return diagnostic === null ? { files: boundaryFiles(project.files, used), exports: project.manifest.exports } : { failed: diagnostic.code + " " + diagnostic.message };
 }
 
-export const runAll = rows => runJoined(rows.map(({ name, output, calls }) => ({ name, ...output, calls })));
+export const runAll = (rows, warnings) => runJoined(rows.map(({ name, output, calls }) =>
+    ({ name, ...output, calls, warnings: warnings?.get(name) })));
 
 const { compiler } = await import(new URL("../test/cases/current.mjs", import.meta.resolve("@tsonic/host/build")));
 

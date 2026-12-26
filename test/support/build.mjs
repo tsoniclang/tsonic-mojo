@@ -57,15 +57,18 @@ export function limited(command, args, options = {}) {
 export const said = /constant value on (left|right) side of|unreachable code after|assignment to '.*' was never used|condition always evaluates to|expression of '.*' is dead|self recursive call will cause/;
 
 // Builds a program and gives its path. Every other warning fails.
-export function buildMojo(source, options = []) {
+export function buildMojo(source, options = [], expected = []) {
     const program = source.replace(/\.mojo$/, "");
     const { code, errors } = limited(mojo, ["build", "-j", String(cores), ...options, source, "-o", program]);
-    const warnings = errors.split("\n").filter(line => line.includes(": warning: ") && !said.test(line));
+    const missing = new Set(expected);
+    const remaining = errors.split("\n").filter(line => !missing.delete(line));
+    const warnings = remaining.filter(line => line.includes(": warning: ") && !said.test(line));
+    if (code === 0) for (const line of missing) warnings.push(line.replace(": warning: ", ": error: missing warning: "));
     if (code === 0 && warnings.length === 0) return program;
     const parts = errors.split(/\n(?=\S*Imported from)/).filter(part => part.includes(": error: ")).join("\n") || errors;
     const failure = new Error("mojo build " + source + " (" + code + ")\n" + (code === 0 ? warnings.join("\n") : parts).slice(0, 12000));
     // All of it, for a caller that finds out which file is wrong.
-    failure.output = code === 0 ? warnings.join("\n") : errors;
+    failure.output = code === 0 ? warnings.join("\n") : remaining.join("\n");
     throw failure;
 }
 

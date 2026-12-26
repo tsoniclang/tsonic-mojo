@@ -14,7 +14,7 @@ import { installed } from "@command/package/npm";
 import { Installed, Target } from "@command/target";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { createOptions, emitMojo, selectEntry, testBuild } from "../src/index";
+import { createOptions, emitMojo, selectEntry } from "../src/index";
 import { MojoProject } from "../src/project/emission";
 import { MojoOptions } from "../src/selection/options";
 import { PackageIdentity, Reader } from "../libraries/describe";
@@ -46,7 +46,7 @@ export class Mojo implements Target {
 
     emit(this: mut<Mojo>, program: Program, plan: Plan, output: mut<Output>): void {
         let options = createOptions();
-        if (plan.test) testBuild(options);
+        options.test = plan.test;
         for (const entry of plan.entries) select(program, entry, options, output);
         link(program, plan, options, this.reader, output);
         if (output.refusals.count > 0) return;
