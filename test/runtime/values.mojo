@@ -220,6 +220,11 @@ def positions(mut r: Report) raises Failure:
     r.same(findlastplace("abab", "ab").value().at, 2)
     r.same(findplace("abab", "ba").value().at, 1)
     r.same(findplace("abab", "bb") is None, True)
+    r.same(findplacefrom(text, "😀", second, "p").value().at, 3)
+    r.same(findplacefrom(text, "ä", second, "p") is None, True)
+    r.same(findplacefrom(text, "", textend(text), "p").value().at, 8)
+    r.same(findplace("", "").value().at, 0)
+    r.same(findplacefrom("abab", "ab", Position("abab", 1), "p").value().at, 2)
     r.same(sameplace(second, second, "p"), True)
     r.same(compareplaces(textstart(text), second, "p") < 0, True)
 

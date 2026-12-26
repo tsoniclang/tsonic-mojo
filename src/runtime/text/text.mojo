@@ -104,15 +104,7 @@ def join[*Parts: Piece](*parts: *Parts, owners: Optional[Pointer[NoneType, ImmUn
 
 
 def jointexts(texts: Span[String, ImmUnsafeAnyOrigin], between: String) -> String:
-    var size = 0
-    for i in range(len(texts)):
-        size += texts.unsafe_get(i).byte_length() + (between.byte_length() if i > 0 else 0)
-    var result = String(capacity_bytes=size)
-    for i in range(len(texts)):
-        if i > 0:
-            result += between
-        result += texts.unsafe_get(i)
-    return result^
+    return between.join(texts)
 
 
 def comparetexts(left: String, right: String) -> Int32:

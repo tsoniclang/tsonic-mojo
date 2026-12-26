@@ -19,12 +19,21 @@ const groups = {
         ["counted", ["1000000"], 1.5],
     ],
     growth: [["localText", ["10000000", "ten"], 1.2], ["fieldText", ["10000000", "ten"], 1.2]],
+    operations: [
+        ["methods", ["10000000", "37"], 1.5], ["captures", ["10000000", "37"], 1.5],
+        ["joined", ["100000", "text"], 1.5], ["cuts", ["500000 UInt32", "text"], 1.5],
+        ["largeCut", ["250000", "longText"], 1.6], ["compared", ["3000000 UInt32", "text"], 1.5], ["spelling", ["1000000"], 1.5],
+        ["records", ["2000000"], 1.5], ["countedWords", ["300000 UInt32", "text"], 1.5],
+        ["removals", ["200000"], 1.5], ["choices", ["50000000"], 1.5], ["optional", ["50000000"], 1.5],
+        ["caught", ["2000000"], 1.5], ["owners", ["2000000", "37"], 1.5],
+    ],
     waits: [["items", ["10000000"], 1.5, "loop"], ["nested", ["1000000"], 1.5, "task"]],
 };
 
 // An input as Mojo cannot know it while it builds. A name behind the number is its type.
 function given(input) {
     const [value, type = "Int32"] = input.split(" ");
+    if (value === "longText") return "longText";
     if (value === "ten") return 'String("0123456789")';
     return value === "text" ? "text" : `${type}(external_call["tsonic_unknown", Int](${value}))`;
 }
@@ -52,6 +61,7 @@ from tsonic_program.app.main import ${names.join(", ")}
 
 def run() raises Failure:
     var text = String("a name of some length")
+    ${names.includes("largeCut") ? 'var longText = String("abc{xyz}xy") * 100000' : ""}
     var best: UInt
     var shown = String("")
 ${timed}
@@ -74,7 +84,7 @@ for (const [group, functions] of Object.entries(groups)) test("the cost of " + g
         assert.doesNotMatch(source, /\bjoin\(/);
     }
     write(output.folder, "measure.mojo", measurement(functions));
-    const program = buildMojo(join(output.folder, "measure.mojo"), ["-I", output.folder, "-Xlinker", blocks]);
+    const program = buildMojo(join(output.folder, "measure.mojo"), ["-O3", "-I", output.folder, "-Xlinker", blocks]);
     const { code, out, errors } = limited(program, []);
     assert.equal(code, 0, out + errors);
     const found = new Map(out.trim().split("\n").map(line => line.split(" ")).map(([name, whose, time, made, result]) => [name + " " + whose, { time: Number(time), made: Number(made), result }]));

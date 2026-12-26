@@ -42,12 +42,11 @@ def textend(text: String) -> Position:
     return Position(text, text.byte_length())
 
 
+@always_inline
 def findfrom(text: String, part: String, start: Int) -> Optional[Position]:
-    var bytes = text.as_bytes()
-    var wanted = part.as_bytes()
-    for at in range(start, len(bytes) - len(wanted) + 1):
-        if partat(text, part, at):
-            return Position(text, at)
+    var at = text.find(part, start)
+    if at:
+        return Position(text, at.value())
     return None
 
 
@@ -94,6 +93,7 @@ def slicefrom(text: String, start: Position, place: StaticString) raises Failure
     return partbetween(text, start.at, text.byte_length())
 
 
+@always_inline
 def sliceto(text: String, start: Position, end: Position, place: StaticString) raises Failure -> String:
     ownplace(text, start, place)
     ownplace(text, end, place)
