@@ -252,6 +252,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         rules.ts              the rules of sections 1 and 2 for the shared architecture test
       structure.test.mjs
       output.test.mjs         the text of small bodies
+      selection.test.mjs      selected entries, output paths and programmatic links
       output/
       runtime.test.mjs        builds and runs the tests of the runtime
       self.test.mjs           the finished command compiles itself

@@ -57,9 +57,7 @@ function satisfies(program: Program, layout: Layout, type: TypeId, trait: string
     return plain && (trait === "Equatable" || trait === "Hashable" || trait === "Stringable" || trait === "Writable");
 }
 
-function missing(program: Program, layout: Layout, row: ClassLayout, links: SuppliedLinks): string | null {
-    const id = row.form.external;
-    if (id === null) return null;
+function missing(program: Program, layout: Layout, row: ClassLayout, id: string, links: SuppliedLinks): string | null {
     const count = program.types.argumentCount(row.type);
     for (let i: uint32 = 0; i < count; i += 1) {
         const type = program.types.argument(row.type, i);
@@ -89,7 +87,7 @@ function argument(program: Program, site: External, bound: TypeBound): TypeId | 
         const index = rowAt(bound.path, i);
         const arm = onlyArm(program, type);
         if (arm !== null && index === 0) type = arm;
-        else if (index < program.types.argumentCount(type)) type = program.types.argument(type, index);
+        else if (program.types.applied(type) && index < program.types.argumentCount(type)) type = program.types.argument(type, index);
         else return null;
     }
     return type;
@@ -111,8 +109,9 @@ function functionProblem(program: Program, layout: Layout, position: uint32, sit
 export function checkArguments(program: Program, layout: Layout, reach: Reach, links: SuppliedLinks): Refusal | null {
     for (let i: uint32 = 0; i < program.rows.classes.count(); i += 1) {
         const row = program.rows.classes.at(new Id<ClassLayout>(i));
-        if (row.form.external === null || program.types.argumentCount(row.type) === 0) continue;
-        const problem = missing(program, layout, row, links);
+        const id = row.form.external;
+        if (id === null || program.types.argumentCount(row.type) === 0) continue;
+        const problem = missing(program, layout, row, id, links);
         if (problem !== null) return new Refusal("MOJO_LINK", problem, siteOf(program, useOf(program, reach, row)));
     }
     for (let i: uint32 = 0; i < reach.externals.count(); i += 1) {

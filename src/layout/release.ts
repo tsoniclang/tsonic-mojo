@@ -11,9 +11,9 @@ import type { TypeId, TypeRow } from "@types/rows/type-rows";
 import type { Environments } from "./environment.js";
 
 // A type of a Mojo library.
-export function foreign(program: Program, type: TypeId): boolean {
+export function foreignClass(program: Program, type: TypeId): ClassLayout | null {
     const layout = program.rows.classLayout(type);
-    return layout !== null && layout.form.external !== null;
+    return layout !== null && layout.form.external !== null ? layout : null;
 }
 
 // By type: one for a `Shared<T>` of a program that has a `Weak<T>`, which sees when the last owner ends.
@@ -79,7 +79,7 @@ export class Releasing {
         for (let position: uint32 = 0; position < ended.count(); position += 1) {
             const type = new Id<TypeRow>(position);
             const whole = seen.at(position) !== 0 && !owners.has(program.types.argument(type, 0));
-            if (whole || foreign(program, type)) ended.replace(position, 1);
+            if (whole || foreignClass(program, type) !== null) ended.replace(position, 1);
         }
         this.needsPlan = move(deep);
         this.own = move(ended);

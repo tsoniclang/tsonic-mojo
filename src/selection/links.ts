@@ -234,13 +234,13 @@ export class FunctionLinks {
         if (state !== null) this.states.intern(concat(concat(link.module, "."), state));
     }
 
-    bind(this: mut<FunctionLinks>, id: ExternalId, input: uint32, edge: Edge): void {
+    bind(this: mut<FunctionLinks>, id: ExternalId, input: uint32, edge: Edge): boolean {
         let position = rowCount(this.edges);
         for (let i: uint32 = 0; i < position; i += 1) {
             if (rowAt(this.edges, i).matches(edge)) { position = i; break; }
         }
         if (position === rowCount(this.edges)) appendRow(this.edges, edge);
-        if (this.wrapped.insert(id.position, input, position) !== null) throw new Error("Duplicate native callback input");
+        return this.wrapped.insert(id.position, input, position) === null;
     }
 
     edge(position: uint32): Edge { return rowAt(this.edges, position); }
@@ -301,9 +301,8 @@ export function selectLinks(program: Program, used: IdList<ExternalKey>, origins
         const id: Id<ExternalKey> = used.at(position);
         const rules = program.rows.externals.at(id).rules.id;
         const found = supply.at(position);
-        const words = found === null ? "No link for " : supply.repeated(position) ? "Two links for " : null;
-        if (words !== null) return new Refusal("MOJO_LINK", concat(words, rules), siteOf(program, rowAt(origins, position)));
-        if (found === null) continue;
+        if (found === null) return new Refusal("MOJO_LINK", concat("No link for ", rules), siteOf(program, rowAt(origins, position)));
+        if (supply.repeated(position)) return new Refusal("MOJO_LINK", concat("Two links for ", rules), siteOf(program, rowAt(origins, position)));
         result.add(id, rowAt(supplied.rows, found));
         const inputs = program.rows.externals.at(id).signature.inputs;
         for (let i: uint32 = 0; i < rowCount(supplied.bounds); i += 1) {
@@ -314,7 +313,9 @@ export function selectLinks(program: Program, used: IdList<ExternalKey>, origins
             if (!program.types.kind(input.type).same(kindCallable)) return new Refusal("MOJO_LINK", "Expected a function input", siteOf(program, rowAt(origins, position)));
             const name = concat("Edge_", decimal(rowCount(result.edges) + 1));
             const edge = new Edge(input.type.position, bound.trait, input.content.owned(), name);
-            result.bind(id, bound.input, edge);
+            if (!result.bind(id, bound.input, edge)) {
+                return new Refusal("MOJO_LINK", "Duplicate native callback input", siteOf(program, rowAt(origins, position)));
+            }
         }
     }
     return linkedTypes(program, move(result), supplied);

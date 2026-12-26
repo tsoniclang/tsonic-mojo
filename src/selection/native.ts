@@ -7,7 +7,7 @@ import type { External } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
 import { kindArray, kindCallable, kindList, kindSlice, kindTask, kindUnknown } from "@types/domains/domains";
 import type { TypeId } from "@types/rows/type-rows";
-import { foreign } from "../layout/release.js";
+import { foreignClass } from "../layout/release.js";
 import { typeName } from "../layout/shape.js";
 import { onlyArm, scalarUnion } from "../layout/union.js";
 import { concat, decimal } from "../platform/format.js";
@@ -162,10 +162,8 @@ function nativeType(program: Program, type: TypeId): string {
     const name = typeName(program, type);
     if (kind.same(kindUnknown)) return "Unknown";
     if (name !== null) return is<RuntimeName>(name) ? "" : name.name;
-    if (foreign(program, type)) {
-        const layout = program.rows.classLayout(type);
-        return layout === null ? "" : nativeClass(program, type, layout.name);
-    }
+    const layout = foreignClass(program, type);
+    if (layout !== null) return nativeClass(program, type, layout.name);
     const arm = onlyArm(program, type);
     if (arm !== null) return around("Optional", nativeType(program, arm));
     if (kind.same(kindList)) return around("List", nativeType(program, program.types.argument(type, 0)));
