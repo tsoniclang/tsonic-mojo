@@ -1,0 +1,85 @@
+# 9. Kernel output
+
+The [shared program](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/25-kernels.md)
+supplies the selected calls, ordered captures, accesses, checks and features.
+Only a linked native package supplies a device. An application that does not
+link such a package has no dependency on MAX.
+
+## Files
+
+| File | Responsibility |
+| --- | --- |
+| `src/selection/native.ts` | Link the launch to its provider, without selecting device calls. |
+| `src/emit/operations/call.ts`, `closure.ts` | Substitute a concrete launch value for the kernel argument. |
+| `src/emit/adapters/kernel.ts` | Emit the struct, capture encoding and submission. |
+| `src/emit/routine.ts`, `src/emit/body.ts` | Emit the selected device routines using the ordinary value and control forms. |
+| `src/emit/frame/link.ts` | Keep distinct bindings for host routines and device instances. |
+| `test/kernels.test.mjs` | Inspect emitted code, build and run a real launch on supported hardware. |
+
+## Submission
+
+Use the native module of the launch for its Kernel trait, Launch plan,
+position type and note operation. Generate a concrete movable struct with
+the values to be submitted. Its method is
+`def submit(self, mut plan: Launch) raises`. The native operation takes
+the concrete type as a compile-time argument. It owns the queue and grid.
+The host builds the values in source order and gives them to the operation
+at the position of the kernel input.
+
+Use `plan.has(name)` to select the closed variant and `plan.require(name)`
+for each of its requirements. Register source positions with
+`plan.place(id, text)`. Use `plan.encode(value, mode)` on each encoded
+leaf. Modes 1, 2 and 3 mean read, write and cells respectively. The plan
+owns retention, alias checks and mapping host handles to device values.
+Ordinary plain values enter the closure by value. The closure captures
+only these values, the grid and the note. It constructs the position from
+the grid and note, checks active lanes for a padded launch, and calls the
+device entry. A group launch with barriers must include the whole group.
+The plan enqueues the concrete closure using the native closure API.
+
+## Device routine
+
+Bind a device instance to a separate function. It receives its position
+as context, then the data inputs and flattened environment in checked
+order. A call uses the selected binding directly. There is no loop of host
+tasks, erased callback, allocation of a function table or raising path.
+Use native named fields for the declared value type of the position.
+For a checked native call append the unsigned 32-bit place after the
+written inputs. For an explicit check emit a guard before an invalid
+access or division and call `noted(at, code, place)` on failure. Leave
+the result zero or omit the store, then continue. No device code aborts.
+The provider returns the recorded failure at the next wait.
+
+First run a kernel with a buffer and a scalar, and check four distinct
+outputs. Also verify separate host use, selected features, alias rejection,
+two captured functions, the file and line at a failed wait, and successful
+reuse after the error. Record unavailable hardware separately.
+
+## Linking and host uses
+
+The command compares a kernel parameter with an inferred native type
+parameter bounded by the provider's Kernel trait. It has no callback
+adapter. A device operation with a place has one extra UInt32 input.
+Tests of a feature and explicit failures are compiler operations and do
+not look up a native method. An encoded native value names its device
+representation by DeviceType. A native operation on a wrapper receives
+the encoded field, with the same type arguments. Check those arguments
+against the documented native generic and the concrete projection at
+the call. Keep all other bindings and checks of part 6.
+
+Only this target adds the device instances' native uses to the links.
+A closure that is only a kernel still has its environment and its release
+on the host. It has no dispatch entry for a call. Bind specialized host
+calls by the shared instance number. Within each emitted host module
+the tree holds the corresponding submissions and device routines.
+A nested nullary function with captures by value and a type selected
+from a parent type are forms of the Mojo tree. Their syntax belongs to
+the printer. The backend never writes an unparsed source fragment.
+
+| Files | Responsibility |
+| --- | --- |
+| `command/links.ts`, `libraries/native.ts`, `compiler/target.d.ts` | Match launch parameters, view inputs and implicit positions |
+| `src/selection/kernels.ts`, `names.ts`, `callables.ts`, `src/project/emission.ts` | Select names, environments and required native links for a device target |
+| `src/tree/statement.ts`, `type.ts`, `src/printer/code.ts`, `types.ts` | Capturing definitions and associated types |
+| `src/emit/types/arrow.ts`, `dispatch.ts`, `src/emit/module.ts` | Separate host dispatch from submission |
+| `src/emit/adapters/device.ts`, `src/emit/types/device.ts` | Device calls, positions and projected device forms |

@@ -95,7 +95,9 @@ function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], mat
         if (!acceptsSpan(found, parameters, wanted.name === "MutSpan")) return false;
         return same(found.inputs[0], wanted.inputs[0], parameters, match, [...path, 0]);
     }
-    if (found.name !== wanted.name || found.inputs.count !== wanted.inputs.count) return false;
+    if (found.inputs.count !== wanted.inputs.count) return false;
+    // DeviceType is an associated type. Its concrete identity is checked by Mojo at the projected call.
+    if (found.name !== wanted.name && !(path.count === 0 && wanted.name === "DeviceType")) return false;
     for (let position: uint32 = 0; position < found.inputs.count; position += 1) {
         if (!same(found.inputs[position], wanted.inputs[position], parameters, match, [...path, position])) return false;
     }
@@ -140,6 +142,13 @@ function callbackOf(row: DocFunction, input: DocInput, home: string, position: u
     return null;
 }
 
+function kernelInput(row: DocFunction, input: DocInput): boolean {
+    for (const parameter of row.parameters) {
+        if (parameter.inferred && input.type === parameter.name && parameter.bound === "Kernel") return true;
+    }
+    return false;
+}
+
 // The link if the function implements the declaration.
 function linked(row: DocFunction, declaration: Declaration, module: DocModule, home: string): NativeLink | null {
     const parameters: borrow<DocParameter[]> = row.parameters;
@@ -164,7 +173,9 @@ function linked(row: DocFunction, declaration: Declaration, module: DocModule, h
         const wanted: borrow<Expected> = declaration.inputs[position];
         if (!takes(input, wanted)) return null;
         match.input = position;
-        if (wanted.callback) {
+        if (wanted.callback && wanted.type === "Kernel") {
+            if (!kernelInput(row, input)) return null;
+        } else if (wanted.callback) {
             const callback = callbackOf(row, input, home, position);
             if (callback === null) return null;
             link.callbacks.add(move(callback));

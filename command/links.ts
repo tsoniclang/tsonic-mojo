@@ -34,7 +34,9 @@ export function link(program: Program, plan: Plan, options: mut<MojoOptions>, re
     for (let position: uint32 = 0; position < rowCount(classes); position += 1) files.type(rowAt(classes, position), plan, options, output);
     const sites = externals(program);
     for (let position: uint32 = 0; position < rowCount(sites); position += 1) {
-        const found = files.site(rowAt(sites, position), plan, output);
+        const site = rowAt(sites, position);
+        if (site.intrinsic) continue;
+        const found = files.site(site, plan, output);
         if (found !== null) files.supply(found, position, options);
     }
 }

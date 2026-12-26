@@ -9,6 +9,7 @@ export interface ExternalSite {
     readonly start: number;
     readonly name: string;
     readonly method: boolean;
+    readonly intrinsic: boolean;
     readonly fails: boolean;
     readonly inputs: readonly ExternalInput[];
     readonly result: ExternalInput;

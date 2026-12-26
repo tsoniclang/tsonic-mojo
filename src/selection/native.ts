@@ -2,7 +2,7 @@ import { Id } from "@base/identity/id";
 import type { ExternalKey } from "@core/storage/key";
 import type { ClassLayout } from "@core/storage/layout";
 import { type ImplicitlyCopyable, is, move, type uint32 } from "@platform/core";
-import { appendRow, createList, type List } from "@platform/list";
+import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { External } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
 import { kindArray, kindCallable, kindError, kindList, kindSlice, kindTask, kindUnknown } from "@types/domains/domains";
@@ -39,6 +39,7 @@ export class ExternalSite {
     readonly name: string;
     // Whether the first input is the object of a method.
     readonly method: boolean;
+    readonly intrinsic: boolean;
     // Whether an error is expected.
     readonly fails: boolean;
     inputs: List<ExternalInput>;
@@ -52,11 +53,23 @@ export class ExternalSite {
         this.source = module.name;
         this.start = program.site(external.origin).start;
         this.name = external.name;
+        const device = external.rules.effects.device;
+        const role = device === null ? "" : device.role ?? "";
+        this.intrinsic = role === "fail" || role === "has";
         this.method = signature.receiver;
         this.fails = external.rules.effects.mayFail;
         this.inputs = createList<ExternalInput>();
         for (let position: uint32 = 0; position < signature.inputs.count; position += 1) {
             const input = program.rows.inputs.at(program.rows.pool.at(signature.inputs, position));
+            const first: uint32 = signature.receiver ? 1 : 0;
+            if (position >= first && rowAt(external.rules.inputs.parameters, position - first).calls.kernel) {
+                appendRow(this.inputs, new ExternalInput("imm", "Kernel", true, false));
+                continue;
+            }
+            if (device !== null && position >= first && encodedField(program, input.type) !== null) {
+                appendRow(this.inputs, new ExternalInput("imm", nativeClass(program, input.type, "DeviceType"), false, false));
+                continue;
+            }
             if (input.content.mutable() && program.types.kind(input.type).same(kindSlice)) {
                 const item = signatureType(program, external, program.types.argument(input.type, 0));
                 appendRow(this.inputs, new ExternalInput("imm", around("MutSpan", item), false, false));
@@ -73,9 +86,25 @@ export class ExternalSite {
             const text = input.content.read() ? readType(program, external, input.type) : signatureType(program, external, input.type);
             appendRow(this.inputs, new ExternalInput(convention, text, false, callbacks));
         }
+        if (device !== null && device.place) appendRow(this.inputs, new ExternalInput("imm", "UInt32", false, false));
         const callback = program.types.kind(signature.result).same(kindCallable);
         this.result = new ExternalInput(signature.content.owned() ? "" : "ref", signatureType(program, external, signature.result), callback, false);
     }
+}
+
+// A host wrapper can expose one encoded field to a native device operation.
+export function encodedField(program: Program, type: TypeId): string | null {
+    const layout = program.rows.classLayout(type);
+    if (layout === null || layout.form.external !== null) return null;
+    let found: string | null = null;
+    for (let i: uint32 = 0; i < layout.fields.count; i += 1) {
+        const field = program.rows.fields.at(program.rows.pool.at(layout.fields, i));
+        const part = program.rows.classLayout(field.type);
+        if (part === null || !part.form.encoded) continue;
+        if (found !== null) return null;
+        found = field.name;
+    }
+    return found;
 }
 
 // A class without bodies.

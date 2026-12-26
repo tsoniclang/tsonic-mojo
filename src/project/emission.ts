@@ -12,6 +12,7 @@ import { printModule } from "../printer/module.js";
 import { checkArguments } from "../selection/arguments.js";
 import { selectExports } from "../selection/exports.js";
 import { framesModule } from "../selection/frames.js";
+import { includeDevices } from "../selection/kernels.js";
 import { selectLinks } from "../selection/links.js";
 import { filePath } from "../selection/modules.js";
 import { OutputNames } from "../selection/names.js";
@@ -62,7 +63,8 @@ function describe(program: Program, layout: Layout, names: OutputNames, entries:
 export function emitProject(program: Program, options: MojoOptions): MojoEmission {
     const entries = selectExports(program, options);
     if (is<Refusal>(entries)) return refused(entries);
-    const reach = new Reach(program, entries);
+    let reach = new Reach(program, entries);
+    includeDevices(program, reach);
     const functions = selectLinks(program, reach.externals, reach.origins, options.links);
     if (is<Refusal>(functions)) return refused(functions);
     const layout = new Layout(program, functions.looped());

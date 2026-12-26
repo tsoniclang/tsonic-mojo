@@ -98,6 +98,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         callables.ts          the numbers of the functions in each function type and of the classes behind each interface
         closures.ts           the names of the arrows and of their environments
         names.ts              the name of each function and constant in its module
+        kernels.ts            device uses and host specializations
         native.ts             native files and how the output names them
         options.ts            what the caller selects
         structs.ts            which classes, records and unions the output has, and in which file
