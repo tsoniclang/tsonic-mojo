@@ -15,7 +15,7 @@ def native(bytes: List[UInt8]) -> List[UInt8]:
 def measure(bytes: List[UInt8]) raises:
     var reference = UInt.max
     var generated = UInt.max
-    for _ in range(9):
+    for _ in range(15):
         var start = perf_counter_ns()
         var first = native(bytes)
         reference = min(reference, UInt(perf_counter_ns() - start))
