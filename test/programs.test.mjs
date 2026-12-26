@@ -157,3 +157,19 @@ builds("a loop can hand off already finished tasks", ["address"], options => {
     `);
     assert.deepEqual(invoke(folder, [], options), {code: 0, output: "", errors: ""});
 });
+
+test("a forwarded background task reports each failure exactly once", async () => {
+    const cases = new URL("../test/cases/", import.meta.resolve("@tsonic/host/build"));
+    const { readFileOfCases, projectOf } = await import(new URL("read.mjs", cases));
+    const rows = await readFileOfCases(new URL("corpus/", cases), "concurrency/async/background");
+    const programs = rows.filter(({ content }) => content.name.startsWith("forward-"));
+    assert.equal(programs.length, 6);
+    for (const { content } of programs) {
+        const folder = scratch("forward");
+        write(folder, "main.ts", projectOf(content).modules[0].text);
+        const answer = invoke(folder, [], optimized);
+        const expected = content.name === "forward-success" ? 0 : 1;
+        assert.equal(answer.code, expected, content.name + "\n" + answer.errors);
+        assert.equal(answer.errors.match(/^Error: forwarded failure/gm)?.length ?? 0, expected, content.name);
+    }
+});
