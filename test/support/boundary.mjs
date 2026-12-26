@@ -5,6 +5,7 @@ import * as api from "@tsonic/mojo";
 const module = "tsonic_program.boundary";
 const operations = new Map([
     ["record", { state: "Count" }], ["notes", { state: "Count" }], ["drain", { state: "Count" }],
+    ["started", { loop: true }],
     ["failClose", { state: "Count", raises: true }],
     ["abs(int32)", { name: "magnitude" }], ["abs(boolean)", { name: "truth" }],
     ["apply", { trait: "Get", raises: true }], ["keep", { trait: "Get", state: "Saved" }],
@@ -103,6 +104,26 @@ struct B(ImplicitlyCopyable, Movable):
         return self.n
 `;
 
+// The release programs have one synchronous sequence of Int32.
+const started = `
+from std.os import abort
+from tsonic_runtime.frame import takeitem
+from tsonic_runtime.loop import Loop
+from tsonic_types import Sequence_1
+
+
+def started(mut loop: Loop, var items: Sequence_1) -> Sequence_1:
+    try:
+        var found = items^.next(loop)
+        if found is not None:
+            var at = found.unsafe_value()
+            _ = takeitem[Int32](at)
+            return Sequence_1(at)
+    except failure:
+        abort("The release sequence failed before its first yield")
+    abort("Expected a yield before release")
+`;
+
 const reset = `
 from tsonic_program.app.boundary import Tx
 
@@ -176,11 +197,12 @@ def callKept(mut loop: Loop, mut saved: Saved) raises Failure -> Int32:
 export function boundaryFiles(files, used) {
     if (used.size === 0) return files;
     let text = ordinary;
+    if (used.has("boundary#started")) text += started;
     if (used.has("boundary#reset")) text += reset;
     const retained = used.has("boundary#keep") || used.has("boundary#callKept");
     if ([...used].some(id => operations.get(id.slice("boundary#".length))?.trait) || retained) text += invoke + "\n" + callbacks;
     if (used.has("boundary#readUnknown") || used.has("boundary#writeUnknown")) text += "\n" + unknown;
-    if ([...used].some(id => !["reset", "record", "notes", "drain", "failClose"].includes(id.slice("boundary#".length)))) text += "\n" + classes;
+    if ([...used].some(id => !["reset", "record", "notes", "drain", "failClose", "started"].includes(id.slice("boundary#".length)))) text += "\n" + classes;
     if (retained) text += saved;
     return [...files, { path: "tsonic_program/boundary.mojo", text }];
 }

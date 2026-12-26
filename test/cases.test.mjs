@@ -65,19 +65,32 @@ test("four forms of each generic function agree and release all values", async c
     context.diagnostic(JSON.stringify(counts));
 });
 
-test("nested values are released once and the last error arrives", async context => {
-    const { compareReleases } = await load("generated/releases.mjs");
-    const size = process.env.TSONIC_FULL === "1" ? 80 : 12;
-    context.diagnostic(JSON.stringify(await compareReleases(compiler(), size, { runAll })));
-});
+// Repeat the same release comparisons with Mojo's immediate close of a suspended task.
+const tasks = {
+    modules: { turn: true },
+    source: `import { later as none } from "./turn";
+async function fail(id: owned<int32>): Task<void> { try { await none(); } finally { throw new Error(\`\${id}\`); } }
+async function wait(log: owned<Shared<Log>>, id: owned<int32>, bad: owned<boolean>): Task<void> {
+    try { await none(); } finally { note(log, id); if (bad) throw new Error(\`\${id}\`); }
+}
+class Wait { task: Task<void>; constructor(log: owned<Shared<Log>>, id: int32, bad: boolean) { this.task = wait(move(log), id, bad); } }`,
+};
 
-test("long chains and random trees are released in order", async context => {
-    const { chains, compareChains, compareTrees } = await load("generated/chains.mjs");
-    const full = process.env.TSONIC_FULL === "1", engine = compiler();
-    const sample = chains.filter(({ name, outside }) => name === "next" || (outside && ["shared", "cell", "view", "call"].includes(name)));
-    context.diagnostic(JSON.stringify(await compareChains(engine, full ? chains : sample, { runAll })));
-    context.diagnostic(JSON.stringify(await compareTrees(engine, full ? 24 : 2, { runAll })));
-});
+for (const [kind, fixture] of [["sequence"], ["task", tasks]]) {
+    test(`nested values are released once and the last error arrives (${kind})`, async context => {
+        const { compareReleases } = await load("generated/releases.mjs");
+        const size = process.env.TSONIC_FULL === "1" ? 80 : 12;
+        context.diagnostic(JSON.stringify(await compareReleases(compiler(), size, { runAll }, fixture)));
+    });
+
+    test(`long chains and random trees are released in order (${kind})`, async context => {
+        const { chains, compareChains, compareTrees } = await load("generated/chains.mjs");
+        const full = process.env.TSONIC_FULL === "1", engine = compiler();
+        const sample = chains.filter(({ name, outside }) => name === "next" || (outside && ["shared", "cell", "view", "call"].includes(name)));
+        context.diagnostic(JSON.stringify(await compareChains(engine, full ? chains : sample, { runAll }, fixture)));
+        context.diagnostic(JSON.stringify(await compareTrees(engine, full ? 24 : 2, { runAll }, fixture)));
+    });
+}
 
 test("choices of constants survive another call and a wait", async context => {
     const { compareConstants } = await load("generated/constants.mjs");
