@@ -39,6 +39,8 @@ export class ExternalSite {
     readonly source: string;
     readonly start: uint32;
     readonly name: string;
+    readonly declaringClass: string | null;
+    readonly constructs: boolean;
     // Whether the first input is the object of a method.
     readonly method: boolean;
     readonly intrinsic: boolean;
@@ -55,6 +57,9 @@ export class ExternalSite {
         this.source = module.name;
         this.start = program.site(external.origin).start;
         this.name = external.name;
+        const owner = external.declaringClass;
+        this.declaringClass = owner === null ? null : program.rows.nameOfDeclaration(owner);
+        this.constructs = external.constructs();
         const device = external.rules.effects.device;
         const role = device === null ? "" : device.role ?? "";
         this.intrinsic = role === "fail" || role === "has";

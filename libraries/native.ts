@@ -25,18 +25,16 @@ export class Expected {
     }
 }
 
-// `Box` and `fill` in the id of a member, `…#Box.fill`. The first one is empty for a function of the module.
+// The member selected by the compiler. The id is opaque.
 export class Member {
     readonly id: string;
     readonly owner: string;
     readonly name: string;
 
-    constructor(id: string, name: string) {
+    constructor(id: string, owner: string, name: string) {
         this.id = id;
-        const parts = id.split("#");
-        const names = parts[parts.count - 1].split("(")[0].split(".");
-        this.owner = names.count === 2 ? names[0] : "";
-        this.name = names.count === 2 && names[1] === "constructor" ? "__init__" : name;
+        this.owner = owner;
+        this.name = name;
     }
 }
 

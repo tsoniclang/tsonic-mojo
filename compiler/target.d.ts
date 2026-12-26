@@ -8,6 +8,8 @@ export interface ExternalSite {
     readonly source: string;
     readonly start: number;
     readonly name: string;
+    readonly declaringClass: string | null;
+    readonly constructs: boolean;
     readonly method: boolean;
     readonly intrinsic: boolean;
     readonly fails: boolean;

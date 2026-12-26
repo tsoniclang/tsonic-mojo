@@ -152,13 +152,12 @@ class Natives {
     }
 
     site(this: mut<Natives>, row: ExternalSite, plan: Plan, output: mut<Output>): NativeLink | null {
-        const member = new Member(row.id, row.name);
-        const path = this.find(row, member.owner === "" ? row.name : member.owner, plan, output);
+        const path = this.find(row, row.declaringClass ?? row.name, plan, output);
         if (path === null) return null;
         const files: borrow<NativePackage> = this.packages[row.instance];
         const module: borrow<DocModule | null> = files.module(path);
         if (module === null) return this.missing(row, path, output);
-        const found = implement(declarationOf(row, member), module, files.path(path));
+        const found = implement(declarationOf(row), module, files.path(path));
         if (is<NativeLink>(found)) return move(found);
         return this.refuse(row.instance, row.source, row.start, `The native file ${shown(path)} ${found}.`, output);
     }
@@ -174,11 +173,14 @@ class Natives {
     }
 }
 
-function declarationOf(row: ExternalSite, member: Member): Declaration {
+function declarationOf(row: ExternalSite): Declaration {
     let inputs: Expected[] = [];
     for (let position: uint32 = 0; position < rowCount(row.inputs); position += 1) {
         const input = rowAt(row.inputs, position);
         inputs.add(new Expected(input.convention, input.type, input.callback, input.listOfCallbacks, input.projected));
     }
-    return new Declaration(member, row.method, row.fails, move(inputs), new Expected(row.result.convention, row.result.type, row.result.callback, false, false));
+    const result = new Expected(row.result.convention, row.result.type, row.result.callback, false, false);
+    const name = row.constructs ? "__init__" : row.name;
+    const member = new Member(row.id, row.declaringClass ?? "", name);
+    return new Declaration(member, row.method, row.fails, move(inputs), move(result));
 }

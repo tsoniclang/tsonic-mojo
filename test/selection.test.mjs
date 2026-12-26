@@ -273,3 +273,17 @@ for (const [reason, marker, body] of [
     assert.equal(diagnostic.site.start, source.indexOf(marker));
     assert.ok(diagnostic.message.includes("Mojo") && diagnostic.message.includes(marker.split("(")[0]));
 });
+
+test("native sites distinguish a static member from a constructor independently of link ids", () => {
+    const rules = { fails: false, reenters: false, thread: "any", requires: "nothing", inputs: [] };
+    const file = input("native", "export declare class Box { constructor(); static make(): Box; size(): int32; }", {
+        Box: { category: "owner", release: "platform" }, "Box.constructor": rules, "Box.make": rules,
+        "Box.size": { ...rules, receiver: { escapes: "no" } },
+    });
+    file.named.forEach((item, i) => { item.id = "opaque" + i; });
+    const program = checked(`import { Box } from "./native.js";
+export function run(): int32 { const b = new Box(); return Box.make().size(); }`, file);
+    assert.deepEqual(api.externals(program).map(s => [s.declaringClass, s.constructs, s.method]), [
+        ["Box", true, false], ["Box", false, false], ["Box", false, true],
+    ]);
+});
