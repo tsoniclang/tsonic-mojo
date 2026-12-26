@@ -141,7 +141,12 @@ On Darwin the Mojo and library tests use one supervisor,
 process group. Sample its aggregate resident memory every 100 ms.
 Bound its elapsed time, resident memory and combined standard output
 and error (256 MiB). On crossing a bound, stop the whole group and
-report the reason. Preserve the command's normal output and status.
+report the first failure and keep its exit status. If the leader exits
+while descendants still run, keep the deadline and the slot until the
+last live descendant exits, even if it redirected both streams. Ignore
+zombies when counting live processes and resident memory. Check that
+a timeout gives one diagnostic and status 124 whether the leader waits
+or exits first. On a normal exit preserve the command's output and status.
 Use 600 seconds and 8192 MiB by default.
 
 Admit at most two simultaneous native builds and six runs of finished
@@ -155,8 +160,9 @@ Leave the slot files in place.
 
 ### Memory checks
 
-One function in the Mojo test support selects the memory check for the
-host. The runtime, shared cases, native programs, command tests and
+`memoryCheck` in `test/support/build.mjs` selects the check for the host.
+`test/support/client.mjs` exports the same function for library runners.
+The runtime, shared cases, native programs, command tests and
 installed library clients use it. Report which check runs. Keep the
 ordinary checks of output, exit status, release order and live blocks.
 The thread checks in sections 2 and 4 remain separate.
@@ -165,12 +171,15 @@ The thread checks in sections 2 and 4 remain separate.
   make an invalid access only on Linux and say so in the test output.
   Require the checker to diagnose the invalid access.
 - On macOS the Apple address sanitizer runtime is incompatible with the
-  one Mojo expects. Run the finished program again with `--leaks` before
+  one Mojo expects. Build with `-O1` and run the program directly under
+  the supervisor. Keep the status and both streams from this first run.
+  Only if it exits with status zero, run it again with `--leaks` before
   its name in the supervisor command. Use a run slot and the same group
   limits. The supervisor runs `/usr/bin/leaks -quiet --atExit --` with
   `MallocScribble` and `MallocStackLogging` set to 1. Require a successful
   exit and a report of zero leaked blocks and bytes. A missing report
-  fails the check. Check the program's own output and status separately.
+  fails the check. A program expected to exit with a nonzero status
+  still has its status and output checked, without a leak report.
 
 The Mac check detects unreachable allocations at exit. Overwriting freed
 storage and recording allocation stacks help diagnose failures. These
