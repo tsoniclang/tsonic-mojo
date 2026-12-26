@@ -3,9 +3,13 @@
 Compile a [Tsonic](https://github.com/tsoniclang/tsonic) program to a native
 executable with Mojo. The resulting program runs without Node.js.
 
+Mojo is one of the [four targets in Tsonic 0.3.0](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/reference/targets.md#which-features-can-i-use). It supports
+raw pointers, CPU vectors and unfilled storage. [GPU execution](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/gpu/first.md)
+requires compatible hardware on Linux.
+
 ## Install and run a program
 
-The next release uses npm to install the compiler and Pixi to install
+Tsonic 0.3.0 uses npm to install the compiler and Pixi to install
 the platform tools and libraries. For Linux x64 with glibc 2.38 or later or macOS 13.5 or later on Apple silicon,
 run these commands in an empty project after installing Node 26.13.1 and Pixi.
 
