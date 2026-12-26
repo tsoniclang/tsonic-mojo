@@ -3,25 +3,44 @@ import { IdList } from "@base/identity/list";
 import type { Arithmetic } from "@core/operations/compute";
 import type { OperationId } from "@core/operations/operation";
 import type { ElementStep } from "@core/storage/place";
-import { Error, type mut } from "@platform/core";
+import type { Origin } from "@core/storage/origin";
+import { appendRow, rowCount } from "@platform/list";
+import { Error, type mut, type uint32 } from "@platform/core";
 import { opDivide } from "@syntax/tokens/operators";
 import { signedInteger } from "@types/domains/numbers";
 import { modeChecked, NumericOperation } from "@types/domains/operators";
 import type { TypeId } from "@types/rows/type-rows";
-import { runtimeLend, runtimeLendmut } from "../../runtime/catalog.js";
 import type { Block } from "../../tree/block.js";
 import type { Expression } from "../../tree/expression.js";
 import { intrinsicBool } from "../../tree/intrinsic.js";
 import { operatorAnd, operatorEqual, operatorLess, operatorNegate, operatorNot } from "../../tree/operator.js";
 import { Assign, Evaluate, If, type Statement } from "../../tree/statement.js";
-import { binary, type ExpressionId, integer, load, member, method0, typeValue, unary } from "../frame/expression.js";
-import type { Frame } from "../frame/frame.js";
+import { binary, type ExpressionId, integer, invoke3, load, member, reference, method0, typeValue, unary } from "../frame/expression.js";
+import { type Frame, heldChange, heldRead, holding } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import type { Source } from "../frame/source.js";
 import { pointerTo, typeOf1, valueType } from "../types/typing.js";
 import { arithmetic } from "../values/number.js";
-import { runtimeCall } from "./apply.js";
-import { noted } from "./device.js";
+
+// A source node has one number throughout the program, including across modules and queue submissions.
+export function devicePlace(link: mut<Link>, origin: Origin, message: string): ExpressionId {
+    const site = origin.node.position + 1;
+    if (link.gpu.places.insert(site, 0, rowCount(link.gpu.origins)) === null) {
+        appendRow(link.gpu.origins, origin);
+        appendRow(link.gpu.messages, message);
+    }
+    return integer(link.tree, site);
+}
+
+export function noted(link: mut<Link>, origin: Origin, code: uint32, message: string): ExpressionId {
+    const module = link.gpu.provider;
+    const binding = link.library(module, "noted");
+    const callee = reference(link.tree, binding);
+    const number = integer(link.tree, code);
+    const site = devicePlace(link, origin, message);
+    const at = link.gpu.at();
+    return invoke3(link.tree, callee, at, number, site);
+}
 
 function block(link: mut<Link>, statement: Statement): Block {
     let statements = new IdList<Statement>();
@@ -60,12 +79,12 @@ export function deviceElement(frame: mut<Frame>, step: ElementStep, element: Exp
     if (saved === null) return element;
     const test = new Id<Expression>(saved);
     const empty = scratch(frame, step.type);
-    const lend = change ? runtimeLendmut : runtimeLend;
-    const initial = runtimeCall(frame.link, lend, empty);
+    const held = change ? heldChange : heldRead;
+    const initial = holding(frame.link, empty, held);
     const type = valueType(frame.link, step.type);
     const form = pointerTo(frame.link, type, change);
     const pointer = frame.keep(initial, form);
-    const address = runtimeCall(frame.link, lend, element);
+    const address = holding(frame.link, element, held);
     const yes = block(frame.link, new Assign(pointer, address));
     frame.statement(new If(test, yes, null));
     return load(frame.link.tree, pointer, change);

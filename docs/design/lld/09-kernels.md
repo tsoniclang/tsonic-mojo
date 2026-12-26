@@ -41,7 +41,10 @@ Rebuild a fixed array in index order with its projected element type.
 The launch provider's `DeviceCapture` carries the projected bits of arrays
 and unions in registers. Mojo closures require register-passable fields.
 Their stored array and union words lack this trait. Unpack them by value
-at entry, after all host handles have been replaced by views.
+at entry, after all host handles have been replaced by views. A record
+or closure environment containing such a field also needs the carrier.
+Compute this property while forming the output type. Pack only at the
+outer boundary so the ordinary field paths stay intact on the device.
 Encode only the active payload of a union. An optional keeps its conditional
 payload. A tagged union keeps the usual tags and sizes its words for the
 projected alternatives, without a host release or a host loan.

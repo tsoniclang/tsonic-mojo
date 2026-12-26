@@ -16,7 +16,7 @@ import { noArm } from "../values/arm.js";
 import { fieldAt } from "../../layout/class.js";
 import { Binding } from "../../tree/binding.js";
 import { Choice, type Expression } from "../../tree/expression.js";
-import { copyBits, type Method, StructField, StructForm, StructItem } from "../../tree/item.js";
+import { copyBits, copyWritten, type Method, StructField, StructForm, StructItem } from "../../tree/item.js";
 import { Associated, CountName, type Type } from "../../tree/type.js";
 import { binary, type ExpressionId, integer, invoke, invoke1, list, member, method1, method2, typeValue } from "../frame/expression.js";
 import type { Link } from "../frame/link.js";
@@ -40,7 +40,6 @@ function containerForm(link: mut<Link>, type: TypeId): Id<Type> | null {
         const count = link.plain(new CountName(size));
         return typeOf2(link, intrinsicArray, inside, count);
     }
-    if (!link.program.types.kind(type).same(kindUnion)) return null;
     let changed = false;
     for (let i: uint32 = 0; i < link.program.types.memberCount(type); i += 1) {
         const arm = link.program.types.member(type, i);
@@ -66,29 +65,38 @@ export function deviceForm(link: mut<Link>, type: TypeId): Id<Type> {
         link.gpu.forms.insert(type.position, 0, form.position);
         return form;
     }
-    const container = containerForm(link, type);
-    if (container !== null) {
-        link.gpu.forms.insert(type.position, 0, container.position);
-        return container;
+    const kind = link.program.types.kind(type);
+    if (kind.same(kindArray) || kind.same(kindUnion)) {
+        const container = containerForm(link, type);
+        if (container !== null) link.gpu.forms.insert(type.position, 0, container.position);
+        const value = container ?? host;
+        link.gpu.markPacked(value.position);
+        return value;
     }
     const members = link.program.rows.fieldsOf(type);
     if (members === null || (layout !== null && layout.form.external !== null)) return host;
     let fields = new IdList<StructField>();
     let changed = false;
+    let packed = false;
     for (let i: uint32 = 0; i < members.count; i += 1) {
         const field = fieldAt(link.program, type, i);
         const original = valueType(link, field.type);
         const device = deviceForm(link, field.type);
         if (!device.same(original)) changed = true;
+        if (link.gpu.needsPacking(device.position)) packed = true;
         fields.append(link.tree.fields.add(new StructField(field.name, device)));
     }
-    if (!changed) return host;
+    if (!changed) {
+        link.gpu.markPacked(host.position);
+        return host;
+    }
     const binding = link.tree.bindings.add(new Binding("DeviceValue"));
-    const form = new StructForm(false, false, copyBits, null, null);
+    const form = new StructForm(false, false, packed ? copyWritten : copyBits, null, null);
     const parts = link.tree.fields.run(fields);
     const methods = link.tree.methods.run(new IdList<Method>());
     link.item(new StructItem(binding, form, parts, methods));
     const result = link.plain(binding);
+    if (packed) link.gpu.markPacked(result.position);
     link.gpu.forms.insert(type.position, 0, result.position);
     return result;
 }

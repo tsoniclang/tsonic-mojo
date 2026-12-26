@@ -8,7 +8,7 @@ import { rowAt } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import { Binding } from "../../tree/binding.js";
 import { intrinsicBool } from "../../tree/intrinsic.js";
-import { copyBits, type Method, StructField, StructForm, StructItem } from "../../tree/item.js";
+import { copyBits, copyWritten, type Method, StructField, StructForm, StructItem } from "../../tree/item.js";
 import type { Type } from "../../tree/type.js";
 import type { Link } from "../frame/link.js";
 import { deviceForm } from "./device.js";
@@ -35,18 +35,21 @@ export function fixedForm(link: mut<Link>, fixed: uint32): Id<Type> {
     const id = environment(link.program, fixed);
     if (id === null) return link.plain(intrinsicBool);
     let fields = new IdList<StructField>();
+    let packed = false;
     for (let i: uint32 = 0; i < captureCount(link.program, id); i += 1) {
         const slot = captureSlot(link.program, id, i);
         const inner = nested(link.program, fixed, id, i);
         const type = inner === null ? deviceForm(link, slot.type) : fixedForm(link, inner);
+        if (link.gpu.needsPacking(type.position)) packed = true;
         fields.append(link.tree.fields.add(new StructField(captureName(i), type)));
     }
     const binding = link.tree.bindings.add(new Binding("DeviceEnvironment"));
-    const form = new StructForm(false, false, copyBits, null, null);
+    const form = new StructForm(false, false, packed ? copyWritten : copyBits, null, null);
     const data = link.tree.fields.run(fields);
     const methods = link.tree.methods.run(new IdList<Method>());
     link.item(new StructItem(binding, form, data, methods));
     const result = link.plain(binding);
+    if (packed) link.gpu.markPacked(result.position);
     link.gpu.fixed.insert(fixed, 0, result.position);
     return result;
 }

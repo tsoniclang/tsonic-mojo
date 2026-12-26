@@ -18,6 +18,8 @@ export class KernelOutput {
     position: Id<Expression> | null;
     routines: PairIndex;
     forms: PairIndex;
+    // Output types that need a register carrier when a closure captures them.
+    private packed: PairIndex;
     fixed: PairIndex;
     submissions: PairIndex;
     answers: Uint32Vector;
@@ -36,6 +38,7 @@ export class KernelOutput {
         this.provider = "";
         this.routines = new PairIndex();
         this.forms = new PairIndex();
+        this.packed = new PairIndex();
         this.fixed = new PairIndex();
         this.submissions = new PairIndex();
         this.places = new PairIndex();
@@ -49,6 +52,9 @@ export class KernelOutput {
             if (row.bindings === 0) this.roots.insert(row.body, 0, i);
         }
     }
+
+    markPacked(this: mut<KernelOutput>, type: uint32): void { this.packed.insert(type, 0, 1); }
+    needsPacking(type: uint32): boolean { return this.packed.lookup(type, 0) !== null; }
 
     variant(this: mut<KernelOutput>): void {
         this.routines = new PairIndex();

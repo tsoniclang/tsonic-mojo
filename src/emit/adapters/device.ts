@@ -1,16 +1,15 @@
-import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { type Call, externalOfTarget, ValueTarget } from "@core/operations/call";
 import type { ExternalId } from "@core/storage/key";
 import type { OperationId } from "@core/operations/operation";
-import type { Origin } from "@core/storage/origin";
+import { devicePlace, noted } from "./checks.js";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import { appendRow, rowAt, rowCount } from "@platform/list";
+import { rowAt } from "@platform/list";
 import { encodedField } from "../../selection/native.js";
 import { kindCallable } from "@types/domains/domains";
 import { CountName, type Type } from "../../tree/type.js";
 import { type Expression, Member } from "../../tree/expression.js";
-import { type ExpressionId, integer, invoke, invoke3, member, reference, truth } from "../frame/expression.js";
+import { type ExpressionId, invoke, member, reference, truth } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import type { Source } from "../frame/source.js";
@@ -27,26 +26,6 @@ export function deviceChoice(link: Link, id: OperationId): boolean | null {
     if (index === null) return null;
     const choice = rowAt(link.program.kernels.devices, index).checks.choice(id);
     return choice === null ? null : link.gpu.answer(link.program, choice.name) === choice.positive;
-}
-
-// A source node has one number throughout the program, including across modules and queue submissions.
-export function devicePlace(link: mut<Link>, origin: Origin, message: string): ExpressionId {
-    const site = origin.node.position + 1;
-    if (link.gpu.places.insert(site, 0, rowCount(link.gpu.origins)) === null) {
-        appendRow(link.gpu.origins, origin);
-        appendRow(link.gpu.messages, message);
-    }
-    return integer(link.tree, site);
-}
-
-export function noted(link: mut<Link>, origin: Origin, code: uint32, message: string): ExpressionId {
-    const module = link.gpu.provider;
-    const binding = link.library(module, "noted");
-    const callee = reference(link.tree, binding);
-    const number = integer(link.tree, code);
-    const site = devicePlace(link, origin, message);
-    const at = link.gpu.at();
-    return invoke3(link.tree, callee, at, number, site);
 }
 
 function shared(frame: mut<Frame>, source: Source, target: ExternalId, object: ExpressionId, site: uint32): ExpressionId {

@@ -16,7 +16,7 @@ import type { Source } from "../frame/source.js";
 import { operand } from "../slots/operand.js";
 import { checked, typed } from "../values/number.js";
 import { runtimeCall, runtimeCall2 } from "./apply.js";
-import { noted } from "./device.js";
+import { noted } from "./checks.js";
 
 // Evaluate once. A failed calculation carries a harmless result so the lane
 // still reaches the same barriers as the rest of the group.

@@ -7,7 +7,6 @@ import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import { rowAt, rowCount } from "@platform/list";
 import type { KernelLaunch } from "@program/rows/kernels";
 import type { Program } from "@program/rows/program";
-import { kindArray, kindUnion } from "@types/domains/domains";
 import { Spot } from "../values/place.js";
 import { typeOf1 } from "../types/typing.js";
 import type { Layout } from "../../layout/layout.js";
@@ -31,25 +30,6 @@ import { deviceForm, encode, Projection } from "../types/device.js";
 import { environment, fixedForm, nested } from "../types/fixed.js";
 import { captureCount, captureName, captureSlot, environmentPointer, environmentType, lends, objectName } from "../types/environment.js";
 import { applied } from "./apply.js";
-
-// The host adapter borrows the environment only until submit has encoded its values.
-export function kernelValue(link: mut<Link>, program: Program, index: uint32, value: ExpressionId): ExpressionId {
-    let known = link.gpu.submissions.lookup(index, 0);
-    if (known === null) {
-        known = link.tree.bindings.add(new Binding("Submission")).position;
-        link.gpu.submissions.insert(index, 0, known);
-    }
-    const constructor = reference(link.tree, new Id<Binding>(known));
-    const id = environment(program, rowAt(program.kernels.launches, index).kernel);
-    if (id === null) {
-        const empty = truth(link.tree, false);
-        return invoke1(link.tree, constructor, empty);
-    }
-    const object = member(link.tree, value, objectName);
-    const form = environmentType(link, id);
-    const pointer = applied(link, runtimeKnown, form, object);
-    return invoke1(link.tree, constructor, pointer);
-}
 
 function provider(link: Link, launch: KernelLaunch): string {
     const host = rowAt(link.program.kernels.hosts, launch.host);
@@ -192,8 +172,7 @@ class Submission {
             const type = inner === null ? deviceForm(link, slot.type) : fixedForm(link, inner);
             const binding = link.tree.bindings.add(new Binding(captureName(i)));
             const input = reference(link.tree, binding);
-            const kind = link.program.types.kind(slot.type);
-            if (kind.same(kindArray) || kind.same(kindUnion)) {
+            if (link.gpu.needsPacking(type.position)) {
                 const module = link.gpu.provider;
                 const wrapper = link.library(module, "DeviceCapture");
                 const form = typeOf1(link, wrapper, type);
