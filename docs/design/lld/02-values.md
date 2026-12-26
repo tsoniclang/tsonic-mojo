@@ -6,16 +6,16 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| `layout/shape` | the type of Mojo for each closed type | |
-| `layout/class` | fields of a class or a record in their order, traits, the byte of a class without fields | functions of the struct |
-| `layout/union` | when a union is `Optional`, when it has a tag; the tag of each arm; the number of words | tests as code |
-| `layout/box` | classes that contain themselves, and at which field the pointer is | |
+| `layout/shape`, `emit/types/typing` | the simple names and the assembled Mojo types | |
+| `layout/class` | field order and the name for the empty field | writing a struct |
+| `layout/union` | optional or tagged form, arm tags and scalar unions | word count and tests |
+| `layout/box` | which recursive arms need a block | |
 | `layout/thread` | atomic or plain counts for each `Shared` | whether a value may go to another thread |
 | `layout/constant` | where a constant is: in place, in static memory, or kept by the loop | its text |
 | `layout/layout` | the answers of all files of the folder | |
-| `emit/types/struct` | the struct of a class, a record or a union with its functions | layouts |
+| `emit/types/struct`, `emit/types/variant` | class and record structs, then tagged unions and their methods | layouts |
 | `emit/operations/build`, `emit/values/array`, `emit/values/constant` | making objects, arrays and constants | |
-| `emit/values/union` | tests of an arm, `Widen`, the copy of a union | |
+| `emit/values/union` | tests of arms and loan conversions | the copy constructors in `emit/types/variant` |
 | `emit/operations/list`, `emit/operations/map`, `emit/values/text`, `emit/values/unknown`, `emit/values/shared` | the operations of each type as calls | how they work |
 | `runtime/collections`, `runtime/text`, `runtime/numbers/number_text`, `runtime/sharing`, `runtime/storage/unknown` | how they work | types of a program |
 
@@ -32,11 +32,11 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 | `T[N]` | `Array[T, N]` in place | the same |
 | `T[]` | `List[T]` | the same |
 | `Slice<T>` | `Span[T, wildcard]` | `Span[T, origin]` |
-| `Map<K, V>`, `Set<K>` | `OrderedMap[K, V]` of the runtime | `Dict[K, V]`, `Set[K]` |
-| `T \| null` | `Optional[T]` | the same |
+| `Map<K, V>`, `Set<K>` | `OrderedMap[K, V]` and `OrderedMap[K, Present]` | `Dict[K, V]`, `Set[K]` |
+| `T \| null` | `Optional` of the stored arm, including its box if required | the same |
 | other unions | a struct with words and a tag | `Variant` |
-| function | two pointers: environment and code. A loan for reading has the same two and owns nothing. | a parameter with a closure type, or the same |
-| interface | two pointers: object and table. A loan for reading has the same two and owns nothing. | a trait as a parameter, or the same |
+| function | dispatch number and environment pointer. A read loan copies both fields. | a closure parameter or the same |
+| interface | dispatch number and object pointer. Add an element count if the interface can hold a slice. A read loan copies these fields. | a trait parameter or the same |
 | `null` alone | `NoneType`. A slot of this type has no variable. | the same |
 | `void` as a result | no result | the same |
 | `never` | `Never`. A call that gives it ends its block. An empty container can name this type. A checked read keeps its checks and has no value to copy. A lookup with result `never \| null` evaluates the lookup and gives only `None`. | the same |
@@ -47,13 +47,13 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 | `Shared<T>`, `Weak<T>` | a pointer to a block with two counts and the value | `ArcPointer[T]` |
 | `Atomic<T>` | `Atomic[T]` | the same |
 | `Mutex<T>`, guard | the thread that has the lock beside the value; a pointer to it | the same |
-| `Task<T>`, `Sequence<T>`, `AsyncSequence<T>` | a frame in place, or a pointer to its block. The frame of a `Task<void>` has no field for a result. | an iterator struct |
+| `Task<T>`, `Sequence<T>`, `AsyncSequence<T>` | a handle to a frame in a block. A task returning `void` uses `Base[NoneType]`. | an iterator struct |
 | `RegExp`, `Match` | structs of the runtime ([part 4](04-functions.md#13-regular-expressions)) | |
-| `Error` | `Failure`: text, place in the source | `Error` |
+| `Error` | `Failure` with text, source place and listener status | `Error` |
 | `Unknown` | a struct of the runtime with a tag | |
 | a type of a Mojo library | that type. It has no visible fields in Tsonic, which says nothing about its contents. | the same |
 
-There is one struct or function for each closed instance, and no parameters of Mojo except for origins. Mojo makes one copy for each instance of a parameter too. With 800 functions the closed form took 12.8 s and 252 KB, one function with a parameter 12.0 s and 137 KB (P12).
+Each closed instance gets its own struct or function. Only origin parameters remain. [P12](../measurements.md) compares this with Mojo specialization on generated programs.
 
 ## 3. Classes and records
 
@@ -84,7 +84,7 @@ There is one struct or function for each closed instance, and no parameters of M
         def lent(self) -> UnionLoan[Read]: …
         def __deinit__(deinit self): …
 
-- **The tag** is 0 for absence. Otherwise it is a number that belongs to the type of the arm in the whole program, so it stays the same when a value goes into a wider union. `A | B` and `A | B | null` have one struct.
+- **The tag** is zero for absence. Other arms use one plus the type index throughout the program. `A | B` and `A | B | null` have separate generated structs with the same tags for `A` and `B`.
 - The tag is a `UInt32` for every union. The words are aligned to 8 bytes, so a smaller number would save nothing.
 - `UnionParts` of `runtime/storage/arm` is a value on its way into a union: words and a tag. `armof(value, tag)` makes it from one arm, `maybearm` from `T | null`, `noarm` from `null`, and `open` from another union. One constructor takes these parts. The other constructors copy an owned union or a loan. In each operation on the tag, `emit/types/variant` writes a single chain of mutually exclusive tests. The release, including a release by steps, tests only arms with something to end. A box and a planned release always count.
 - `Widen` of an owned value is `Union_2(armof(x^, 7))` or `Union_2(x^.open())`. After a test the destination can have fewer arms, also only `T | null`: `optionalof[T](x^.open(), 7)`. The shared compiler uses a write for identical types. Two different optional types can share only absence, which a test has already selected before the conversion. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-that-can-be-missing).
@@ -113,7 +113,7 @@ Use the closed extent in the program as the integer parameter of `Array`. No cal
 `T[N]` is `Array[T, N]` in place, as the language says. A very large array in a local variable can exhaust the stack. The form does not change for that, because the language promises the place, and the handbook says that a list is the form for large data.
 
 - `ArrayBuild` is a list of its elements in brackets. `ArrayFill` is `Array[T, N]()`: the default value of Mojo is the zero value of the language for numbers, truth values, `Optional` and arrays of them, and it needs no copy of an element.
-- An array of planned owners is `MaybeUninit` storage that is released element by element, the last one first (P9).
+- An array of planned owners remains an `Array`. `releasearray` takes and ends each element from last to first. A stepped release uses `steparray`.
 - An index of the type `Index<N>` needs no check.
 - `length` is a constant, and `exchange(i, j)` is that of [section 6](#6-lists-and-slices).
 
@@ -123,7 +123,7 @@ A slice is always a loan in the checked program. The emitter gets its type from 
 
 | Operation | Output |
 | --- | --- |
-| `count` | `len(list)` |
+| `count` | `UInt32(len(list))` |
 | `add`, `reserve` | `append`, `reserve`. When collecting unnamed elements from a pattern, allocate room for the gaps and the remaining tail together. |
 | `insert(i, x)` | `insert`. Core has the check `i <= count` before it, with the release of `x`. |
 | append of a `Slice<T>` | `appendcopied` of the runtime: `reserve` once for the slice and the second input, the number of single elements that still come. Use `List.extend(view)`. It copies a trivial run in bulk and calls the copy constructor for other elements. |
@@ -132,11 +132,11 @@ A slice is always a loan in the checked program. The emitter gets its type from 
 | `m.remove(k)`, `m.replace(k, v)` | an `Optional` of the value. For another union it gets a name, and the test is written: `takeoption` on one side, absence on the other. If the value has a planned release, both sides are statements, and the empty side ends the `Optional` with `nothingleft`. |
 | `pop` | `poplast` of the runtime: `None` if it is empty, else `pop()`. If the result is another union than `Optional` of the element, the test is written, with the conversion of the element on one side. |
 | `remove(i)` | the check, then `pop(i)`, which moves the later elements down |
-| `exchange(i, j)` | both checks, then `swap_elements` for a list. For an array and a slice `swap` of the two places if `i` and `j` differ: `swap` has two inputs for change, which must not be the same place. |
+| `exchange(i, j)` | For arrays, lists and slices, `exchangeat` checks both indices and uses `unsafe_swap_elements` on the span when the indices differ. |
 | `replace` of a place | `exchangeplace` of the runtime: takes the value and writes the new one. No loan is stored for it. |
 | `clear`, smaller `resize` | elements without a planned release: `clear`, `shrink`. Else the runtime, from the last element to the first. If a release fails, the others still run. A list whose elements are released by steps gives its elements to that release and stays empty. |
 | larger `resize` | copies of the third input with the copy function of the type |
-| `part`, `partToChange` | `part` of the runtime: the check of the two limits, then the `Span` with the access |
+| `part`, `partToChange` | a full view, or a checked span from `partfrom` with one limit and `partof` with two. The view preserves access. |
 | an array or a list as a slice | `viewarray`, `viewlist` of the runtime, with the access of the place |
 | `at[i]` | `checkindex(i, count, place)` of the runtime, then `unsafe_get` without a second check |
 
@@ -194,23 +194,23 @@ The specification allows a backend to leave out the check, or to store the offse
 
 ## 8. Maps and sets
 
-`OrderedMap[K, V]` is a list of entries in the order of their keys and a table of positions, about 200 lines. A set has entries without a value.
+`OrderedMap[K, V]` keeps parallel lists of keys, values and hashes in insertion order. A table maps hash probes to entry positions. A set uses `Present` as its value.
 
 - `Find` is one search and gives the position of the entry or none. The step to the value uses the position, so there is no second search.
-- A key that is removed leaves a gap. The gaps are closed when more than half of the entries are gaps, at the next change and never in a loop.
+- Removal leaves a gap. Adding a new key rebuilds the table when over half the entries are gaps or the next insertion would take occupancy above three quarters. A rebuild, including one for a larger reservation, closes all gaps in order.
 - `replace`, and `remove` of a map, give the old value by a move, or `None`. `add` and `remove` of a set say whether the key is new or was there. `reserve` asks for room in the list and in the table.
 - An entry is an `Int32`, less than zero if there is none. `has` tests the result of `Find` with `builtFound`. A borrowed `get` uses `Find` and a choice between a loan of the entry and a loan of `null`. A copying `get` uses `getcopy`. The common compiler rules out `get`, `remove` and `replace` when the value type itself admits `null`.
-- For `set`, `replace` stores the new value and returns the old one for release. A failure of the release leaves the new value stored. The order of the two cannot be observed because the map is held for change. `clear` releases from the last to the first and keeps the memory.
+- `set` installs the new value before releasing the old one. If the release fails, the new value stays. `clear` releases entries from last to first. Ordinary and planned clears keep storage. A stepped release exchanges the map for an empty one and consumes the old storage.
 - Keys are texts, whole numbers and truth values, as part 18 says.
 
-`Dict` of Mojo keeps the order as well, also after removals (P9). It is not used because part 18 requires that gaps are closed, which `Dict` does not do.
+`Dict` preserves insertion order but leaves gaps after removal (P9). The table measures two hand-written probes. The prototype stores entries together. The runtime uses parallel lists, so these times describe the probes only.
 
-| 100,000 texts as keys, ns for each entry (P9) | `Dict` | own |
+| 100,000 text keys, ns per entry (P9, two CPUs) | `Dict` in `P9_s5` | Prototype in `P9_s6` |
 | --- | ---: | ---: |
-| add | 54 to 116 | 75 to 84 |
-| find | 20 to 35 | 15 |
-| remove 99 of 100 | 13 to 36 | 23 |
-| loop over the 1,000 that are left | 59 to 62 | 0.7 to 1.1 |
+| add | 53 to 61 | 63 to 76 |
+| find | 12 to 13 | 13 to 14 |
+| remove 99 of 100 | 12 | 20 to 24 |
+| loop over the 1,000 that are left | 54 to 55 | 0.6 to 1.2 |
 | add one and remove the oldest, 10 in the map | 40 | 13 |
 
 ## 9. Shared, Weak, Atomic and Mutex
@@ -233,12 +233,12 @@ A truth value in an `Atomic` is a `UInt8`, because Mojo changes only numbers in 
 
 | Value | Copy |
 | --- | --- |
-| numbers, truth values, positions without a text, loans for reading | the bits |
-| texts, `Shared`, `Weak`, `RegExp`, `Unknown` | the copy of Mojo or of the runtime, which counts |
+| numbers, truth values, loans for reading | the bits |
+| texts, positions, `Shared`, `Weak`, `RegExp`, `Unknown` | the copy of Mojo or the runtime, retaining shared storage when present |
 | class, record | the copy that Mojo makes from those of the fields |
 | union with a tag | the words and tag, then the copy of the active arm only if needed |
 
-A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes its copy field by field; a union needs a written copy when the words and tag are insufficient or Mojo needs the implicit convention for scalar arms. In Mojo this trait allows only the written copy, `x.copy()`, and not a silent one (P30). So a function of a library with `T: Copyable` takes the types that the language lets it copy, and no others. `ImplicitlyCopyable` is given only to loans for reading and to unions of numbers. So Mojo never copies without an operation in core, and refuses an output that would (P30).
+`Program.copies` governs copies in Tsonic. Mojo can derive a fieldwise `Copyable` implementation. A struct that can occupy static storage also needs that trait. At a native call, `selection/arguments` checks the trait of the actual representation. That check cannot authorize another source copy. Section 4 specifies the explicit and implicit conventions for tagged unions.
 
 ## 11. Constants
 
@@ -257,22 +257,22 @@ A struct for which `copies` says yes has the trait `Copyable`, and Mojo writes i
 - A filled array whose elements are mostly equal is `changed(Array[T, N](), [positions], [values])`, which Mojo computes at compile time for a constant of a module.
 - A constant of the source has its written name.
 - A function as a constant, also one made by `code`, is a function value with the empty environment ([part 4](04-functions.md#6-function-values)). The evaluator cannot store a function inside an aggregate constant. A union containing a function is built by the ordinary operations of the program.
-- A pattern is a call that gives a pointer to its table, which is in static memory. Only a pattern with a name is in the last row, because a loan of it can leave a function: [part 4](04-functions.md#13-regular-expressions).
+- A literal pattern points to a static table. Its `RegExp` value can be kept by the loop when lent, including an unnamed constant. See [part 4](04-functions.md#13-regular-expressions).
 
 ## 12. Sizes
 
 - `Int` of Mojo has the width of the platform. Counts of the language are `uint32`. The specification names no error for a list or a text with more elements, and no check is made for it.
-- `layout/union` computes the number of words with `size_of` of Mojo as a `comptime` value, so no size is computed twice.
+- `emit/types/variant` gives `runtime/storage/arm.unionwords` the stored arm types. Mojo uses `size_of` at compile time to fit the largest arm in at least one 64-bit word.
 
 ## 13. Tests
 
 | Proof | Group |
 | --- | --- |
-| each file of the runtime at its limits, with and without the address checker | runtime |
+| each test program under `test/runtime` at `-O3` and with the address checker at `-O1` | runtime |
 | each row of section 2; classes that contain each other; copies of a union after an arm was excluded, and copies of a class with a loan | cases |
-| each row of section 11 lent, returned from a function and used after it; a constant without a name that is lent twice | cases, programs: `foreign` |
-| `exchange` with equal and different positions for an array, a list and a slice | runtime |
+| loans of module text and constants in a loop, and an unnamed list constant lent twice | cases `loans/choices/constant-choices` and shared application `foreign` |
+| `exchange` with equal and different positions for arrays, lists and slices | cases `lists/exchange` and runtime `values` |
 | texts, positions and maps against the tables of part 18 | cases |
 | instances of one class and of one function that differ only in a type; constructors and methods whose inputs are equal in Mojo; a `typefn` over the types of numbers; `F<_>` with a class and with a list | cases: `generics`, `classes` |
 | lists and maps against programs by hand | cost |
-| owners, weak owners and locks, also on eight threads and with the thread checker | runtime: `shared` |
+| owners, weak owners and locks, including eight jobs and a separate run with the thread checker | runtime `shared` |
