@@ -156,12 +156,12 @@ export class Reader {
     }
 
     // The module that a program imports, with the names that it uses and that were not asked for before.
-    read(this: mut<Reader>, folder: string, specifier: string, names: string[]): DescribedModule | NotFound {
+    read(this: mut<Reader>, folder: string, specifier: string, names: string[], installation: Installation): DescribedModule | NotFound {
         const folders = searched(folder);
         const found = find(specifier, folders);
         if (found === null) return new NotFound(folders.count === 0 ? "There is no environment of pixi here." : `No package in ${folders.join(", ")} has this name.`);
         if (!this.libraries.has(found.path)) {
-            const own = found.name === "std" ? pinned : new Installation(folder).version(found.name);
+            const own = found.name === "std" ? pinned : installation.version(found.name);
             try {
                 const identity = new PackageIdentity(found.name, own, contentOf(found.path));
                 this.libraries.set(found.path, new Library(identity, documentOf(folder, found.path, "")));
