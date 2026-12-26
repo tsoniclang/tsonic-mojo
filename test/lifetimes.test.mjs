@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { cpSync } from "node:fs";
+import test from "node:test";
+import { engine, runAll } from "./support/adapter.mjs";
+import { buildMojo, join, limited, scratch } from "./support/build.mjs";
+import { functions } from "./support/natives.mjs";
+import { compileFolder, write } from "./support/program.mjs";
+
+const fromHost = path => import(new URL("../test/" + path + ".mjs", import.meta.resolve("@tsonic/host/build")));
+const { combinations, compareCombinations } = await fromHost("cases/generated/combinations");
+const { runSet } = await fromHost("cases/generated/run");
+const { printing } = await fromHost("applications/run");
+
+for (const thread of [false, true]) {
+    test(thread ? "the six transfer boundaries" : "holders through control flow and suspension", async context => {
+        const counts = await compareCombinations(engine(), thread, { runAll });
+        context.diagnostic(JSON.stringify(counts));
+    });
+}
+
+test("leaving the scope closes a pending task before it creates the holder", async context => {
+    const close = "export function cancel(): void { const pending = run(); note(7); }";
+    const cases = combinations(false).filter(row => row.name.endsWith(" / task")).map(row => ({
+        ...row,
+        source: row.source + "\n" + close,
+        calls: [{ call: "events", gives: [] }, { call: "cancel" }, { call: "events", gives: [7] }],
+    }));
+    const { counts } = await runSet(engine(), cases, { runAll });
+    assert.deepEqual(counts, { programs: 6, refused: 0, calls: 18 });
+    context.diagnostic(JSON.stringify(counts));
+});
+
+// The ordinary shared thread cases check transfer at the type boundary. Run the
+// admitted forms on a worker as well, with the same loop and job types as a package.
+function workerSource(name) {
+    const folder = scratch("holder");
+    cpSync("test/programs/" + name, folder, { recursive: true });
+    if (name === "holders") {
+        for (const file of ["later.ts", "later.mojo"]) cpSync("test/programs/loops/" + file, join(folder, file));
+    } else {
+        write(folder, "console.ts", printing);
+        cpSync("test/programs/console.mojo", join(folder, "console.mojo"));
+    }
+    return compileFolder(folder, { functions, library: true }).folder;
+}
+
+const output = {
+    // The units digit counts the releases of the worker's token.
+    holders: "41\n51\n61\n71\n81\n91\n",
+    transfer: "released ticket with a heap-backed name 12\nreceived ticket with a heap-backed name 37\nreleased ticket with a heap-backed name 37\ndone on worker\n",
+};
+
+for (const [name, expected] of Object.entries(output)) {
+    test(name + " on another thread", async context => {
+        const root = workerSource(name), blocks = join(root, "blocks.o");
+        assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
+        for (const options of [["-O0"], ["-O3", "-Xlinker", blocks], ["-O1", "--sanitize", "address"], ["-O1", "--sanitize", "thread"]]) {
+            await context.test(options[0] === "-O3" ? "-O3" : options.join(" "), () => {
+                const app = buildMojo(join(root, "use.mojo"), ["-I", root, ...options]);
+                const counted = options[0] === "-O3";
+                const { code, out, errors } = limited(app, [], counted ? { env: { ...process.env, TSONIC_BLOCKS: "1" } } : {});
+                assert.equal(code, 0, errors);
+                assert.equal(out, expected);
+                assert.equal(errors, counted ? "blocks 0\n" : "");
+            });
+        }
+    });
+}
