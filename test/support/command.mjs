@@ -7,7 +7,17 @@ import { commandPackage } from "../../scripts/command-package.mjs";
 import { limited, limitedAsync, scratch } from "./build.mjs";
 import { environment } from "./environment.mjs";
 
-const compiler = fileURLToPath(new URL("dist/start.mjs", new URL("..", import.meta.resolve("@tsonic/javascript"))));
+function javascriptRoot() {
+    const root = process.env.TSONIC_JS_ROOT;
+    if (root) {
+        assert.ok(isAbsolute(root), "TSONIC_JS_ROOT must be an absolute path");
+        return root;
+    }
+    assert.notEqual(process.env.TSONIC_SELF, "1", "Set TSONIC_JS_ROOT to the JavaScript target for the self build");
+    return fileURLToPath(new URL("..", import.meta.resolve("@tsonic/javascript")));
+}
+export const javascript = javascriptRoot();
+const compiler = join(javascript, "dist/start.mjs");
 export const folder = scratch("command");
 export async function buildCommand(name, entry) {
     const own = join(folder, name);

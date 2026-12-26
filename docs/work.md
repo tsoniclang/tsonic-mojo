@@ -18,6 +18,12 @@ The original implementation plan is complete. Follow the [current design](design
 | `node scripts/unicode.mjs` | writes `src/runtime/text/unicode.mojo` |
 | `npm test` | the suite without the two self tests. Use `TSONIC_SELF=1 npm test` to include them. |
 
+For a self build set `TSONIC_JS_ROOT` to the absolute path of the built
+JavaScript target. Set `TSONIC_SELF_REVISIONS` to a file listing each
+source directory name and its full Git commit, separated by a space,
+one per line. Include `tsonic`, `tsonic-js`, `tsonic-mojo`, `node-mojo`
+and `globals-mojo` from the build.
+
 `TSONIC_MOJO` names the program `mojo` if it is not in the path. The [README](../README.md#requirements) names the repositories that have to be beside this one. `test/platform` has what the command itself needs of `node:` on Mojo; it is no library for programs.
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.

@@ -8,11 +8,25 @@ import test from "node:test";
 import { commandPackage } from "../scripts/command-package.mjs";
 import { nativeCommand } from "../scripts/native-command.mjs";
 import { limited, runMojo } from "./support/build.mjs";
-import { command, folder, placed } from "./support/command.mjs";
+import { command, folder, javascript, placed } from "./support/command.mjs";
 import { environment } from "./support/environment.mjs";
 
 const platform = { name: "node", version: JSON.parse(readFileSync("package.json", "utf8")).version, tsonic: "test/platform" };
 const skip = process.env.TSONIC_SELF !== "1", own = join(folder, "compiler"), finished = join(folder, "finished");
+
+if (!skip) {
+    const path = process.env.TSONIC_SELF_REVISIONS;
+    assert.ok(path, "Set TSONIC_SELF_REVISIONS to the source revision list");
+    const lines = readFileSync(path, "utf8").trim().split(/\r?\n/);
+    console.log("JavaScript source", javascript);
+    for (const name of ["tsonic", "tsonic-js", "tsonic-mojo", "node-mojo", "globals-mojo"]) {
+        const rows = lines.filter(line => line.split(/\s+/)[0] === name);
+        assert.equal(rows.length, 1, "Expected one revision for " + name);
+        const revision = rows[0].split(/\s+/)[1];
+        assert.match(revision, /^[0-9a-f]{40}$/, "Invalid revision for " + name);
+        console.log(name, revision);
+    }
+}
 
 test("the command package finds its native files through linked script and output folders", async () => {
     const scripts = join(folder, "scripts"), parent = join(folder, "deep", "inside"), link = join(folder, "link");
@@ -109,7 +123,6 @@ test("the finished command works where neither `node` nor `npm` can be found", {
 
 // The same JavaScript command on the native host, against its own command cases.
 test("the JavaScript compiler built by Mojo runs the JavaScript command suite", { skip }, async () => {
-    const javascript = fileURLToPath(new URL("..", import.meta.resolve("@tsonic/javascript")));
     const project = join(folder, "javascript"), output = join(folder, "js-install");
     await commandPackage("mojo", project, javascript);
     environment(project, [platform]);
