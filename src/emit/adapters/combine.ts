@@ -34,7 +34,7 @@ function method(link: mut<Link>, source: Source, child: uint32, type: TypeId, ou
         signature.append(link.tree.parameters.add(new Parameter(conventionRead, binding, form)));
         inputs.append(reference(link.tree, binding));
     }
-    const routine = link.gpu.routine(child);
+    const routine = link.deviceRoutine(child);
     const callee = reference(link.tree, routine);
     const call = invoke(link.tree, callee, inputs);
     let statements = new IdList<Statement>();

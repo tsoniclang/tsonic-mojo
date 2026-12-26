@@ -1,5 +1,7 @@
 # 9. Kernel output
 
+A local kernel function has the number of its device entry binding in its name. Mojo checks these names across all branches of the enclosing submit method.
+
 The [shared program](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/25-kernels.md)
 supplies the selected calls, ordered captures, accesses, checks and features.
 Only a linked native package supplies a device. An application that does not
@@ -26,6 +28,7 @@ the concrete type as a compile-time argument. It owns the queue and grid.
 The host builds the values in source order and gives them to the operation
 at the position of the kernel input.
 
+Ask the shared kernel plan for the next enabled question under the current answers. A nested feature that is never tested in this branch needs no variant.
 Use `plan.has(name)` to select the closed variant and `plan.require(name)`
 for each of its requirements. Register source positions with
 `plan.place(id, text)`. Use `plan.encode(value, mode)` on each encoded
@@ -71,6 +74,15 @@ A closure that is only a kernel still has its environment and its release
 on the host. It has no dispatch entry for a call. Bind specialized host
 calls by the shared instance number. Within each emitted host module
 the tree holds the corresponding submissions and device routines.
+Start each variant with the entry and give a name to a routine when
+a selected call needs it. A call in a discarded arm adds no routine.
+
+Every specialization of an ordinary function or closure has its own
+host binding. If it suspends, its frame and step have the same selection.
+The loop and sequence dispatch use distinct frame numbers for these
+variants. Only a direct call can choose a specialized host, including
+a call through a known function value. Its environment is still required
+for release. No unspecialized copy is added to a function table.
 A nested nullary function with captures by value and a type selected
 from a parent type are forms of the Mojo tree. Their syntax belongs to
 the printer. The backend never writes an unparsed source fragment.
@@ -81,6 +93,7 @@ the printer. The backend never writes an unparsed source fragment.
 | `src/selection/kernels.ts`, `names.ts`, `callables.ts`, `src/project/emission.ts` | Select names, environments and required native links for a device target |
 | `src/tree/statement.ts`, `type.ts`, `src/printer/code.ts`, `types.ts` | Capturing definitions and associated types |
 | `src/emit/types/arrow.ts`, `dispatch.ts`, `src/emit/module.ts` | Separate host dispatch from submission |
+| `src/selection/frames.ts`, `src/emit/types/activation.ts`, `frames.ts`, `sequence.ts`, `typing.ts` | Host specialization of suspended bodies |
 | `src/emit/adapters/device.ts`, `src/emit/types/device.ts` | Device calls, positions and projected device forms |
 | `src/emit/types/fixed.ts`, `src/emit/slots/incoming.ts`, `operand.ts`, `src/emit/values/constant.ts` | Concrete environments for function slots |
 

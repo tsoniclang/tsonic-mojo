@@ -1,0 +1,143 @@
+// Run with GPU_MOJO under the shared device lock. The provider supplies the MAX environment.
+import assert from "node:assert/strict";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const provider = process.env.TSONIC_GPU ?? fileURLToPath(new URL("../../libs/gpu/", import.meta.url));
+
+function kernel(name, title, source, inspect) {
+    test(title, { skip: !process.env.GPU_MOJO }, async () => {
+        const { folder, run, runBuilt } = await import("./support/command.mjs");
+        const { install } = await import(pathToFileURL(join(provider, "test/support/install.mjs")));
+        const project = join(folder, name);
+        await mkdir(join(project, "src"), { recursive: true });
+        await writeFile(join(project, "tsonic.json"), JSON.stringify({ main: "src/main.ts", targets: ["mojo"] }));
+        await writeFile(join(project, "pixi.toml"), '[workspace]\nname = "test"\n\n[dependencies]\ngpu = "*"\n');
+        await writeFile(join(project, "src/main.ts"), source);
+        await install(project, ["mojo"]);
+        const made = run(project, "build");
+        assert.equal(made.code, 0, made.errors);
+        const root = join(project, "out/mojo/tsonic_program");
+        const { version } = JSON.parse(await readFile(join(provider, "package.json"), "utf8"));
+        const module = "gpu@" + version.replaceAll(".", "_");
+        inspect(await readFile(join(root, module, "core.mojo"), "utf8"), await readFile(join(root, "project/main.mojo"), "utf8"));
+        const result = runBuilt(project, made.out);
+        assert.equal(result.code, 0, result.errors);
+    });
+}
+
+kernel("nested", "a helper calls a nested closure with a captured scalar", `import { Gpu } from "gpu:core";
+
+function apply(f: (value: float32) => float32, value: float32): float32 {
+    return f(value);
+}
+
+export async function main(): Task<void> {
+    const gpu = await Gpu.first();
+    if (gpu === null) throw new Error("This computer has no usable GPU");
+    const values = gpu.buffer<float32>([1, 2, 3, 4]);
+    const factor: float32 = 3;
+    const multiply = (v: float32): float32 => v * factor;
+    gpu.each(values.count, at => {
+        const cells = at.cells(values);
+        const forward = (v: float32): float32 => multiply(v);
+        cells.store(at.index, apply(forward, cells.load(at.index)));
+    });
+    const result = await values.read();
+    if (result.count !== 4 || result[0] !== 3 || result[1] !== 6 ||
+        result[2] !== 9 || result[3] !== 12) throw new Error("GPU scale");
+}
+`, core => {
+    assert.match(core, /struct DeviceEnvironment/);
+    assert.match(core, /capture_0: Float32/);
+});
+
+kernel("join", "a wave combines values through static shared memory", `import { Gpu } from "gpu:core";
+
+export async function main(): Task<void> {
+    const gpu = await Gpu.first();
+    if (gpu === null) throw new Error("This computer has no usable GPU");
+    const values = gpu.buffer<float32>([1, 2, 3, 4]);
+    const factor: float32 = 3;
+    gpu.each(values.count, at => {
+        const cells = at.cells(values);
+        const local = at.shared<float32, 4>();
+        local.store(at.index, cells.load(at.index) * factor);
+        cells.store(at.index, at.wave.join(local.load(at.index), (a, b) => a + b));
+    });
+    const result = await values.read();
+    if (result.count !== 4 || result[0] !== 30 || result[1] !== 30 ||
+        result[2] !== 30 || result[3] !== 30) throw new Error("GPU scale");
+}
+`, core => {
+    assert.match(core, /comptime T = Float32/);
+    assert.match(core, /\.shared\[Float32, 4, \d+\]/);
+});
+
+kernel("bound", "both checked faults retain their source and the queue recovers", `import { Gpu } from "gpu:core";
+
+export async function main(): Task<void> {
+    const gpu = await Gpu.first();
+    if (gpu === null) throw new Error("No device");
+    const input = gpu.buffer<uint32>([7, 9]);
+    const output = gpu.empty<uint32>(2);
+    let count: int32 = 0;
+    gpu.each(2, at => at.set(output, at.read(input)[at.index + 1]));
+    try {
+        await gpu.done();
+    } catch (error) {
+        if (error.message.contains("index") && error.message.contains("main.ts:9:")) count += 1;
+    }
+    gpu.each(2, at => at.set(output, uint32(7) / at.index));
+    try {
+        await output.read();
+    } catch (error) {
+        if (error.message.contains("division") && error.message.contains("main.ts:15:")) count += 1;
+    }
+    if (count !== 2) throw new Error("Missing device check");
+    gpu.each(2, at => at.set(output, at.read(input)[at.index] / uint32(2)));
+    const result = await output.read();
+    if (result[0] !== 3 || result[1] !== 4) throw new Error("Recovery");
+}
+`, core => {
+    assert.match(core, /empty_\d+\[UInt32\]/);
+    assert.match(core, /plan\.place\(\d+, "src\/main\.ts:9:/);
+    assert.match(core, /plan\.place\(\d+, "src\/main\.ts:15:/);
+});
+
+kernel("variants", "two host frames and only three paths for the nested feature test", `import { Gpu, type At } from "gpu:core";
+
+function add(v: uint32): uint32 {
+    return v + 1;
+}
+
+async function apply(gpu: Gpu, fn: (at: At) => void): Task<void> {
+    gpu.each(4, fn);
+    await gpu.done();
+}
+
+export async function main(): Task<void> {
+    const gpu = await Gpu.first();
+    if (gpu === null) throw new Error("No device");
+    const output = gpu.empty<uint32>(4);
+    const initial: uint32 = 2;
+    await apply(gpu, at => {
+        if (at.has("float64")) at.set(output, add(at.index) + initial);
+        else if (at.has("waves")) at.set(output, initial);
+        else at.set(output, initial + 1);
+    });
+    await apply(gpu, at => {
+        const cells = at.cells(output);
+        cells.store(at.index, cells.load(at.index) * 3);
+    });
+    const result = await output.read();
+    const expected: uint32 = gpu.has("float64") ? 18 : (gpu.has("waves") ? 6 : 9);
+    if (result[3] !== expected || add(4) !== 5) throw new Error("Static variants");
+}
+`, (core, main) => {
+    assert.equal(main.match(/def apply_step\w*\(/g)?.length, 2);
+    assert.equal(core.match(/plan\.has\(/g)?.length, 2);
+    assert.equal(core.match(/plan\.enqueue\(/g)?.length, 4);
+});

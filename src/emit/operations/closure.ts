@@ -100,9 +100,10 @@ export function giveLoop(frame: Frame, inputs: mut<IdList<Expression>>, looped: 
 
 // The function behind a value that the compiler has followed. Its environment and the loop are its first inputs.
 function knownFunction(frame: mut<Frame>, source: Source, body: BodyId, value: ExpressionId, inputs: mut<IdList<Expression>>): ExpressionId {
+    const selected = frame.link.gpu.selected(source.program, source.body, frame.current);
     if (is<Id<InstanceKey>>(body)) {
         giveLoop(frame, inputs, source.layout.looped(source.layout.bodies.instance(body)));
-        const binding = frame.link.instance(body);
+        const binding = selected === null ? frame.link.instance(body) : frame.link.host(selected);
         return reference(frame.link.tree, binding);
     }
     if (captureCount(source.program, body) !== 0) {
@@ -111,7 +112,7 @@ function knownFunction(frame: mut<Frame>, source: Source, body: BodyId, value: E
         inputs.append(applied(frame.link, runtimeKnown, type, object));
     }
     giveLoop(frame, inputs, source.layout.looped(source.layout.bodies.closure(body)));
-    const binding = frame.link.closure(body);
+    const binding = selected === null ? frame.link.closure(body) : frame.link.host(selected);
     return reference(frame.link.tree, binding);
 }
 

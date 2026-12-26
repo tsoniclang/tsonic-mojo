@@ -168,7 +168,7 @@ function beginning(link: mut<Link>, source: Source, fields: FrameFields, incomin
     let statements = new IdList<Statement>();
     const form = frameType(link, source.body);
     const empty = emptyFrame(link, fields, form, inner);
-    const number = integer(link.tree, link.names.frames.number(source.body));
+    const number = integer(link.tree, link.names.frames.number(source.body, link.gpu.host));
     const made = runtimeCall2(link, runtimeMakeframe, empty, number);
     const at = link.tree.bindings.add(new Binding("at"));
     const address = link.runtimeType(runtimeAddress);

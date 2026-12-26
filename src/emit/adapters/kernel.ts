@@ -8,7 +8,7 @@ import { rowAt, rowCount } from "@platform/list";
 import type { KernelLaunch } from "@program/rows/kernels";
 import type { Program } from "@program/rows/program";
 import type { Layout } from "../../layout/layout.js";
-import { concat } from "../../platform/format.js";
+import { concat, decimal } from "../../platform/format.js";
 import { runtimeKnown } from "../../runtime/catalog.js";
 import { Binding } from "../../tree/binding.js";
 import type { Block } from "../../tree/block.js";
@@ -24,7 +24,7 @@ import { behind, Frame, heldAs, heldValue } from "../frame/frame.js";
 import { type Link, placeText } from "../frame/link.js";
 import { Source } from "../frame/source.js";
 import { writeBody } from "../routine.js";
-import { active, deviceForm, encode, Projection } from "../types/device.js";
+import { deviceForm, encode, Projection } from "../types/device.js";
 import { environment, fixedForm, nested } from "../types/fixed.js";
 import { captureCount, captureName, captureSlot, environmentPointer, environmentType, lends, objectName } from "../types/environment.js";
 import { applied } from "./apply.js";
@@ -85,7 +85,7 @@ function captureParameters(frame: mut<Frame>, source: Source, bindings: uint32, 
 function routine(link: mut<Link>, program: Program, layout: Layout, index: uint32): void {
     const closed = rowAt(program.kernels.devices, index);
     const code = layout.bodies.code(program, closed.body);
-    const binding = link.gpu.routine(index);
+    const binding = link.deviceRoutine(index);
     const type = nativeType(link, "At");
     const at = link.tree.bindings.add(new Binding("position"));
     let extra = new IdList<Parameter>();
@@ -104,17 +104,17 @@ function routine(link: mut<Link>, program: Program, layout: Layout, index: uint3
 
 function routines(link: mut<Link>, program: Program, layout: Layout, launch: KernelLaunch): void {
     link.gpu.variant();
-    for (let i: uint32 = 0; i < launch.devices.count(); i += 1) {
-        const binding = link.tree.bindings.add(new Binding("device"));
-        link.gpu.routines.insert(launch.devices.at(i), 0, binding.position);
+    link.deviceRoutine(launch.entry);
+    for (let i: uint32 = 0; i < link.gpu.routines.count(); i += 1) {
+        const index = link.gpu.routines.leftAt(i);
+        routine(link, program, layout, index);
     }
-    for (let i: uint32 = 0; i < launch.devices.count(); i += 1) routine(link, program, layout, launch.devices.at(i));
 }
 
 function requirements(link: mut<Link>, launch: KernelLaunch, plan: ExpressionId, body: mut<IdList<Statement>>): void {
     for (let i: uint32 = 0; i < rowCount(launch.plan.requirements); i += 1) {
         const feature = rowAt(launch.plan.requirements, i);
-        if (!active(link, launch, feature.guard)) continue;
+        if (!launch.plan.enabled(link.gpu.answers, feature.guard)) continue;
         const name = text(link.tree, feature.name);
         const call = method1(link.tree, plan, "require", name);
         body.append(link.tree.addStatement(new Evaluate(call, true)));
@@ -208,7 +208,7 @@ class Submission {
         inputs.append(at);
         this.captures(link, inputs);
         inputs.append(at);
-        const entry = link.gpu.routine(this.launch.entry);
+        const entry = link.deviceRoutine(this.launch.entry);
         const callee = reference(link.tree, entry);
         const run = invoke(link.tree, callee, inputs);
         let yes = new IdList<Statement>();
@@ -216,7 +216,7 @@ class Submission {
         const guarded = link.tree.block(yes);
         const active = method0(link.tree, at, "active");
         inner.append(link.tree.addStatement(new If(active, guarded, null)));
-        const name = link.tree.bindings.add(new Binding("kernel"));
+        const name = link.tree.bindings.add(new Binding(concat("kernel_", decimal(entry.position))));
         const closure = link.tree.block(inner);
         this.body.append(link.tree.addStatement(new Capturing(name, closure)));
         const value = reference(link.tree, name);
@@ -240,18 +240,20 @@ class Variants {
         this.plan = plan;
     }
 
-    write(link: mut<Link>, index: uint32): Block {
-        if (index === rowCount(this.launch.plan.queries)) {
+    write(link: mut<Link>): Block {
+        const index = this.launch.plan.question(link.gpu.answers);
+        if (index === null) {
             routines(link, this.program, this.layout, this.launch);
             let submit = new Submission(this.launch, this.plan);
             return submit.write(link);
         }
-        const name = text(link.tree, rowAt(this.launch.plan.queries, index));
+        const name = text(link.tree, rowAt(this.launch.plan.queries, index).name);
         const test = method1(link.tree, this.plan, "has", name);
         link.gpu.answers.replace(index, 1);
-        const yes = this.write(link, index + 1);
+        const yes = this.write(link);
+        link.gpu.answers.replace(index, 2);
+        const no = this.write(link);
         link.gpu.answers.replace(index, 0);
-        const no = this.write(link, index + 1);
         let statements = new IdList<Statement>();
         statements.append(link.tree.addStatement(new If(test, yes, no)));
         return link.tree.block(statements);
@@ -277,7 +279,7 @@ function submission(link: mut<Link>, program: Program, layout: Layout, index: ui
     inputs.append(link.tree.parameters.add(new Parameter(conventionChange, plan, type)));
     const argument = reference(link.tree, plan);
     const variants = new Variants(program, layout, launch, argument);
-    const body = variants.write(link, 0);
+    const body = variants.write(link);
     const parameters = link.tree.parameters.run(inputs);
     const error = link.plain(intrinsicError);
     const routine = new Routine(parameters, new Outcome(null, error), body, false);

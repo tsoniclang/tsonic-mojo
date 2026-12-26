@@ -1,4 +1,4 @@
-import { Id } from "@base/identity/id";
+import type { Id } from "@base/identity/id";
 import { PairIndex } from "@base/identity/pair-index";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { Origin } from "@core/storage/origin";
@@ -6,7 +6,6 @@ import type { OperationId } from "@core/operations/operation";
 import { Error, type mut, type uint32 } from "@platform/core";
 import { createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
-import type { Binding } from "../../tree/binding.js";
 import type { Expression } from "../../tree/expression.js";
 
 // The current host specialization and the names of one device variant in this module.
@@ -75,12 +74,6 @@ export class KernelOutput {
         return null;
     }
 
-    routine(index: uint32): Id<Binding> {
-        const found = this.routines.lookup(index, 0);
-        if (found === null) throw new Error("A device call without its selected routine");
-        return new Id<Binding>(found);
-    }
-
     at(): Id<Expression> {
         if (this.position === null) throw new Error("A device call without its position");
         return this.position;
@@ -89,9 +82,8 @@ export class KernelOutput {
     answer(program: Program, feature: string): boolean {
         if (this.launch === null) throw new Error("A device test without a launch");
         const launch = rowAt(program.kernels.launches, this.launch);
-        for (let i: uint32 = 0; i < rowCount(launch.plan.queries); i += 1) {
-            if (rowAt(launch.plan.queries, i) === feature) return this.answers.at(i) !== 0;
-        }
-        throw new Error("A device test that the program did not request");
+        const answer = launch.plan.answer(this.answers, feature);
+        if (answer === null) throw new Error("A device test that the program did not request");
+        return answer;
     }
 }

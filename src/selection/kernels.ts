@@ -1,4 +1,5 @@
 import { Id } from "@base/identity/id";
+import { PairIndex } from "@base/identity/pair-index";
 import { zeros } from "@base/identity/uint32-vector";
 import { Call, externalOfTarget } from "@core/operations/call";
 import type { ClosureKey, InstanceKey } from "@core/storage/key";
@@ -8,6 +9,26 @@ import { BodyList } from "@program/rows/body-list";
 import type { Program } from "@program/rows/program";
 import type { Reach } from "@program/targets/reach";
 import type { ModuleId } from "@source/project";
+
+// Body and ordinal to a specialized host. Empty environments keep the ordinary binding.
+export class HostInstances {
+    private rows: PairIndex;
+
+    constructor(program: Program) {
+        this.rows = new PairIndex();
+        if (rowCount(program.kernels.hosts) === 0) return;
+        let counts = zeros(program.rows.instances.count() + program.rows.closures.count());
+        for (let i: uint32 = 0; i < rowCount(program.kernels.hosts); i += 1) {
+            const host = rowAt(program.kernels.hosts, i);
+            if (host.bindings === 0) continue;
+            const next = counts.at(host.body);
+            this.rows.insert(host.body, next, i);
+            counts.replace(host.body, next + 1);
+        }
+    }
+
+    at(body: uint32, index: uint32): uint32 | null { return this.rows.lookup(body, index); }
+}
 
 export function homeOf(program: Program, body: uint32): ModuleId {
     const count = program.rows.instances.count();

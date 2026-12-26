@@ -17,7 +17,7 @@ import { applied, applied2, runtimeCall } from "../adapters/apply.js";
 import { structForm } from "../releases/ending.js";
 import { binary, type ExpressionId, integer, invoke0, member, reference } from "../frame/expression.js";
 import type { Link } from "../frame/link.js";
-import { frameType, loopParameter, typeOf1 } from "./typing.js";
+import { frameTypeAt, loopParameter, typeOf1 } from "./typing.js";
 
 const addressName = "at";
 
@@ -35,8 +35,9 @@ function branching(link: mut<Link>, type: TypeId, name: string, result: Id<Type>
     // Every sequence of matches can be the one of `findAll`, whose frame has the number 0.
     const matching = link.program.types.kind(link.program.types.argument(type, 0)).same(kindMatch);
     for (let position: uint32 = 0; position < rowCount(rows); position += 1) {
-        const row = rowAt(rows, position);
-        const form = frameType(link, row.body);
+        const index = rowAt(rows, position);
+        const row = link.names.frames.row(index);
+        const form = frameTypeAt(link, index);
         const at = address(link);
         let call = at;
         if (link.layout.looped(row.body)) call = applied2(link, result === null ? runtimeEndsequencelooped : runtimeNextitemlooped, form, at, loop);
@@ -52,7 +53,7 @@ function branching(link: mut<Link>, type: TypeId, name: string, result: Id<Type>
         const from = address(link);
         const head = runtimeCall(link, runtimeHeadat, from);
         const number = member(link.tree, head, "number");
-        const wanted = integer(link.tree, link.names.frames.number(row.body));
+        const wanted = integer(link.tree, index + 1);
         const test = binary(link.tree, operatorEqual, number, wanted);
         const taken = link.tree.block(inside);
         statements.append(link.tree.addStatement(new If(test, taken, null)));

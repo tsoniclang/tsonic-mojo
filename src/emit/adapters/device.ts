@@ -102,7 +102,7 @@ function selected(frame: mut<Frame>, source: Source, id: OperationId, call: Call
     const instance = rowAt(source.program.kernels.devices, index);
     const child = instance.calls.lookup(id.position, 0);
     if (child === null) throw new Error("A missing device edge");
-    const binding = frame.link.gpu.routine(child);
+    const binding = frame.link.deviceRoutine(child);
     const callee = reference(frame.link.tree, binding);
     let inputs = new IdList<Expression>();
     inputs.append(frame.link.gpu.at());

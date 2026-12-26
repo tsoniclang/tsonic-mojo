@@ -10,6 +10,7 @@ import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type u
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { BodyList } from "@program/rows/body-list";
 import type { Program } from "@program/rows/program";
+import type { HostInstances } from "./kernels.js";
 import type { Reach } from "@program/targets/reach";
 import type { TypeId } from "@types/rows/type-rows";
 
@@ -117,13 +118,14 @@ export class Callables {
     owns(id: DeliveryId): boolean { return this.owners.at(id.position) !== 0; }
 
     // Dispatch omits device-only code. Release still needs the environments at their original numbers.
-    called(program: Program, type: TypeId): List<Callable> {
+    called(program: Program, type: TypeId, hosts: HostInstances): List<Callable> {
         let result = createList<Callable>();
         for (let link = this.heads.at(type.position); link !== 0; link = this.rest.at(link - 1)) {
             const row = rowAt(this.rows, link - 1);
             const target = row.target;
-            if (is<Id<ClosureKey>>(target) && program.kernels.deviceOnly(program.rows.instances.count() + target.position)) continue;
-            if (is<Id<InstanceKey>>(target) && program.kernels.deviceOnly(target.position)) continue;
+            const body = is<Id<ClosureKey>>(target) ? program.rows.instances.count() + target.position
+                : is<Id<InstanceKey>>(target) ? target.position : null;
+            if (body !== null && (program.kernels.deviceOnly(body) || hosts.at(body, 0) !== null)) continue;
             appendRow(result, row);
         }
         return move(result);

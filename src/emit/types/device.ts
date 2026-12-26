@@ -46,15 +46,6 @@ export function deviceForm(link: mut<Link>, type: TypeId): Id<Type> {
     return result;
 }
 
-export function active(link: Link, launch: KernelLaunch, guard: uint32): boolean {
-    for (let current = guard; current !== 0; ) {
-        const test = rowAt(launch.plan.guards, current - 1);
-        if (link.gpu.answer(link.program, test.name) !== test.positive) return false;
-        current = test.outer;
-    }
-    return true;
-}
-
 export class Projection implements ImplicitlyCopyable {
     readonly plan: ExpressionId;
     readonly capture: uint32;
@@ -79,7 +70,7 @@ export class Projection implements ImplicitlyCopyable {
         let mode: uint32 = 0;
         for (let i: uint32 = 0; i < rowCount(launch.plan.accesses); i += 1) {
             const access = rowAt(launch.plan.accesses, i);
-            if (access.capture !== this.capture || access.path !== this.path || !active(link, launch, access.guard)) continue;
+            if (access.capture !== this.capture || access.path !== this.path || !launch.plan.enabled(link.gpu.answers, access.guard)) continue;
             if (access.role === "cells") return 3;
             mode = access.role === "read" ? 1 : 2;
         }

@@ -279,8 +279,13 @@ export class Loans {
 
 // The type of the frame of a body as everything outside of it writes it: load_frame, or load_frame[ImmUnsafeAnyOrigin].
 export function frameType(link: mut<Link>, body: uint32): Id<Type> {
-    const binding = link.frame(body);
-    const form = link.names.frames.at(body);
+    const position = link.names.frames.number(body, link.gpu.host) - 1;
+    return frameTypeAt(link, position);
+}
+
+export function frameTypeAt(link: mut<Link>, position: uint32): Id<Type> {
+    const binding = link.frameAt(position);
+    const form = link.names.frames.row(position);
     let inputs = new IdList<Type>();
     const loans = loansOf(link, form.body);
     if (loans.reads) {

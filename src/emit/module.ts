@@ -3,7 +3,6 @@ import { IdList } from "@base/identity/list";
 import { TextConstant } from "@core/storage/constant";
 import type { InstanceId, ModuleConstantId } from "@core/storage/key";
 import { type borrow, is, move, type mut, type owned, type uint32 } from "@platform/core";
-import { rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import type { ModuleId } from "@source/project";
 import { kindSequence, kindUnion } from "@types/domains/domains";
@@ -32,22 +31,17 @@ import { writeUnion } from "./types/variant.js";
 
 function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: InstanceId): void {
     const body = layout.bodies.instance(id);
-    let specialized = false;
-    for (let i: uint32 = 0; i < rowCount(program.kernels.hosts); i += 1) {
-        const host = rowAt(program.kernels.hosts, i);
-        if (host.body !== body || host.bindings === 0) continue;
-        specialized = true;
-        link.gpu.host = i;
-        const name = link.host(i);
-        const code = instanceBody(link, program, layout, id, new IdList<Parameter>());
+    const waits = link.names.frames.has(body);
+    for (let i: uint32 = 0; ; i += 1) {
+        const host = link.names.variants.at(body, i);
+        if (host === null && i !== 0) break;
+        link.gpu.host = host;
+        const name = host === null ? link.instance(id) : link.host(host);
+        const code = waits ? activation(link, program, layout, body) : instanceBody(link, program, layout, id, new IdList<Parameter>());
         link.item(new FunctionItem(name, code));
+        if (host === null) break;
     }
     link.gpu.host = null;
-    if (specialized) return;
-    const binding = link.instance(id);
-    const waits = link.names.frames.has(layout.bodies.instance(id));
-    const routine = waits ? activation(link, program, layout, layout.bodies.instance(id)) : instanceBody(link, program, layout, id, new IdList<Parameter>());
-    link.item(new FunctionItem(binding, routine));
 }
 
 function writeConstant(link: mut<Link>, program: Program, id: ModuleConstantId): void {

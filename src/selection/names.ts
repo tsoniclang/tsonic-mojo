@@ -7,7 +7,7 @@ import type { ModuleConstant } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
 import type { Reach } from "@program/targets/reach";
 import type { Layout } from "../layout/layout.js";
-import { homeOf } from "./kernels.js";
+import { homeOf, HostInstances } from "./kernels.js";
 import { concat } from "../platform/format.js";
 import { Callables } from "./callables.js";
 import { ClosureNames } from "./closures.js";
@@ -28,6 +28,7 @@ export class OutputNames {
     readonly closures: ClosureNames;
     readonly callables: Callables;
     readonly frames: FrameNames;
+    readonly variants: HostInstances;
     // By instance and by module constant. Null if the output does not have it.
     private instances: List<string | null>;
     private hosts: List<string>;
@@ -56,7 +57,8 @@ export class OutputNames {
         }
         this.closures = new ClosureNames(program, reach, layout.bodies, names);
         this.callables = new Callables(program, reach, layout.bodies);
-        this.frames = new FrameNames(program, reach, layout.bodies, names);
+        this.variants = new HostInstances(program);
+        this.frames = new FrameNames(program, reach, layout.bodies, names, this.variants);
         this.structs = move(structs);
         this.hosts = createList<string>();
         for (let i: uint32 = 0; i < rowCount(program.kernels.hosts); i += 1) {
