@@ -247,7 +247,6 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       pattern-reader.mjs      `pattern_reader.mojo` from `src/patterns` of the shared compiler
       command-package.mjs     the command, `libraries`, `src` and the shared compiler as one package of Tsonic
       pixi.mjs                release check of packages in new pixi environments
-      target-sources.mjs      the modules of `src`, and the four functions on text that have no body
       target.mjs              what the build of the shared compiler has to know about this package
       unicode.mjs             writes `unicode.mojo` from the tables of the shared compiler
     command/

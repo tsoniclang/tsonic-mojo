@@ -6,8 +6,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { portable } from "@tsonic/host/build";
-import { targetSources } from "./target-sources.mjs";
+import { portable, targetSources } from "@tsonic/host/build";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 // The functions on text and bytes of the compiler that is built.
@@ -27,7 +26,7 @@ export async function commandSources() {
     const named = new Map(frontend.spec.modules.map(row => [row.source, row.rules]));
     const add = (path, bytes, rules = null, native = platform) => sources.set(path, { text: placed(path, bytes.toString()), rules, native });
     for (const { path, bytes } of frontend.files) add("frontend/" + path, bytes, named.get(path));
-    await targetSources((path, bytes, external) => add("backend/" + path, bytes, external?.rules), () => {});
+    await targetSources(root, (path, bytes, external) => add("backend/" + path, bytes, external?.rules), () => {});
     for (const path of (await readdir(shared, { recursive: true })).map(slashed)) {
         if (path.endsWith(".ts")) add("command/" + path, await readFile(join(shared, path)));
     }
