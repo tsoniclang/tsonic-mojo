@@ -267,67 +267,56 @@ export class Appends {
 
     private consider(this: mut<Appends>, source: Source, outline: Outline, releases: Releases, definitions: Definitions, id: OperationId): void {
         const rows: borrow<BodyRows> = source.code.body.rows;
-        const join = rows.operations.at(id).operation;
-        if (!is<Join>(join) && !(is<Call>(join) && (calls(join, builtAdd) || calls(join, builtAppend)))) return;
+        const op = rows.operations.at(id).operation;
+        if (!is<Join>(op) && !(is<Call>(op) && (calls(op, builtAdd) || calls(op, builtAppend)))) return;
         const next = written(rows, outline, id);
         if (next === null || releases.of(source.code.facts.operations.at(next).previous) !== 0) return;
         const write = rows.operations.at(next).operation;
         if (!is<Write>(write)) return;
         const result = write.value;
         if (!is<Id<Slot>>(result) || !isTemporary(source.slot(result))) return;
-        if (is<Call>(join)) return this.spread(source, outline, definitions, id, next);
-        if (join.parts.count < 2 || !result.same(join.result) || !definitions.one(result)) return;
-        const first = rows.taken.at(rows.pool.at(join.parts, 0));
-        if (!is<Id<Slot>>(first) || !definitions.one(first) || !isTemporary(source.slot(first))) return;
-        const from = definitions.at(first);
-        if (from === null) return;
-        const copy = rows.operations.at(from).operation;
-        if (!is<Copy>(copy) || copy.written) return;
         const target = source.place(write.place);
-        const root = target.root;
-        if (!is<Id<Slot>>(root) || !definitions.same(source, outline, target, source.place(copy.place))) return;
-        if (!definitions.clear(source, outline, target, outline.spot(from), outline.spot(id))) return;
-        this.marks.replace(from.position, 1);
-        this.marks.replace(id.position, 1);
-        this.marks.replace(next.position, id.position + 2);
-    }
-
-    // Empty list, full part, append of that part, one more element or run, write back.
-    private spread(this: mut<Appends>, source: Source, outline: Outline, definitions: Definitions, id: OperationId, next: OperationId): void {
-        const rows: borrow<BodyRows> = source.code.body.rows;
-        const write = rows.operations.at(next).operation;
-        const add = rows.operations.at(id).operation;
-        if (!is<Write>(write) || !is<Call>(add)) return;
-        const list = write.value;
-        if (!is<Id<Slot>>(list) || !definitions.list(list)) return;
-        const start = definitions.at(list);
-        if (start === null) return;
-        const array = rows.operations.at(start).operation;
-        if (!is<ArrayBuild>(array) || array.elements.count !== 0 || !source.program.types.kind(array.type).same(kindList)) return;
-        if (source.layout.releasing.has(array.type)) return;
-        const first = outline.spot(start);
-        const end = outline.spot(id);
-        if (first.block !== end.block || first.position + 6 > end.position) return;
-        const read = rows.operations.at(outline.operation(rows, new Spot(first.block, first.position + 1))).operation;
-        const part = rows.operations.at(outline.operation(rows, new Spot(first.block, first.position + 2))).operation;
-        const loan = rows.operations.at(outline.operation(rows, new Spot(first.block, first.position + 3))).operation;
-        const copied = new Spot(first.block, first.position + 4);
-        const prefix = rows.operations.at(outline.operation(rows, copied)).operation;
-        if (!is<Borrow>(read) || !is<Call>(part) || !is<Borrow>(loan) || !is<Call>(prefix)) return;
-        if (!calls(part, builtPart) || part.inputs.count !== 1 || !uses(rows, part, 0, read.result)) return;
-        const view = part.result;
-        if (view === null || !definitions.one(view) || !definitions.one(read.result) || !definitions.one(loan.result)) return;
-        if (!receiver(rows, loan, list) || !calls(prefix, builtAppend) || !uses(rows, prefix, 0, loan.result) || !uses(rows, prefix, 2, view)) return;
-        const item = new Spot(end.block, end.position - 1);
-        const last = rows.operations.at(outline.operation(rows, item)).operation;
-        if (!is<Borrow>(last) || !receiver(rows, last, list) || !definitions.one(last.result) || !uses(rows, add, 0, last.result)) return;
-        const target = source.place(write.place);
-        const root = target.root;
-        if (!is<Id<Slot>>(root) || !definitions.same(source, outline, target, source.place(read.place))) return;
-        if (calls(add, builtAppend) && !definitions.separate(source, target, add)) return;
-        if (!definitions.clear(source, outline, target, copied, item)) return;
-        for (let p = first.position; p <= copied.position; p += 1) this.marks.replace(outline.operation(rows, new Spot(first.block, p)).position, 1);
-        this.marks.replace(outline.operation(rows, item).position, 1);
+        if (is<Join>(op)) {
+            if (op.parts.count < 2 || !result.same(op.result) || !definitions.one(result)) return;
+            const first = rows.taken.at(rows.pool.at(op.parts, 0));
+            if (!is<Id<Slot>>(first) || !definitions.one(first) || !isTemporary(source.slot(first))) return;
+            const from = definitions.at(first);
+            if (from === null) return;
+            const copy = rows.operations.at(from).operation;
+            if (!is<Copy>(copy) || copy.written) return;
+            if (!definitions.same(source, outline, target, source.place(copy.place))) return;
+            if (!definitions.clear(source, outline, target, outline.spot(from), outline.spot(id))) return;
+            this.marks.replace(from.position, 1);
+        } else {
+            // Empty list, full part, append of that part, one more element or run, write back.
+            if (!definitions.list(result)) return;
+            const start = definitions.at(result);
+            if (start === null) return;
+            const array = rows.operations.at(start).operation;
+            if (!is<ArrayBuild>(array) || array.elements.count !== 0 || !source.program.types.kind(array.type).same(kindList)) return;
+            if (source.layout.releasing.has(array.type)) return;
+            const first = outline.spot(start);
+            const end = outline.spot(id);
+            if (first.block !== end.block || first.position + 6 > end.position) return;
+            const read = rows.operations.at(outline.operation(rows, new Spot(first.block, first.position + 1))).operation;
+            const part = rows.operations.at(outline.operation(rows, new Spot(first.block, first.position + 2))).operation;
+            const loan = rows.operations.at(outline.operation(rows, new Spot(first.block, first.position + 3))).operation;
+            const copied = new Spot(first.block, first.position + 4);
+            const prefix = rows.operations.at(outline.operation(rows, copied)).operation;
+            if (!is<Borrow>(read) || !is<Call>(part) || !is<Borrow>(loan) || !is<Call>(prefix)) return;
+            if (!calls(part, builtPart) || part.inputs.count !== 1 || !uses(rows, part, 0, read.result)) return;
+            const view = part.result;
+            if (view === null || !definitions.one(view) || !definitions.one(read.result) || !definitions.one(loan.result)) return;
+            if (!receiver(rows, loan, result) || !calls(prefix, builtAppend) || !uses(rows, prefix, 0, loan.result) || !uses(rows, prefix, 2, view)) return;
+            const item = new Spot(end.block, end.position - 1);
+            const last = rows.operations.at(outline.operation(rows, item)).operation;
+            if (!is<Borrow>(last) || !receiver(rows, last, result) || !definitions.one(last.result) || !uses(rows, op, 0, last.result)) return;
+            if (!definitions.same(source, outline, target, source.place(read.place))) return;
+            if (calls(op, builtAppend) && !definitions.separate(source, target, op)) return;
+            if (!definitions.clear(source, outline, target, copied, item)) return;
+            for (let p = first.position; p <= copied.position; p += 1) this.marks.replace(outline.operation(rows, new Spot(first.block, p)).position, 1);
+            this.marks.replace(outline.operation(rows, item).position, 1);
+        }
         this.marks.replace(id.position, 1);
         this.marks.replace(next.position, id.position + 2);
     }
