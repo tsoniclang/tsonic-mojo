@@ -70,9 +70,13 @@ test("native files: later results, states, failures, a class, a folder beside a 
         ["direct", null, []],
         ["inferred", "MutSpan[UInt8, _]", ["-O1", "-g1", "--sanitize", "address"]],
         ["explicit", "MutSpan[UInt8, MutUnsafeAnyOrigin]", []],
+        ["named", "Span[UInt8, o]", []],
     ];
     for (const [name, form, options] of forms) {
-        const alias = text => text.replace("Span[UInt8, MutUnsafeAnyOrigin]", form);
+        const alias = text => {
+            const changed = text.replace("Span[UInt8, MutUnsafeAnyOrigin]", form);
+            return name === "named" ? changed.replace("def change(", "def change[o: MutOrigin, //](") : changed;
+        };
         const client = placed("natives-" + name, "test/command/natives", [greeter], form === null ? null : "src/clock.mojo", alias);
         const { code, out, errors } = builtBy(client, options);
         assert.equal(code, 0, errors);
@@ -223,6 +227,25 @@ test("a native failure crosses a user catch with its place and reaches a listene
     const { code, out, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
     assert.equal(code, 1, errors);
     assert.equal(out, "1\noffered listener\n2\n");
+    assert.equal(errors, "Error: hook\n    at library.ts:4:9\n");
+});
+
+test("native loans, owners and optional results preserve the original error", () => {
+    const at = placed("errors", "test/command/callbacks", [], "src/main.ts", () => [
+        'import { signal, inspect, forward, inspectMaybe, forwardMaybe } from "./problems";',
+        'export function main(): void {',
+        '    inspectMaybe(forwardMaybe(null));',
+        '    try { signal(); } catch (e) {',
+        '        inspect(e);',
+        '        const result = forwardMaybe(forward(move(e)));',
+        '        inspectMaybe(result);',
+        '        if (result !== null) throw move(result);',
+        '    }',
+        '}'
+    ].join("\n"));
+    const { code, out, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
+    assert.equal(code, 1, errors);
+    assert.equal(out, "none\noffered listener\nhook library.ts:4:9 True\nhook library.ts:4:9 True\n");
     assert.equal(errors, "Error: hook\n    at library.ts:4:9\n");
 });
 

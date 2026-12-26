@@ -3,7 +3,7 @@
 from std.ffi import external_call
 from std.sys import exit
 from tsonic_runtime.fault import Failure
-from tsonic_runtime.loop import Handler, Loop, Timer, state
+from tsonic_runtime.loop import Handler, Loop, Moment, Timer, state
 from tsonic_runtime.task import Pending, Signal, Work
 
 
@@ -344,6 +344,9 @@ def gone[T: Deinitable & Movable](var pending: Pending[T]):
 
 
 def times(mut checks: Checks, mut loop: Loop) raises Failure:
+    var earlier = Moment(7, 1, 2)
+    var later = Moment(7, 2, 1)
+    checks.that(earlier.before(later) and not later.before(earlier), "equal deadlines follow registration order")
     # So late that no machine is slow enough to see it.
     var first = loop.sleep(3_600_000_000_000)
     var second = loop.sleep(1_000_000)

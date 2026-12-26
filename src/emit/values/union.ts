@@ -4,14 +4,14 @@ import { Error, type mut, type uint32 } from "@platform/core";
 import type { TypeId } from "@types/rows/type-rows";
 import { loanForm, type LoanForm, loanMaybe, loanUnion, loanValue, loanWide } from "../../layout/loan.js";
 import { absence, armTag, onlyArm, tagged } from "../../layout/union.js";
-import { runtimeArmloan, runtimeLoanmaybe, runtimeMaybeloan, runtimeMaybewide, runtimeNarrowloan, runtimeWidearm,
+import { runtimeArmloan, runtimeLoanmaybe, runtimeMaybeloan, runtimeMaybewide, runtimeNarrowloan, runtimePartsof, runtimeWidearm,
     runtimeWidemaybe } from "../../runtime/catalog.js";
 import { intrinsicUInt32 } from "../../tree/intrinsic.js";
 import { Evaluate } from "../../tree/statement.js";
 import { absent } from "../../tree/literal.js";
 import { operatorEqual, operatorIs, operatorIsNot, operatorOr } from "../../tree/operator.js";
 import { applied, applied2, runtimeCall } from "../adapters/apply.js";
-import { typedNumber, widenValue } from "./arm.js";
+import { inUnion, typedNumber, widenValue } from "./arm.js";
 import { binary, type ExpressionId, integer, invoke1, invoke2, member, method0, truth, typeValue } from "../frame/expression.js";
 import { type Frame, Result } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
@@ -59,9 +59,16 @@ export function test(frame: mut<Frame>, source: Source, variables: Variables, op
 // The form of the loan of a union that is wanted, from the loan of one arm or of another union.
 function widenLoan(link: mut<Link>, from: TypeId, to: TypeId, value: ExpressionId): ExpressionId {
     const wanted = loanForm(link.program, to, false);
-    if (wanted.same(loanValue)) return widenValue(link, from, to, value);
-    if (absence(link.program, from)) return wanted.same(loanMaybe) ? value : noLoan(link, to, wanted);
     const given = loanForm(link.program, from, false);
+    if (wanted.same(loanValue)) {
+        if (given.same(loanValue)) return widenValue(link, from, to, value);
+        // A test can leave only scalar arms or a callable beside null. The source is still a loan.
+        if (onlyArm(link.program, to) !== null) return betweenLoans(link, given, to, loanMaybe, value);
+        const loan = given.same(loanWide) ? runtimeCall(link, runtimeNarrowloan, value) : value;
+        const parts = runtimeCall(link, runtimePartsof, loan);
+        return inUnion(link, to, parts);
+    }
+    if (absence(link.program, from)) return wanted.same(loanMaybe) ? value : noLoan(link, to, wanted);
     if (tagged(link.program, from)) {
         // A union of numbers is stored, and its loan is a copy.
         const lent = given.same(loanValue) ? method0(link.tree, value, "lent") : value;

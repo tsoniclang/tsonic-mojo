@@ -5,11 +5,12 @@ import { type ImplicitlyCopyable, is, move, type uint32 } from "@platform/core";
 import { appendRow, createList, type List } from "@platform/list";
 import type { External } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
-import { kindArray, kindCallable, kindList, kindSlice, kindTask, kindUnknown } from "@types/domains/domains";
+import { kindArray, kindCallable, kindError, kindList, kindSlice, kindTask, kindUnknown } from "@types/domains/domains";
 import type { TypeId } from "@types/rows/type-rows";
 import { foreignClass } from "../layout/release.js";
 import { typeName } from "../layout/shape.js";
-import { onlyArm, scalarUnion } from "../layout/union.js";
+import { loanForm, loanMaybe, loanPointer } from "../layout/loan.js";
+import { onlyArm } from "../layout/union.js";
 import { concat, decimal } from "../platform/format.js";
 import { RuntimeName } from "../runtime/catalog.js";
 
@@ -69,7 +70,7 @@ export class ExternalSite {
                 continue;
             }
             const callbacks = program.types.kind(input.type).same(kindList) && program.types.kind(program.types.argument(input.type, 0)).same(kindCallable);
-            const text = owned || lent(program, input.type) ? signatureType(program, external, input.type) : "";
+            const text = input.content.read() ? readType(program, external, input.type) : signatureType(program, external, input.type);
             appendRow(this.inputs, new ExternalInput(convention, text, false, callbacks));
         }
         const callback = program.types.kind(signature.result).same(kindCallable);
@@ -112,8 +113,14 @@ function nativeCallback(program: Program, type: TypeId): boolean {
     return true;
 }
 
-// Whether a loan of a value of this type is a loan of the same type in Mojo.
-function lent(program: Program, type: TypeId): boolean { return onlyArm(program, type) === null || scalarUnion(program, type); }
+// A nullable loan carries the address of the arm, never a copy of its owner.
+function readType(program: Program, external: External, type: TypeId): string {
+    const arm = onlyArm(program, type);
+    if (arm === null || !loanForm(program, type, false).same(loanMaybe)) return signatureType(program, external, type);
+    if (!loanForm(program, arm, false).same(loanPointer)) return "";
+    const name = signatureType(program, external, arm);
+    return name === "" ? "" : concat(concat("Optional[Pointer[", name), ", ImmUnsafeAnyOrigin]]");
+}
 
 function around(name: string, inside: string): string { return inside === "" ? "" : concat(concat(concat(name, "["), inside), "]"); }
 
@@ -160,8 +167,10 @@ function nativeClass(program: Program, type: TypeId, name: string): string {
 function nativeType(program: Program, type: TypeId): string {
     const kind = program.types.kind(type);
     const name = typeName(program, type);
-    if (kind.same(kindUnknown)) return "Unknown";
-    if (name !== null) return is<RuntimeName>(name) ? "" : name.name;
+    if (name !== null) {
+        if (is<RuntimeName>(name)) return kind.same(kindUnknown) || kind.same(kindError) ? name.name : "";
+        return name.name;
+    }
     const layout = foreignClass(program, type);
     if (layout !== null) return nativeClass(program, type, layout.name);
     const arm = onlyArm(program, type);

@@ -63,7 +63,8 @@ What it does not have, and what follows:
 | `SIMD[dtype, width]` with both as inferred parameters | an overload for each type of numbers that the condition allows: `is_floating_point()`, `is_integral()`, or none. The value has one element, and that is `Float64` itself. So `std.math.exp` is `exp(x: float32): float32` and `exp(x: float64): float64`. |
 | `String` | `string`, without a copy |
 | `StringSpan` | `string` as an input for reading: a view of our text. As a result the text is copied at once, so nothing is lent. |
-| `Optional[T]` | `T \| null`. As an input for reading only if `T` is a number or a truth value, else as `owned<T \| null>`: our loan of such a union has no `Optional` in memory that could be lent. |
+| `Failure` from `tsonic_runtime.fault` in a native file | `Error`. A read input takes `failure: Failure`, an owner takes `var failure: Failure`, and a result gives `Failure`. Keep the text, source place and whether a listener was offered the failure. A nullable owner or result uses `Optional[Failure]`. A nullable read uses `Optional[Pointer[Failure, ImmUnsafeAnyOrigin]]`, the loan of part 3. No conversion or implicit copy. |
+| `Optional[T]` | `T \| null`. As an input for reading only if `T` is a number or a truth value. For other arms use `owned<T \| null>`: the optional itself may have no address. A native file can take the read loan directly as `Optional[Pointer[T, ImmUnsafeAnyOrigin]]` when the arm is lent by address. |
 | `List[T]`, `Array[T, N]` | `T[]`, `T[N]`, without a copy |
 | `Span[T, o]` or `ImmSpan[T, o]` for reading, with `o` inferred by `_`, an inferred parameter of type `ImmOrigin`, or `ImmUnsafeAnyOrigin` | `Slice<T>`. A fixed static origin outlives an ordinary loan. A mutable origin would allow writes through a read input. Neither has this form. |
 | input without a word, `mut`, `var` | read, `mut<T>`, `owned<T>` |

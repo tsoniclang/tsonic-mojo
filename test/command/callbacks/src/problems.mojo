@@ -25,3 +25,22 @@ struct Listener(Uncaught, not Deinitable):
 def signal(mut loop: Loop) raises Failure:
     onuncaught(loop, Listener())
     unhandled(loop, Failure("listener", "library.ts:1:3"), False)
+
+
+def inspect(failure: Failure):
+    print(failure.text, failure.place, failure.offered)
+
+
+def forward(var failure: Failure) -> Failure:
+    return failure^
+
+
+def inspectMaybe(failure: Optional[Pointer[Failure, ImmUnsafeAnyOrigin]]):
+    if failure is None:
+        print("none")
+    else:
+        inspect(failure.unsafe_value()[])
+
+
+def forwardMaybe(var failure: Optional[Failure]) -> Optional[Failure]:
+    return failure^

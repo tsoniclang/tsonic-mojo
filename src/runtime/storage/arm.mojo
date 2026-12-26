@@ -120,6 +120,12 @@ struct UnionLoan[r: ImmOrigin](ImplicitlyCopyable, TrivialRegisterPassable):
 
 
 @always_inline
+def partsof(loan: UnionLoan[Read]) -> UnionParts[unionwords[UInt64]()]:
+    """After a test for scalar arms the loan holds the bits of the value itself."""
+    return armof(loan.word, loan.tag)
+
+
+@always_inline
 def armloan[T: ImplicitlyCopyable & Deinitable](loan: T, tag: UInt32) -> UnionLoan[Read]:
     """The loan of an arm as the loan of a union: a pointer, or a number itself."""
     var result = UnionLoan[Read](0, tag)
