@@ -10,6 +10,8 @@ import { MojoOptions } from "./selection/options.js";
 
 export function createOptions(): MojoOptions { return new MojoOptions(); }
 
+export function testBuild(options: mut<MojoOptions>): void { options.test = true; }
+
 export function selectEntry(options: mut<MojoOptions>, entry: uint32): void {
     // Nothing after this file asks whether a position is an unsigned number of 32 bits.
     if (!isUint32(entry)) invalidRange("Invalid position");

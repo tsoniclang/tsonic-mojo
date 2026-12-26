@@ -8,10 +8,12 @@ import { SuppliedLinks } from "./links.js";
 export class MojoOptions {
     entries: IdList<Entry>;
     links: SuppliedLinks;
+    test: boolean;
 
     constructor() {
         this.entries = new IdList<Entry>();
         this.links = new SuppliedLinks();
+        this.test = false;
     }
 
     select(this: mut<MojoOptions>, entry: uint32): void { this.entries.append(new Id<Entry>(entry)); }

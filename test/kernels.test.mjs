@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const provider = process.env.TSONIC_GPU ?? fileURLToPath(new URL("../../libs/gpu/", import.meta.url));
 
-function kernel(name, title, source, inspect) {
+function kernel(name, title, source, inspect, options = []) {
     test(title, { skip: !process.env.GPU_MOJO }, async () => {
         const { folder, run, runBuilt } = await import("./support/command.mjs");
         const { install } = await import(pathToFileURL(join(provider, "test/support/install.mjs")));
@@ -19,7 +19,7 @@ function kernel(name, title, source, inspect) {
         await writeFile(join(project, "pixi.toml"), '[workspace]\nname = "test"\n\n[dependencies]\n');
         await writeFile(join(project, "src/main.ts"), source);
         await install(project, ["mojo"]);
-        const made = run(project, "build");
+        const made = run(project, "build", ...options);
         assert.equal(made.code, 0, made.errors);
         const root = join(project, "out/mojo/tsonic_program");
         const module = (packageName + "@" + version + ":node_modules/" + packageName).replaceAll(".", "_");
@@ -282,3 +282,26 @@ export async function main(): Task<void> {
     assert.match(core, /\.max\(Float32\(/);
     assert.match(core, /from.\(Float32\(/);
 });
+
+kernel("acknowledged", "test mode retains the acknowledged device fault and recovers", `import { Gpu } from "gpu:core";
+
+export async function main(): Task<void> {
+    const gpu = await Gpu.first();
+    if (gpu === null) throw new Error("No device");
+    const input = gpu.buffer<uint32>([11, 12]);
+    const output = gpu.empty<uint32>(2);
+    gpu.each(2, at => at.set(output, unsafe(() => at.read(input)[at.index + 1])));
+    try {
+        await gpu.done();
+    } catch (error) {
+        if (!error.message.contains("main.ts:8:") || !error.message.contains("index")) throw error;
+        gpu.each(2, at => at.set(output, unsafe(() => at.read(input)[at.index])));
+        const result = await output.read();
+        if (result[0] === 11 && result[1] === 12) return;
+    }
+    throw new Error("Expected device fault and recovery");
+}
+`, core => {
+    assert.match(core, /plan\.place\(\d+, "src\/main\.ts:8:/);
+    assert.match(core, /\.unsafe_get\(Int\(\w+\)\) if \w+ else UInt32\(0\)/);
+}, ["--test"]);

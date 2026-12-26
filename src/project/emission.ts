@@ -73,16 +73,16 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
     const names = new OutputNames(program, reach, layout, move(functions));
     let files = createList<MojoFile>();
     for (let file: uint32 = 0; file < names.modules.count(); file += 1) {
-        const tree = emitModule(program, layout, names, file);
+        const tree = emitModule(program, layout, names, file, options.test);
         appendRow(files, new MojoFile(filePath(names.modules.at(file).path), printModule(tree)));
     }
     if (names.structs.common() || layout.steps.any()) {
-        const types = emitTypes(program, layout, names);
+        const types = emitTypes(program, layout, names, options.test);
         appendRow(files, new MojoFile(filePath(typesModule), printModule(types)));
     }
     const steps = names.frames.stepped(layout) || rowCount(names.functions.edges) !== 0;
     if (steps) {
-        const frames = emitFrames(program, layout, names);
+        const frames = emitFrames(program, layout, names, options.test);
         appendRow(files, new MojoFile(filePath(framesModule), printModule(frames)));
     }
     const exports = describe(program, layout, names, entries);

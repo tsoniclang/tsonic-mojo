@@ -52,6 +52,7 @@ export type MojoEmission =
     | { readonly project: null; readonly diagnostic: MojoDiagnostic };
 
 export function createOptions(): MojoOptions;
+export function testBuild(options: MojoOptions): void;
 export function selectEntry(options: MojoOptions, entry: number): void;
 export function externals(program: Program): readonly ExternalSite[];
 export function externalClasses(program: Program): readonly ExternalType[];

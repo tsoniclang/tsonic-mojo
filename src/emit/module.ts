@@ -10,6 +10,8 @@ import { homeKept } from "../layout/constant.js";
 import type { Layout } from "../layout/layout.js";
 import { dispatched } from "../layout/union.js";
 import type { OutputModule } from "../selection/modules.js";
+import { framesModule } from "../selection/frames.js";
+import { typesModule } from "../selection/structs.js";
 import type { OutputNames } from "../selection/names.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
 import { ConstantItem, FunctionItem } from "../tree/item.js";
@@ -83,9 +85,9 @@ function finished(link: owned<Link>): Tree {
 }
 
 // Writes one output module.
-export function emitModule(program: Program, layout: Layout, names: OutputNames, file: uint32): Tree {
+export function emitModule(program: Program, layout: Layout, names: OutputNames, file: uint32, test: boolean): Tree {
     const module: borrow<OutputModule> = names.modules.at(file);
-    let link = new Link(program, layout, names, module.module, false);
+    let link = new Link(program, layout, names, module.module, test);
     writeStructs(link, program, layout, names, module.module);
     for (let position: uint32 = 0; position < module.members.constants.count(); position += 1) {
         writeConstant(link, program, module.members.constants.at(position));
@@ -102,16 +104,16 @@ export function emitModule(program: Program, layout: Layout, names: OutputNames,
 }
 
 // Writes the module with what belongs to no module of the program: the structs of records and unions, and the releases by steps.
-export function emitTypes(program: Program, layout: Layout, names: OutputNames): Tree {
-    let link = new Link(program, layout, names, null, true);
+export function emitTypes(program: Program, layout: Layout, names: OutputNames, test: boolean): Tree {
+    let link = new Link(program, layout, names, typesModule, test);
     writeStructs(link, program, layout, names, null);
     writeSteps(link);
     return finished(move(link));
 }
 
 // Writes the module with a branch for each frame of the program.
-export function emitFrames(program: Program, layout: Layout, names: OutputNames): Tree {
-    let link = new Link(program, layout, names, null, false);
+export function emitFrames(program: Program, layout: Layout, names: OutputNames, test: boolean): Tree {
+    let link = new Link(program, layout, names, framesModule, test);
     writeFrames(link);
     return finished(move(link));
 }

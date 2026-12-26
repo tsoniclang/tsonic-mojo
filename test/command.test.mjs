@@ -6,7 +6,7 @@ import test from "node:test";
 import { limited, limitedAsync } from "./support/build.mjs";
 import { environment } from "./support/environment.mjs";
 import { runClient } from "./support/client.mjs";
-import { builtBy, folder, placed, run } from "./support/command.mjs";
+import { builtBy, folder, placed, run, runBuilt } from "./support/command.mjs";
 
 const greeter = { name: "greeter", version: "0.3.0", tsonic: "test/command/greeter" };
 const other = { name: "other", version: "1.0.0", tsonic: "test/command/other" };
@@ -534,4 +534,46 @@ test("a native class outside a Mojo package names the missing package file", () 
     const { code, errors } = run(at, "check");
     assert.equal(code, 1, errors);
     assert.match(errors, /MOJO_LINK .*clock\.mojo.*needs a file __init__\.mojo/);
+});
+
+test("only the acknowledged index loses its check, including in an instance", () => {
+    const at = placed("one-bound", "test/command/hello", [], "src/main.ts", () => [
+        "function get<T extends ImplicitlyCopyable>(xs:T[], i:uint32):T { return unsafe(()=>xs[i]); }",
+        "function inc(xs:mut<int32[]>, ys:int32[], i:uint32):int32 {",
+        "    unsafe(()=>xs[i] = ys[i]);",
+        "    unsafe(()=>xs[i] += 2);",
+        "    return get<int32>(xs,i);",
+        "}",
+        "export function main():void {",
+        "    let xs:int32[]=[0]; const ys:int32[]=[7];",
+        '    if (inc(xs,ys,0) !== 9) throw new Error("update");',
+        "}",
+    ].join("\n"));
+    const guards = () => readFileSync(join(at, "out/mojo/tsonic_program/project/main.mojo"), "utf8").match(/checkindex\(/g)?.length;
+    assert.notEqual(run(at, "check", "--test", "--test").code, 0);
+    assert.equal(run(at, "check", "--test", "--diagnostics", "2").code, 0);
+    assert.equal(existsSync(join(at, "out")), false);
+    const ordinary = builtBy(at);
+    assert.equal(ordinary.code, 0, ordinary.errors);
+    assert.equal(guards(), 1);
+    const checked = run(at, "build", "--diagnostics", "2", "--test");
+    assert.equal(checked.code, 0, checked.errors);
+    assert.equal(guards(), 4);
+});
+
+test("an acknowledged invalid store fails before its right side under --test", () => {
+    const at = placed("test-store", "test/command/hello", [], "src/main.ts", () => [
+        'function right():int32 { throw new Error("right side ran"); }',
+        "export function main():void {",
+        "    let xs:int32[]=[7];",
+        "    try { unsafe(()=>xs[1]=right()); } catch (e) {",
+        '        if (e.message.contains("index") && xs[0] === 7) return;',
+        "    }",
+        '    throw new Error("missed bound");',
+        "}",
+    ].join("\n"));
+    const made = run(at, "build", "--test");
+    assert.equal(made.code, 0, made.errors);
+    const result = runBuilt(at, made.out);
+    assert.equal(result.code, 0, result.errors);
 });

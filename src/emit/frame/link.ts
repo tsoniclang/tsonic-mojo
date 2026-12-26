@@ -41,6 +41,7 @@ export function placeText(program: Program, origin: Origin): string {
 export class Link {
     tree: Tree;
     gpu: KernelOutput;
+    readonly test: boolean;
     readonly program: borrow<Program, program>;
     readonly layout: borrow<Layout, layout>;
     readonly names: borrow<OutputNames, names>;
@@ -73,15 +74,16 @@ export class Link {
     private libraryBindings: IdList<Binding>;
     private readonly nothing: Run<Type>;
 
-    constructor(program: Program, layout: Layout, names: OutputNames, module: ModuleId | null, shared: boolean) {
+    constructor(program: Program, layout: Layout, names: OutputNames, module: ModuleId | string, test: boolean) {
         this.tree = new Tree();
         this.gpu = new KernelOutput(program);
         this.program = program;
         this.layout = layout;
         this.inside = false;
         this.names = names;
-        this.module = module;
-        this.shared = shared;
+        this.module = is<string>(module) ? null : module;
+        this.shared = is<string>(module) && module === typesModule;
+        this.test = test;
         this.imports = createList<Import>();
         this.items = createList<Item>();
         this.runtimeNames = new TextIndex(0xffff_fff0);

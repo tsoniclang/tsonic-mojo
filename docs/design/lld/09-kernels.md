@@ -5,7 +5,9 @@ A local kernel function has the number of its device entry binding in its name. 
 The [shared program](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/25-kernels.md)
 supplies the selected calls, ordered captures, accesses, checks and features.
 Only a linked native package supplies a device. An application that does not
-link such a package has no dependency on MAX.
+link such a package has no dependency on MAX. The module `gpu:core`
+reexports the types from `@tsonic/simd`. A processor vector alone does
+not require a device or a kernel launch.
 
 ## Files
 

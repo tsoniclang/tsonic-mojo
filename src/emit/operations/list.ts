@@ -166,7 +166,7 @@ function addItem(frame: mut<Frame>, source: Source, operation: Call, list: Expre
 export function bound(frame: mut<Frame>, source: Source, id: OperationId, operation: Bound): void {
     const index = operand(frame, source, operation.index);
     const length = operand(frame, source, operation.length);
-    if (!operation.fails) return;
+    if (!operation.check(frame.link.test)) return;
     if (frame.link.gpu.device !== null) return deviceBound(frame, source, id, index, length);
     let inputs = new IdList<Expression>();
     inputs.append(index);
