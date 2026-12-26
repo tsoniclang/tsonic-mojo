@@ -1,4 +1,4 @@
-import type { Id } from "@base/identity/id";
+import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { Error, type mut, type uint32 } from "@platform/core";
 import { ownedPassing, readPassing, type TypeId } from "@types/rows/type-rows";
@@ -12,7 +12,7 @@ import { Binding } from "../../tree/binding.js";
 import type { Block } from "../../tree/block.js";
 import { receiver } from "../../tree/expression.js";
 import { intrinsicAny, intrinsicArray, intrinsicRead, intrinsicSelf, intrinsicUInt32, intrinsicUInt64 } from "../../tree/intrinsic.js";
-import { copyNever, copySilent, copyWritten, Method, StructField, StructItem } from "../../tree/item.js";
+import { copyNever, copySilent, copyWritten, Method, StructField, StructForm, StructItem } from "../../tree/item.js";
 import { operatorEqual } from "../../tree/operator.js";
 import { Routine } from "../../tree/routine.js";
 import { Assign, Evaluate, If, Return, type Statement } from "../../tree/statement.js";
@@ -32,11 +32,13 @@ function own(link: mut<Link>, name: string): ExpressionId {
 }
 
 // unionwords[A, B]()
-function wordCount(link: mut<Link>, type: TypeId): Id<Type> {
+function wordCount(link: mut<Link>, type: TypeId, device: boolean): Id<Type> {
     let arms = new IdList<Type>();
     for (let position: uint32 = 0; position < link.program.types.memberCount(type); position += 1) {
         const arm = link.program.types.member(type, position);
-        if (!absence(link.program, arm)) arms.append(armType(link, arm));
+        if (absence(link.program, arm)) continue;
+        const mapped = device ? link.gpu.forms.lookup(arm.position, 0) : null;
+        arms.append(mapped === null ? armType(link, arm) : new Id<Type>(mapped));
     }
     const callee = link.runtime(runtimeUnionwords);
     const run = link.tree.types.run(arms);
@@ -52,7 +54,7 @@ function routine(link: mut<Link>, inputs: IdList<Parameter>, outcome: Outcome, s
 function add(link: mut<Link>, statements: mut<IdList<Statement>>, statement: Statement): void { statements.append(link.tree.addStatement(statement)); }
 
 // def __init__(out self, parts: UnionParts[_])
-function making(link: mut<Link>, type: TypeId): Method {
+function making(link: mut<Link>, count: Id<Type>): Method {
     const parts = link.tree.bindings.add(new Binding("parts"));
     const any = link.plain(intrinsicAny);
     const name = link.runtime(runtimeUnionParts);
@@ -61,7 +63,6 @@ function making(link: mut<Link>, type: TypeId): Method {
     inputs.append(link.tree.parameters.add(new Parameter(conventionRead, parts, form)));
     let statements = new IdList<Statement>();
     const words = own(link, "words");
-    const count = wordCount(link, type);
     const given = reference(link.tree, parts);
     const value = applied(link, runtimeWordsin, count, given);
     add(link, statements, new Assign(words, value));
@@ -73,13 +74,12 @@ function making(link: mut<Link>, type: TypeId): Method {
 }
 
 // def open(deinit self) -> UnionParts[…]
-function opening(link: mut<Link>, type: TypeId): Method {
+function opening(link: mut<Link>, count: Id<Type>): Method {
     const words = own(link, "words");
     const tag = own(link, "tag");
     const value = runtimeCall2(link, runtimePartsof, words, tag);
     let statements = new IdList<Statement>();
     add(link, statements, new Return(value));
-    const count = wordCount(link, type);
     const name = link.runtime(runtimeUnionParts);
     const result = typeOf1(link, name, count);
     const written = routine(link, new IdList<Parameter>(), new Outcome(result, null), statements);
@@ -146,7 +146,7 @@ function lending(link: mut<Link>, type: TypeId): Method {
 }
 
 // def __init__(out self, *, copy: Self): the bits, then a copy of an arm that is more than its bits.
-function copying(link: mut<Link>, type: TypeId): Method {
+function copying(link: mut<Link>, type: TypeId, device: boolean): Method {
     let statements = new IdList<Statement>();
     const given = link.tree.bindings.add(new Binding("copy"));
     const other = reference(link.tree, given);
@@ -158,7 +158,7 @@ function copying(link: mut<Link>, type: TypeId): Method {
     const number = member(link.tree, other, "tag");
     add(link, statements, new Assign(tag, number));
     let chain: If | null = null;
-    for (let position = link.program.types.memberCount(type); position > 0; position -= 1) {
+    for (let position = link.program.types.memberCount(type); !device && position > 0; position -= 1) {
         const arm = link.program.types.member(type, position - 1);
         if (link.layout.bitsOnly(arm) || plainType(link.program, arm) || !link.program.copies(arm)) continue;
         if (link.layout.boxes.has(arm)) throw new Error("A class cannot be copied, so no arm in a box can");
@@ -183,7 +183,7 @@ function copyingLoan(link: mut<Link>, type: TypeId): Method {
     const from = link.plain(intrinsicRead);
     const name = link.runtime(wide ? runtimeWideLoan : runtimeUnionLoan);
     const form = typeOf1(link, name, from);
-    const count = wordCount(link, type);
+    const count = wordCount(link, type, false);
     const none = noArm(link);
     const empty = applied(link, runtimeWordsin, count, none);
     const words = own(link, "words");
@@ -248,11 +248,22 @@ function endingArm(link: mut<Link>, type: TypeId, planned: boolean): Method {
 // The struct of a union with a tag: the words of the largest arm, and which arm is there.
 export function writeUnion(link: mut<Link>, type: TypeId): void {
     const binding = link.struct(type);
-    const scalar = scalarUnion(link.program, type);
-    const bits = link.layout.bitsOnly(type);
+    variant(link, type, binding, false);
+}
+
+export function deviceUnion(link: mut<Link>, type: TypeId): Id<Type> {
+    const binding = link.tree.bindings.add(new Binding("DeviceUnion"));
+    variant(link, type, binding, true);
+    return link.plain(binding);
+}
+
+function variant(link: mut<Link>, type: TypeId, binding: Id<Binding>, device: boolean): void {
+    const scalar = device || scalarUnion(link.program, type);
+    const bits = device || link.layout.bitsOnly(type);
     const copies = link.program.copies(type);
-    const form = structForm(link, type, scalar ? copySilent : copies ? copyWritten : copyNever);
-    const count = wordCount(link, type);
+    const form = device ? new StructForm(false, false, copySilent, null, null)
+        : structForm(link, type, scalar ? copySilent : copies ? copyWritten : copyNever);
+    const count = wordCount(link, type, device);
     const word = link.plain(intrinsicUInt64);
     let fields = new IdList<StructField>();
     const words = typeOf2(link, intrinsicArray, word, count);
@@ -260,21 +271,23 @@ export function writeUnion(link: mut<Link>, type: TypeId): void {
     const tag = link.plain(intrinsicUInt32);
     fields.append(link.tree.fields.add(new StructField("tag", tag)));
     let methods = new IdList<Method>();
-    const make = making(link, type);
+    const make = making(link, count);
     methods.append(link.tree.methods.add(make));
     // The words are Copyable but never ImplicitlyCopyable. Mojo needs the two assignments for the scalar convention.
     if (scalar || (!bits && copies)) {
-        const copy = copying(link, type);
+        const copy = copying(link, type, device);
         methods.append(link.tree.methods.add(copy));
     }
     if (!scalar) {
         const copy = copyingLoan(link, type);
         methods.append(link.tree.methods.add(copy));
     }
-    const open = opening(link, type);
+    const open = opening(link, count);
     methods.append(link.tree.methods.add(open));
-    const lent = lending(link, type);
-    methods.append(link.tree.methods.add(lent));
+    if (!device) {
+        const lent = lending(link, type);
+        methods.append(link.tree.methods.add(lent));
+    }
     const planned = link.layout.releasing.has(type);
     if (!bits && link.layout.steps.at(type) === null) {
         const end = endingArm(link, type, planned);

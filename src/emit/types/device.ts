@@ -1,17 +1,59 @@
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
-import { type ImplicitlyCopyable, type mut, type uint32 } from "@platform/core";
-import { rowAt, rowCount } from "@platform/list";
+import { Error, type ImplicitlyCopyable, type mut, type uint32 } from "@platform/core";
+import { rowAt } from "@platform/list";
 import type { KernelLaunch } from "@program/rows/kernels";
 import type { TypeId } from "@types/rows/type-rows";
+import { kindArray, kindUnion } from "@types/domains/domains";
+import { absence, armTag, onlyArm } from "../../layout/union.js";
+import { ownedPassing } from "@types/rows/type-rows";
+import { runtimeArmof } from "../../runtime/catalog.js";
+import { intrinsicArray, intrinsicOptional } from "../../tree/intrinsic.js";
+import { absent } from "../../tree/literal.js";
+import { operatorEqual, operatorIsNot } from "../../tree/operator.js";
+import { applied2 } from "../adapters/apply.js";
+import { noArm } from "../values/arm.js";
 import { fieldAt } from "../../layout/class.js";
 import { Binding } from "../../tree/binding.js";
-import type { Expression } from "../../tree/expression.js";
+import { Choice, type Expression } from "../../tree/expression.js";
 import { copyBits, type Method, StructField, StructForm, StructItem } from "../../tree/item.js";
-import { Associated, type Type } from "../../tree/type.js";
-import { type ExpressionId, integer, invoke, member, method2, typeValue } from "../frame/expression.js";
+import { Associated, CountName, type Type } from "../../tree/type.js";
+import { binary, type ExpressionId, integer, invoke, invoke1, list, member, method1, method2, typeValue } from "../frame/expression.js";
 import type { Link } from "../frame/link.js";
-import { valueType } from "./typing.js";
+import { deviceUnion } from "./variant.js";
+import { arm as selected, Spot } from "../values/place.js";
+import { typeOf1, typeOf2, valueType } from "./typing.js";
+
+function extent(link: Link, type: TypeId): uint32 {
+    const size = link.program.types.size(link.program.types.extent(type));
+    if (size === null) throw new Error("A device array without a fixed extent");
+    return size;
+}
+
+function containerForm(link: mut<Link>, type: TypeId): Id<Type> | null {
+    if (link.program.types.kind(type).same(kindArray)) {
+        const element = link.program.types.argument(type, 0);
+        const size = extent(link, type);
+        if (size === 0) return null;
+        const inside = deviceForm(link, element);
+        if (inside.same(valueType(link, element))) return null;
+        const count = link.plain(new CountName(size));
+        return typeOf2(link, intrinsicArray, inside, count);
+    }
+    if (!link.program.types.kind(type).same(kindUnion)) return null;
+    let changed = false;
+    for (let i: uint32 = 0; i < link.program.types.memberCount(type); i += 1) {
+        const arm = link.program.types.member(type, i);
+        if (absence(link.program, arm)) continue;
+        const body = deviceForm(link, arm);
+        if (!body.same(valueType(link, arm))) changed = true;
+    }
+    if (!changed) return null;
+    const only = onlyArm(link.program, type);
+    if (only === null) return deviceUnion(link, type);
+    const body = deviceForm(link, only);
+    return typeOf1(link, intrinsicOptional, body);
+}
 
 // Plain fields retain their usual types. Only a layout containing encoded state needs another struct.
 export function deviceForm(link: mut<Link>, type: TypeId): Id<Type> {
@@ -23,6 +65,11 @@ export function deviceForm(link: mut<Link>, type: TypeId): Id<Type> {
         const form = link.plain(new Associated(host, "DeviceType"));
         link.gpu.forms.insert(type.position, 0, form.position);
         return form;
+    }
+    const container = containerForm(link, type);
+    if (container !== null) {
+        link.gpu.forms.insert(type.position, 0, container.position);
+        return container;
     }
     const members = link.program.rows.fieldsOf(type);
     if (members === null || (layout !== null && layout.form.external !== null)) return host;
@@ -49,28 +96,31 @@ export function deviceForm(link: mut<Link>, type: TypeId): Id<Type> {
 export class Projection implements ImplicitlyCopyable {
     readonly plan: ExpressionId;
     readonly capture: uint32;
-    readonly path: uint32;
+    readonly path: uint32 | null;
+    private readonly inherited: uint32;
 
-    constructor(plan: ExpressionId, capture: uint32, path: uint32) {
+    constructor(plan: ExpressionId, capture: uint32, path: uint32 | null, inherited: uint32) {
         this.plan = plan;
         this.capture = capture;
         this.path = path;
+        this.inherited = inherited;
     }
 
     // Some accesses name the wrapper and others name the encoded field itself.
-    part(launch: KernelLaunch, index: uint32): Projection {
-        for (let i: uint32 = 0; i < rowCount(launch.plan.fields); i += 1) {
-            const field = rowAt(launch.plan.fields, i);
-            if (field.outer === this.path && field.position === index) return new Projection(this.plan, this.capture, i + 1);
-        }
-        return new Projection(this.plan, this.capture, this.path);
+    part(link: Link, launch: KernelLaunch, index: uint32): Projection {
+        const path = this.path;
+        if (path === null) return this;
+        const mode = this.mode(link, launch);
+        return new Projection(this.plan, this.capture, launch.plan.part(path, index), mode);
     }
 
     mode(link: Link, launch: KernelLaunch): uint32 {
-        let mode: uint32 = 0;
-        for (let i: uint32 = 0; i < rowCount(launch.plan.accesses); i += 1) {
-            const access = rowAt(launch.plan.accesses, i);
-            if (access.capture !== this.capture || access.path !== this.path || !launch.plan.enabled(link.gpu.answers, access.guard)) continue;
+        const path = this.path;
+        if (path === null) return this.inherited;
+        let mode = this.inherited;
+        for (let use = launch.plan.firstAccess(this.capture, path); use !== 0; use = launch.plan.nextAccess(use)) {
+            const access = rowAt(launch.plan.accesses, use - 1);
+            if (!launch.plan.enabled(link.gpu.answers, access.guard)) continue;
             if (access.role === "cells") return 3;
             mode = access.role === "read" ? 1 : 2;
         }
@@ -78,8 +128,58 @@ export class Projection implements ImplicitlyCopyable {
     }
 }
 
+function elements(link: mut<Link>, launch: KernelLaunch, at: Projection, type: TypeId, value: ExpressionId): ExpressionId {
+    let items = new IdList<Expression>();
+    const element = link.program.types.argument(type, 0);
+    const size = extent(link, type);
+    for (let i: uint32 = 0; i < size; i += 1) {
+        const index = integer(link.tree, i);
+        const part = method1(link.tree, value, "unsafe_get", index);
+        const child = at.part(link, launch, i);
+        items.append(encode(link, launch, child, new Spot(part, element, ownedPassing)));
+    }
+    return list(link.tree, items);
+}
+
+function alternative(link: mut<Link>, launch: KernelLaunch, at: Projection, spot: Spot): ExpressionId {
+    const type = spot.type;
+    const value = spot.value;
+    const form = deviceForm(link, type);
+    const make = typeValue(link.tree, form);
+    const only = onlyArm(link.program, type);
+    if (only !== null) {
+        const none = link.tree.expressions.add(absent);
+        const test = binary(link.tree, operatorIsNot, value, none);
+        const part = selected(link, spot, only);
+        const child = at.part(link, launch, only.position);
+        const item = encode(link, launch, child, part);
+        const yes = invoke1(link.tree, make, item);
+        const no = invoke1(link.tree, make, none);
+        return link.tree.expressions.add(new Choice(test, yes, no));
+    }
+    const tag = member(link.tree, value, "tag");
+    const empty = noArm(link);
+    let result = invoke1(link.tree, make, empty);
+    for (let i = link.program.types.memberCount(type); i > 0; i -= 1) {
+        const arm = link.program.types.member(type, i - 1);
+        if (absence(link.program, arm)) continue;
+        const number = integer(link.tree, armTag(link.program, arm));
+        const test = binary(link.tree, operatorEqual, tag, number);
+        const part = selected(link, spot, arm);
+        const child = at.part(link, launch, arm.position);
+        const item = encode(link, launch, child, part);
+        const body = deviceForm(link, arm);
+        const pieces = applied2(link, runtimeArmof, body, item, number);
+        const yes = invoke1(link.tree, make, pieces);
+        result = link.tree.expressions.add(new Choice(test, yes, result));
+    }
+    return result;
+}
+
 // Encode the leaves independently and rebuild the aggregate in field order.
-export function encode(link: mut<Link>, launch: KernelLaunch, at: Projection, type: TypeId, value: ExpressionId): ExpressionId {
+export function encode(link: mut<Link>, launch: KernelLaunch, at: Projection, spot: Spot): ExpressionId {
+    const type = spot.type;
+    const value = spot.value;
     const form = link.gpu.forms.lookup(type.position, 0);
     if (form === null) return value;
     const layout = link.program.rows.classLayout(type);
@@ -88,13 +188,17 @@ export function encode(link: mut<Link>, launch: KernelLaunch, at: Projection, ty
         const mode = integer(link.tree, access);
         return method2(link.tree, at.plan, "encode", value, mode);
     }
+    const kind = link.program.types.kind(type);
+    if (kind.same(kindArray)) return elements(link, launch, at, type, value);
+    if (kind.same(kindUnion)) return alternative(link, launch, at, spot);
     const fields = link.program.rows.fieldsOf(type);
     if (fields === null) return value;
     let inputs = new IdList<Expression>();
     for (let i: uint32 = 0; i < fields.count; i += 1) {
         const field = fieldAt(link.program, type, i);
         const part = member(link.tree, value, field.name);
-        inputs.append(encode(link, launch, at.part(launch, i), field.type, part));
+        const child = at.part(link, launch, i);
+        inputs.append(encode(link, launch, child, new Spot(part, field.type, field.content)));
     }
     const make = typeValue(link.tree, new Id<Type>(form));
     return invoke(link.tree, make, inputs);

@@ -7,6 +7,9 @@ import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import { rowAt, rowCount } from "@platform/list";
 import type { KernelLaunch } from "@program/rows/kernels";
 import type { Program } from "@program/rows/program";
+import { kindArray, kindUnion } from "@types/domains/domains";
+import { Spot } from "../values/place.js";
+import { typeOf1 } from "../types/typing.js";
 import type { Layout } from "../../layout/layout.js";
 import { concat, decimal } from "../../platform/format.js";
 import { runtimeKnown } from "../../runtime/catalog.js";
@@ -16,7 +19,7 @@ import { type Expression, receiver } from "../../tree/expression.js";
 import { intrinsicBool, intrinsicError } from "../../tree/intrinsic.js";
 import { copyNever, FunctionItem, Method, StructField, StructForm, StructItem } from "../../tree/item.js";
 import { Routine } from "../../tree/routine.js";
-import { Capturing, Evaluate, If, Inferred, type Statement } from "../../tree/statement.js";
+import { Capturing, Evaluate, If, Inferred, type Statement, Variable } from "../../tree/statement.js";
 import { conventionChange, conventionRead, Outcome, Parameter, type Type } from "../../tree/type.js";
 import { type ExpressionId, integer, invoke, invoke1, invoke2, load, member, method0, method1, method2, reference, text,
     truth, typeValue } from "../frame/expression.js";
@@ -154,9 +157,9 @@ class Submission {
         if (inner !== null) return this.callable(link, inner, source);
         const capture = rowAt(this.launch.captures, this.leaf);
         if (capture.fixed !== fixed || capture.position !== i) throw new Error("Inconsistent device capture order");
-        const projection = new Projection(this.plan, this.leaf, 0);
+        const projection = new Projection(this.plan, this.leaf, 0, 0);
         this.leaf += 1;
-        return encode(link, this.launch, projection, capture.type, source);
+        return encode(link, this.launch, projection, new Spot(source, capture.type, slot.content));
     }
 
     private callable(this: mut<Submission>, link: mut<Link>, fixed: uint32, source: ExpressionId): ExpressionId {
@@ -184,7 +187,24 @@ class Submission {
         const object = load(link.tree, pointer, true);
         for (let i: uint32 = 0; i < captureCount(link.program, id); i += 1) {
             const value = this.projected(link, fixed, object, i);
-            inputs.append(local(link, this.body, captureName(i), value));
+            const slot = captureSlot(link.program, id, i);
+            const inner = nested(link.program, fixed, id, i);
+            const type = inner === null ? deviceForm(link, slot.type) : fixedForm(link, inner);
+            const binding = link.tree.bindings.add(new Binding(captureName(i)));
+            const input = reference(link.tree, binding);
+            const kind = link.program.types.kind(slot.type);
+            if (kind.same(kindArray) || kind.same(kindUnion)) {
+                const module = link.gpu.provider;
+                const wrapper = link.library(module, "DeviceCapture");
+                const form = typeOf1(link, wrapper, type);
+                const make = typeValue(link.tree, form);
+                const packed = invoke1(link.tree, make, value);
+                this.body.append(link.tree.addStatement(new Variable(binding, form, packed)));
+                inputs.append(method0(link.tree, input, "value"));
+            } else {
+                this.body.append(link.tree.addStatement(new Variable(binding, type, value)));
+                inputs.append(input);
+            }
         }
     }
 

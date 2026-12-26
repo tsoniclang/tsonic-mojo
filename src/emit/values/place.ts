@@ -3,7 +3,7 @@ import type { Constant } from "@core/storage/constant";
 import type { Field } from "@core/storage/layout";
 import type { ModuleConstantId } from "@core/storage/key";
 import { ArmStep, ElementStep, EntryStep, FieldStep, type PlaceId, SharedStep, type Step, TargetStep } from "@core/storage/place";
-import type { Slot, SlotId } from "@core/storage/slot";
+import { CaptureSlot, type Slot, type SlotId } from "@core/storage/slot";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import { kindArray, kindGuard, kindShared } from "@types/domains/domains";
 import { ownedPassing, type PassingMode, readPassing, type TypeId } from "@types/rows/type-rows";
@@ -43,6 +43,7 @@ export class Spot implements ImplicitlyCopyable {
 // What is in a slot.
 export function slotSpot(frame: mut<Frame>, source: Source, slot: SlotId): Spot {
     const row = source.slot(slot);
+    if (frame.link.gpu.device !== null && is<CaptureSlot>(row.role)) return new Spot(frame.variable(slot), row.type, ownedPassing);
     if (source.nested(slot)) return new Spot(frame.next(), row.type, row.content);
     const named = source.named(slot);
     if (named === null) return new Spot(frame.variable(slot), row.type, row.content);
@@ -118,7 +119,7 @@ function element(frame: mut<Frame>, source: Source, spot: Spot, step: ElementSte
 }
 
 // The arm of a stored union, or the loan of it in the loan of a union.
-function arm(link: mut<Link>, spot: Spot, type: TypeId): Spot {
+export function arm(link: mut<Link>, spot: Spot, type: TypeId): Spot {
     if (absence(link.program, type)) return new Spot(link.tree.expressions.add(absent), type, ownedPassing);
     const only = onlyArm(link.program, spot.type) !== null;
     const form = loanForm(link.program, spot.type, spot.content.mutable());

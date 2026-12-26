@@ -197,6 +197,8 @@ function dispatchType(link: mut<Link>, type: TypeId): Id<Type> {
 
 // The type of a loan everywhere except in an input.
 export function loanType(link: mut<Link>, type: TypeId, change: boolean): Id<Type> {
+    // A device pointer targets the projected value. Do not share its type with a loan from the host.
+    if (link.gpu.device !== null && link.gpu.forms.lookup(type.position, 0) !== null) return lent(link, type, change);
     const known = link.knownType(type, change ? formChange : formRead);
     if (known !== null) return known;
     const result = lent(link, type, change);

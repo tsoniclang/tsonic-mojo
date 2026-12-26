@@ -141,3 +141,48 @@ export async function main(): Task<void> {
     assert.equal(core.match(/plan\.has\(/g)?.length, 2);
     assert.equal(core.match(/plan\.enqueue\(/g)?.length, 4);
 });
+
+kernel("aggregate", "only active buffer leaves of records, arrays and unions enter the launch", `import { Gpu, type Buffer } from "gpu:core";
+
+function first(pair: {first: Buffer<uint32>; second: Buffer<uint32>}): Buffer<uint32> {
+    return pair.first;
+}
+
+function optional(b: Buffer<uint32>, yes: boolean): Buffer<uint32> | null {
+    return yes ? b : null;
+}
+
+function variant(b: Buffer<uint32>, yes: boolean): Buffer<uint32> | uint32 {
+    return yes ? b : uint32(1);
+}
+
+export async function main(): Task<void> {
+    const gpu = await Gpu.first();
+    if (gpu === null) throw new Error("No device");
+    const a = gpu.buffer<uint32>([1, 2]);
+    const b = gpu.buffer<uint32>([3, 4]);
+    const out = gpu.empty<uint32>(2);
+    const pair = { first: a, second: out };
+    const bank: Buffer<uint32>[2] = [a, b];
+    const maybe = optional(a, true);
+    const other = variant(b, true);
+    gpu.each(2, at => {
+        at.set(out, at.read(first(pair))[at.index] + at.read(bank[at.index])[at.index]);
+    });
+    gpu.each(2, at => {
+        const cells = at.cells(out);
+        if (maybe !== null) cells.store(at.index, cells.load(at.index) + at.read(maybe)[at.index]);
+    });
+    gpu.each(2, at => {
+        const cells = at.cells(out);
+        if (is<Buffer<uint32>>(other)) cells.store(at.index, cells.load(at.index) + at.read(other)[at.index]);
+    });
+    const result = await out.read();
+    if (result[0] !== 6 || result[1] !== 12) throw new Error("Encoded captures");
+}
+`, core => {
+    assert.match(core, /\.first\.native, 1\)/);
+    assert.match(core, /\.second\.native, 0\)/);
+    assert.match(core, /DeviceCapture\[Array\[DeviceValue, 2\]\]/);
+    assert.match(core, /struct DeviceUnion/);
+});

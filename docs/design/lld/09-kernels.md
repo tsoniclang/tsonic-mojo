@@ -34,6 +34,17 @@ for each of its requirements. Register source positions with
 `plan.place(id, text)`. Use `plan.encode(value, mode)` on each encoded
 leaf. Modes 1, 2 and 3 mean read, write and cells respectively. The plan
 owns retention, alias checks and mapping host handles to device values.
+
+A projection inherits the mode of an enclosing wrapper. A missing child
+ends path matching for that branch. No sibling can supply its mode.
+Rebuild a fixed array in index order with its projected element type.
+The launch provider's `DeviceCapture` carries the projected bits of arrays
+and unions in registers. Mojo closures require register-passable fields.
+Their stored array and union words lack this trait. Unpack them by value
+at entry, after all host handles have been replaced by views.
+Encode only the active payload of a union. An optional keeps its conditional
+payload. A tagged union keeps the usual tags and sizes its words for the
+projected alternatives, without a host release or a host loan.
 Ordinary plain values enter the closure by value. The closure captures
 only these values, the grid and the note. It constructs the position from
 the grid and note, checks active lanes for a padded launch, and calls the

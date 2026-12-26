@@ -124,7 +124,7 @@ export async function commands(place, lines, libraries) {
             await build(place, output);
         } else if (line === "./app") {
             await checked(place, [join(place, "app")]);
-        } else if (line.startsWith("pixi run tsonic ")) {
+        } else if (line.startsWith("pixi run tsonic-mojo ")) {
             printed = await checked(place, [...command, ...line.split(/\s+/).slice(3)]);
         } else if (line.startsWith("pixi run mojo build ") && printed?.split("\n").includes(line.slice(9))) {
             await build(place, printed);
