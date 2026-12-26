@@ -72,8 +72,8 @@ The repository build and tests use the following tools.
 
 Start in an empty folder.
 
-    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout b4bf04db691062070e24ea19504280909eed6ddd
-    git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout e0d43df62ae74492fe3ec879a0cdb5cbe18e268d
+    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout 3a94890d33624fb0407ac02d1ae1f688fd3ae44a
+    git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout 4d2b231f3d1c2d2c99d671be4088aeb9ab7b66c5
     git clone https://github.com/tsoniclang/node-js && git -C node-js checkout 32cd32e48d6edaa8f99238ca4bf50990e290c518
     git clone https://github.com/tsoniclang/tsonic-mojo
     for name in tsonic tsonic-js node-js; do (cd $name && npm ci --ignore-scripts && npm run build --if-present); done
