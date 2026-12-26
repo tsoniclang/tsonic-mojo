@@ -93,7 +93,7 @@ export function emitModule(program: Program, layout: Layout, names: OutputNames,
     for (let i: uint32 = 0; i < module.aliases.count(); i += 1) {
         const row = program.attributes.at(module.aliases.at(i).position);
         const location = placeText(program, row.subject);
-        const subject = row.member === "" ? location : concat(concat(location, "."), row.member);
+        const subject = concat(concat(row.label, " at "), location);
         link.item(new Deprecation(i, subject, program.attributes.text(row)));
     }
     writeStructs(link, program, layout, names, module.module);

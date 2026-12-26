@@ -222,8 +222,8 @@ test("record deprecation stays with the alias and never spreads to an equal layo
         'export function run(x: Fresh): int32 { return x.value; }',
     ].join("\n"));
     const text = emit(program, select(program)).files.map(file => file.text).join("\n");
-    assert.match(text, /# Deprecated "entry.ts:2:\d+" "Old type"/);
-    assert.match(text, /# Deprecated "entry.ts:2:\d+\.value" "Old field"/);
+    assert.match(text, /# Deprecated "Old at entry\.ts:2:\d+" "Old type"/);
+    assert.match(text, /# Deprecated "Old\.value at entry\.ts:2:\d+" "Old field"/);
     assert.doesNotMatch(text, /@deprecated/);
 });
 

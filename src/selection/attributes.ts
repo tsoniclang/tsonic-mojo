@@ -14,7 +14,8 @@ import { concat } from "../platform/format.js";
 import type { OutputNames } from "./names.js";
 
 function refuse(program: Program, row: Attribute, reason: string): Refusal {
-    const message = concat(concat("Mojo cannot apply ", row.marker), concat(". ", reason));
+    const action = concat(concat("Mojo cannot apply ", row.marker), concat(" to ", row.label));
+    const message = concat(action, concat(". ", reason));
     return new Refusal("MOJO_ATTRIBUTE", message, siteOf(program, row.site));
 }
 
