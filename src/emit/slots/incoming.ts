@@ -32,7 +32,7 @@ export class Incoming {
         this.parameters = new IdList<Parameter>();
         this.bindings = new IdList<Binding>();
         for (let position: uint32 = 0; position < extra.count(); position += 1) this.parameters.append(extra.at(position));
-        this.loop = source.looped ? loopParameter(link, this.parameters) : null;
+        this.loop = link.gpu.device === null && source.looped ? loopParameter(link, this.parameters) : null;
         for (let position: uint32 = 0; position < source.code.body.inputs.count; position += 1) {
             const id = inputSlot(source, position);
             const slot = source.slot(id);

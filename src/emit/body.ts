@@ -23,6 +23,7 @@ import { operatorEqual, operatorIs, operatorIsNot, operatorOr } from "../tree/op
 import { Assign, Evaluate, Handler, If, jumpBreak, jumpContinue, Protect as Guarded, Raise, Return, type Statement, Variable,
     While } from "../tree/statement.js";
 import { build, complete, extend, fieldValue } from "./operations/build.js";
+import { deviceChoice } from "./adapters/device.js";
 import { call } from "./operations/call.js";
 import { closure } from "./operations/closure.js";
 import { compute } from "./operations/compute.js";
@@ -35,7 +36,7 @@ import { Jumps, OpenLoop } from "./control/jump.js";
 import { onward } from "./slots/moved.js";
 import { nativeHandler } from "./adapters/library.js";
 import { operand, taken, whole } from "./slots/operand.js";
-import { ended, merge, type Part } from "./control/part.js";
+import { ended, goOn, merge, type Part } from "./control/part.js";
 import { takeApart } from "./operations/parts.js";
 import type { Plan } from "./slots/plan.js";
 import type { PointRange } from "./slots/point.js";
@@ -56,7 +57,6 @@ export class Writer {
     private scopes: origins<Scopes, source | plan>;
     private inputs: Inputs;
     private jumps: Jumps;
-    // The way back to a point.
     private resume: Resume;
 
     constructor(frame: mut<Frame>, source: Source, plan: Plan) {
@@ -84,7 +84,6 @@ export class Writer {
         this.depart(block);
     }
 
-    // A block of the output begins or ends. One with points is written in groups.
     private arrive(this: mut<Writer>, block: Block): void { if (this.points(block).any()) this.resume.enter(this.frame); }
     private depart(this: mut<Writer>, block: Block): void { if (this.points(block).any()) this.resume.leave(); }
 
@@ -107,12 +106,10 @@ export class Writer {
         }
     }
 
-    // Whether control goes on after the operation at this position of the block.
     private ends(block: Block, position: uint32): boolean { return this.source.completes(this.source.code.body.rows.operation(block, position)); }
 
     private completes(block: Block): boolean { return block.count === 0 || this.ends(block, block.count - 1); }
 
-    // Takes the open expressions that the operation uses.
     private take(this: mut<Writer>, operation: Operation): void {
         const source: borrow<Source> = this.source;
         this.inputs.read(source.code.body.rows, operation);
@@ -194,7 +191,6 @@ export class Writer {
         else throw new Error("Expected an operation without blocks");
     }
 
-    // One of the operations that make an object with all fields at once.
     private literal(this: mut<Writer>, operation: Operation): void {
         const source: borrow<Source> = this.source;
         const variables: borrow<Variables> = this.plan.variables;
@@ -230,6 +226,11 @@ export class Writer {
 
     private choose(this: mut<Writer>, id: OperationId, choose: Choose): void {
         const test = operand(this.frame, this.source, choose.test);
+        const selected = deviceChoice(this.frame.link, id);
+        if (selected !== null) {
+            const part = selected ? this.part(id, wayYes, choose.yes) : this.part(id, wayNo, choose.no);
+            return goOn(this.frame, move(part));
+        }
         const height = this.frame.height;
         const yes = this.part(id, wayYes, choose.yes);
         const no = this.part(id, wayNo, choose.no);

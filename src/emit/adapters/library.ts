@@ -6,6 +6,7 @@ import type { OperationId } from "@core/operations/operation";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Expression } from "../../tree/expression.js";
 import { Evaluate } from "../../tree/statement.js";
+import { kernelValue } from "./kernel.js";
 import { caught, foreignCall } from "./foreign.js";
 import { type Frame, Result } from "../frame/frame.js";
 import { hoisted } from "../releases/handler.js";
@@ -17,7 +18,7 @@ import type { Variables } from "../slots/variable.js";
 // The inputs have errors of the program. They must be computed before they leave the open expressions.
 export function nativeHandler(link: Link, operation: Call): boolean {
     const target = operation.target;
-    return is<Id<ExternalKey>>(target) && link.names.functions.at(target).needs.raises;
+    return link.gpu.device === null && is<Id<ExternalKey>>(target) && link.names.functions.at(target).needs.raises;
 }
 
 // A call of a function of a Mojo library or of a native file.
@@ -27,7 +28,11 @@ export function libraryCall(frame: mut<Frame>, source: Source, variables: Variab
     const link = frame.link.names.functions.at(target);
     const start = frame.written();
     let given = new IdList<Expression>();
-    for (let position: uint32 = 0; position < operation.inputs.count; position += 1) given.append(input(frame, source, operation, position));
+    for (let position: uint32 = 0; position < operation.inputs.count; position += 1) {
+        const value = input(frame, source, operation, position);
+        const launch = frame.link.gpu.submission(source.program, source.body, id, position);
+        given.append(launch === null ? value : kernelValue(frame.link, source.program, launch, value));
+    }
     const at = frame.link.place(source.code.body.rows.operations.at(id).origin);
     const value = foreignCall(frame.link, frame.loop, target, given, at);
     // A loan returned by a library is the place itself.

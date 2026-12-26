@@ -1,0 +1,107 @@
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { type Call, externalOfTarget, ValueTarget } from "@core/operations/call";
+import type { ExternalId } from "@core/storage/key";
+import type { OperationId } from "@core/operations/operation";
+import type { Origin } from "@core/storage/origin";
+import { Error, is, type mut, type uint32 } from "@platform/core";
+import { appendRow, rowAt, rowCount } from "@platform/list";
+import { encodedField } from "../../selection/native.js";
+import type { Expression } from "../../tree/expression.js";
+import { type ExpressionId, integer, invoke, invoke3, member, reference, truth } from "../frame/expression.js";
+import type { Frame } from "../frame/frame.js";
+import type { Link } from "../frame/link.js";
+import type { Source } from "../frame/source.js";
+import { finish, input, taken } from "../slots/operand.js";
+import type { Variables } from "../slots/variable.js";
+
+export function deviceChoice(link: Link, id: OperationId): boolean | null {
+    const index = link.gpu.device;
+    if (index === null) return null;
+    const choice = rowAt(link.program.kernels.devices, index).checks.choice(id);
+    return choice === null ? null : link.gpu.answer(link.program, choice.name) === choice.positive;
+}
+
+// A source node has one number throughout the program, including across modules and queue submissions.
+export function devicePlace(link: mut<Link>, origin: Origin, message: string): ExpressionId {
+    const site = origin.node.position + 1;
+    if (link.gpu.places.insert(site, 0, rowCount(link.gpu.origins)) === null) {
+        appendRow(link.gpu.origins, origin);
+        appendRow(link.gpu.messages, message);
+    }
+    return integer(link.tree, site);
+}
+
+export function noted(link: mut<Link>, origin: Origin, code: uint32, message: string): ExpressionId {
+    const module = link.gpu.provider;
+    const binding = link.library(module, "noted");
+    const callee = reference(link.tree, binding);
+    const number = integer(link.tree, code);
+    const site = devicePlace(link, origin, message);
+    const at = link.gpu.at();
+    return invoke3(link.tree, callee, at, number, site);
+}
+
+function native(frame: mut<Frame>, source: Source, id: OperationId, call: Call, target: ExternalId): ExpressionId {
+    const index = frame.link.gpu.device;
+    const external = source.program.rows.externals.at(target);
+    const effect = external.rules.effects.device;
+    if (effect === null || index === null) throw new Error("A host operation in device code");
+    const role = effect.role ?? "";
+    const origin = source.code.body.rows.operations.at(id).origin;
+    if (role === "has" || role === "fail") {
+        for (let i: uint32 = 0; i < call.inputs.count; i += 1) input(frame, source, call, i);
+        const literal = rowAt(source.program.kernels.devices, index).checks.literal(id);
+        if (literal === null) throw new Error("A device operation without its literal");
+        if (role === "fail") return noted(frame.link, origin, 3, literal);
+        const answer = frame.link.gpu.answer(source.program, literal);
+        return truth(frame.link.tree, answer);
+    }
+    const link = frame.link.names.functions.at(target);
+    let callee: ExpressionId;
+    if (external.signature.receiver) {
+        const object = input(frame, source, call, 0);
+        callee = member(frame.link.tree, object, link.name);
+    } else {
+        const binding = frame.link.library(link.module, link.owner ?? link.name);
+        const own = reference(frame.link.tree, binding);
+        callee = link.owner === null ? own : member(frame.link.tree, own, link.name);
+    }
+    let inputs = new IdList<Expression>();
+    const signature = external.signature.inputs;
+    for (let i: uint32 = external.signature.receiver ? 1 : 0; i < call.inputs.count; i += 1) {
+        const value = input(frame, source, call, i);
+        const type = source.program.rows.inputs.at(source.program.rows.pool.at(signature, i)).type;
+        const field = encodedField(source.program, type);
+        inputs.append(field === null ? value : member(frame.link.tree, value, field));
+    }
+    if (effect.place) inputs.append(devicePlace(frame.link, origin, ""));
+    return invoke(frame.link.tree, callee, inputs);
+}
+
+// A verified edge is a direct call, also when the source called a function value.
+function selected(frame: mut<Frame>, source: Source, id: OperationId, call: Call, index: uint32): ExpressionId {
+    const instance = rowAt(source.program.kernels.devices, index);
+    const child = instance.calls.lookup(id.position, 0);
+    if (child === null) throw new Error("A missing device edge");
+    const binding = frame.link.gpu.routine(child);
+    const callee = reference(frame.link.tree, binding);
+    let inputs = new IdList<Expression>();
+    inputs.append(frame.link.gpu.at());
+    const target = call.target;
+    if (is<ValueTarget>(target)) {
+        const value = taken(frame, source, target.callee);
+        const body = rowAt(source.program.kernels.devices, child).body;
+        if (source.layout.bodies.code(source.program, body).body.captures.count !== 0) inputs.append(value);
+    }
+    for (let i: uint32 = 0; i < call.inputs.count; i += 1) inputs.append(input(frame, source, call, i));
+    return invoke(frame.link.tree, callee, inputs);
+}
+
+export function deviceCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, call: Call): void {
+    const index = frame.link.gpu.device;
+    if (index === null) throw new Error("A device call without an instance");
+    const target = externalOfTarget(call.target);
+    const value = target === null ? selected(frame, source, id, call, index) : native(frame, source, id, call, target);
+    finish(frame, source, variables, id, value);
+}

@@ -3,6 +3,7 @@ import { IdList } from "@base/identity/list";
 import { TextConstant } from "@core/storage/constant";
 import type { InstanceId, ModuleConstantId } from "@core/storage/key";
 import { type borrow, is, move, type mut, type owned, type uint32 } from "@platform/core";
+import { rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import type { ModuleId } from "@source/project";
 import { kindSequence, kindUnion } from "@types/domains/domains";
@@ -15,6 +16,7 @@ import { intrinsicStaticString } from "../tree/intrinsic.js";
 import { ConstantItem, FunctionItem } from "../tree/item.js";
 import { Tree } from "../tree/tree.js";
 import { activation } from "./types/activation.js";
+import { writeSubmissions } from "./adapters/kernel.js";
 import { writeClosure } from "./types/arrow.js";
 import { constantValue, writeMaker } from "./values/constant.js";
 import { CallbackTable } from "./types/callbacks.js";
@@ -29,6 +31,19 @@ import { valueType } from "./types/typing.js";
 import { writeUnion } from "./types/variant.js";
 
 function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: InstanceId): void {
+    const body = layout.bodies.instance(id);
+    let specialized = false;
+    for (let i: uint32 = 0; i < rowCount(program.kernels.hosts); i += 1) {
+        const host = rowAt(program.kernels.hosts, i);
+        if (host.body !== body || host.bindings === 0) continue;
+        specialized = true;
+        link.gpu.host = i;
+        const name = link.host(i);
+        const code = instanceBody(link, program, layout, id, new IdList<Parameter>());
+        link.item(new FunctionItem(name, code));
+    }
+    link.gpu.host = null;
+    if (specialized) return;
     const binding = link.instance(id);
     const waits = link.names.frames.has(layout.bodies.instance(id));
     const routine = waits ? activation(link, program, layout, layout.bodies.instance(id)) : instanceBody(link, program, layout, id, new IdList<Parameter>());
@@ -87,6 +102,7 @@ export function emitModule(program: Program, layout: Layout, names: OutputNames,
     for (let position: uint32 = 0; position < module.closures.count(); position += 1) {
         writeClosure(link, program, layout, module.closures.at(position));
     }
+    writeSubmissions(link, program, layout);
     return finished(move(link));
 }
 

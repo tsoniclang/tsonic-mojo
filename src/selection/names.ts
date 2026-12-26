@@ -2,11 +2,12 @@ import { Id } from "@base/identity/id";
 import type { Instance } from "@core/bodies/function";
 import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/storage/key";
 import { type borrow, Error, move, type owned, type uint32 } from "@platform/core";
-import { appendRow, createList, type List, rowAt } from "@platform/list";
+import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { ModuleConstant } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
 import type { Reach } from "@program/targets/reach";
 import type { Layout } from "../layout/layout.js";
+import { homeOf } from "./kernels.js";
 import { concat } from "../platform/format.js";
 import { Callables } from "./callables.js";
 import { ClosureNames } from "./closures.js";
@@ -29,6 +30,7 @@ export class OutputNames {
     readonly frames: FrameNames;
     // By instance and by module constant. Null if the output does not have it.
     private instances: List<string | null>;
+    private hosts: List<string>;
     private constants: List<string | null>;
 
     constructor(program: Program, reach: Reach, layout: Layout, functions: owned<FunctionLinks>) {
@@ -56,12 +58,18 @@ export class OutputNames {
         this.callables = new Callables(program, reach, layout.bodies);
         this.frames = new FrameNames(program, reach, layout.bodies, names);
         this.structs = move(structs);
+        this.hosts = createList<string>();
+        for (let i: uint32 = 0; i < rowCount(program.kernels.hosts); i += 1) {
+            const body = rowAt(program.kernels.hosts, i).body;
+            appendRow(this.hosts, names.free(homeOf(program, body).position, "launch"));
+        }
         this.constructors = move(constructors);
     }
 
     // Whether the program can call it. The hook of a type whose values are never made is none of these.
     reached(id: InstanceId): boolean { return rowAt(this.instances, id.position) !== null; }
     instance(id: InstanceId): string { return known(rowAt(this.instances, id.position)); }
+    host(index: uint32): string { return rowAt(this.hosts, index); }
     constant(id: ModuleConstantId): string { return known(rowAt(this.constants, id.position)); }
 }
 

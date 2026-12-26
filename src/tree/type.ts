@@ -96,7 +96,18 @@ export class MethodType implements ImplicitlyCopyable {
     }
 }
 
-export type TypeName = MethodType | Intrinsic | NumberName | CountName | TruthName | TextName | OriginName | ComputedName | Id<Binding>;
+// A type supplied by another type, such as the device representation of a native value.
+export class Associated implements ImplicitlyCopyable {
+    readonly owner: Id<Type>;
+    readonly name: string;
+
+    constructor(owner: Id<Type>, name: string) {
+        this.owner = owner;
+        this.name = name;
+    }
+}
+
+export type TypeName = Associated | MethodType | Intrinsic | NumberName | CountName | TruthName | TextName | OriginName | ComputedName | Id<Binding>;
 
 // A type of Mojo, such as `Int32` or `List[Int32]`. The inputs stand in brackets.
 export class Type implements ImplicitlyCopyable {

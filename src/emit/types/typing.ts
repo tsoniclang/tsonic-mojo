@@ -89,6 +89,10 @@ function structType(link: mut<Link>, type: TypeId): Id<Type> {
 
 // The type of a value of the program where it is stored.
 export function valueType(link: mut<Link>, type: TypeId): Id<Type> {
+    if (link.gpu.device !== null) {
+        const projected = link.gpu.forms.lookup(type.position, 0);
+        if (projected !== null) return new Id<Type>(projected);
+    }
     const known = link.knownType(type, formValue);
     if (known !== null) return known;
     const result = made(link, type);

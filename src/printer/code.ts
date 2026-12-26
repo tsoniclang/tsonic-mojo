@@ -13,7 +13,7 @@ import { AbsentLiteral, FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral 
 import { accessStrength, choiceStrength, orStrength } from "../tree/precedence.js";
 import { Routine } from "../tree/routine.js";
 import type { Run } from "../tree/run.js";
-import { Assign, Evaluate, If, Protect, Raise, Return, Variable, While, type Statement } from "../tree/statement.js";
+import { Assign, Capturing, Inferred, Evaluate, If, Protect, Raise, Return, Variable, While, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import { floatText, integerText } from "./numbers.js";
 import { leftStrength, rightStrength, strength } from "./strength.js";
@@ -240,6 +240,8 @@ export class Code {
         for (let position: uint32 = 0; position < block.count; position += 1) {
             const row = this.tree.statement(block, position);
             if (is<Variable>(row)) this.declare(row.binding);
+            else if (is<Capturing>(row)) this.declare(row.binding);
+            else if (is<Inferred>(row)) this.declare(row.binding);
         }
         if (block.count === 0) {
             this.text.out.line();
@@ -257,6 +259,18 @@ export class Code {
     private statement(this: mut<Code>, row: Statement): void {
         if (is<Evaluate>(row)) {
             if (!row.used) this.text.out.text("_ = ");
+            return this.expression(row.value, choiceStrength);
+        }
+        if (is<Capturing>(row)) {
+            this.text.out.text("def ");
+            this.name(row.binding);
+            this.text.out.text("() {var}:");
+            return this.block(row.body);
+        }
+        if (is<Inferred>(row)) {
+            this.text.out.text("var ");
+            this.name(row.binding);
+            this.text.out.text(" = ");
             return this.expression(row.value, choiceStrength);
         }
         if (is<Variable>(row)) return this.variable(row);

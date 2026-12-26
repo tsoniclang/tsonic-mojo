@@ -38,7 +38,7 @@ export function captureSlot(program: Program, id: ClosureId, position: uint32): 
 export function captureCount(program: Program, id: ClosureId): uint32 { return program.rows.closures.at(id).code.body.captures.count; }
 
 // Whether the struct has a parameter for loans for reading, or for change.
-function lends(link: Link, id: ClosureId, change: boolean): boolean {
+export function lends(link: Link, id: ClosureId, change: boolean): boolean {
     for (let position: uint32 = 0; position < captureCount(link.program, id); position += 1) {
         const slot = captureSlot(link.program, id, position);
         if (!slot.content.owned() && slot.content.mutable() === change) return true;

@@ -1,4 +1,6 @@
 import { Id } from "@base/identity/id";
+import { KernelOutput } from "./kernel.js";
+import { homeOf } from "../../selection/kernels.js";
 import { IdList } from "@base/identity/list";
 import { TextIndex } from "@base/text/text-index";
 import { Uint32Vector, zeros } from "@base/identity/uint32-vector";
@@ -38,6 +40,7 @@ export function placeText(program: Program, origin: Origin): string {
 // One output module while it is written: its tree, and a binding for everything that a body refers to.
 export class Link {
     tree: Tree;
+    gpu: KernelOutput;
     readonly program: borrow<Program, program>;
     readonly layout: borrow<Layout, layout>;
     readonly names: borrow<OutputNames, names>;
@@ -72,6 +75,7 @@ export class Link {
 
     constructor(program: Program, layout: Layout, names: OutputNames, module: ModuleId | null, shared: boolean) {
         this.tree = new Tree();
+        this.gpu = new KernelOutput(program);
         this.program = program;
         this.layout = layout;
         this.inside = false;
@@ -137,6 +141,17 @@ export class Link {
         if (this.module !== null && module.same(this.module)) return this.tree.bindings.add(new Binding(name));
         const path = this.names.modules.path(module);
         return this.use(path, name, name);
+    }
+
+    host(this: mut<Link>, index: uint32): Id<Binding> {
+        const known = this.gpu.hosts.at(index);
+        if (known !== 0) return new Id<Binding>(known - 1);
+        const body = rowAt(this.program.kernels.hosts, index).body;
+        const module = homeOf(this.program, body);
+        const name = this.names.host(index);
+        const binding = this.own(module, name);
+        this.gpu.hosts.replace(index, binding.position + 1);
+        return binding;
     }
 
     instance(this: mut<Link>, id: InstanceId): Id<Binding> {
