@@ -3,6 +3,7 @@ import type { IdList } from "@base/identity/list";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { BodyRows } from "@core/bodies/body";
 import { Begin, Complete } from "@core/operations/build";
+import { Call, ValueTarget } from "@core/operations/call";
 import { Choose, type Exit, Leave, Protect, ReturnExit } from "@core/operations/control";
 import { Inputs, partSlots, resultOf, returnedTo } from "@core/bodies/inputs";
 import type { OperationId, OperationRow } from "@core/operations/operation";
@@ -10,7 +11,7 @@ import { Parts } from "@core/operations/parts";
 import { ArmStep, ElementStep, type PlaceId } from "@core/storage/place";
 import { type Continuation, Either, type ScopeExit } from "@core/bodies/release";
 import { CaptureSlot, InputSlot, isResult, isTemporary, type Slot, type SlotId, SlotUse } from "@core/storage/slot";
-import { Copy, Write } from "@core/operations/transfer";
+import { Borrow, Copy, Write } from "@core/operations/transfer";
 import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
 import { LoanSources } from "@program/loans/sources";
 import { type Outline, Spot } from "@program/rows/outline";
@@ -21,6 +22,7 @@ import { guarded, passes } from "../control/finalizer.js";
 import type { Levels } from "./level.js";
 import type { Literals } from "./literal.js";
 import { Mentions } from "./mention.js";
+import { nameOnly } from "../types/environment.js";
 import type { Source } from "../frame/source.js";
 
 // The operation behind which the releases of a way out are written: the outermost `try` with a finalizer that is inside of the
@@ -101,10 +103,14 @@ export class Variables {
             if (is<Copy>(operation) && this.ends.count() === 0 && canTake(source, operation) !== null) {
                 this.ends = endings(source, outline);
             }
+            // A named loan reads its place at the uses of the loan.
+            if (is<Borrow>(operation) && source.named(operation.result) !== null) continue;
             inputs.read(rows, operation);
             this.behind = false;
             const object = part && is<Write>(operation) ? source.place(operation.place).root : null;
-            for (let input: uint32 = 0; input < inputs.count(); input += 1) {
+            const target = is<Call>(operation) ? operation.target : null;
+            const direct = is<ValueTarget>(target) && nameOnly(source, target);
+            for (let input: uint32 = direct ? 1 : 0; input < inputs.count(); input += 1) {
                 const slot = inputs.at(input).slot;
                 if (object === null || !is<Id<Slot>>(object) || !object.same(slot)) this.use(source, levels, slot, spot);
             }

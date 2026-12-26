@@ -11,6 +11,25 @@ const { combinations, compareCombinations } = await fromHost("cases/generated/co
 const { runSet } = await fromHost("cases/generated/run");
 const { printing } = await fromHost("applications/run");
 
+test("a direct call reads the function only when it needs an environment", () => {
+    const folder = scratch("direct");
+    write(folder, "main.ts", `function twice(f: (n: int32) => int32): int32 { return f(f(1)); }
+export function main(): void {
+    const direct = (n: int32): int32 => n + 1;
+    const step: int32 = 2;
+    const captured = (n: int32): int32 => n + step;
+    const indirect = (n: int32): int32 => n + 3;
+    if (direct(40) !== 41 || captured(40) !== 42 || twice(indirect) !== 7) throw new Error("call");
+}
+`);
+    const output = compileFolder(folder);
+    const text = output.files.find(file => file.path.endsWith("/main.mojo")).text;
+    assert.doesNotMatch(text, /\bvar direct\b/);
+    const program = buildMojo(join(output.folder, "start.mojo"), ["-I", output.folder]);
+    const { code, errors } = limited(program, []);
+    assert.equal(code, 0, errors);
+});
+
 for (const thread of [false, true]) {
     test(thread ? "the six transfer boundaries" : "holders through control flow and suspension", async context => {
         const counts = await compareCombinations(engine(), thread, { runAll });

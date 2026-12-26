@@ -13,7 +13,7 @@ import type { Expression } from "../../tree/expression.js";
 import { Evaluate } from "../../tree/statement.js";
 import { applied, runtimeCall } from "../adapters/apply.js";
 import { plainFunction, valueOf } from "../types/dispatch.js";
-import { objectName, captureCount, captureName, captureSlot, environmentType } from "../types/environment.js";
+import { objectName, captureCount, nameOnly, captureName, captureSlot, environmentType } from "../types/environment.js";
 import { type ExpressionId, invoke, invoke0, member, method0, method1, named, reference, truth, typeValue } from "../frame/expression.js";
 import { type Frame, Result } from "../frame/frame.js";
 import { finish, give, passed, stored, taken } from "../slots/operand.js";
@@ -80,7 +80,7 @@ export function closure(frame: mut<Frame>, source: Source, variables: Variables,
     const number = frame.link.names.callables.closure(operation.body);
     if (operation.captures.count === 0) {
         const value = plainFunction(frame.link, type, number);
-        return give(frame, source, variables, operation.result, new Result(value, false));
+        return give(frame, source, variables, operation.result, new Result(value, true));
     }
     const environment = captured(frame, source, operation);
     const own = source.layout.environments.block(operation.body);
@@ -99,14 +99,15 @@ export function giveLoop(frame: Frame, inputs: mut<IdList<Expression>>, looped: 
 }
 
 // The function behind a value that the compiler has followed. Its environment and the loop are its first inputs.
-function knownFunction(frame: mut<Frame>, source: Source, body: BodyId, value: ExpressionId, inputs: mut<IdList<Expression>>): ExpressionId {
+function knownFunction(frame: mut<Frame>, source: Source, body: BodyId, target: ValueTarget, inputs: mut<IdList<Expression>>): ExpressionId {
+    const value = nameOnly(source, target) ? null : taken(frame, source, target.callee);
     const selected = frame.link.gpu.selected(source.program, source.body, frame.current);
     if (is<Id<InstanceKey>>(body)) {
         giveLoop(frame, inputs, source.layout.looped(source.layout.bodies.instance(body)));
         const binding = selected === null ? frame.link.instance(body) : frame.link.host(selected);
         return reference(frame.link.tree, binding);
     }
-    if (captureCount(source.program, body) !== 0) {
+    if (value !== null && captureCount(source.program, body) !== 0) {
         const type = environmentType(frame.link, body);
         const object = member(frame.link.tree, value, objectName);
         inputs.append(applied(frame.link, runtimeKnown, type, object));
@@ -122,15 +123,15 @@ export function valueCall(frame: mut<Frame>, source: Source, variables: Variable
     if (!is<ValueTarget>(target)) throw new Error("Expected a call of a function value");
     const callee = target.callee;
     const type = is<Id<Constant>>(callee) ? callableType(source.program, callee) : source.slot(callee).type;
-    const value = taken(frame, source, callee);
     let inputs = new IdList<Expression>();
     const known = target.known;
     const body = is<Id<InstanceKey>>(known) || is<Id<ClosureKey>>(known) ? known : null;
-    let method: ExpressionId = value;
+    let method: ExpressionId;
     if (body === null) {
+        const value = taken(frame, source, callee);
         giveLoop(frame, inputs, source.layout.valueLooped(type));
         method = member(frame.link.tree, value, "call");
-    } else method = knownFunction(frame, source, body, value, inputs);
+    } else method = knownFunction(frame, source, body, target, inputs);
     for (let position: uint32 = 0; position < operation.inputs.count; position += 1) {
         const given = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
         const input = source.program.types.input(type, position);

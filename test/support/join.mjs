@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildMojo, limited, memoryCheck, said, scratch } from "./build.mjs";
+import { buildMojo, limited, memoryCheck, scratch } from "./build.mjs";
 import { write } from "./program.mjs";
 
 const { called } = await import(new URL("../test/cases/values.mjs", import.meta.resolve("@tsonic/host/build")));
@@ -314,7 +314,7 @@ function builtWithout(folder, rows, refused, options, outputs = []) {
             return buildMojo(join(folder, "main.mojo"), ["-I", folder, "-Xlinker", join(folder, "blocks.o"), ...options], expected);
         } catch (failure) {
             const before = refused.size;
-            for (const [, i, text] of (failure.output ?? "").split("\n").filter(line => !said.test(line)).join("\n").matchAll(/\/case_(\d+)(?:_(?:types|frames)\.mojo|\/).*? (?:error|warning): (.*)/g)) if (!refused.has(Number(i))) refused.set(Number(i), "Mojo refuses it: " + text);
+            for (const [, i, text] of (failure.output ?? "").matchAll(/\/case_(\d+)(?:_(?:types|frames)\.mojo|\/).*? (?:error|warning): (.*)/g)) if (!refused.has(Number(i))) refused.set(Number(i), "Mojo refuses it: " + text);
             if (process.env.TSONIC_ERRORS) console.log(failure.output);
             if (refused.size === before) throw failure;
         }

@@ -20,7 +20,7 @@ import type { Verified } from "@core/bodies/verified";
 import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
 import { lateNesting, type Nesting } from "@program/reads/nesting";
 import type { Program } from "@program/rows/program";
-import { kindArray, kindList } from "@types/domains/domains";
+import { kindArray, kindCallable, kindList } from "@types/domains/domains";
 import type { Layout } from "../../layout/layout.js";
 import { plainType } from "../../layout/shape.js";
 import { absence } from "../../layout/union.js";
@@ -126,7 +126,10 @@ export class Source {
         if (copied) {
             const slot = rows.slots.at(result);
             if (!slot.content.owned() || this.layout.releasing.has(slot.type) || plainType(this.program, slot.type)) return;
-        } else if (this.nesting.nests(result)) return;
+        } else if (this.nesting.nests(result)) {
+            // A call can address the function directly. Keep its loan as a name until the call decides.
+            if (rows.places.at(place).steps.count !== 0 || !this.program.types.kind(this.slot(result).type).same(kindCallable)) return;
+        }
         this.names.replace(result.position, place.position + 1);
         if (temporary(rows, root)) this.kept.replace(root.position, 1);
     }

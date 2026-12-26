@@ -1,10 +1,11 @@
-import type { Id } from "@base/identity/id";
+import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { Body } from "@core/bodies/body";
-import type { ClosureId } from "@core/storage/key";
+import type { ValueTarget } from "@core/operations/call";
+import type { ClosureId, ClosureKey, InstanceKey } from "@core/storage/key";
 import type { Slot } from "@core/storage/slot";
 import type { FunctionEnd } from "@core/bodies/verified";
-import type { borrow, mut, uint32 } from "@platform/core";
+import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/rows/program";
 import { releaseName } from "../../layout/view.js";
 import { concat, decimal } from "../../platform/format.js";
@@ -36,6 +37,14 @@ export function captureSlot(program: Program, id: ClosureId, position: uint32): 
 }
 
 export function captureCount(program: Program, id: ClosureId): uint32 { return program.rows.closures.at(id).code.body.captures.count; }
+
+// The loan just names a place and the direct call needs no environment from it.
+export function nameOnly(source: Source, target: ValueTarget): boolean {
+    const value = target.callee;
+    if (!is<Id<Slot>>(value) || source.named(value) === null) return false;
+    const body = target.known;
+    return is<Id<InstanceKey>>(body) || (is<Id<ClosureKey>>(body) && captureCount(source.program, body) === 0);
+}
 
 // Whether the struct has a parameter for loans for reading, or for change.
 export function lends(link: Link, id: ClosureId, change: boolean): boolean {

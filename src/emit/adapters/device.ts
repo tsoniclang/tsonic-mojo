@@ -16,7 +16,7 @@ import type { Source } from "../frame/source.js";
 import { converted, nativeCallee } from "./foreign.js";
 import { combine } from "./combine.js";
 import { valueType } from "../types/typing.js";
-import { captureName } from "../types/environment.js";
+import { captureName, nameOnly } from "../types/environment.js";
 import { fixedForm } from "../types/fixed.js";
 import { finish, input, taken } from "../slots/operand.js";
 import type { Variables } from "../slots/variable.js";
@@ -89,12 +89,13 @@ function selected(frame: mut<Frame>, source: Source, id: OperationId, call: Call
     inputs.append(frame.link.gpu.at());
     const target = call.target;
     if (is<ValueTarget>(target)) {
-        const value = taken(frame, source, target.callee);
+        const value = nameOnly(source, target) ? null : taken(frame, source, target.callee);
         const body = rowAt(source.program.kernels.devices, child).body;
         const count = source.layout.bodies.code(source.program, body).body.captures.count;
         const fixed = instance.functions.lookup(id.position, 0);
         if (fixed === null) throw new Error("A device call without a fixed function");
         if (count !== 0) {
+            if (value === null) throw new Error("A device call without its closure environment");
             const form = fixedForm(frame.link, fixed);
             const object = count === 1 ? value : frame.keep(value, form);
             for (let i: uint32 = 0; i < count; i += 1) inputs.append(member(frame.link.tree, object, captureName(i)));

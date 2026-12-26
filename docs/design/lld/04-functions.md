@@ -162,7 +162,7 @@ else:
 - **Overlap.** Mojo may assume that a `mut` input overlaps with no other input. The shared compiler has proved this for every call, and G4 keeps the proof.
 - `Layout.looped` adds a loop input for operations such as starting a task or using a retained constant. It follows any closure environment or constructor selector and precedes the source arguments ([part 5](05-tasks-and-threads.md#5-the-loop-of-a-thread)).
 - Mojo decides whether to inline ordinary source functions. [Part 5 §7](05-tasks-and-threads.md) gives the generator-specific requests.
-- **A known target.** `ValueTarget.known` permits a direct call to an instance or closure. Only a closure with captures takes the extra environment input.
+- **A known target.** `ValueTarget.known` permits a direct call to an instance or closure. Only a closure with captures takes the extra environment input. For a direct call without an environment, a loan that just names the function is not a read of the variable. Count its other uses, including releases. If there are none, omit the binding and keep any effects of its initializer in their original order.
 
 `operations/call` selects the built-in target once. Each family receives
 that target or its operation and returns the expression to place at the

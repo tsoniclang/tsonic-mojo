@@ -74,15 +74,21 @@ export function limited(command, args, options = {}, check) {
 }
 
 // What the source itself can say: a value that is stored and never read, a constant condition, and an operand behind one.
-export const said = /constant value on (left|right) side of|unreachable code after|assignment to '.*' was never used|condition always evaluates to|expression of '.*' is dead|self recursive call will cause/;
+const said = /constant value on (left|right) side of|unreachable code after|condition always evaluates to|expression of '.*' is dead|self recursive call will cause/;
+
+function sourceWarning(line, source) {
+    if (!line.includes(": warning: ")) return false;
+    if (/assignment to '.*' was never used/.test(line)) return !/\bFunction_\d+\b/.test(source);
+    return said.test(line);
+}
 
 // Builds a program and gives its path. Every other warning fails.
 export function buildMojo(source, options = [], expected = []) {
     const program = source.replace(/\.mojo$/, "");
     const { code, errors } = limited(mojo, ["build", "-j", String(cores), ...options, source, "-o", program]);
     const missing = new Set(expected);
-    const remaining = errors.split("\n").filter(line => !missing.delete(line));
-    const warnings = remaining.filter(line => line.includes(": warning: ") && !said.test(line));
+    const remaining = errors.split("\n").filter((line, i, lines) => !missing.delete(line) && !sourceWarning(line, lines[i + 1]));
+    const warnings = remaining.filter(line => line.includes(": warning: "));
     if (code === 0) for (const line of missing) warnings.push(line.replace(": warning: ", ": error: missing warning: "));
     if (code === 0 && warnings.length === 0) return program;
     const parts = errors.split(/\n(?=\S*Imported from)/).filter(part => part.includes(": error: ")).join("\n") || errors;
