@@ -371,7 +371,7 @@ These cannot fail, except for `Split` and a `Bound` beside them. Each is one pas
 
 **Integers from floats.** `Int32(3e10)` gives 0 and `Int32(nan)` an arbitrary number (P4), so the check comes first: truncate toward zero, then require the integer part to be at least the minimum and strictly below the exclusive upper bound. NaN fails this test.
 
-**Rounding.** Use native floating-point arithmetic. Mojo can round a product and a sum or difference together. Preserve grouping, subnormals, signed zero, infinities and NaN. Keep conversions explicit. Programs cannot rely on agreement in the last digits across targets.
+**Rounding.** Use native floating-point arithmetic. Mojo can round a product and a sum or difference together. Preserve grouping, subnormals, signed zero, infinities and NaN. Keep conversions explicit. A 16-bit floating literal takes its exact bit pattern from the compiler. Round a conversion to `float16` or `bfloat16` once, to nearest with ties to even. In particular the discarded low bits of a `float64` or a large integer can break a tie. Widening 16-bit inputs to `float32` before the checked integer conversion keeps the input exact and the integer limits representable. The floating remainder widens both small inputs and rounds the result to their original format. Programs cannot rely on agreement in the last digits across targets.
 
 ## 13. Regular expressions
 

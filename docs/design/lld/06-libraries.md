@@ -63,8 +63,8 @@ Read the defining package directly. Section 7 describes how the reader resolves 
 | Mojo | Tsonic |
 | --- | --- |
 | `Int`, `UInt` | `int64`, `uint64`, as an input for reading, an owned input or a result. They are other types than `Int64` and `UInt64`, so the value is converted, which costs nothing. Behind `mut` and inside another type, such as `List[Int]`, there is no conversion, and the function is left out. |
-| `Int8` … `UInt64`, `Float32`, `Float64`, `Bool` | the same types |
-| `SIMD[dtype, width]` with inferred `DType` and `SIMDLength` | specialize width one to the corresponding scalar. With `dtype.is_floating_point()` use both floating types, with `dtype.is_integral()` the eight integer types, and without a condition all ten. For example, `std.math.exp` gives `exp(x: float32): float32` and `exp(x: float64): float64`. |
+| `Int8` … `UInt64`, `Float16`, `BFloat16`, `Float32`, `Float64`, `Bool` | the same types |
+| `SIMD[dtype, width]` with inferred `DType` and `SIMDLength` | specialize width one to the corresponding scalar. With `dtype.is_floating_point()` use all four floating types, with `dtype.is_integral()` the eight integer types, and without a condition all twelve. For example, `std.math.exp` gives one overload for each floating type. The result has the type of the input. |
 | `String` | `string`, without a copy |
 | `StringSpan` | `string` as an input for reading: a view of our text. As a result the text is copied at once, so nothing is lent. |
 | `Failure` from `tsonic_runtime.fault` in a native file | `Error`. A read input takes `failure: Failure`, an owner takes `var failure: Failure`, and a result gives `Failure`. Keep the text, source place and whether a listener was offered the failure. A nullable owner or result uses `Optional[Failure]`. A nullable read uses `Optional[Pointer[Failure, ImmUnsafeAnyOrigin]]`, the loan of part 3. No conversion or implicit copy. |

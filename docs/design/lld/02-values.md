@@ -23,7 +23,7 @@ How each closed type is represented in Mojo. `layout` decides it once for the wh
 
 | Tsonic | Mojo | By hand |
 | --- | --- | --- |
-| `int8` … `uint64`, `float32`, `float64` | `Int8` … `UInt64`, `Float32`, `Float64` | the same |
+| `int8` … `uint64`, `float16`, `bfloat16`, `float32`, `float64` | `Int8` … `UInt64`, `Float16`, `BFloat16`, `Float32`, `Float64` | the same |
 | `boolean` | `Bool` | the same |
 | `Index<N>` | `UInt32`, also for a constant index whose bits are those of an unsigned number | the same |
 | `string` | `String`: UTF-8, 24 bytes in place, long texts shared with an atomic count | the same |
@@ -190,7 +190,9 @@ A suspension between the write and this read keeps the optional in a field of th
 
 The specification allows a backend to leave out the check, or to store the offset alone, where the compiler knows the text. `Program` gives no such answer (part 24, section 10), and the check always stands.
 
-**Numbers as text.** The language fixes the text of an interpolated number so that constants are independent of the compiler host. This contract does not change a native library's own formatting. Integers are those of Mojo. A float has the shortest digits that give the same number again, in the notation of [part 18 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/18-text-and-maps.md): `1e+21`, `100000000000000000000`, `1e-7`, `100`. Mojo finds the same digits and writes them as `1e+21`, `1e+20`, `1e-07`, `100.0` (P4). `number_text` takes the digits and writes the notation itself.
+**Numbers as text.** The language fixes the text of an interpolated number so that constants are independent of the compiler host. This contract does not change a native library's own formatting. Integers are those of Mojo. A float has the shortest digits that give the same number again, in the notation of [part 18 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/18-text-and-maps.md): `1e+21`, `100000000000000000000`, `1e-7`, `100`. For 32 and 64 bits Mojo finds the same digits and writes them as `1e+21`, `1e+20`, `1e-07`, `100.0` (P4). `number_text` takes the digits and writes the notation itself.
+
+For `float16` and `bfloat16`, `number_text` compares decimal digits against the exact halfway points between neighbors. At a tie the result with an even last bit wins. Printing takes the first digit count with a candidate inside that interval, choosing the nearest candidate and then an even final digit. Parsing uses the same halfway points. A boundary needs fewer than 100 significant decimal digits, since even the smallest spacing for `bfloat16` is 2⁻¹³³ and its significand has eight bits. Later nonzero digits only distinguish a strict inequality from a tie. The sign is kept separately, including the sign of zero.
 
 ## 8. Maps and sets
 
