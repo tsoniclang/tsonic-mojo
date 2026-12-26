@@ -62,6 +62,8 @@ export function selectElement(frame: mut<Frame>, source: Source, id: OperationId
         const saved = frame.keep(pointer, type);
         const element = behind(frame.link.tree, saved, held);
         frame.selections.insert(id.position, 0, element.position);
+        // The saved pointer still projects from this base for argument and result placement.
+        frame.selections.insert(saved.position, 1, base.value.position);
         return true;
     }
     return false;

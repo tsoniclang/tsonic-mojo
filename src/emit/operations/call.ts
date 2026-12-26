@@ -39,23 +39,23 @@ function calledInstance(link: mut<Link>, id: InstanceId): ExpressionId {
 }
 
 // Mojo refuses two parts of one variable as inputs if one of them is changed. The shared compiler has proved that they are apart.
-function apart(link: mut<Link>, inputs: IdList<Expression>, changes: Uint32Vector): IdList<Expression> {
+function apart(frame: mut<Frame>, inputs: IdList<Expression>, changes: Uint32Vector): IdList<Expression> {
     let result = new IdList<Expression>();
     for (let position: uint32 = 0; position < inputs.count(); position += 1) {
         const input = inputs.at(position);
-        const whole = changes.at(position) === 0 || is<Reference>(link.tree.expressions.at(input));
-        const variable = whole ? null : variableOf(link.tree, input);
+        const whole = changes.at(position) === 0 || is<Reference>(frame.link.tree.expressions.at(input));
+        const variable = whole ? null : variableOf(frame, input);
         let twice = false;
         for (let other: uint32 = 0; variable !== null && other < inputs.count(); other += 1) {
-            const beside = other === position ? null : variableOf(link.tree, inputs.at(other));
+            const beside = other === position ? null : variableOf(frame, inputs.at(other));
             if (beside !== null && beside.same(variable)) twice = true;
         }
         if (!twice) {
             result.append(input);
             continue;
         }
-        const pointer = runtimeCall(link, runtimeLendmut, input);
-        result.append(load(link.tree, pointer, true));
+        const pointer = runtimeCall(frame.link, runtimeLendmut, input);
+        result.append(load(frame.link.tree, pointer, true));
     }
     return move(result);
 }
@@ -88,7 +88,7 @@ function direct(frame: mut<Frame>, source: Source, operation: Call, id: Id<Insta
         inputs.append(passed(frame, source, value, row.type, row.content));
         changes.append(row.content.mutable() ? 1 : 0);
     }
-    const given = apart(frame.link, inputs, changes);
+    const given = apart(frame, inputs, changes);
     return invoke(frame.link.tree, callee, given);
 }
 

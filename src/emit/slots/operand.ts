@@ -9,10 +9,9 @@ import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { PassingMode, TypeId } from "@types/rows/type-rows";
 import { runtimeForget, runtimeJoin, runtimeLend, type RuntimeName } from "../../runtime/catalog.js";
 import { Binding } from "../../tree/binding.js";
-import { type Expression, Invoke, ListLiteral, Load, Member, Reference, Take } from "../../tree/expression.js";
+import { type Expression, Invoke, ListLiteral, Load, Member, Reference, Subscript, Take } from "../../tree/expression.js";
 import { Intrinsic, intrinsicString } from "../../tree/intrinsic.js";
 import { Assign, Evaluate, Variable } from "../../tree/statement.js";
-import type { Tree } from "../../tree/tree.js";
 import type { Type } from "../../tree/type.js";
 import { requireLoanType, requirePlace, runtimeCall } from "../adapters/apply.js";
 import { constantLoan, constantOperand } from "../values/constant.js";
@@ -87,26 +86,36 @@ export function passed(frame: mut<Frame>, source: Source, value: Taken, type: Ty
     return load(frame.link.tree, pointer, false);
 }
 
+// A checked element has a saved pointer. Its base remains the place used at the bound.
+function loadBase(frame: Frame, row: Load): ExpressionId {
+    const base = frame.selections.lookup(row.pointer.position, 1);
+    return base === null ? row.pointer : new Id<Expression>(base);
+}
+
 // The variable that a place is a part of, or null.
-export function variableOf(tree: Tree, value: ExpressionId): Id<Binding> | null {
-    let row: Expression = tree.expressions.at(value);
+export function variableOf(frame: Frame, value: ExpressionId): Id<Binding> | null {
+    let row: Expression = frame.link.tree.expressions.at(value);
     while (!is<Reference>(row)) {
-        if (is<Member>(row)) row = tree.expressions.at(row.value);
-        else if (is<Invoke>(row) && is<Member>(tree.expressions.at(row.callee))) row = tree.expressions.at(row.callee);
-        else return null;
+        if (is<Member>(row)) row = frame.link.tree.expressions.at(row.value);
+        else if (is<Subscript>(row)) row = frame.link.tree.expressions.at(row.value);
+        else if (is<Load>(row)) row = frame.link.tree.expressions.at(loadBase(frame, row));
+        else if (is<Invoke>(row) && is<Member>(frame.link.tree.expressions.at(row.callee))) {
+            row = frame.link.tree.expressions.at(row.callee);
+        } else return null;
     }
     return row.binding;
 }
 
-// Whether a call gets a part of the variable.
-function reads(tree: Tree, value: ExpressionId, variable: Id<Binding>): boolean {
-    const row = tree.expressions.at(value);
-    if (!is<Invoke>(row)) return false;
+// Whether a call gets a part of the variable, including through a subscript or saved reference.
+function reads(frame: Frame, value: ExpressionId, variable: Id<Binding>): boolean {
+    const row = frame.link.tree.expressions.at(value);
+    if (is<Member>(row)) return reads(frame, row.value, variable);
+    if (is<Load>(row)) return reads(frame, loadBase(frame, row), variable);
+    if (is<Subscript>(row)) return reads(frame, row.value, variable) || reads(frame, row.index, variable);
+    if (!is<Invoke>(row)) return is<Reference>(row) && row.binding.same(variable);
+    if (reads(frame, row.callee, variable)) return true;
     for (let position: uint32 = 0; position < row.inputs.count; position += 1) {
-        const input = tree.expressions.item(row.inputs, position);
-        const part = variableOf(tree, input);
-        if (part !== null && part.same(variable)) return true;
-        if (reads(tree, input, variable)) return true;
+        if (reads(frame, frame.link.tree.expressions.item(row.inputs, position), variable)) return true;
     }
     return false;
 }
@@ -116,8 +125,8 @@ function reads(tree: Tree, value: ExpressionId, variable: Id<Binding>): boolean 
 function apart(frame: mut<Frame>, target: ExpressionId, value: ExpressionId, type: Id<Type>, moves: boolean): ExpressionId {
     const name = frame.link.tree.types.at(type).name;
     if (is<Intrinsic>(name) && frame.link.tree.types.at(type).inputs.count === 0 && name.name !== intrinsicString.name) return value;
-    const variable = variableOf(frame.link.tree, target);
-    const inside = variable !== null && reads(frame.link.tree, value, variable);
+    const variable = variableOf(frame, target);
+    const inside = variable !== null && reads(frame, value, variable);
     // A list that is written out gets its type only from a variable.
     const list = !is<Reference>(frame.link.tree.expressions.at(target)) && is<ListLiteral>(frame.link.tree.expressions.at(value));
     if (!inside && !list && !frame.link.calls(value, runtimeJoin)) return value;
