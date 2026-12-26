@@ -96,6 +96,17 @@ def releaseshared[T: Planned, atomic: Bool](var owner: Shared[T, atomic]) raises
         leaveblock[atomic](counts)
 
 
+@always_inline
+def startshared[T: Movable, atomic: Bool](var owner: Shared[T, atomic], step: UInt32) -> Optional[Releases]:
+    """Start a traversal at the payload only when the strong count reaches zero."""
+    var block = owner^.open()
+    if not leaveowner[atomic](block.unsafe_bitcast[UInt32]()):
+        return None
+    var releases = Releases(addressof(block[].value), step)
+    releases.leave[atomic](block.unsafe_bitcast[NoneType]())
+    return releases^
+
+
 def stepshared[T: Movable, atomic: Bool](ref owner: Shared[T, atomic], mut releases: Releases, step: UInt32):
     """The last owner releases the value next, then gives up the weak count."""
     var block = owner.block

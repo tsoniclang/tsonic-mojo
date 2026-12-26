@@ -217,6 +217,42 @@ export function main(): void {
     assert.equal(code, 0, errors);
 });
 
+test("only the last owner of a shared snapshot starts its release traversal", () => {
+    const folder = scratch("snapshot");
+    write(folder, "main.ts", `class Log { n: Atomic<int32>; constructor() { this.n = new Atomic<int32>(0); } }
+class Item {
+    log: Shared<Log>;
+    constructor(log: Shared<Log>) { this.log = copy(log); }
+    @drop end(this: mut<Item>): void { this.log.value.n.store(this.log.value.n.load() + 1); }
+}
+function release(value: owned<Shared<Shared<Item>[]> | null>): void {}
+export function main(): void {
+    const log = new Shared<Log>(new Log());
+    const item = new Shared<Item>(new Item(log));
+    const list: Shared<Item>[] = [move(item)];
+    const snapshot = new Shared<Shared<Item>[]>(move(list));
+    release(null);
+    release(copy(snapshot));
+    if (log.value.n.load() !== 0) throw new Error("early release");
+    release(move(snapshot));
+    if (log.value.n.load() !== 1) throw new Error("wrong release count");
+}
+`);
+    const output = compileFolder(folder);
+    const types = output.files.find(file => file.path.endsWith("tsonic_types.mojo")).text;
+    const entries = types.split(/\n(?=def )/).filter(row => row.startsWith("def release_"));
+    const optional = entries.find(row => row.includes("value: Optional[Shared[List["));
+    const shared = entries.find(row => row.includes("value: Shared[List["));
+    const item = entries.find(row => row.includes("value: Shared[Item"));
+    assert.match(optional, /if value is None:[\s\S]*return[\s\S]*unsafe_take\(\)[\s\S]*release_\d+\(inner\^\)/);
+    assert.match(shared, /startshared\(value\^, \d+\)[\s\S]*if releases is None:[\s\S]*return[\s\S]*runsteps\(releases\.unsafe_value\(\)\)/);
+    assert.match(item, /releaseshared\(value\^\)/);
+    for (const entry of [optional, shared, item]) assert.doesNotMatch(entry, /Releases\(/);
+    const program = buildMojo(join(output.folder, "start.mojo"), ["-I", output.folder]);
+    const { code, errors } = limited(program, []);
+    assert.equal(code, 0, errors);
+});
+
 test("spreading 100 MB costs at most 1.1 times an allocation and memcpy", context => {
     const output = pair("lists"), blocks = join(output.folder, "blocks.o");
     assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);

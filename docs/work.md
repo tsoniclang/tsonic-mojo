@@ -120,7 +120,7 @@ A slice ends when nothing of it waits. Slices 2 to 7 are written broadly, one af
 | Mojo's own compiler fails on unusual output, as `mojo doc` did once | output stays plain: no parameters except origins, no nested functions except closures for libraries |
 | Compile time: 41,000 lines need 28 to 33 s, and 12 s after a change of one function (P13). The compiler itself, 14 MB of Mojo, needs 232 to 274 s and 8.1 to 9.1 GB with `-O3`. | tests join many cases into one program; `-O3` needs less time and memory than `-O0`, and `--num-threads` limits the memory |
 | A finished program needs four shared libraries of Mojo | Whether they can be linked into the program, and what their license allows, has to be read before a release. It does not change the design. |
-| ARM and macOS: the data of `pthread` has another size there | a table for each platform in `runtime/loop` and `runtime/mutex`; until it is tested only Linux x64 is named as supported |
+| `pthread` layout differs on Linux x64 and macOS on Apple silicon | Select the [native mutex and condition layout](design/lld/05-tasks-and-threads.md) at compile time and exercise both hosts |
 
 ## 7. Points for every target
 

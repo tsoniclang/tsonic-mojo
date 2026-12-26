@@ -151,8 +151,23 @@ A refusal has a code, a message and, where a source caused it, a site. The comma
 | a library function does not say whether it is safe | the program acknowledges the call, except for written rules and our list ([part 6](lld/06-libraries.md#6-facts)) |
 | four shared libraries of Mojo are needed to run a program | they come with the package `mojo` |
 
-The supported hosts are Linux x64 with glibc and macOS on Apple silicon. The Mojo runtime uses system calls available on macOS 11.0. Node 26.13.1 for the launcher and bootstrap requires macOS 13.5. Mojo selects the native loop and lock at compile time. Check both systems on each release.
+The packaged commands support Linux x64 with glibc 2.38 or later and macOS on Apple silicon. The Mojo runtime uses system calls available on macOS 11.0. Node 26.13.1 for the launcher and bootstrap requires macOS 13.5. Mojo selects the native loop and lock at compile time. Check both systems on each release.
 
 ## 6. State
 
 The backend targets the [shared specification](https://github.com/tsoniclang/tsonic/tree/main/spec/current). The shared cases and the two generations of each compiler must be verified at the revisions of the current build. [Work](../work.md) gives the checks. The [node:](https://github.com/tsoniclang/node-mojo) and [js:](https://github.com/tsoniclang/globals-mojo) libraries each describe their own coverage.
+
+## 7. Target access
+
+The shared compiler binds [attributes](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/27-attributes.md)
+and checks [conditions](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md#4-facts) on bodies and interface methods.
+For each [subscript](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/28-access.md) use `Bound.check(test)`.
+`--test` applies to all modules. It restores checks for acknowledged subscripts and proves no bound.
+The packages own [CPU vectors](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/29-simd.md)
+and [storage and pointers](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/30-memory.md).
+
+Mojo selects a native attribute or reports `MOJO_ATTRIBUTE` for an unsupported request.
+The [storage and release plan](lld/03-loans-and-releases.md) accounts for owners moved or replaced
+on jumps past loops. A [close](lld/05-tasks-and-threads.md) skips handlers on the way to a finalizer.
+CPU vectors and addresses use the installed native libraries. [Device execution](lld/09-kernels.md)
+requires a compatible Linux host. The Mac runtime uses kqueue and supports CPU code only.

@@ -246,6 +246,7 @@ export const runtimeSharedvalue = new RuntimeName(sharedFile, "sharedvalue", fal
 export const runtimeWeakof = new RuntimeName(sharedFile, "weakof", false);
 export const runtimeUpgradeweak = new RuntimeName(sharedFile, "upgradeweak", false);
 export const runtimeReleaseshared = new RuntimeName(sharedFile, "releaseshared", false);
+export const runtimeStartshared = new RuntimeName(sharedFile, "startshared", false);
 export const runtimeStepshared = new RuntimeName(sharedFile, "stepshared", false);
 
 export const runtimeMutex = new RuntimeName(mutexFile, "Mutex", false);
