@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { cpSync, readdirSync } from "node:fs";
 import { join as pathOf } from "node:path";
 import test from "node:test";
 import { buildMojo, join, limited, scratch } from "./support/build.mjs";
@@ -6,6 +7,16 @@ import { compileFolder, write } from "./support/program.mjs";
 import { emittedCases, projectsOf } from "./support/emission.mjs";
 
 const rounds = 15;
+
+function pair(group) {
+    const source = new URL("../test/cost/" + group + ".ts", import.meta.resolve("@tsonic/host/build"));
+    const folder = scratch("pair"), controls = pathOf("test/cost", group);
+    cpSync(source, pathOf(folder, "main.ts"));
+    for (const name of readdirSync(controls)) {
+        if (name.endsWith(".mojo")) cpSync(pathOf(controls, name), pathOf(folder, name));
+    }
+    return compileFolder(folder, { library: true });
+}
 
 // The functions of a folder with their inputs, and the largest ratio of our time to that of Mojo written by hand. The last word is for one that gets the loop, and for one that gives a task. `text`
 // is an input that both programs have as a text.
@@ -16,18 +27,23 @@ const groups = {
     ],
     lists: [
         ["sieve", ["3000000 UInt32"], 1.1], ["matrix", ["160 UInt32"], 1.1], ["sorted", ["300000 UInt32"], 1.2], ["points", ["2000000"], 1.1], ["words", ["200000", "text"], 1.1],
-        ["counted", ["1000000"], 1.5],
+        ["counted", ["1000000"], 1.1],
     ],
     growth: [["localText", ["10000000", "ten"], 1.2], ["fieldText", ["10000000", "ten"], 1.2]],
     operations: [
-        ["methods", ["10000000", "37"], 1.5], ["captures", ["10000000", "37"], 1.5],
-        ["joined", ["100000", "text"], 1.5], ["cuts", ["500000 UInt32", "text"], 1.5],
-        ["largeCut", ["250000", "longText"], 1.6], ["compared", ["3000000 UInt32", "text"], 1.5], ["spelling", ["1000000"], 1.5],
-        ["records", ["2000000"], 1.5], ["countedWords", ["300000 UInt32", "text"], 1.5],
-        ["removals", ["200000"], 1.5], ["choices", ["50000000"], 1.5], ["optional", ["50000000"], 1.5],
-        ["caught", ["2000000"], 1.5], ["owners", ["2000000", "37"], 1.5],
+        ["methods", ["10000000", "37"], 1.1], ["captures", ["10000000", "37"], 1.1],
+        ["joined", ["100000", "text"], 1.1],
+        // The short cut checks the source of two positions for each slice. Its offset control retains neither.
+        ["cuts", ["500000 UInt32", "text"], 1.5],
+        // The limit uses checked positions. Report the raw offsets separately to expose the two retains and releases.
+        ["largeCut", ["250000", "longText"], 1.1], ["compared", ["3000000 UInt32", "text"], 1.1], ["spelling", ["1000000"], 1.1],
+        ["records", ["2000000"], 1.1], ["countedWords", ["300000 UInt32", "text"], 1.1],
+        // OrderedMap maintains the gaps in its insertion order as well as the hash table.
+        ["removals", ["200000"], 1.5], ["choices", ["50000000"], 1.1], ["optional", ["50000000"], 1.1],
+        ["caught", ["2000000"], 1.1], ["owners", ["2000000", "37"], 1.1],
     ],
-    waits: [["items", ["10000000"], 1.5, "loop"], ["nested", ["1000000"], 1.5, "task"]],
+    // The five nested tasks run scheduler, cancellation and failure paths in addition to the hand frames.
+    waits: [["items", ["10000000"], 1.1, "loop"], ["nested", ["1000000"], 1.5, "task"]],
 };
 
 // An input as Mojo cannot know it while it builds. A name behind the number is its type.
@@ -50,12 +66,14 @@ function measurement(functions) {
         shown = String(external_call["tsonic_blocks_made", Int]() - before, " ", result)
     print("${name} ${whose}", best, shown)
 `;
-    const samples = functions.map(([name, inputs, , waits]) => part(name, inputs, "ours", name, waits) + part(name, inputs, "hand", "hand_" + name)).join("");
+    const samples = functions.map(([name, inputs, , waits]) => part(name, inputs, "ours", name, waits)
+        + part(name, inputs, "hand", "hand_" + name)
+        + (name === "largeCut" ? part(name, inputs, "raw", "offsets") : "")).join("");
     const timed = loops ? "    var loop = newloop()\n    try:" + samples.replaceAll("\n    ", "\n        ") + "    finally:\n        loop^.end()\n" : samples;
     return `from std.ffi import external_call
 from std.time import perf_counter_ns
 from tsonic_runtime.fault import Failure
-${loops ? "from tsonic_frames import newloop\nfrom tsonic_runtime.frame import finish\n" : ""}from hand import ${names.map(name => name + " as hand_" + name).join(", ")}
+${loops ? "from tsonic_frames import newloop\nfrom tsonic_runtime.frame import finish\n" : ""}from hand import ${names.map(name => name + " as hand_" + name).join(", ")}${names.includes("largeCut") ? ", offsets" : ""}
 from tsonic_program.app.main import ${names.join(", ")}
 
 
@@ -75,7 +93,7 @@ def main() raises:
 }
 
 for (const [group, functions] of Object.entries(groups)) test("the cost of " + group + " against Mojo written by hand", context => {
-    const output = compileFolder("test/cost/" + group, { library: true }), blocks = pathOf(scratch("blocks"), "blocks.o");
+    const output = pair(group), blocks = pathOf(scratch("blocks"), "blocks.o");
     assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
     if (group === "growth") {
         const source = output.files.find(file => file.path.endsWith("/main.mojo")).text;
@@ -91,8 +109,14 @@ for (const [group, functions] of Object.entries(groups)) test("the cost of " + g
     const slow = [];
     for (const [name, , limit, waits] of functions) {
         const ours = found.get(name + " ours"), hand = found.get(name + " hand"), ratio = ours.time / hand.time;
-        context.diagnostic(name + ": " + (ours.time / 1e6).toFixed(2) + " ms against " + (hand.time / 1e6).toFixed(2) + " ms, " + ratio.toFixed(2) + "; blocks " + ours.made + " against " + hand.made);
+        context.diagnostic(name + ": " + (ours.time / 1e6).toFixed(2) + " ms against " + (hand.time / 1e6).toFixed(2) + " ms, " + ratio.toFixed(3) + " against limit " + limit + ", blocks " + ours.made + " against " + hand.made);
         assert.equal(ours.result, hand.result, name);
+        const raw = found.get(name + " raw");
+        if (raw) {
+            assert.equal(ours.result, raw.result, name);
+            assert.ok(raw.time > 0 && ours.made <= raw.made, name);
+            context.diagnostic("largeCut against byte offsets without position ownership checks " + (ours.time / raw.time).toFixed(3));
+        }
         if (ratio > limit || ours.made > hand.made + (waits ? 1 : 0)) slow.push(name + " " + ratio.toFixed(2) + " " + ours.made + "/" + hand.made);
     }
     assert.deepEqual(slow, []);
@@ -192,15 +216,15 @@ export function main(): void {
     assert.equal(code, 0, errors);
 });
 
-test("spreading 100 MB costs at most twice an allocation and memcpy", context => {
-    const output = compileFolder("test/cost/lists", { library: true }), blocks = join(output.folder, "blocks.o");
+test("spreading 100 MB costs at most 1.1 times an allocation and memcpy", context => {
+    const output = pair("lists"), blocks = join(output.folder, "blocks.o");
     assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
     const program = buildMojo(join(output.folder, "spread.mojo"), ["-I", output.folder, "-O3", "-Xlinker", blocks]);
     const { code, out, errors } = limited(program, []);
     assert.equal(code, 0, out + errors);
     const [generated, native] = out.trim().split(" ").map(Number);
-    context.diagnostic("100 MB spread " + generated / 1e6 + " ms, memcpy " + native / 1e6 + " ms");
-    assert.ok(generated > 0 && native > 0 && generated <= 2 * native, out);
+    context.diagnostic("100 MB spread " + generated / 1e6 + " ms, memcpy " + native / 1e6 + " ms, ratio " + (generated / native).toFixed(3));
+    assert.ok(generated > 0 && native > 0 && generated <= 1.1 * native, out);
 });
 
 test("list extensions use the destination while a different prefix is still copied", () => {
@@ -467,7 +491,7 @@ test("a call returning a suffix cannot become an extension of the full list", ()
 });
 
 test("a short float interpolation uses no heap blocks", context => {
-    const output = compileFolder("test/cost/operations", { library: true });
+    const output = pair("operations");
     const blocks = join(output.folder, "blocks.o");
     assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
     write(output.folder, "number.mojo", `from std.ffi import external_call

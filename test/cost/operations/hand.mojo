@@ -1,5 +1,6 @@
 from std.memory import ArcPointer
 from std.utils import Variant
+from tsonic_runtime.fault import Failure
 
 
 trait Change:
@@ -70,7 +71,38 @@ def cuts(count: UInt32, name: String) -> UInt32:
     return size
 
 
-def largeCut(count: Int32, text: String) -> UInt32:
+@fieldwise_init
+struct Mark(ImplicitlyCopyable):
+    var text: String
+    var offset: Int
+
+
+def locate(text: String, part: String) -> Optional[Mark]:
+    var offset = text.find(part)
+    if offset:
+        return Mark(text, offset.value())
+    return None
+
+
+def largeCut(count: Int32, text: String) raises Failure -> UInt32:
+    var size: UInt32 = 0
+    for _ in range(count):
+        var start = locate(text, "{")
+        var end = locate(text, "}")
+        if start and end:
+            ref left = start.value()
+            ref right = end.value()
+            if left.text != text or right.text != text:
+                raise Failure("Position belongs to another text", "hand.mojo")
+            if left.offset > right.offset:
+                raise Failure("Reversed positions", "hand.mojo")
+            var part = String(text[byte = left.offset:right.offset])
+            size += UInt32(part.byte_length())
+    return size
+
+
+# A second measurement with byte offsets alone omits the two retained texts.
+def offsets(count: Int32, text: String) -> UInt32:
     var size: UInt32 = 0
     for _ in range(count):
         var start = text.find("{")
