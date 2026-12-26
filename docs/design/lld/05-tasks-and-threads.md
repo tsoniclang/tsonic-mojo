@@ -8,6 +8,8 @@ Immediate close of an owned task is a Mojo guarantee. The common checker proves 
 
 ## 1. Files
 
+The shared verifier supplies `reached` separately from `completes`. Only reached suspensions are numbered. An unreached operation needs no frame storage, loop registration or background work. A reached call without a return still runs.
+
 | File | Owns | Excludes |
 | --- | --- | --- |
 | `selection/frames` | the name and the number of each frame: of a body that waits, and of an external function that gives a task | the frames |
