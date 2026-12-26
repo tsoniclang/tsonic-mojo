@@ -26,6 +26,8 @@ export interface ExternalType {
     readonly name: string;
     readonly parameters: number;
     readonly identity: boolean;
+    readonly receiver: string;
+    readonly fields: readonly { readonly name: string; readonly type: string; readonly start: number }[];
 }
 export interface MojoFile { readonly path: string; readonly text: string }
 export interface MojoExport {

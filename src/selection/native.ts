@@ -1,6 +1,6 @@
 import { Id } from "@base/identity/id";
 import type { ExternalKey } from "@core/storage/key";
-import type { ClassLayout } from "@core/storage/layout";
+import { ClassLayout } from "@core/storage/layout";
 import { type ImplicitlyCopyable, is, move, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { External } from "@program/rows/boundary";
@@ -120,8 +120,21 @@ export function encodedField(program: Program, type: TypeId): string | null {
     return found;
 }
 
+// A public field promised by a class declaration, at the field's own site.
+export class ExternalField implements ImplicitlyCopyable {
+    readonly name: string;
+    readonly type: string;
+    readonly start: uint32;
+
+    constructor(name: string, type: string, start: uint32) {
+        this.name = name;
+        this.type = type;
+        this.start = start;
+    }
+}
+
 // A class without bodies.
-export class ExternalType implements ImplicitlyCopyable {
+export class ExternalType {
     readonly id: string;
     readonly instance: string;
     readonly source: string;
@@ -130,6 +143,8 @@ export class ExternalType implements ImplicitlyCopyable {
     // How many type arguments it has.
     readonly parameters: uint32;
     readonly identity: boolean;
+    readonly receiver: string;
+    fields: List<ExternalField>;
 
     constructor(program: Program, id: string, layout: ClassLayout) {
         const site = program.site(layout.origin);
@@ -141,6 +156,15 @@ export class ExternalType implements ImplicitlyCopyable {
         this.name = layout.name;
         this.parameters = program.types.argumentCount(layout.type);
         this.identity = layout.form.compares;
+        this.receiver = nativeClass(program, layout, layout.type, layout.name);
+        this.fields = createList<ExternalField>();
+        for (let i: uint32 = 0; i < layout.fields.count; i += 1) {
+            const field = program.rows.fields.at(program.rows.pool.at(layout.fields, i));
+            if (field.restricted) continue;
+            const origin = field.origin;
+            const start = origin === null ? site.start : program.site(origin).start;
+            appendRow(this.fields, new ExternalField(field.name, signatureType(program, layout, field.type), start));
+        }
     }
 }
 
@@ -168,13 +192,16 @@ function around(name: string, inside: string): string { return inside === "" ? "
 
 // A program type can pass through a native generic without a name in its source.
 // Only the same closed argument may stand for it at another position.
-function actual(program: Program, external: External, type: TypeId): boolean {
-    const owner = external.application.owner;
+type NativeOwner = External | ClassLayout;
+
+function actual(program: Program, external: NativeOwner, type: TypeId): boolean {
+    const owner = is<ClassLayout>(external) ? external.type : external.application.owner;
     if (owner !== null) {
         for (let i: uint32 = 0; i < program.types.argumentCount(owner); i += 1) {
             if (type.same(program.types.argument(owner, i))) return true;
         }
     }
+    if (is<ClassLayout>(external)) return false;
     const actuals = external.application.actuals;
     for (let i: uint32 = 0; i < actuals.count; i += 1) {
         if (type.same(program.rows.pool.at(actuals, i))) return true;
@@ -184,7 +211,7 @@ function actual(program: Program, external: External, type: TypeId): boolean {
 
 function argumentName(type: TypeId): string { return concat("Argument", decimal(type.position)); }
 
-function nativeClass(program: Program, external: External | null, type: TypeId, name: string): string {
+function nativeClass(program: Program, external: NativeOwner | null, type: TypeId, name: string): string {
     const count = program.types.argumentCount(type);
     if (count === 0) return name;
     let text = concat(name, "[");
@@ -199,14 +226,14 @@ function nativeClass(program: Program, external: External | null, type: TypeId, 
 }
 
 // Keep the same application through every container. A callback trait has no such parameters.
-function signatureType(program: Program, external: External | null, type: TypeId): string {
+function signatureType(program: Program, external: NativeOwner | null, type: TypeId): string {
     const known = nativeType(program, external, type);
     if (known !== "" || external === null || !actual(program, external, type)) return known;
     const count = nativeCount(program, type);
     return count === null ? argumentName(type) : decimal(count);
 }
 
-function nativeType(program: Program, external: External | null, type: TypeId): string {
+function nativeType(program: Program, external: NativeOwner | null, type: TypeId): string {
     const kind = program.types.kind(type);
     const name = typeName(program, type);
     if (name !== null) {

@@ -15,7 +15,7 @@ import { Reader } from "../libraries/describe";
 import { DocModule, documentOf } from "../libraries/document";
 import { has, modulePath } from "../libraries/homes";
 import { NativeLink } from "../libraries/links";
-import { Declaration, Expected, implement, Member, structOf } from "../libraries/native";
+import { Declaration, Expected, fieldProblem, implement, Member, structOf } from "../libraries/native";
 import { runtime } from "../libraries/tool";
 
 const code = "MOJO_LINK";
@@ -134,20 +134,30 @@ class Natives {
             return;
         }
         const struct = structOf(module, row.name);
-        if (row.identity && (struct === null || !has(struct.traits, "Identifiable"))) {
+        if (struct === null) {
+            this.refuse(row.instance, row.source, row.start, `The native file ${shown(path)} has no struct ${row.name}.`, output);
+            return;
+        }
+        if (row.identity && !has(struct.traits, "Identifiable")) {
             this.refuse(row.instance, row.source, row.start, `The handle ${row.name} with identity needs Identifiable in Mojo.`, output);
             return;
         }
-        if (row.parameters > 0) {
-            if (struct === null || struct.parameters.count !== row.parameters) {
-                this.refuse(row.instance, row.source, row.start, `The native struct ${row.name} needs ${row.parameters} type parameters.`, output);
+        if (struct.parameters.count !== row.parameters) {
+            this.refuse(row.instance, row.source, row.start, `The native struct ${row.name} needs ${row.parameters} type parameters.`, output);
+            return;
+        }
+        for (let i: uint32 = 0; i < rowCount(row.fields); i += 1) {
+            const field = rowAt(row.fields, i);
+            const problem = fieldProblem(struct, row.receiver, field.name, field.type);
+            if (problem !== null) {
+                this.refuse(row.instance, row.source, field.start, problem, output);
                 return;
             }
-            for (let i: uint32 = 0; i < row.parameters; i += 1) {
-                for (const trait of struct.parameters[i].bound.split(" & ")) linkBound(options, row.id, i, trait);
-            }
         }
-        if (struct !== null) for (const trait of struct.traits) linkTrait(options, row.id, trait);
+        for (let i: uint32 = 0; i < row.parameters; i += 1) {
+            for (const trait of struct.parameters[i].bound.split(" & ")) linkBound(options, row.id, i, trait);
+        }
+        for (const trait of struct.traits) linkTrait(options, row.id, trait);
         linkClass(options, row.id, this.packages[row.instance].path(path), row.name);
     }
 

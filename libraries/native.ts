@@ -166,6 +166,28 @@ function kernelInput(row: DocFunction, input: DocInput): boolean {
     return false;
 }
 
+// Methods and fields of the same struct see the same arguments, by position.
+function bindReceiver(struct: DocStruct, receiver: string, match: mut<Matching>): boolean {
+    const actual = typeText(receiver);
+    if (actual === null || actual.name !== struct.name || actual.inputs.count !== struct.parameters.count) return false;
+    for (let i: uint32 = 0; i < struct.parameters.count; i += 1) {
+        match.chosen.set(struct.parameters[i].name, actual.inputs[i].text());
+    }
+    match.chosen.set("Self", actual.text());
+    return true;
+}
+
+export function fieldProblem(struct: DocStruct, receiver: string, name: string, wanted: string): string | null {
+    for (const field of struct.fields) {
+        if (field.name !== name) continue;
+        if (wanted === "") return `The field ${receiver}.${name} has no native type in Mojo.`;
+        let match = new Matching();
+        if (bindReceiver(struct, receiver, match) && fits(field.type, wanted, [], match)) return null;
+        return `The field ${receiver}.${name} needs ${wanted} in Mojo, found ${field.type}.`;
+    }
+    return `The native struct ${receiver} has no public field ${name}.`;
+}
+
 // The link if the function implements the declaration.
 function linked(row: DocFunction, declaration: Declaration, module: DocModule, home: string): NativeLink | null {
     const parameters: borrow<DocParameter[]> = row.parameters;
@@ -177,12 +199,7 @@ function linked(row: DocFunction, declaration: Declaration, module: DocModule, h
     const struct = structOf(module, declaration.owner);
     if (struct !== null && struct.parameters.count > 0) {
         const receiver = declaration.method ? declaration.inputs[0].type : declaration.result.type;
-        const actual = typeText(receiver);
-        if (actual === null || actual.name !== struct.name || actual.inputs.count !== struct.parameters.count) return null;
-        for (let i: uint32 = 0; i < struct.parameters.count; i += 1) {
-            match.chosen.set(struct.parameters[i].name, actual.inputs[i].text());
-        }
-        match.chosen.set("Self", actual.text());
+        if (!bindReceiver(struct, receiver, match)) return null;
     } else match.chosen.set("Self", declaration.owner);
     let link = new NativeLink(declaration.id, home, declaration.owner, row, ahead);
     for (let position: uint32 = declaration.method ? 1 : 0; position < declaration.inputs.count; position += 1) {

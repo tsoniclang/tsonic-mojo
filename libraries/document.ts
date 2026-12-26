@@ -78,11 +78,21 @@ export class DocFunction {
     }
 }
 
+export class DocField {
+    readonly name: string;
+    readonly type: string;
+    constructor(row: ObjectValue) {
+        this.name = row.text("name");
+        this.type = row.text("type");
+    }
+}
+
 export class DocStruct {
     readonly name: string;
     readonly parameters: DocParameter[];
     // The names of its traits.
     readonly traits: string[];
+    readonly fields: DocField[];
     readonly functions: DocFunction[];
 
     constructor(row: ObjectValue, callbacks: Set<string>) {
@@ -93,6 +103,9 @@ export class DocStruct {
         let traits: string[] = [];
         for (const value of row.list("parentTraits")) if (is<ObjectValue>(value)) traits.add(value.text("name"));
         this.traits = move(traits);
+        let fields: DocField[] = [];
+        for (const value of row.list("fields")) if (is<ObjectValue>(value)) fields.add(new DocField(value));
+        this.fields = move(fields);
         this.functions = functionsOf(row, callbacks);
     }
 }
