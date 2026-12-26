@@ -7,7 +7,7 @@ import { Write } from "@core/operations/transfer";
 import type { Field } from "@core/storage/layout";
 import { FieldStep } from "@core/storage/place";
 import type { Slot, SlotId } from "@core/storage/slot";
-import { Error, is, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import type { Outline } from "@program/rows/outline";
 import { fieldRun } from "../../layout/class.js";
 import type { Source } from "../frame/source.js";
@@ -52,7 +52,7 @@ export class Literals {
     has(id: OperationId): boolean { return this.starts.at(id.position) !== 0; }
 
     // At a write use offset zero. At Complete take the fields of the call in order.
-    field(source: Source, id: OperationId, offset: uint32): Field {
+    field(source: Source, id: OperationId, offset: uint32): borrow<Field, source> {
         const field = this.order.at(this.starts.at(id.position) - 1 + offset);
         return source.program.rows.fields.at(field);
     }

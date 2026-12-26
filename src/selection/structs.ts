@@ -153,9 +153,9 @@ export class OutputStructs {
     }
 
     count(): uint32 { return rowCount(this.rows); }
-    row(position: uint32): StructName { return rowAt(this.rows, position); }
+    row(position: uint32): borrow<StructName, this> { return rowAt(this.rows, position); }
 
-    at(type: TypeId): StructName {
+    at(type: TypeId): borrow<StructName, this> {
         const position = this.positions.at(type.position);
         if (position === 0) throw new Error("A type without a struct in the output");
         return this.row(position - 1);

@@ -1,3 +1,4 @@
+import type { FrameName } from "../../selection/frames.js";
 import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { mut, uint32 } from "@platform/core";
@@ -36,7 +37,7 @@ function branching(link: mut<Link>, type: TypeId, name: string, result: Id<Type>
     const matching = link.program.types.kind(link.program.types.argument(type, 0)).same(kindMatch);
     for (let position: uint32 = 0; position < rowCount(rows); position += 1) {
         const index = rowAt(rows, position);
-        const row = link.names.frames.row(index);
+        const row: FrameName = link.names.frames.row(index);
         const form = frameTypeAt(link, index);
         const at = address(link);
         let call = at;

@@ -129,7 +129,7 @@ class Submission {
     private projected(this: mut<Submission>, link: mut<Link>, fixed: uint32, object: ExpressionId, i: uint32): ExpressionId {
         const id = environment(link.program, fixed);
         if (id === null) throw new Error("A field of an empty kernel environment");
-        const slot = captureSlot(link.program, id, i);
+        const slot: Slot = captureSlot(link.program, id, i);
         const held = heldAs(link, slot.type, slot.content);
         const field = member(link.tree, object, captureName(i));
         const source = behind(link.tree, field, held);
@@ -169,7 +169,7 @@ class Submission {
         const object = link.tree.types.at(form).inputs.count === 0 ? stored : applied(link, runtimePlaceas, form, stored);
         for (let i: uint32 = 0; i < captureCount(link.program, id); i += 1) {
             const value = this.projected(link, fixed, object, i);
-            const slot = captureSlot(link.program, id, i);
+            const slot: Slot = captureSlot(link.program, id, i);
             const inner = nested(link.program, fixed, id, i);
             const type = inner === null ? deviceForm(link, slot.type) : fixedForm(link, inner);
             const binding = link.tree.bindings.add(new Binding(captureName(i)));

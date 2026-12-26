@@ -1,7 +1,7 @@
 import type { Id } from "@base/identity/id";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { SlotId } from "@core/storage/slot";
-import { Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { TakenNames } from "../../selection/taken.js";
 import type { Binding } from "../../tree/binding.js";
@@ -61,5 +61,5 @@ export class FrameFields {
     }
 
     count(): uint32 { return rowCount(this.rows); }
-    row(position: uint32): FrameField { return rowAt(this.rows, position); }
+    row(position: uint32): borrow<FrameField, this> { return rowAt(this.rows, position); }
 }

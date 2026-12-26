@@ -8,7 +8,7 @@ import { type Kind, kindArray, kindAsyncSequence, kindAtomic, kindBoolean, kindC
 import type { PassingMode, TypeId } from "@types/rows/type-rows";
 import { ownStruct } from "../../layout/class.js";
 import { loanForm, loanMaybe, loanUnion, loanValue, loanView, loanWide } from "../../layout/loan.js";
-import { foreignClass } from "../../layout/release.js";
+import { foreignClassName } from "../../layout/release.js";
 import { nativeCount, typeName } from "../../layout/shape.js";
 import { onlyArm } from "../../layout/union.js";
 import { runtimeAsyncSequence, runtimeBox, runtimeGuard, runtimeKeep, runtimeLoop, runtimeMutex, RuntimeName, runtimeOrderedMap, runtimePresent,
@@ -115,7 +115,7 @@ function made(link: mut<Link>, type: TypeId): Id<Type> {
         return typeOf1(link, intrinsicOptional, inside);
     }
     if (ownStruct(link.program, type)) return structType(link, type);
-    if (foreignClass(link.program, type) !== null) {
+    if (foreignClassName(link.program, type) !== null) {
         const struct = link.names.functions.type(type.position);
         const binding = link.library(struct.module, struct.name);
         let inputs = new IdList<Type>();

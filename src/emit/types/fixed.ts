@@ -37,7 +37,7 @@ export function fixedForm(link: mut<Link>, fixed: uint32): Id<Type> {
     let fields = new IdList<StructField>();
     let packed = false;
     for (let i: uint32 = 0; i < captureCount(link.program, id); i += 1) {
-        const slot = captureSlot(link.program, id, i);
+        const slot: Slot = captureSlot(link.program, id, i);
         const inner = nested(link.program, fixed, id, i);
         const type = inner === null ? deviceForm(link, slot.type) : fixedForm(link, inner);
         if (link.gpu.needsPacking(type.position)) packed = true;

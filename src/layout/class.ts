@@ -1,6 +1,6 @@
-import type { Field } from "@core/storage/layout";
+import type { ClassLayout, Field } from "@core/storage/layout";
 import type { Run } from "@core/storage/run";
-import { Error, type uint32 } from "@platform/core";
+import { type borrow, Error, type uint32 } from "@platform/core";
 import type { Program } from "@program/rows/program";
 import { kindRecord } from "@types/domains/domains";
 import type { TypeId } from "@types/rows/type-rows";
@@ -13,14 +13,14 @@ export function fieldRun(program: Program, type: TypeId): Run<Field> {
     return fields;
 }
 
-export function fieldAt(program: Program, type: TypeId, position: uint32): Field {
+export function fieldAt(program: Program, type: TypeId, position: uint32): borrow<Field, program> {
     return program.rows.fields.at(program.rows.pool.at(fieldRun(program, type), position));
 }
 
 // Whether the output has a struct of its own for the type: a class of the program, a record, or a union with a tag.
 export function ownStruct(program: Program, type: TypeId): boolean {
     if (program.types.kind(type).same(kindRecord) || tagged(program, type)) return true;
-    const layout = program.rows.classLayout(type);
+    const layout: borrow<ClassLayout | null> = program.rows.classLayout(type);
     return layout !== null && layout.form.external === null;
 }
 

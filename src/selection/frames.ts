@@ -1,7 +1,7 @@
 import { Id } from "@base/identity/id";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { ClosureKey, ExternalId, InstanceKey } from "@core/storage/key";
-import { Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { BodyList } from "@program/rows/body-list";
 import type { Program } from "@program/rows/program";
@@ -106,10 +106,10 @@ export class FrameNames {
     }
 
     count(): uint32 { return rowCount(this.rows); }
-    row(position: uint32): FrameName { return rowAt(this.rows, position); }
+    row(position: uint32): borrow<FrameName, this> { return rowAt(this.rows, position); }
     has(body: uint32): boolean { return this.positions.at(body) !== 0; }
 
-    at(body: uint32): FrameName {
+    at(body: uint32): borrow<FrameName, this> {
         const position = this.positions.at(body);
         if (position === 0) throw new Error("A body without a frame");
         return this.row(position - 1);

@@ -1,3 +1,4 @@
+import type { FrameName } from "../../selection/frames.js";
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { BodyRows } from "@core/bodies/body";
@@ -163,7 +164,7 @@ function emptyFrame(link: mut<Link>, fields: FrameFields, form: Id<Type>, inner:
 
 // The frame gets its inputs in its block and runs up to its first wait. The result is the task or the sequence.
 function beginning(link: mut<Link>, source: Source, fields: FrameFields, incoming: Incoming): IdList<Statement> {
-    const row = link.names.frames.at(source.body);
+    const row: FrameName = link.names.frames.at(source.body);
     const inner = innerType(source);
     let statements = new IdList<Statement>();
     const form = frameType(link, source.body);

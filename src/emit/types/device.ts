@@ -1,3 +1,4 @@
+import type { Field } from "@core/storage/layout";
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { Error, type ImplicitlyCopyable, type mut, type uint32 } from "@platform/core";
@@ -80,7 +81,7 @@ export function deviceForm(link: mut<Link>, type: TypeId): Id<Type> {
     let changed = false;
     let packed = false;
     for (let i: uint32 = 0; i < members.count; i += 1) {
-        const field = fieldAt(link.program, type, i);
+        const field: Field = fieldAt(link.program, type, i);
         const original = valueType(link, field.type);
         const device = deviceForm(link, field.type);
         if (!device.same(original)) changed = true;
@@ -208,7 +209,7 @@ export function encode(link: mut<Link>, launch: KernelLaunch, at: Projection, sp
     if (fields === null) return value;
     let inputs = new IdList<Expression>();
     for (let i: uint32 = 0; i < fields.count; i += 1) {
-        const field = fieldAt(link.program, type, i);
+        const field: Field = fieldAt(link.program, type, i);
         const part = member(link.tree, value, field.name);
         const child = at.part(link, launch, i);
         inputs.append(encode(link, launch, child, new Spot(part, field.type, field.content)));

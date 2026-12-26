@@ -1,3 +1,4 @@
+import type { FrameName } from "../../selection/frames.js";
 import { Id } from "@base/identity/id";
 import { KernelOutput } from "./kernel.js";
 import { homeOf } from "../../selection/kernels.js";
@@ -16,7 +17,7 @@ import type { Layout } from "../../layout/layout.js";
 import { concat, decimal } from "../../platform/format.js";
 import type { RuntimeName } from "../../runtime/catalog.js";
 import type { OutputNames } from "../../selection/names.js";
-import { typesModule } from "../../selection/structs.js";
+import { type StructName, typesModule } from "../../selection/structs.js";
 import { Binding } from "../../tree/binding.js";
 import { type Expression, Invoke, Reference, Specialize } from "../../tree/expression.js";
 import { Import, type Item } from "../../tree/item.js";
@@ -202,7 +203,7 @@ export class Link {
     frameAt(this: mut<Link>, position: uint32): Id<Binding> {
         const known = this.frames.at(position);
         if (known !== 0) return new Id<Binding>(known - 1);
-        const row = this.names.frames.row(position);
+        const row: FrameName = this.names.frames.row(position);
         const binding = this.own(row.module, row.name);
         this.frames.replace(position, binding.position + 1);
         return binding;
@@ -212,7 +213,7 @@ export class Link {
         const position = this.names.frames.number(body, this.gpu.host) - 1;
         const known = this.steps.at(position);
         if (known !== 0) return new Id<Binding>(known - 1);
-        const row = this.names.frames.row(position);
+        const row: FrameName = this.names.frames.row(position);
         const binding = this.own(row.module, row.step);
         this.steps.replace(position, binding.position + 1);
         return binding;
@@ -273,7 +274,7 @@ export class Link {
     struct(this: mut<Link>, type: TypeId): Id<Binding> {
         const known = this.structs.at(type.position);
         if (known !== 0) return new Id<Binding>(known - 1);
-        const row = this.names.structs.at(type);
+        const row: StructName = this.names.structs.at(type);
         const binding = this.where(row.module, row.name);
         this.structs.replace(type.position, binding.position + 1);
         return binding;

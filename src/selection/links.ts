@@ -296,7 +296,7 @@ export class FunctionLinks {
         return rowAt(this.types, position);
     }
 
-    edge(position: uint32): Edge { return rowAt(this.edges, position); }
+    edge(position: uint32): borrow<Edge, this> { return rowAt(this.edges, position); }
 
     wrapper(id: ExternalId, input: uint32): string | null {
         const position = this.wrapped.lookup(id.position, input);

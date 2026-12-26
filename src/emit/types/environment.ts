@@ -31,7 +31,7 @@ const provedName = "release_known";
 // The same capture position names a field at construction, on access and at release.
 export function captureName(position: uint32): string { return concat("capture_", decimal(position)); }
 
-export function captureSlot(program: Program, id: ClosureId, position: uint32): Slot {
+export function captureSlot(program: Program, id: ClosureId, position: uint32): borrow<Slot, program> {
     const body: borrow<Body> = program.rows.closures.at(id).code.body;
     return body.rows.slots.at(body.rows.pool.at<Slot>(body.captures, position));
 }
@@ -120,7 +120,7 @@ function releasing(link: mut<Link>, id: ClosureId, proved: boolean): Method {
     let inputs = new IdList<Parameter>();
     const loop = endsLooped(link, id) ? loopParameter(link, inputs) : null;
     for (let position = captureCount(link.program, id); position > 0; position -= 1) {
-        const slot = captureSlot(link.program, id, position - 1);
+        const slot: Slot = captureSlot(link.program, id, position - 1);
         if (!slot.content.owned() || !link.layout.releasing.has(slot.type)) continue;
         const name = captureName(position - 1);
         const known = proved && link.layout.releasing.throws(slot.type)
@@ -145,7 +145,7 @@ export function writeEnvironment(link: mut<Link>, id: ClosureId): void {
     let rows = new IdList<StructField>();
     link.inside = true;
     for (let position: uint32 = 0; position < captureCount(link.program, id); position += 1) {
-        const slot = captureSlot(link.program, id, position);
+        const slot: Slot = captureSlot(link.program, id, position);
         const form = contentType(link, slot.type, slot.content);
         rows.append(link.tree.fields.add(new StructField(captureName(position), form)));
     }

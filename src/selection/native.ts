@@ -7,7 +7,7 @@ import type { External } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
 import { kindArray, kindCallable, kindError, kindList, kindSlice, kindTask, kindUnknown } from "@types/domains/domains";
 import type { TypeId } from "@types/rows/type-rows";
-import { foreignClass } from "../layout/release.js";
+import { foreignClassName } from "../layout/release.js";
 import { nativeCount, typeName } from "../layout/shape.js";
 import { loanForm, loanMaybe, loanPointer } from "../layout/loan.js";
 import { onlyArm } from "../layout/union.js";
@@ -213,8 +213,8 @@ function nativeType(program: Program, external: External | null, type: TypeId): 
         if (is<RuntimeName>(name)) return kind.same(kindUnknown) || kind.same(kindError) ? name.name : "";
         return name.name;
     }
-    const layout = foreignClass(program, type);
-    if (layout !== null) return nativeClass(program, external, type, layout.name);
+    const externalName = foreignClassName(program, type);
+    if (externalName !== null) return nativeClass(program, external, type, externalName);
     const arm = onlyArm(program, type);
     if (arm !== null) return around("Optional", signatureType(program, external, arm));
     if (!kind.same(kindList) && !kind.same(kindTask) && !kind.same(kindSlice) && !kind.same(kindArray)) return "";

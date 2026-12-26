@@ -139,8 +139,8 @@ export class Source {
     private stand(this: mut<Source>, id: PlaceId, copies: boolean): void {
         const root = this.code.body.rows.places.at(id).root;
         if (!is<Id<Slot>>(root)) return;
-        const row = this.slot(root);
         if (this.shared(id)) this.kept.replace(root.position, 1);
+        const row = this.slot(root);
         if (!row.content.owned() || plainType(this.program, row.type)) return;
         const kind = this.program.types.kind(row.type);
         if (!copies || kind.same(kindArray) || kind.same(kindList)) this.kept.replace(root.position, 1);
@@ -217,8 +217,8 @@ export class Source {
     // Whether the body has a frame.
     suspends(): boolean { return this.form.waits || this.form.yields; }
 
-    slot(id: SlotId): Slot { return this.code.body.rows.slots.at(id); }
-    place(id: PlaceId): Place { return this.code.body.rows.places.at(id); }
+    slot(id: SlotId): borrow<Slot, this> { return this.code.body.rows.slots.at(id); }
+    place(id: PlaceId): borrow<Place, this> { return this.code.body.rows.places.at(id); }
 
     wanted(id: SlotId): string | null {
         const name = this.slot(id).name;

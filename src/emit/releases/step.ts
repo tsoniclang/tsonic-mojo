@@ -1,3 +1,4 @@
+import type { Field } from "@core/storage/layout";
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { move, type mut, type uint32 } from "@platform/core";
@@ -43,7 +44,7 @@ function used(link: Link, type: TypeId): boolean { return link.layout.steps.at(t
 function drops(step: mut<Step>, statements: mut<IdList<Statement>>): void {
     const count = fieldRun(step.link.program, step.type).count;
     for (let position: uint32 = 0; position < count; position += 1) {
-        const field = fieldAt(step.link.program, step.type, position);
+        const field: Field = fieldAt(step.link.program, step.type, position);
         if (!field.content.owned() || plainType(step.link.program, field.type) || step.link.layout.releasing.has(field.type)) continue;
         const place = step.place();
         const inside = member(step.link.tree, place, field.name);
@@ -67,7 +68,7 @@ function parts(step: mut<Step>): List<Block> {
     drops(step, last);
     let first = true;
     for (let position = fieldRun(step.link.program, step.type).count; position > 0; position -= 1) {
-        const field = fieldAt(step.link.program, step.type, position - 1);
+        const field: Field = fieldAt(step.link.program, step.type, position - 1);
         const type = field.type;
         if (!field.content.owned() || !step.link.layout.releasing.has(type)) continue;
         if (last.count() !== 0 && !first) {

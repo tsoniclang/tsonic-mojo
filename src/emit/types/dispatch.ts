@@ -382,6 +382,7 @@ function writeEdge(link: mut<Link>, type: TypeId, edge: Edge, action: StructFiel
 // The struct of a function type or of an interface: a number that says which function or class it is, and its object.
 export function writeDispatch(link: mut<Link>, type: TypeId, table: mut<CallbackTable>): void {
     const seen = link.program.rows.interfaceLayout(type);
+    const count = seen === null ? null : seen.requirements.count;
     const binding = link.struct(type);
     let fields = new IdList<StructField>();
     const code = link.plain(intrinsicUInt32);
@@ -393,11 +394,11 @@ export function writeDispatch(link: mut<Link>, type: TypeId, table: mut<Callback
     fields.append(link.tree.fields.add(new StructField(objectName, pointer)));
     if (link.layout.views.counts(type)) fields.append(link.tree.fields.add(new StructField(countName, code)));
     let methods = new IdList<Method>();
-    if (seen === null) {
+    if (count === null) {
         const method = calling(link, type);
         methods.append(link.tree.methods.add(method));
     } else if (rowCount(link.names.callables.of(type)) !== 0) {
-        for (let position: uint32 = 0; position < seen.requirements.count; position += 1) {
+        for (let position: uint32 = 0; position < count; position += 1) {
             const signature = requirement(link, type, position);
             const method = requiring(link, type, position, signature);
             methods.append(link.tree.methods.add(method));
@@ -415,8 +416,9 @@ export function writeDispatch(link: mut<Link>, type: TypeId, table: mut<Callback
     let action: StructField | null = null;
     let release: StructField | null = null;
     for (let i: uint32 = 0; i < rowCount(link.names.functions.edges); i += 1) {
-        const edge = link.names.functions.edge(i);
-        if (edge.type !== type.position) continue;
+        const candidate = link.names.functions.edge(i);
+        if (candidate.type !== type.position) continue;
+        const edge: Edge = candidate;
         if (action === null) action = table.add(link, type, methods.at(0));
         if (edge.owned && release === null && link.layout.releasing.has(type)) {
             release = table.add(link, type, methods.at(1));

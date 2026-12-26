@@ -1,3 +1,4 @@
+import type { Field } from "@core/storage/layout";
 import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { InstanceId } from "@core/storage/key";
@@ -29,7 +30,7 @@ function fields(link: mut<Link>, type: TypeId, notes: mut<IdList<Deprecation>>):
     let rows = new IdList<StructField>();
     link.inside = true;
     for (let position: uint32 = 0; position < count; position += 1) {
-        const field = fieldAt(link.program, type, position);
+        const field: Field = fieldAt(link.program, type, position);
         const form = contentType(link, field.type, field.content);
         rows.append(link.tree.fields.add(new StructField(field.name, form)));
         const origin = field.origin;
@@ -68,7 +69,7 @@ function releasing(link: mut<Link>, type: TypeId): Method {
         endings.add(link, new Evaluate(call, true), throws);
     }
     for (let position = fieldRun(link.program, type).count; position > 0; position -= 1) {
-        const field = fieldAt(link.program, type, position - 1);
+        const field: Field = fieldAt(link.program, type, position - 1);
         const inside = field.type;
         if (!field.content.owned() || !link.layout.releasing.has(inside)) continue;
         endField(link, endings, field.name, inside, loop);
@@ -106,7 +107,7 @@ function filling(link: mut<Link>, type: TypeId, number: uint32): Method {
     const loans = readsLoans(link, type) || changesLoans(link, type);
     const self: Id<Type> | null = loans ? valueType(link, type) : null;
     for (let position: uint32 = 0; position < count; position += 1) {
-        const field = fieldAt(link.program, type, position);
+        const field: Field = fieldAt(link.program, type, position);
         const form = valueType(link, field.type);
         const binding = link.tree.bindings.add(new Binding(field.name));
         inputs.append(link.tree.parameters.add(new Parameter(conventionOwn, binding, form)));
