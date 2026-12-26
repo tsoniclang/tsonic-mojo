@@ -94,10 +94,14 @@ export function buildMojo(source, options = [], expected = []) {
     const warnings = remaining.filter(line => line.includes(": warning: "));
     if (code === 0) for (const line of missing) warnings.push(line.replace(": warning: ", ": error: missing warning: "));
     if (code === 0 && warnings.length === 0) return program;
-    const parts = errors.split(/\n(?=\S*Imported from)/).filter(part => part.includes(": error: ")).join("\n") || errors;
-    const failure = new Error("mojo build " + source + " (" + code + ")\n" + (code === 0 ? warnings.join("\n") : parts).slice(0, 12000));
-    // All of it, for a caller that finds out which file is wrong.
-    failure.output = code === 0 ? warnings.join("\n") : remaining.join("\n");
+    const details = code === 0 ? warnings.join("\n") : remaining.join("\n");
+    // The supervisor can report a resource limit after thousands of compiler warnings.
+    const reason = code === 125 && errors.split("\n").findLast(line =>
+        /^(Resident memory exceeded|Cannot measure resident memory|Output exceeded|caffeinate ended before)/.test(line));
+    const parts = reason || errors.split(/\n(?=\S*Imported from)/).filter(part => part.includes(": error: ")).join("\n") || errors;
+    const failure = new Error("mojo build " + source + " (" + code + ")\n" + (code === 0 ? details : parts).slice(0, 12000));
+    // Keep the full report for case attribution without printing it a second time in node:test.
+    Object.defineProperty(failure, "output", { value: details });
     throw failure;
 }
 
