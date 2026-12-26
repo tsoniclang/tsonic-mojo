@@ -110,7 +110,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
           apply.ts              calls of functions of the runtime
           hidden.ts             the step of a function type or of an interface
           foreign.ts            the call of a function of a library, with its conversions
-          library.ts            calls of a Mojo library with their conversions
+          library.ts          arguments, result and handler of a native call
         control/              control flow and suspension
           control.ts            branches and loops
           finalizer.ts          the ways through a finalizer, and how they go on behind it
@@ -181,7 +181,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
           variant.ts            the struct of a union with a tag
       project/                from modules to files
         emission.ts           the order of the steps, and the result
-        files.ts              a generated file, a link to a folder
+        files.ts              path and text of a generated file
         manifest.ts           the data of `manifest.json`
         start.ts              `start.mojo`
     libraries/                reading Mojo packages, beside src
@@ -258,7 +258,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       output/
       runtime.test.mjs        builds and runs the tests of the runtime
       self.test.mjs           the finished command compiles itself
-      runtime/                tests in Mojo, one for each file of the runtime
+      runtime/                Mojo tests of runtime operations
       programs.test.mjs       whole programs
       programs/               one folder for each program: sources, expected output, order of releases
       cases.test.mjs          shared and target-specific cases
@@ -306,21 +306,21 @@ No authored file is longer than 600 lines, and 500 is preferred. A file is split
 
 ## 2. Imports
 
-The folders have one order: tree, runtime, printer, layout, selection, emit, project. A folder imports only from earlier ones, and no file imports in a circle.
+The target folders are ordered `tree`, `runtime`, `printer`, `layout`, `selection`, `emit`, `project`. TypeScript files under `src` import from the same or an earlier folder without cycles. Section 7 gives the dependencies between native runtime modules.
 
 | Folder | Reads of the shared compiler |
 | --- | --- |
 | `tree`, `printer` | `base`, `platform` |
-| `runtime` | `base` |
+| `runtime` | `platform` for its TypeScript catalog |
 | `layout`, `selection`, `emit`, `project` | `Program` and what its rows refer to |
-| `libraries` | `base`, `platform` |
-| `command` | the shared command, `src/index.ts`, `libraries` |
+| `libraries` | `platform` |
+| `command` | `base`, `platform`, `program` and the shared command. It also reads the target interface, selection, project types and `libraries`. |
 
 - Imports from the shared compiler use the paths of the owning modules. Ids and lists of ids come from `base/identity`, graphs from `base/order`, text indexes from `base/text`. The program exposes its rows through `program/rows`, its decisions for targets through `program/targets` and its loans through `program/loans`. Operators and standard names come from `syntax/tokens/operators` and `names/declarations/standard`.
 - `tree` and `printer` do not know Tsonic.
 - `libraries` imports nothing from `src`, and `src` nothing from it. `command` is the only place that knows both.
 - No file of `src` contains the name of a library or compares a name of the program with a text.
-- Every name of Mojo or its library stands in `tree/intrinsic` or in the runtime. So a new version of Mojo is one place to change.
+- `tree/intrinsic` owns prelude names that bindings can hide. The runtime catalog owns names imported from `tsonic_runtime`. The printer owns fixed syntax.
 
 The order of the folders is that of what one may use. The steps of a build run in another order, which is in [section 9](#9-files-of-a-build).
 
@@ -333,19 +333,20 @@ An answer that is the same for every backend is given by the shared compiler. No
 | functions, closures, their inputs, results, slots | `instances`, `closure`, signatures | `emit/body`, `emit/frame/source` |
 | operations and blocks, in their order | core, `written`, `Outline` | `emit` |
 | operations that can run, in row order or at a given position | `Verified.nextReached(start)`, `Verified.reached(id)` | `selection`, `emit`, `layout` |
-| one number for each body and slot | `BodyList`, `SlotSpace` | `layout/loan` |
+| numbers of bodies and slots | `BodyList` and the slot rows of each body | `layout/layout`, `emit/frame/source` |
 | fields of a class or a record, arms of a union, elements | `classLayout`, `recordLayout`, types | `layout` |
-| which loans, functions and interface values a type contains; types that contain themselves in storage | `TypeContents` | `layout/loan`, `layout/box` |
-| whether a value can be copied | `copies` | `layout/release`, `emit/values/union` |
+| loans, functions and interface values contained in a type | `TypeContents` | `layout/layout`, `layout/release` |
+| recursive storage | owned fields, elements and union arms | `layout/box` builds the graph of values stored in place |
+| whether a value can be copied | `copies` | `emit/types/struct`, `selection/arguments` |
 | what a release does; whether it does something or can fail; which releases come back to their type | `cleanup`, `Releasing` | `layout/release`, `emit/releases/release` |
-| when what is released | `exits`, `replaced`, `continuations`, `flags` | `emit/releases/release`, `emit/releases/flags`, `emit/control/finalizer` |
+| release points | exits, replacements, continuations and flags | `emit/slots/plan`, `emit/body`, `emit/releases` and `emit/control` |
 | what can fail, and what ends | `fails`, `completes` | `emit/frame/source`, `emit/body` |
 | which temporaries can be written at their use, and which operations are left out | `lateNesting`, `spares` | `emit/frame/source` |
 | what lives across a suspension | `live` | `emit/slots/home` |
-| from where a loan can come and what is done through it | `LoanFlow` | `layout/loan` |
+| which loans of constants can escape | `LoanFlow` | `layout/constant` |
 | functions behind an interface | `delivery`, `interfaceLayout` | `layout/view`, `emit/types/dispatch` |
 | whether an environment or an object stays in the function that makes it | `Stays` | `layout/environment` |
-| who reaches the start of a task, or a constant that the loop keeps | `Callers` | `emit/operations/call` |
+| which callers need the loop for a task, kept constant or native call | `Callers` | `layout/layout` |
 | whether an owner of a `Shared` can reach another thread | `SharedOwners` | `layout/thread` |
 | external operations | `externals` with ids | `selection/links` |
 | what an export needs | `Reach` | `selection/modules` |
@@ -357,18 +358,18 @@ An answer that is the same for every backend is given by the shared compiler. No
 
 ## 4. Tree
 
-One `Tree` for each output module: rows that refer to each other by position, lists in a pool. `emit` creates bindings with the name that the program has, or none. It never makes a name.
+Each output module has one `Tree`. Rows refer to each other by position. Lists occupy runs in a pool. The emitter supplies a preferred spelling or an unnamed binding. The printer assigns a free name.
 
 | Kind | Rows |
 | --- | --- |
-| expression | reference, intrinsic, literal, `None`, member, element, load (`p[]`), call with named inputs, a type as a function, unary, binary, choice (`a if c else b`), move (`x^`), list |
-| statement | evaluate, discard (`_ =`), declare (`var x: T`, `var x: T = …`), assign, return, raise, if, while, break, continue, try with one `except`, a `finally`, or both, the check of a name given with `-D` |
-| type | name with arguments, a computed count, a number, truth value or text as an argument, origin parameter, wildcard |
+| expression | reference, receiver, intrinsic, literal including `None`, member, load (`p[]`), call, named argument, specialization, type as a function, unary, binary, choice (`a if c else b`), move (`x^`), list |
+| statement | evaluate or discard a result, declare a variable with or without a value, assign, return, raise, if, while, break, continue, try with an `except`, a `finally` or both |
+| type | name with arguments, a computed count, a number, truth value or text as an argument, origin parameter, wildcard, thin method signature |
 | item | import, struct with parameters, traits, fields and functions, function, `comptime` constant |
 
 A function value uses its named dispatch struct as described in [part 4](04-functions.md#6-function-values). A computed count such as `unionwords[A, B]()` uses a named binding and a list of type arguments.
 
-**A struct** is `StructItem(binding, form, fields, methods)` with a run of `StructField(name, type)` in `Tree.fields`. The run follows the order of the fields also if other rows come between them in the pool. The name of a field is that of the member and takes no name of the module. The emitter supplies one byte for a class without fields ([part 2](02-values.md#3-classes-and-records)), so an empty run is an internal error. The other parts of a struct are its form (`StructForm`: origin parameters, whether it can be copied, whether its release is planned and the single trait for a frame or a native callback, if any) and a run of `Method`: `__init__` and `release`, each with the convention of `self`. Every other function of a class is a function of the module.
+**A struct** is `StructItem(binding, form, fields, methods)` with a run of `StructField(name, type)` in `Tree.fields`. The run follows the order of the fields also if other rows come between them in the pool. The name of a field is that of the member and takes no name of the module. The emitter supplies one byte for a class without fields ([part 2](02-values.md#3-classes-and-records)), so an empty run is an internal error. The other parts of a struct are its form (`StructForm`: origin parameters, whether it can be copied, whether its release is planned and the single trait for a frame or a native callback, if any) and a run of `Method` entries. Generated methods include constructors, release, dispatch and callback methods. Ordinary methods of a Tsonic class become module functions.
 
 ## 5. Printer
 
@@ -376,7 +377,7 @@ A function value uses its named dispatch struct as described in [part 4](04-func
 - **A comparison inside another one always has parentheses.** `a < b < c` compares twice in Mojo.
 - **A literal has no type of its own** and is exact without a limit, so `emit` gives one of two literals a type: `Int32(1) + 2`.
 - Both compiler hosts give the printer the same digits, including the sign of zero. For a float without a decimal point or exponent the printer appends `.0`.
-- **A struct without a constructor of the program** is printed with `@fieldwise_init`. This one has no planned release:
+- **A struct without a generated `__init__`** is printed with `@fieldwise_init`. This one has no planned release:
 
       @fieldwise_init
       struct Point(Movable):
@@ -385,8 +386,8 @@ A function value uses its named dispatch struct as described in [part 4](04-func
 
   The decorator is fixed syntax in Mojo 1.3.0. It is printed literally, and a function with the same name can stand beside it. `Movable` is a name of the prelude, so it is imported under another name where the module hides it. `Copyable` is added if the language can copy the type ([part 2](02-values.md#10-copies)).
 - The module pass declares all bindings before the first import is written, so a type can be used before its definition.
-- **Warnings.** The output adds none of its own: a result that is not used is written `_ = …`. Mojo also warns about three things that the source itself says: a value that is stored and never read, a constant condition, and an operand behind one. The output keeps them, because it is a translation and not an optimizer. The tests refuse every other warning.
-- **Depth.** Mojo takes expressions nested 1000 deep. `emit` gives a part a name at depth 100.
+- **Warnings.** The printer writes `_ = …` for a discarded result. `test/support/build.mjs` rejects build warnings except those for unused assignments, constant conditions or operands, dead expressions, unreachable code and unconditional self-recursion.
+- **Depth.** `Frame.push` names an expression when its height would exceed 100. Literals have height zero.
 
 ## 6. Names
 
@@ -396,9 +397,9 @@ A function value uses its named dispatch struct as described in [part 4](04-func
 - A name of the program can hide a name of Mojo's prelude, such as `List`. Then the printer imports the hidden name under a free one, only in this module.
 - **Between modules.** Mojo has no name for an export that differs from the name of the function. So `selection/names` gives every function and constant of a module its name before any module is written. The printer gives the definition exactly this name and moves everything else out of its way.
 - **A constant of a class** is a constant of the module with the name of both: `Math.PI` is `Math_PI`. So two classes can have a constant with the same name, and a caller in Mojo recognises it. `Program` gives the class beside the name. If a name is taken, it gets a number like every other.
-- **A function without a name in the source**, such as one made by `code`, gets the name of the function that contains it, with a number.
+- **Arrows.** `selection/closures` uses the enclosing function's name with `_closure` for the function and `_captures` for its environment. A collision adds a number.
 - **Records and unions** have no name in the source. They are structs of `tsonic_types.mojo` ([section 9](#9-files-of-a-build)): `Record_1`, `Union_1`, numbered in the order of `types()`. A comment above each struct has its type as the source writes it.
-- **The module of the language**, which has `Indexed` and has an empty path in `Program`, becomes `tsonic_program/tsonic_language.mojo`.
+- `selection/modules` uses `tsonic_program/library.mojo` for the empty module path of the language. If a file would collide with another file or folder, it appends a number.
 
 ## 7. Runtime
 
@@ -406,57 +407,60 @@ The package build collects the runtime sources by their module name across the s
 
 | File | Owns | Needs |
 | --- | --- | --- |
-| `fault` | `Failure`: text, place in the source; the functions that raise the failures of the language | |
+| `fault` | `Failure` with text, source place and a flag recording whether a listener was offered the error. It also raises language failures. | |
 | `number` | division and remainder toward zero, remainder of floats, powers of integers, conversions with a check, checked arithmetic, shifts | `fault` |
 | `number_text` | floats as text, `parse` | `text` |
 | `unicode` | tables of Unicode 17.0: white space, case, properties | |
 | `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `fault`, `unicode` |
 | `position` | `Position` and its functions | `text`, `fault` |
-| `block` | `Block`: a value in a block that does not name its type. `Box`: a block with one owner; make, take, free. `Releases`: what is still to be released of types that contain themselves | `fault` |
+| `block` | `Block`: a value in a block that does not name its type. `Box`: a block with one owner; make, take, free. `Releases`: what is still to be released of types that contain themselves | `count`, `fault`, `place` |
 | `callback` | `Callback` and the block of a typed `Called` | `fault`, `loop`, `block` |
-| `place` | `lend`, `lendmut`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `UnionLoan` and `WideLoan`. `takefrom`, `fillplace` and `exchangeplace` for a place that Mojo does not follow. `Space`: storage of a variable that is empty on some ways. `Planned`: the trait of a type with a planned release, and the releases of an optional value, a list and an array of such a type. `Which`: the mark of a constructor. | `fault` |
+| `place` | `lend`, `lendmut`, `lendstate`, `takefrom`, `fillplace`, `exchangeplace`. `Space` stores a variable that can be empty. `Planned` marks a type with a planned release. Helpers release optional values, lists and arrays of that type. `Which` marks a constructor. | |
+| `arm` | tagged union words, conversions, `UnionLoan` and `WideLoan` | `fault`, `place` |
 | `list` | append of copies and of moved elements, remove, resize, release of a list of planned elements, taking elements out for a pattern, an array with changes | `fault`, `place`, `slice` |
 | `slice` | arrays and lists as slices, the check of an index, checked part, split, exchange | `fault`, `place` |
-| `map` | `OrderedMap`, used by `Map` and `Set`, with its cursor | `list`, `fault` |
-| `object` | the object of a function value or an interface value: in the frame or in a block, and with its type again | `block`, `place`, `fault` |
+| `map` | `OrderedMap`, used by `Map` and `Set`, with its cursor | `block`, `fault`, `place` |
+| `object` | the object of a function value or an interface value: in the frame or in a block, and with its type again | `block`, `place` |
 | `count` | the strong and the weak count at the beginning of a block, plain or atomic | |
 | `shared` | `Shared`, `Weak`, with atomic or plain counts | `block`, `count`, `place` |
-| `mutex` | lock, guard, the failure if the owner locks again | `fault` |
+| `mutex` | lock, guard, the failure if the owner locks again | `fault`, `place` |
 | `inbox` | `Token`, the lock, what arrives from other threads | |
-| `poller` | the waits for descriptors with `epoll` | `inbox` |
+| `poller` | the waits for descriptors with `epoll` | `inbox`, `loop` |
 | `loop` | `Loop`, times, `Handler` and `Timer`, constants and states that are made once | `block`, `callback`, `events`, `frame`, `inbox`, `poller`, `pool`, `task`, `fault` |
 | `events` | first thread hooks and immediate exit | `block`, `callback`, `fault`, `loop` |
 | `pool` | the threads for blocking work | `inbox`, `task` |
-| `task` | `Pending`, `Sender`, `Signal`, `Work` | `inbox`, `loop`, `fault` |
-| `frame` | `Base`, `Keep`, `Task`, `AsyncSequence`, a step and the close of a frame | `block`, `loop`, `place`, `task`, `fault` |
+| `task` | `Pending`, `Sender`, `Signal`, `Work` | `block`, `fault`, `inbox`, `loop` |
+| `frame` | `Base`, `Keep`, `Task`, `AsyncSequence`, a step and the close of a frame | `block`, `events`, `fault`, `inbox`, `loop`, `place`, `task` |
 | `unknown` | `Unknown` and its questions | `block` |
-| `pattern`, `pattern_steps`, `pattern_search` | [part 4](04-functions.md#13-regular-expressions) | `text`, `position`, `unicode`, `fault`, `place` |
-| `pattern_matches` | [part 4](04-functions.md#13-regular-expressions) | `pattern`, `frame`. Apart from `pattern`, so that a program without `findAll` does not contain the loop. |
-| `pattern_create` | `new RegExp`. Apart from `pattern`, so that only a program that needs it contains the reader. | `pattern`, `pattern_reader` |
-| `pattern_reader` | the reader of patterns of the shared compiler, compiled by this backend. `scripts/pattern-reader.mjs` writes it into `dist`, and it is no file of `src`. | `text`, `list`, `map`, `arm`, `fault` |
+| `pattern` | [regular expressions and matches](04-functions.md#13-regular-expressions) | `fault`, `pattern_search`, `pattern_steps`, `place`, `position` |
+| `pattern_search` | matching | `pattern_steps`, `place`, `unicode` |
+| `pattern_steps` | the instructions of a pattern | `unicode` |
+| `pattern_matches` | [part 4](04-functions.md#13-regular-expressions) | `block`, `fault`, `frame`, `pattern`, `pattern_search`. Apart from `pattern`, so that a program without `findAll` does not contain the loop. |
+| `pattern_create` | `new RegExp` imports the reader only for programs that need it. | `fault`, `pattern`, `pattern_reader`, `pattern_steps` |
+| `pattern_reader` | the reader of patterns of the shared compiler, compiled by this backend. `scripts/pattern-reader.mjs` writes it into `dist`, and it is no file of `src`. | `arm`, `block`, `fault`, `list`, `map`, `number`, `place`, `slice`, `text` |
 
 - A file knows no type of a program. Functions that depend on a type get it as a parameter.
-- Not in the runtime: files, output, time, starting a thread. A program gets them from a library.
+- The runtime uses clocks, descriptor waits and worker threads to run the program. Libraries own the file, output, clock and thread APIs available to an application.
 - Storage that can be empty is `MaybeUninit` of Mojo. A variable of this kind has to be given up on every way out, so it is a `Space`, a struct around it whose destructor does this.
-- The names and types of the functions stand in the files. A name is unique in the whole runtime, because a module of the output imports it without its file, and is one word without `_`.
-- What can fail has `place: StaticString` as its last input and raises `Failure` with a text of `fault`. Counts and positions of the language are `UInt32`.
+- The emitter imports each runtime name from the module in `runtime/catalog`. A binding can have a local alias.
+- For a call marked `placed` in the catalog, the last input is the source place. `Failure` also preserves failures raised elsewhere. Counts and positions of the language are `UInt32`.
 
 ## 8. Selection
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| `options` | what the caller selects: an application or a library, exports, links | whether it is valid |
+| `options` | selected entry indices and supplied links | whether they are valid |
 | `exports` | the functions that a caller of the output can use and refusals with `MOJO_EXPORT` | |
-| `links` | exactly one link for each external operation that is reached, with the same package, content and form, and refusals with `MOJO_LINK` | calling it |
-| `native` | the module of each native file in the output | its contents |
+| `links` | one link per reached external operation, callback bindings and MOJO_LINK refusals | native signature matching and argument bounds |
+| `native` | external class and function declarations, their source sites and expected signatures | locating a native file, owned by `command/links` |
 | `modules` | the path of each output module, and what is defined in it | names inside |
 | `names`, `taken` | the name of each function and constant in its module | names inside a function |
 
 - **What is emitted** is what `Reach` finds from the exports. A function that nobody needs has no link and no text. A type has a struct if a function names it, also only as its result: nobody else in the program has to use what an exported function gives.
 - **An application** exports only `main`. Everything about its start is in [part 5](05-tasks-and-threads.md#11-an-entry-that-waits).
-- **A library as output** is a package of Mojo: the exported functions are in `tsonic_program/<package>/__init__.mojo` under their names. Their inputs have the types of [part 2](02-values.md) and the loans of [part 3](03-loans-and-releases.md#3-which-form-a-loan-gets).
+- **A library as output** has no launcher. For each selected export the manifest lists the public name, generated module and symbol, and whether the call can fail or returns a task. Import that symbol from that module. Parts [2](02-values.md) and [3](03-loans-and-releases.md#3-which-form-a-loan-gets) give the value and loan conventions.
 - **Files for a target** (`name.mojo.ts`), private modules (`internal`), ambient modules and installed Tsonic packages are finished in the shared compiler and its command. `Program` has only the module that is in force. The key of a module says which file it came from, and `site` gives that file for a message. The path of the output has the logical name, without `.mojo`.
-- **A link** has the module, the name, a conversion for each input and the result, and what the call needs ([part 6](06-libraries.md#7-links-and-calls)).
+- [Part 6](06-libraries.md#7-links-and-calls) defines links and conversions.
 
 The codes are in [section 5 of the HLD](../HLD.md#5-limits-and-refusals).
 
@@ -464,15 +468,16 @@ The codes are in [section 5 of the HLD](../HLD.md#5-limits-and-refusals).
 
 The shared tests use the same runtime files as this output. Their adapter links a pending operation of the fixture as it would link a native function of a package. A joined build changes module paths to keep the outputs separate. [Part 8](08-tests.md#3-shared-cases) describes the checks.
 
-    options -> exports -> reach -> links -> modules, names -> layout -> emit, printer -> start, manifest
+    options -> exports -> reach -> links -> layout -> argument checks -> modules and names -> emit and print -> start and manifest
 
 Every step before `emit` is finished for the whole program first. If one of them finds something, nothing is emitted.
 
     out/mojo/
       .tsonic                         the marker of the shared command
-      start.mojo                      the loop, main, the text of an error that nobody caught, exit code
+      start.mojo                      application entry and exit, absent for a library
       manifest.json                   versions, files, exports and package identities
-      tsonic_types.mojo               records and unions, only if there are any
+      tsonic_types.mojo               shared structs or stepped releases, when needed
+      tsonic_frames.mojo              frame dispatch or native callback addresses, when needed
       tsonic_program/<package>/<path>.mojo     one file for each module of the program
       tsonic_runtime/<file>.mojo      the whole runtime package
       tsonic_native/<package>         a link to the folder with the native files of that package
@@ -480,7 +485,7 @@ Every step before `emit` is finished for the whole program first. If one of them
 - **`start.mojo`** is not part of a package. If it were, Mojo would have the module twice (P7).
 - **`tsonic_types.mojo`.** A closed record or union is one type in the whole program, so it has one struct in a place that every module can import. It imports the classes that it contains from their modules. Mojo allows modules that import each other in a circle, also for types that refer to each other (P7).
 - **Native files** are compiled in place and not copied (rule B2 in [part 13 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md#8-building)). The import is `from tsonic_native.app.views.render import paint` ([part 6](06-libraries.md#8-native-files)). With `-I src` alone, the folders `views` of two packages would be the same module. A name that is no identifier, such as `my-views`, is written in backticks (P7).
-- The names begin with `tsonic_` so that they cannot hide a library.
+- The generated names use the prefix `tsonic_` to reduce collisions with library names.
 
 **Building an application.** The import folder contains the generated modules and runtime.
 
