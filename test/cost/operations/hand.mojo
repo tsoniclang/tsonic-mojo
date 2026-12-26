@@ -223,3 +223,22 @@ def owners(count: Int32, seed: Int32) -> Int32:
     for _ in range(count):
         total += read(items[(total >> 3) & 1].copy())
     return total
+
+
+def labelledBreak(count: Int32, seed: Int32) -> Int32:
+    var items: List[ArcPointer[Int32]] = [ArcPointer(seed), ArcPointer(seed + 2)]
+    var total: Int32 = 0
+    for i in range(count):
+        var stop = (i + seed) & 15
+        var leave = False
+        for r in range(Int32(3)):
+            var part = items[(total >> 3) & 1].copy()
+            for c in range(Int32(4)):
+                total += (part[] + c) & 15
+                if r * 4 + c == stop:
+                    leave = True
+                    break
+            if leave:
+                break
+            total += r
+    return total

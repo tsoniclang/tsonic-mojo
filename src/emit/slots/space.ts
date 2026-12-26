@@ -8,7 +8,7 @@ import { BreakExit, ContinueExit, Leave, Loop } from "@core/operations/control";
 import { wayLeft } from "@core/bodies/edge";
 import type { Outline } from "@program/rows/outline";
 import type { Constant } from "@core/storage/constant";
-import type { Operation, OperationRow } from "@core/operations/operation";
+import type { Operation, OperationId, OperationRow } from "@core/operations/operation";
 import { ArmStep, type Place, type PlaceId } from "@core/storage/place";
 import { ByFlag, Either, type ReleaseList, type ReleaseListId, type ReleaseStep, type ScopeExit } from "@core/bodies/release";
 import type { Slot, SlotId } from "@core/storage/slot";
@@ -17,10 +17,10 @@ import type { Verified } from "@core/bodies/verified";
 import { is, move, type mut, type uint32 } from "@platform/core";
 import type { Releasing } from "../../layout/release.js";
 
-// A jump to an outer loop tests a flag after the inner loop. Mojo cannot tie
-// that flag to the moves performed inside the loop on the way out.
-function crossesLoop(rows: BodyRows, outline: Outline, exit: ScopeExit): boolean {
-    if (!exit.edge.way.same(wayLeft) || exit.releases === null) return false;
+// An outer jump leaves each scope between an intervening loop and its target.
+// Keep the outermost such scope per loop. Block numbers grow towards the inside.
+function crossing(rows: BodyRows, outline: Outline, exit: ScopeExit, scopes: mut<Uint32Vector>): boolean {
+    if (!exit.edge.way.same(wayLeft)) return false;
     const leave = rows.operations.at(exit.edge.operation).operation;
     if (!is<Leave>(leave)) return false;
     const jump = leave.exit;
@@ -28,13 +28,19 @@ function crossesLoop(rows: BodyRows, outline: Outline, exit: ScopeExit): boolean
     if (target === null) return false;
     const scope = outline.scope(exit.scope);
     let block = outline.spot(exit.edge.operation).block;
+    let crossed = false;
     while (block !== 0 && block !== scope) {
         const owner = new Id<OperationRow>(outline.owner(block) - 1);
         const operation = rows.operations.at(owner).operation;
-        if (is<Loop>(operation)) return !operation.mark.same(target);
+        if (is<Loop>(operation)) {
+            if (operation.mark.same(target)) break;
+            const previous = scopes.at(operation.mark.position);
+            if (previous === 0 || scope + 1 < previous) scopes.replace(operation.mark.position, scope + 1);
+            crossed = true;
+        }
         block = outline.spot(owner).block;
     }
-    return false;
+    return crossed;
 }
 
 // The slots in a `Space`: Mojo cannot follow whether the owner in them is there. The releases of the plan apply to all that they
@@ -54,14 +60,45 @@ export class Spaces {
             this.absence(code.body.rows, releasing, operation);
         }
         if (endless) this.planned(code, releasing);
-        for (let position: uint32 = 0; position < code.facts.exits.count(); position += 1) {
-            const exit = code.facts.exits.at(new Id<ScopeExit>(position));
-            if (crossesLoop(code.body.rows, outline, exit)) this.list(code, exit.releases);
-        }
+        if (code.body.rows.loops.count() > 1) this.jumps(code, outline);
         // Mojo follows the fields of out self except when a release depends on a flag or an order of arrival.
         if (object !== null) this.marks.replace(object.position, 0);
         for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) {
             this.release(code, releasing, new Id<ReleaseStep>(position), object);
+        }
+    }
+
+    // A move can empty the owner before the jump, leaving no release for it on the edge.
+    private jumps(this: mut<Spaces>, code: Verified, outline: Outline): void {
+        let scopes = zeros(code.body.rows.loops.count());
+        let crossed = false;
+        for (let position: uint32 = 0; position < code.facts.exits.count(); position += 1) {
+            const exit = code.facts.exits.at(new Id<ScopeExit>(position));
+            if (!crossing(code.body.rows, outline, exit, scopes)) continue;
+            crossed = true;
+            this.list(code, exit.releases);
+        }
+        if (!crossed) return;
+        for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
+            const operation = code.body.rows.operations.at(id).operation;
+            const place = is<Move>(operation) ? operation.place : is<Write>(operation) ? operation.place : null;
+            if (place !== null) this.transfer(code.body.rows, outline, scopes, id, place);
+        }
+    }
+
+    private transfer(this: mut<Spaces>, rows: BodyRows, outline: Outline, scopes: Uint32Vector, id: OperationId, place: PlaceId): void {
+        const root = rows.places.at(place).root;
+        if (!is<Id<Slot>>(root) || !rows.slots.at(root).content.owned()) return;
+        const scope = outline.scope(rows.slots.at(root).scope);
+        let block = outline.spot(id).block;
+        while (block !== 0 && block !== scope) {
+            const owner = new Id<OperationRow>(outline.owner(block) - 1);
+            const operation = rows.operations.at(owner).operation;
+            if (is<Loop>(operation)) {
+                const outer = scopes.at(operation.mark.position);
+                if (outer !== 0 && outer <= scope + 1) return this.marks.replace(root.position, 1);
+            }
+            block = outline.spot(owner).block;
         }
     }
 

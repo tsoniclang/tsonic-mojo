@@ -41,6 +41,7 @@ const groups = {
         // OrderedMap maintains the gaps in its insertion order as well as the hash table.
         ["removals", ["200000"], 1.5], ["choices", ["50000000"], 1.1], ["optional", ["50000000"], 1.1],
         ["caught", ["2000000"], 1.1], ["owners", ["2000000", "37"], 1.1],
+        ["labelledBreak", ["2000000", "37"], 1.1],
     ],
     // The five nested tasks run scheduler, cancellation and failure paths in addition to the hand frames.
     waits: [["items", ["10000000"], 1.1, "loop"], ["nested", ["1000000"], 1.5, "task"]],
@@ -355,6 +356,23 @@ test("the last use of a narrowed optional takes its value once", () => {
             assert.doesNotMatch(text, /next\.unsafe_value\(/);
         }
     }
+});
+
+test("only the jumps that cross a loop need storage for the transferred owner", async () => {
+    let direct = 0, outer = 0;
+    for await (const row of emittedCases("ownership/control/jump-transfers:")) {
+        assert.equal(row.failed, undefined, row.name);
+        const text = row.projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
+        if (row.name.endsWith(":move-before-direct")) {
+            assert.match(text, /var part: Token = Token\(/);
+            assert.doesNotMatch(text, /var part: Space\[/);
+            direct++;
+        } else {
+            assert.match(text, /var part: Space\[(Token|Pair)\]/, row.name);
+            outer++;
+        }
+    }
+    assert.deepEqual([direct, outer], [1, 8]);
 });
 
 test("the last read takes the optional from the suspended frame once", async () => {
