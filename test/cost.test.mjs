@@ -217,6 +217,32 @@ export function main(): void {
     assert.equal(code, 0, errors);
 });
 
+test("source errors construct their message and place out of line", () => {
+    const folder = scratch("failure");
+    write(folder, "main.ts", `function check(ok: boolean): void {
+    if (!ok) throw new Error("literal");
+}
+function problem(message: owned<string>): Error {
+    return new Error(move(message));
+}
+export function main(): void {
+    check(true);
+    try { check(false); } catch (error) {
+        const text = error.message + " with a message longer than inline storage";
+        throw problem(move(text));
+    }
+}
+`);
+    const output = compileFolder(folder);
+    const source = output.files.find(file => file.path.endsWith("/main.mojo")).text;
+    assert.match(source, /makefailure\("literal", "main\.ts:2:\d+"\)/);
+    assert.match(source, /makefailure\([^,^]+, "main\.ts:5:\d+"\)/);
+    const program = buildMojo(join(output.folder, "start.mojo"), ["-I", output.folder, "-O3"]);
+    const { code, errors } = limited(program, []);
+    assert.equal(code, 1, errors);
+    assert.match(errors, /^Error: literal with a message longer than inline storage\n    at main\.ts:5:\d+\n$/);
+});
+
 test("only the last owner of a shared snapshot starts its release traversal", () => {
     const folder = scratch("snapshot");
     write(folder, "main.ts", `class Log { n: Atomic<int32>; constructor() { this.n = new Atomic<int32>(0); } }

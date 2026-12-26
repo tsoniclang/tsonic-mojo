@@ -310,6 +310,7 @@ These cannot fail, except for `Split` and a `Bound` beside them. Each is one pas
 
 - **`raises Failure`** marks a routine that can propagate an error. Waiting bodies report errors through their result. The facts of a body say it for operations. They include the failure of an `Advance`. Its block on exhaustion only breaks out of the loop. A release can fail too, because closing a task can, and for a type parameter only the closed types say whether it does. So `layout/raising` adds the releases that can fail and spreads the answers from the called bodies to their callers until nothing changes. An error leaves a `try` with a handler only through the handler or the finalizer, and a handler counts only if its body can fail. Others have no `raises`, so their calls need no `try`.
 - `Failure` has text, an `offered` flag and a source place, such as `main.ts:3:9`. The text of a failure of the language is a constant, so raising it allocates nothing. No stack is recorded. `error.message` is a copy of the text.
+- `new Error(text)` calls `makefailure(text, place)`. This function borrows the message and copies it into the new `Failure`. Keep the call out of line so that a check that succeeds does not initialize the failure buffer. A source expression that constructs an error without raising it still constructs it at that expression.
 - [P10](../measurements.md) compares the cost of raising `Failure` with Mojo’s `Error`.
 - **An error of a library.** A native function can raise `Failure` itself. The handler passes it on unchanged, including its original place and whether it has been offered to a listener. For a Mojo `Error` or another native type, the handler makes a `Failure` with the place of the call and the text that the error writes at that moment (P16). An error that cannot write itself gives the name of its type. See [part 6](06-libraries.md#7-links-and-calls).
 - **What nobody caught** is in [part 5](05-tasks-and-threads.md#11-an-entry-that-waits).
@@ -458,7 +459,7 @@ has this shape, with generated names shortened
         while i < len(rows):
             var row = rows.unsafe_get(i)
             if row == limit:
-                raise Failure("limit", "main.ts:4:31")
+                raise makefailure("limit", "main.ts:4:31")
             sum += quotient(row, 2)
             i += 1
         return sum

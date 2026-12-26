@@ -6,7 +6,7 @@ import type { InstanceId, InstanceKey } from "@core/storage/key";
 import type { OperationId } from "@core/operations/operation";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { builtError, builtRegExp, builtUnknown, familyList, familyMap, familyPlace, familyText } from "@types/builtins/operations";
-import { runtimeExchangeplace, runtimeFailure, runtimeLendmut } from "../../runtime/catalog.js";
+import { runtimeExchangeplace, runtimeLendmut, runtimeMakefailure } from "../../runtime/catalog.js";
 import { type Expression, Reference } from "../../tree/expression.js";
 import { runtimeCall, runtimeCall2, whichConstructor } from "../adapters/apply.js";
 import { deviceCall } from "../adapters/device.js";
@@ -17,7 +17,7 @@ import { libraryCall } from "../adapters/library.js";
 import type { Link } from "../frame/link.js";
 import { listCall } from "./list.js";
 import { mapCall } from "./map.js";
-import { finish, input, passed, variableOf } from "../slots/operand.js";
+import { finish, input, passed, seen, variableOf } from "../slots/operand.js";
 import { patternCall } from "../values/pattern.js";
 import { resourceCall } from "../values/shared.js";
 import type { Source } from "../frame/source.js";
@@ -92,11 +92,12 @@ function direct(frame: mut<Frame>, source: Source, operation: Call, id: Id<Insta
     return invoke(frame.link.tree, callee, given);
 }
 
-// Failure(text, place)
+// makefailure(text, place)
 function failure(frame: mut<Frame>, source: Source, operation: Call, id: OperationId): ExpressionId {
-    const text = input(frame, source, operation, 0);
+    const value = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, 0));
+    const text = seen(frame, source, value);
     const place = frame.link.place(source.code.body.rows.operations.at(id).origin);
-    return runtimeCall2(frame.link, runtimeFailure, text, place);
+    return runtimeCall2(frame.link, runtimeMakefailure, text, place);
 }
 
 function exchange(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {

@@ -19,6 +19,12 @@ struct Failure(Copyable, Movable):
         self.offered = False
 
 
+@no_inline
+def makefailure(text: String, place: StaticString) -> Failure:
+    """Keep construction of a source error off the successful path of a check."""
+    return Failure(text.copy(), place)
+
+
 def fromnative(var error: Failure, place: StaticString) -> Failure:
     """Keep the original place and the listener's decision across a native call."""
     return error^

@@ -47,7 +47,11 @@ export function whole(frame: mut<Frame>, source: Source, slot: SlotId): Expressi
 // What an operation only looks at, though the program gives it away. Its owner ends there by itself.
 export function seen(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
     if (is<Id<Constant>>(value) || !source.slot(value).content.owned() || frame.space(value) !== null) return taken(frame, source, value);
-    return source.nested(value) ? frame.next() : frame.variable(value);
+    if (!source.nested(value)) return frame.variable(value);
+    // An explicit move can put a transfer on the nested expression. Mojo borrows its place here.
+    const given = frame.next();
+    const row = frame.link.tree.expressions.at(given);
+    return is<Take>(row) ? row.place : given;
 }
 
 // What an operation takes over, or a loan that it gets.
