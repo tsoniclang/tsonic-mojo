@@ -205,10 +205,10 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       find.ts                 from a name to a package on the disk
       forms.ts                the form of a type of Mojo in Tsonic
       homes.ts                the names and the ids of the declarations
-      json.ts                 the form in which `mojo doc` answers
       links.ts                the function behind each id, and what a call needs
       native.ts               a native file against its declarations
       overloads.ts            what one overload is in Tsonic
+      requirements.ts         the library version bounds checked against the project environment
       signatures.ts           the text of a type as a tree
       standard.ts             functions of Mojo's own library that need nothing, each with its source
       tool.ts                 what the reader needs from the computer: run `mojo doc`, read a file
@@ -300,7 +300,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         build.mjs             `mojo build` with limits for memory, time and processes
         client.mjs            builds and runs a client of an installed library
         command.mjs           the command, and packages that it builds
-        environment.mjs       a folder as pixi makes it
+        environment.mjs       installed npm packages and a Pixi environment
         emission.mjs          the outputs of every accepted case, or that it has no entry
         entries.mjs           which libraries have no entry, if the shared case does not say it
         join.mjs              many cases as one program
@@ -328,7 +328,7 @@ forms one package from its source folders as described in section 7.
 | --- | --- |
 | `command` | `main.ts` |
 | `compiler` | `target.d.ts` |
-| `libraries` | `bytes.ts`, `describe.ts`, `document.ts`, `find.ts`, `homes.ts`, `links.ts`, `native.ts`, `standard.ts`, `tool.ts` |
+| `libraries` | `bytes.ts`, `describe.ts`, `document.ts`, `find.ts`, `homes.ts`, `links.ts`, `native.ts`, `requirements.ts`, `standard.ts`, `tool.ts` |
 | `platform` | `core.ts` |
 | `platform/backend` | — |
 | `scripts` | `command-package.mjs`, `native-command.mjs`, `target.mjs` |
@@ -354,7 +354,7 @@ forms one package from its source folders as described in section 7.
 | `tree`, `printer` | `base`, `platform` |
 | `runtime` | `platform` for its TypeScript catalog |
 | `layout`, `selection`, `emit`, `project` | `Program` and what its rows refer to |
-| `libraries` | `platform` |
+| `libraries` | `platform`, `command/package/metadata` and `command/settings/paths` |
 | `command` | `base`, `platform`, `program` and the shared command. It also reads the target interface, selection, project types and `libraries`. |
 
 - Imports from the shared compiler use the paths of the owning modules. Ids and lists of ids come from `base/identity`, graphs from `base/order`, text indexes from `base/text`. The program exposes its rows through `program/rows`, its decisions for targets through `program/targets` and its loans through `program/loans`. Operators and standard names come from `syntax/tokens/operators` and `names/declarations/standard`.
@@ -533,7 +533,7 @@ Every step before `emit` is finished for the whole program first. If one of them
 
     mojo build -I out/mojo out/mojo/start.mojo -o app
 
-The command prints the entire line after a build ([part 7](07-command.md#4-check-and-build)). The target uses Mojo’s native floating-point arithmetic (P5). A build needs no rounding option or marker in `start.mojo`. The user can select an optimization level. Mojo finds the libraries through Pixi.
+The command prints the entire line after a build ([part 7](07-command.md#4-check-and-build)). The target uses Mojo’s native floating-point arithmetic (P5). A build needs no rounding option or marker in `start.mojo`. The user can select an optimization level. Mojo finds native packages through Pixi. Installed Tsonic sources come from npm.
 
 ## 10. Tests
 
@@ -543,6 +543,6 @@ The command prints the entire line after a build ([part 7](07-command.md#4-check
 | the text of each row of the tree; a struct with a reserved word as a field, beside functions called `Movable` and `fieldwise_init`; two runs of fields in one module; a type before its definition; an empty run is refused; what Mojo computes from every pair of operators | output |
 | a folder beside a file of its name with a native file each, and a helper | command |
 | modules in a circle; a record and a union that several modules use | cases |
-| the printed build line and the task in a new project both use only the output folder, entry and executable | command, contract |
+| the printed build line uses only the output folder, entry and executable | command, contract |
 
 [Part 8](08-tests.md) describes the groups.
