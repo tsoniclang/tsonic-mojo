@@ -17,6 +17,14 @@ What `tsonic-mojo` adds to the command line of the shared compiler. [Part 21](ht
 
 ## 2. Settings
 
+For both `check` and `build`, pass `Plan.test` to `MojoOptions`.
+The public operation `testBuild(options)` selects the same behavior for
+an embedded compiler. The default is an ordinary build. At the single
+emission site for `Bound`, ask `Bound.check(test)` before emitting either
+a host check or a device comparison. Preserve operand evaluation.
+[Part 28](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/28-access.md)
+defines the decision and its effect on cleanup.
+
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `exports` | none | `readExports` from the shared `settings/exports` reads one or more source files, each with a nonempty list of function names. Only a package without `main` may select them. |

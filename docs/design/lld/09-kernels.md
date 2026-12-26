@@ -140,7 +140,10 @@ allocation through an ordinary input needs no such parameters.
 
 ## Continuing after a failed check
 
-Emit the comparison at the verified bound operation. Record a failed
+Emit the comparison at the verified bound operation when
+`Bound.check(test)` requires it. An acknowledged element in an ordinary
+build needs neither a comparison nor a fallback place. Keep checks on
+every other access, including a nested subscript in the index. Record a failed
 check there, before evaluating the next operation. Save the comparison
 by device instance and operation position. When forming a place, use the bound
 of the element step to select storage. Form the address of the real
