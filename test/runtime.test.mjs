@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, readdirSync } from "node:fs";
 import test from "node:test";
-import { buildMojo, join, limited, scratch, memoryCheck } from "./support/build.mjs";
+import { buildMojo, join, limited, scratch, memoryCheck, threadCheck } from "./support/build.mjs";
 import { writePatterns } from "./support/patterns.mjs";
 
 const folder = scratch("runtime"), options = ["-I", folder];
@@ -31,7 +31,7 @@ const threaded = ["loop.mojo", "shared.mojo"];
 // Each program tests one file and prints how much it checked. It ends with the code 1 after a wrong result.
 const builds = [
     { name: "-O3", flags: ["-O3"] }, memoryCheck(),
-    { name: "thread", flags: ["-O1", "--sanitize", "thread"] }
+    threadCheck()
 ];
 for (const file of readdirSync("test/runtime").sort()) for (const check of builds) {
     if (check.name === "thread" && !threaded.includes(file)) continue;

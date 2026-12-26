@@ -301,7 +301,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         boundary.mjs          links of the native operations used in shared cases
         boundary/             native implementations and Tsonic bodies for program-specific signatures
         target.mjs            selects the target files of the boundary before checking
-        blocks.c              counts blocks of the heap
+        blocks.c              counts live heap blocks or routes macOS thread checks through the system allocator
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
         darwin.mjs            time, resident memory and output of a macOS process group

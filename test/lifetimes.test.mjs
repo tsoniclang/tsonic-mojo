@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cpSync } from "node:fs";
 import test from "node:test";
 import { engine, runAll } from "./support/adapter.mjs";
-import { buildMojo, join, limited, scratch, memoryCheck } from "./support/build.mjs";
+import { buildMojo, join, limited, scratch, memoryCheck, threadCheck } from "./support/build.mjs";
 import { functions } from "./support/natives.mjs";
 import { compileFolder, write } from "./support/program.mjs";
 
@@ -107,11 +107,12 @@ const output = {
     transfer: "released ticket with a heap-backed name 12\nreceived ticket with a heap-backed name 37\nreleased ticket with a heap-backed name 37\ndone on worker\n",
 };
 
+const thread = threadCheck();
 for (const [name, expected] of Object.entries(output)) {
     test(name + " on another thread", async context => {
         const root = workerSource(name), blocks = join(root, "blocks.o");
         assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
-        for (const options of [["-O0"], ["-O3", "-Xlinker", blocks], memoryCheck(), ["-O1", "--sanitize", "thread"]]) {
+        for (const options of [["-O0"], ["-O3", "-Xlinker", blocks], memoryCheck(), thread]) {
             await context.test(options[0] === "-O3" ? "-O3" : options.name ?? options.join(" "), () => {
                 const app = buildMojo(join(root, "use.mojo"), ["-I", root, ...(options.flags ?? options)]);
                 const counted = options[0] === "-O3";

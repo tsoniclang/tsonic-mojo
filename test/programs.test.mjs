@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join as pathOf } from "node:path";
 import test from "node:test";
-import { buildMojo, join, limited, scratch, memoryCheck } from "./support/build.mjs";
+import { buildMojo, join, limited, scratch, memoryCheck, threadCheck } from "./support/build.mjs";
 import { functions } from "./support/natives.mjs";
 import { createOptions, emitMojo, externals, linkCallback, linkFunction, selectEntry } from "@tsonic/mojo";
 import { checkedProgram, compileFolder, write } from "./support/program.mjs";
@@ -52,7 +52,19 @@ function builds(name, checkers, exercise) {
     }
 }
 
-const memory = memoryCheck(), thread = ["-O1", "--sanitize", "thread"];
+const memory = memoryCheck(), thread = threadCheck();
+
+if (process.platform === "darwin") test("the thread checker sees a race and a read after release", () => {
+    const folder = scratch("control");
+    write(folder, "control.mojo", readFileSync("test/programs/loops/control.mojo"));
+    const program = buildMojo(join(folder, "control.mojo"), thread.flags);
+    for (const [mode, issue] of [["race", "data race"], ["released", "heap-use-after-free"]]) {
+        const { code, errors } = limited(program, [mode], {}, thread);
+        assert.notEqual(code, 0, mode);
+        assert.ok(errors.includes("WARNING: ThreadSanitizer: " + issue), errors);
+    }
+});
+
 for (const name of applications) {
     builds(name, ["primes", "nulls"].includes(name) ? [] : [memory], options =>
         runApplication(name, (files, inputs) => invoke(withPrint(files), inputs, options)));

@@ -41,6 +41,17 @@ export function memoryCheck(...extra) {
     throw new Error("No memory checker for " + process.platform);
 }
 
+export function threadCheck() {
+    const flags = ["-O1", "--sanitize", "thread"];
+    if (process.platform !== "darwin") return { name: "thread", flags };
+    const object = join(scratch("thread"), "blocks.o");
+    const source = join(import.meta.dirname, "blocks.c");
+    const { code, errors } = limited("cc", ["-O2", "-DTSONIC_THREAD_CHECK", "-c", source, "-o", object]);
+    if (code !== 0) throw new Error("Building the Darwin thread allocator failed\n" + errors);
+    // Darwin ignores accesses from interceptors by default, including free.
+    return { name: "thread", flags: [...flags, "-Xlinker", object], env: { TSAN_OPTIONS: "ignore_interceptors_accesses=0" } };
+}
+
 function requireClean(result) {
     if (result.code !== 0) throw new Error("Darwin leak check failed\n" + result.out + result.errors);
 }
@@ -67,7 +78,8 @@ export async function limitedAsync(command, args, cwd, check) {
 }
 
 export function limited(command, args, options = {}, check) {
-    const child = spawnSync(launch, [...guard, command, ...args], { ...capture, ...options });
+    const env = check?.env ? { ...(options.env ?? process.env), ...check.env } : options.env;
+    const child = spawnSync(launch, [...guard, command, ...args], { ...capture, ...options, env });
     if (child.error) throw child.error;
     if (check?.leaks && child.status === 0) requireClean(limited("--leaks", [command, ...args], options));
     return { code: child.status, out: child.stdout, errors: child.stderr };

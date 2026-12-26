@@ -28,7 +28,7 @@ The tests run after a piece of work is written, not after each change.
 | `support/join` | many cases as one program | |
 | `support/immediate` | exact results when an ended task is awaited on Mojo | cases that need a pending task |
 | `support/patterns` | patterns, texts and what Node finds, for `test/runtime/pattern.mojo` | |
-| `support/blocks.c` | counts blocks of the heap | |
+| `support/blocks.c` | counts live heap blocks or routes macOS thread checks through the system allocator | |
 
 ## 2. Groups
 
@@ -162,6 +162,23 @@ Release the lock when the group has ended, even after an interruption.
 Leave the slot files in place. Run `caffeinate -i -s -w <supervisor PID>`
 while the group occupies its slot, retry missed samples and report status
 125 if 30 seconds pass without a measurement.
+
+### Thread checks
+
+The groups in sections 2 and 4 use `threadCheck` in `test/support/build.mjs`
+to build with `-O1 --sanitize thread`. On Linux use the ordinary allocator.
+On macOS Mojo 1.3 uses TCMalloc. The Apple thread checker can see two
+workers writing to an address without seeing the release and allocation
+between them. For macOS thread checks only, compile `blocks.c` with
+`TSONIC_THREAD_CHECK`. The two allocation hooks in section 4 then call
+`malloc` or `posix_memalign` and `free`, preserving the requested alignment.
+Set `TSAN_OPTIONS=ignore_interceptors_accesses=0` so the checker also
+observes accesses by `free`. Keep every report enabled.
+
+In the macOS program tests, run the same check on two faulty controls.
+Require a nonzero exit and the specific thread diagnostic in each case.
+Two unsynchronized writes to one block must report a data race.
+A worker reading the block after its release must report a heap use after free.
 
 ### Memory checks
 

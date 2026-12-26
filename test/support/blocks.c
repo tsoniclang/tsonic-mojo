@@ -1,4 +1,4 @@
-// Stands in front of the two functions of Mojo's runtime that allocate and free, and counts.
+// Intercept the two Mojo allocation hooks for block counts or for the Darwin thread checker.
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdatomic.h>
@@ -7,6 +7,23 @@
 #include <stdlib.h>
 #include <time.h>
 
+#ifdef TSONIC_THREAD_CHECK
+// KGEN normally allocates through TCMalloc. Use the system hooks so the checker sees each lifetime.
+void *KGEN_CompilerRT_AlignedAlloc(size_t alignment, size_t size) {
+    if (!alignment) alignment = 16;
+    if (!size) size = 1;
+    void *block;
+    if (alignment <= _Alignof(max_align_t)) {
+        block = malloc(size);
+        if (!block) abort();
+    } else if (posix_memalign(&block, alignment, size)) {
+        abort();
+    }
+    return block;
+}
+
+void KGEN_CompilerRT_AlignedFree(void *block) { free(block); }
+#else
 static _Atomic long made, open_blocks;
 
 void *KGEN_CompilerRT_AlignedAlloc(size_t alignment, size_t size) {
@@ -49,3 +66,4 @@ __attribute__((destructor)) static void report(void) {
 
 // The optimizer does not know that this is the same number.
 long tsonic_unknown(long value) { return value; }
+#endif
