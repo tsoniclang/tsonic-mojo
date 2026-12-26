@@ -235,6 +235,19 @@ The shared `ReleaseFlags` in `program/targets/flags` lists which flags are neede
 
 **A part that is moved out.** Mojo lets a field leave a variable only if the field gets a new value before the variable ends ("destroyed out of the middle of a value"). So a variable from which a part is moved out is a `Space`: `takefrom(x.at().a)` moves the part out, and the plan names the other parts, also those without a hook. A union whose arm is moved out is empty as a whole and stays a variable.
 
+**Jumps across loops.** For a break or continue to an outer loop Mojo
+tests a flag after each intervening loop. It cannot use that flag to
+prove that an owner released before the jump is still present on the
+ordinary path. Use `Space` for owners on the jump's verified release
+lists whose scopes surround an intervening loop. A direct exit needs
+no such storage. Keep the release lists and their order unchanged.
+
+**A failing release on a jump.** Finish the lists of the scopes that the
+jump leaves. On failure, follow `released` for the scopes surrounding
+its destination. On a return the corresponding list discards the
+undelivered result. Stop at the next finalizer and resume with the
+remaining lists after it. Do not release any exited scope twice.
+
 **Inputs in a `Space`.** At entry, `emit/slots/store` transfers each such parameter to its slot.
 
 **A call that never ends.** Mojo wants an owner with a planned release to end also on the way into such a call. Nothing can release it there, so in a body with such a call these owners are in a `Space`.

@@ -192,7 +192,7 @@ Each thread that runs async code has one `Loop`. When nothing can go on, the thr
 
 At a point, a frame that is closing writes the releases of the way `closed` and raises the failure `closed()`, which nobody sees outside of `closeframe`:
 
-- The list is the one of the exits up to the next finalizer around the point. The finalizer runs, and what follows it is behind it ([part 4](04-functions.md#11-errors)).
+- Follow the verified closed edge up to the nearest enclosing source finalizer, or to the end of the body if there is none. A handler that delays a return or jump has no finalizer to resume a close. Pass it when selecting both the release lists and the number of the pending exit. Repeat that selection when a finalizer finishes ([part 4](04-functions.md#11-errors)).
 - **Arrival at a loop.** A break or continue from a closing finalizer keeps the closing edge through every intervening finalizer. At its destination clear both closing and the local resume number before running a step, another round or the code after the loop. The loop must enclose the suspension. A jump inside a loop local to the finalizer cannot end the outer closing edge. A return continues outwards. This is the closed edge of part 9 of the shared specification.
 - **While closing it passes every enclosing handler.** An `except` whose body contains a point begins with `if frame.base.head.closing: raise failure^`. A handler without points inside belongs to a finalizer or to what a finalizer calls and works as always. CLOSE01 of the shared compiler guarantees that the cleanup does not wait.
 - Closing the waiter also closes its inner sequence and clears the waiter link. No item goes to the closing waiter.
