@@ -1,6 +1,7 @@
 import { Id } from "@base/identity/id";
 import type { Constant } from "@core/storage/constant";
 import type { Field } from "@core/storage/layout";
+import type { ModuleConstantId } from "@core/storage/key";
 import { ArmStep, ElementStep, EntryStep, FieldStep, type PlaceId, SharedStep, type Step, TargetStep } from "@core/storage/place";
 import type { Slot, SlotId } from "@core/storage/slot";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
@@ -60,7 +61,7 @@ export function placeSpot(frame: mut<Frame>, source: Source, id: PlaceId): Spot 
 export function placeUntil(frame: mut<Frame>, source: Source, id: PlaceId, count: uint32): Spot {
     const place = source.place(id);
     const root = place.root;
-    let spot = is<Id<Slot>>(root) ? slotSpot(frame, source, root) : constantSpot(frame, source, id);
+    let spot = is<Id<Slot>>(root) ? slotSpot(frame, source, root) : constantSpot(frame, source, root);
     for (let position: uint32 = 0; position < count; position += 1) {
         const step = source.code.body.rows.steps.at(source.code.body.rows.pool.at(place.steps, position));
         spot = after(frame, source, spot, step);
@@ -70,9 +71,7 @@ export function placeUntil(frame: mut<Frame>, source: Source, id: PlaceId, count
 
 export function placeValue(frame: mut<Frame>, source: Source, id: PlaceId): ExpressionId { return placeSpot(frame, source, id).value; }
 
-function constantSpot(frame: mut<Frame>, source: Source, id: PlaceId): Spot {
-    const root = source.place(id).root;
-    if (is<Id<Slot>>(root)) throw new Error("A slot is no constant");
+function constantSpot(frame: mut<Frame>, source: Source, root: ModuleConstantId): Spot {
     const row = source.program.rows.moduleConstants.at(root);
     const home = frame.link.layout.bits.home(source.program, row.value);
     const binding = frame.link.constant(root);

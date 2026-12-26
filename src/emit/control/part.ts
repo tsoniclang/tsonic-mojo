@@ -1,6 +1,6 @@
 import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
-import { Error, is, move, type mut, type owned, type uint32 } from "@platform/core";
+import { is, move, type mut, type owned, type uint32 } from "@platform/core";
 import { Binding } from "../../tree/binding.js";
 import { AbsentLiteral } from "../../tree/literal.js";
 import { Assign, type Statement, Variable } from "../../tree/statement.js";
@@ -47,33 +47,14 @@ export function merge(frame: mut<Frame>, test: ExpressionId, before: uint32, yes
     if (first === null && second === null) return branch(frame, test, yes.statements, no.statements);
     frame.height = before > yes.height ? before : yes.height;
     if (no.height > frame.height) frame.height = no.height;
-    if (first !== null && second !== null) return join(frame, test, move(yes), move(no));
-    const nothing = new IdList<Statement>();
     if (first === null) {
-        branch(frame, test, yes.statements, nothing);
+        branch(frame, test, yes.statements, new IdList<Statement>());
         return goOn(frame, move(no));
     }
-    branch(frame, test, nothing, no.statements);
-    goOn(frame, move(yes));
-}
-
-// Mojo does not find the type of `x if test else None`.
-function missing(link: mut<Link>, type: Id<Type>, value: ExpressionId): ExpressionId {
-    if (!is<AbsentLiteral>(link.tree.expressions.at(value))) return value;
-    const callee = typeValue(link.tree, type);
-    return invoke1(link.tree, callee, value);
-}
-
-// A value that got a name goes out of it.
-function handed(tree: mut<Tree>, open: Open, value: ExpressionId): ExpressionId {
-    return open.moves && temporaryName(tree, value) ? take(tree, value) : value;
-}
-
-// The value of a branch with statements gets a variable.
-function join(frame: mut<Frame>, test: ExpressionId, yes: owned<Part>, no: owned<Part>): void {
-    const first = yes.value;
-    const second = no.value;
-    if (first === null || second === null) throw new Error("A side of a branch has no value");
+    if (second === null) {
+        branch(frame, test, new IdList<Statement>(), no.statements);
+        return goOn(frame, move(yes));
+    }
     const left = holding(frame.link, first.value, first.held);
     const right = holding(frame.link, second.value, first.held);
     if (yes.statements.count() === 0 && no.statements.count() === 0) {
@@ -95,4 +76,16 @@ function join(frame: mut<Frame>, test: ExpressionId, yes: owned<Part>, no: owned
     branch(frame, test, yes.statements, no.statements);
     const place = behind(frame.link.tree, target, first.held);
     frame.push(new Open(place, first.type, first.held, true, first.moves));
+}
+
+// Mojo does not find the type of `x if test else None`.
+function missing(link: mut<Link>, type: Id<Type>, value: ExpressionId): ExpressionId {
+    if (!is<AbsentLiteral>(link.tree.expressions.at(value))) return value;
+    const callee = typeValue(link.tree, type);
+    return invoke1(link.tree, callee, value);
+}
+
+// A value that got a name goes out of it.
+function handed(tree: mut<Tree>, open: Open, value: ExpressionId): ExpressionId {
+    return open.moves && temporaryName(tree, value) ? take(tree, value) : value;
 }

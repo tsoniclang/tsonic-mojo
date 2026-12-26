@@ -2,7 +2,7 @@ import type { BodyRows } from "@core/bodies/body";
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { Join } from "@core/operations/build";
-import { BuiltInTarget, type Call } from "@core/operations/call";
+import type { BuiltInTarget, Call } from "@core/operations/call";
 import { type Constant, ScalarConstant } from "@core/storage/constant";
 import type { OperationId } from "@core/operations/operation";
 import type { PlaceId, Taken } from "@core/storage/place";
@@ -32,9 +32,8 @@ import { binary, type ExpressionId, integer, invoke, invoke1, reference } from "
 import type { Frame } from "../frame/frame.js";
 import { viewed } from "../operations/list.js";
 import { numberKind, typed } from "./number.js";
-import { finish, input, inputType, plainCall, seen } from "../slots/operand.js";
+import { input, inputType, plainCall, seen } from "../slots/operand.js";
 import type { Source } from "../frame/source.js";
-import type { Variables } from "../slots/variable.js";
 
 // Null for a text. It is the only constant that does not name its type.
 function typeOf(source: Source, value: Taken): TypeId | null {
@@ -156,7 +155,8 @@ function runtimeOf(operation: BuiltIn): RuntimeName | null {
     return operation.same(builtWidth) ? runtimeCharacterwidth : null;
 }
 
-function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, target: BuiltInTarget): ExpressionId {
+// The operations of a text: positions, parts, searches, replacements, numbers and back.
+export function textCall(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, target: BuiltInTarget): ExpressionId {
     const built = target.operation;
     if (built.same(builtParse)) return parse(frame, source, operation);
     const name = runtimeOf(built);
@@ -173,12 +173,4 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     if (built.same(builtSlice)) return plainCall(frame, source, id, operation, operation.inputs.count === 2 ? runtimeSlicefrom : runtimeSliceto);
     if (built.same(builtJoin)) return joinList(frame, source, operation);
     throw new Error("An operation that does not belong here");
-}
-
-// The operations of a text: positions, parts, searches, replacements, numbers and back.
-export function textCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
-    const target = operation.target;
-    if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
-    const value = valueOf(frame, source, id, operation, target);
-    finish(frame, source, variables, id, value);
 }

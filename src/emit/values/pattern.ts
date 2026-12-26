@@ -1,9 +1,9 @@
 // The calls for `RegExp` and `Match`: LLD 04 section 13.
 import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
-import { BuiltInTarget, type Call } from "@core/operations/call";
+import type { Call } from "@core/operations/call";
 import type { OperationId } from "@core/operations/operation";
-import { Error, is, type mut } from "@platform/core";
+import { Error, type mut } from "@platform/core";
 import { builtDivide, builtGroup, builtGroupEnd, builtGroupStart, type BuiltIn, builtMatch, builtMatchEnd, builtMatches, builtMatchStart,
     builtMatchText, builtNamed, builtNamedEnd, builtNamedStart, builtRegExp, builtRewrite, builtRewriteAll, builtSwap, builtSwapAll,
     builtTest } from "@types/builtins/operations";
@@ -17,10 +17,9 @@ import { runtimeCalls } from "../adapters/apply.js";
 import { giveLoop } from "../operations/closure.js";
 import { type ExpressionId, invoke, invoke1, member, method0, method1, reference, take, truth, typeValue } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
-import { finish, input, inputType, plainCall, taken } from "../slots/operand.js";
+import { input, inputType, plainCall, taken } from "../slots/operand.js";
 import type { Source } from "../frame/source.js";
 import { valueType } from "../types/typing.js";
-import type { Variables } from "../slots/variable.js";
 
 // The text of the function for the match that was found.
 function answered(frame: mut<Frame>, source: Source, operation: Call, rewriting: Id<Binding>): ExpressionId {
@@ -89,7 +88,8 @@ function runtimeOf(operation: BuiltIn): RuntimeName | null {
     return operation.same(builtNamedEnd) ? runtimeNamedend : null;
 }
 
-function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
+// An operation of a pattern or a match.
+export function patternCall(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
     const name = runtimeOf(built);
     if (name !== null) return plainCall(frame, source, id, operation, name);
     if (built.same(builtMatch)) return plainCall(frame, source, id, operation, operation.inputs.count === 3 ? runtimeSearchfrom : runtimeSearchpattern);
@@ -97,12 +97,4 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     if (built.same(builtRewrite) || built.same(builtRewriteAll)) return rewrite(frame, source, operation, built.same(builtRewriteAll));
     if (built.same(builtRegExp)) return plainCall(frame, source, id, operation, runtimeCreatepattern);
     throw new Error("An operation that does not belong here");
-}
-
-// An operation of a pattern or a match.
-export function patternCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
-    const target = operation.target;
-    if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
-    const value = valueOf(frame, source, id, operation, target.operation);
-    finish(frame, source, variables, id, value);
 }

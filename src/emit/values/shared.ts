@@ -1,7 +1,7 @@
 // The operations of `Shared`, `Weak`, `Atomic` and `Mutex`, and the text of an error.
-import { BuiltInTarget, type Call } from "@core/operations/call";
+import type { Call } from "@core/operations/call";
 import type { OperationId } from "@core/operations/operation";
-import { Error, is, type mut } from "@platform/core";
+import { Error, type mut } from "@platform/core";
 import { kindBoolean } from "@types/domains/domains";
 import { builtAtomic, builtErrorText, type BuiltIn, builtLoad, builtLock, builtMutex, builtShared, builtStore, builtUpgrade,
     builtWeaken } from "@types/builtins/operations";
@@ -12,10 +12,9 @@ import { operatorNotEqual } from "../../tree/operator.js";
 import { runtimeCall } from "../adapters/apply.js";
 import { binary, type ExpressionId, integer, invoke1, load, member, method0, method1, typeValue } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
-import { finish, input, inputType, plainCall } from "../slots/operand.js";
+import { input, inputType, plainCall } from "../slots/operand.js";
 import type { Source } from "../frame/source.js";
 import { valueType } from "../types/typing.js";
-import type { Variables } from "../slots/variable.js";
 
 // failure.text
 function errorText(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
@@ -82,7 +81,8 @@ function runtimeOf(operation: BuiltIn): RuntimeName | null {
     return operation.same(builtUpgrade) ? runtimeUpgradeweak : null;
 }
 
-function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
+// An operation of a resource of the language.
+export function resourceCall(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
     const name = runtimeOf(built);
     if (name !== null) return plainCall(frame, source, id, operation, name);
     if (built.same(builtErrorText)) return errorText(frame, source, operation);
@@ -91,12 +91,4 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     if (built.same(builtLoad)) return loaded(frame, source, operation);
     if (built.same(builtStore)) return stored(frame, source, operation);
     throw new Error("An operation that does not belong here");
-}
-
-// An operation of a resource of the language.
-export function resourceCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
-    const target = operation.target;
-    if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
-    const value = valueOf(frame, source, id, operation, target.operation);
-    finish(frame, source, variables, id, value);
 }

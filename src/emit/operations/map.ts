@@ -1,9 +1,8 @@
 import type { Id } from "@base/identity/id";
-import { BuiltInTarget, type Call } from "@core/operations/call";
+import type { BuiltInTarget, Call } from "@core/operations/call";
 import type { Find } from "@core/operations/compute";
 import type { OperationId } from "@core/operations/operation";
-import { Error, is, type mut } from "@platform/core";
-import { kindMap } from "@types/domains/domains";
+import { Error, type mut } from "@platform/core";
 import { builtExclude, builtFirst, builtFollowing, builtFound, builtGet, builtInclude, builtMap, builtPut, builtReplace,
     builtSet, builtTake } from "@types/builtins/operations";
 import type { TypeId } from "@types/rows/type-rows";
@@ -23,7 +22,7 @@ import { planned, released } from "../releases/ending.js";
 import { binary, type ExpressionId, integer, invoke0, method0, method1, method2, reference, take, typeValue } from "../frame/expression.js";
 import { type Frame, Result } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
-import { finish, give, input, operand, plainCall } from "../slots/operand.js";
+import { give, input, operand, plainCall } from "../slots/operand.js";
 import { placeValue } from "../values/place.js";
 import type { Source } from "../frame/source.js";
 import { typeOf1, valueType } from "../types/typing.js";
@@ -102,11 +101,12 @@ function given(frame: mut<Frame>, source: Source, operation: Call, map: TypeId, 
 }
 
 // `putentry(m, k, v)`, or `putplanned` for values with a planned release.
-function put(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, map: TypeId): ExpressionId {
+function put(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, map: TypeId): ExpressionId | null {
     const value = source.program.types.argument(map, 1);
     if (!frame.link.layout.releasing.has(value)) return plainCall(frame, source, id, operation, runtimePutentry);
     if (planned(frame.link, value)) return plainCall(frame, source, id, operation, runtimePutplanned);
-    throw new Error("A map of values that are released by steps has a function of its own");
+    change(frame, source, operation, map);
+    return null;
 }
 
 // The old value of a map goes to its release by steps:
@@ -131,7 +131,8 @@ function change(frame: mut<Frame>, source: Source, operation: Call, map: TypeId)
     branch(frame, there, yes, no);
 }
 
-function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, target: BuiltInTarget): ExpressionId {
+// An operation of a map or a set.
+export function mapCall(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, target: BuiltInTarget): ExpressionId | null {
     const built = target.operation;
     if (built.same(builtMap) || built.same(builtSet)) {
         const type = valueType(frame.link, target.type);
@@ -153,17 +154,6 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     if (built.same(builtReplace)) found = onMap(frame, source, operation, "replace");
     if (found === null) throw new Error("An operation that does not belong here");
     return given(frame, source, operation, target.type, found);
-}
-
-// An operation of a map or a set.
-export function mapCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
-    const target = operation.target;
-    if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
-    const element = source.program.types.kind(target.type).same(kindMap) ? source.program.types.argument(target.type, 1) : null;
-    const stepped = element !== null && frame.link.layout.releasing.has(element) && !planned(frame.link, element);
-    if (target.operation.same(builtPut) && stepped) return change(frame, source, operation, target.type);
-    const value = valueOf(frame, source, id, operation, target);
-    finish(frame, source, variables, id, value);
 }
 
 // m.find(k), and needentry(m.find(k), place) if a missing key is a failure.

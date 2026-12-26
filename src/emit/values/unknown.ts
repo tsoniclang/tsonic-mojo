@@ -1,6 +1,5 @@
-import { BuiltInTarget, type Call } from "@core/operations/call";
-import type { OperationId } from "@core/operations/operation";
-import { Error, is, type mut } from "@platform/core";
+import type { BuiltInTarget, Call } from "@core/operations/call";
+import { Error, type mut } from "@platform/core";
 import { kindAbsence, kindBoolean, kindString, numeric } from "@types/domains/domains";
 import { builtAsNumber, builtAsText, builtAsTruth, type BuiltIn, builtIsAbsent, builtUnknown } from "@types/builtins/operations";
 import type { TypeId } from "@types/rows/type-rows";
@@ -10,9 +9,8 @@ import { applied, runtimeCall } from "../adapters/apply.js";
 import { type ExpressionId, invoke0, reference } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
 import { numberKind } from "./number.js";
-import { finish, input } from "../slots/operand.js";
+import { input } from "../slots/operand.js";
 import type { Source } from "../frame/source.js";
-import type { Variables } from "../slots/variable.js";
 
 // name[DType.int32](value)
 function withNumber(frame: mut<Frame>, source: Source, name: RuntimeName, type: TypeId, value: ExpressionId): ExpressionId {
@@ -45,15 +43,9 @@ function question(operation: BuiltIn): RuntimeName {
 }
 
 // An operation of `Unknown`.
-export function unknownCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
-    const target = operation.target;
-    if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
-    if (target.operation.same(builtUnknown)) {
-        const value = made(frame, source, target.type, operation);
-        return finish(frame, source, variables, id, value);
-    }
+export function unknownCall(frame: mut<Frame>, source: Source, operation: Call, target: BuiltInTarget): ExpressionId {
+    if (target.operation.same(builtUnknown)) return made(frame, source, target.type, operation);
     const asked = input(frame, source, operation, 0);
-    const answer = target.operation.same(builtAsNumber) ? withNumber(frame, source, runtimeUnknownnumber, target.type, asked)
+    return target.operation.same(builtAsNumber) ? withNumber(frame, source, runtimeUnknownnumber, target.type, asked)
         : runtimeCall(frame.link, question(target.operation), asked);
-    finish(frame, source, variables, id, answer);
 }

@@ -27,6 +27,12 @@ function presence(link: mut<Link>, union: ExpressionId, arm: TypeId): Expression
     return binary(link.tree, absence(link.program, arm) ? operatorIs : operatorIsNot, union, none);
 }
 
+function testArm(frame: mut<Frame>, source: Source, operation: Test, tag: ExpressionId, position: uint32): ExpressionId {
+    const arm = source.code.body.rows.pool.at(operation.arms, position);
+    const number = integer(frame.link.tree, armTag(source.program, arm));
+    return binary(frame.link.tree, operatorEqual, tag, number);
+}
+
 export function test(frame: mut<Frame>, source: Source, variables: Variables, operation: Test): void {
     const spot = placeSpot(frame, source, operation.place);
     // A known answer can still have a nested operand that must run now.
@@ -45,14 +51,11 @@ export function test(frame: mut<Frame>, source: Source, variables: Variables, op
         const type = frame.link.plain(intrinsicUInt32);
         tag = frame.keep(tag, type);
     }
-    let result: ExpressionId | null = null;
-    for (let position: uint32 = 0; position < operation.arms.count; position += 1) {
-        const arm = source.code.body.rows.pool.at(operation.arms, position);
-        const number = integer(frame.link.tree, armTag(source.program, arm));
-        const one = binary(frame.link.tree, operatorEqual, tag, number);
-        result = result === null ? one : binary(frame.link.tree, operatorOr, result, one);
+    let result = testArm(frame, source, operation, tag, 0);
+    for (let position: uint32 = 1; position < operation.arms.count; position += 1) {
+        const one = testArm(frame, source, operation, tag, position);
+        result = binary(frame.link.tree, operatorOr, result, one);
     }
-    if (result === null) throw new Error("Expected at least one arm to test");
     give(frame, source, variables, operation.result, new Result(result, false));
 }
 

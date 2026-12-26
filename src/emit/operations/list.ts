@@ -21,10 +21,9 @@ import { planned, released } from "../releases/ending.js";
 import { binary, type ExpressionId, integer, invoke0, invoke1, method0, method1, method2, typeValue } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
-import { finish, input, inputType, operand, plainCall } from "../slots/operand.js";
+import { input, inputType, operand, plainCall } from "../slots/operand.js";
 import type { Source } from "../frame/source.js";
 import { valueType } from "../types/typing.js";
-import type { Variables } from "../slots/variable.js";
 
 function plainInvoke(link: mut<Link>, name: Intrinsic, value: ExpressionId): ExpressionId {
     const callee = link.tree.expressions.add(name);
@@ -140,7 +139,8 @@ function append(frame: mut<Frame>, source: Source, operation: Call, owned: boole
     return runtimeCalls(frame.link, runtimeAppendcopied, inputs);
 }
 
-function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
+// An operation of an array, a list or a slice.
+export function listCall(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, built: BuiltIn): ExpressionId {
     if (built.same(builtCount)) return count(frame, source, operation);
     if (built.same(builtPop)) return pop(frame, source, operation);
     if (built.same(builtRemove)) return plainCall(frame, source, id, operation, runtimeRemoveat);
@@ -177,14 +177,6 @@ export function extendList(frame: mut<Frame>, source: Source, operation: Call, l
 function addItem(frame: mut<Frame>, source: Source, operation: Call, list: ExpressionId): ExpressionId {
     const value = input(frame, source, operation, 1);
     return method1(frame.link.tree, list, "append", value);
-}
-
-// An operation of an array, a list or a slice.
-export function listCall(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Call): void {
-    const target = operation.target;
-    if (!is<BuiltInTarget>(target)) throw new Error("Expected an operation of the language");
-    const value = valueOf(frame, source, id, operation, target.operation);
-    finish(frame, source, variables, id, value);
 }
 
 // checkindex(i, UInt32(len(xs)), place), before the element is used.
