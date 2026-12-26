@@ -47,7 +47,7 @@ export function fixedForm(link: mut<Link>, fixed: uint32): Id<Type> {
     const form = new StructForm(false, false, packed ? copyWritten : copyBits, null, null);
     const data = link.tree.fields.run(fields);
     const methods = link.tree.methods.run(new IdList<Method>());
-    link.item(new StructItem(binding, form, data, methods));
+    link.item(new StructItem(binding, form, data, methods, null));
     const result = link.plain(binding);
     if (packed) link.gpu.markPacked(result.position);
     link.gpu.fixed.insert(fixed, 0, result.position);

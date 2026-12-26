@@ -1,15 +1,18 @@
-import type { Id } from "@base/identity/id";
-import type { IdList } from "@base/identity/list";
-import type { InstanceId } from "@core/storage/key";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { InstanceId, InstanceKey } from "@core/storage/key";
 import type { Verified } from "@core/bodies/verified";
 import type { borrow, mut, uint32 } from "@platform/core";
+import { attrCname, attrDeprecated, attrInline } from "@program/rows/attributes";
 import type { Program } from "@program/rows/program";
 import { kindNever } from "@types/domains/domains";
 import { ownedPassing, type TypeId } from "@types/rows/type-rows";
 import type { Layout } from "../layout/layout.js";
 import { runtimeFailure } from "../runtime/catalog.js";
 import { receiver } from "../tree/expression.js";
-import { Routine } from "../tree/routine.js";
+import type { Block } from "../tree/block.js";
+import type { Run } from "../tree/run.js";
+import { Deprecation, Routine, RoutineLabels } from "../tree/routine.js";
 import { type Parameter, Outcome, type Type } from "../tree/type.js";
 import { Writer } from "./body.js";
 import { Frame, heldValue } from "./frame/frame.js";
@@ -62,5 +65,31 @@ export function writeBody(frame: mut<Frame>, source: mut<Source>, output: TypeId
         : frame.link.gpu.device === null ? null : contentType(frame.link, source.slot(object).type, ownedPassing);
     const parameters = frame.link.tree.parameters.run(incoming.parameters);
     const error = frame.link.gpu.device === null && source.layout.raising.body(source.body) ? frame.link.runtimeType(runtimeFailure) : null;
-    return new Routine(parameters, new Outcome(type, error), body, false);
+    return sourceRoutine(frame.link, source.body, parameters, new Outcome(type, error), body);
+}
+
+// The declaration is shared by its closed instances. A device copy has no host symbol.
+export function sourceRoutine(link: mut<Link>, body: uint32, inputs: Run<Parameter>, outcome: Outcome, code: Block): Routine {
+    if (body >= link.layout.bodies.instances || link.program.attributes.count() === 0) {
+        return new Routine(inputs, outcome, code, false, null);
+    }
+    const id = new Id<InstanceKey>(body);
+    const subject = link.program.rows.instances.at(id).origin;
+    const inline = link.program.attributes.find(subject, attrInline) !== null;
+    const name = link.gpu.device === null ? link.program.attributes.find(subject, attrCname) : null;
+    const old = link.program.attributes.find(subject, attrDeprecated);
+    const signature = link.program.rows.instances.at(id).signature;
+    let notes = new IdList<Deprecation>();
+    const first: uint32 = signature.receiver ? 1 : 0;
+    for (let i: uint32 = first; i < signature.inputs.count; i += 1) {
+        const row = link.program.attributes.parameter(subject, i - first, attrDeprecated);
+        if (row === null) continue;
+        const note = new Deprecation(i - first, row.member, link.program.attributes.text(row));
+        notes.append(link.tree.notes.add(note));
+    }
+    if (old === null && name === null && notes.count() === 0) return new Routine(inputs, outcome, code, inline, null);
+    const symbol = name === null ? null : link.program.attributes.text(name);
+    const message = old === null ? null : link.program.attributes.text(old);
+    const labels = new RoutineLabels(symbol, message, link.tree.notes.run(notes));
+    return new Routine(inputs, outcome, code, inline, labels);
 }

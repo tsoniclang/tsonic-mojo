@@ -128,7 +128,7 @@ export function writeMaker(link: mut<Link>, binding: Id<Binding>, type: TypeId, 
     statements.append(last);
     const body = link.tree.block(statements);
     const parameters = link.tree.parameters.run(new IdList<Parameter>());
-    link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(result, null), body, false)));
+    link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(result, null), body, false, null)));
 }
 
 // A text literal and a module text both have to become a String before the program takes an address.

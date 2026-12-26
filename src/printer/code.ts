@@ -11,7 +11,8 @@ import { Intrinsic } from "../tree/intrinsic.js";
 import type { Method, StructItem } from "../tree/item.js";
 import { AbsentLiteral, FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { accessStrength, choiceStrength, orStrength } from "../tree/precedence.js";
-import { Routine } from "../tree/routine.js";
+import { decimal } from "../platform/format.js";
+import { type Deprecation, Routine } from "../tree/routine.js";
 import type { Run } from "../tree/run.js";
 import { Assign, Capturing, Inferred, Evaluate, If, Protect, Raise, Return, Variable, While, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
@@ -177,6 +178,8 @@ export class Code {
             this.parameter(row);
         }
         this.text.out.text(")");
+        const labels = routine.labels;
+        if (labels !== null && labels.symbol !== null) this.text.out.text(" abi(.c)");
         this.text.raises(routine.outcome.error);
         const value = routine.outcome.value;
         if (value !== null) {
@@ -192,6 +195,16 @@ export class Code {
     // `@fieldwise_init` makes the constructor of a struct that has none.
     structure(this: mut<Code>, item: StructItem): void {
         if (item.fields.count === 0) throw new Error("A class without fields has one byte");
+        const labels = item.labels;
+        if (labels !== null) {
+            if (labels.message !== null) this.annotation("@deprecated(", labels.message);
+            if (labels.alignment !== null) {
+                this.text.out.text("@align(");
+                this.text.out.text(decimal(labels.alignment));
+                this.text.out.text(")");
+                this.text.out.line();
+            }
+        }
         let made = false;
         for (let position: uint32 = 0; position < item.methods.count; position += 1) if (this.method(item, position).name === "__init__") made = true;
         if (!made) {
@@ -207,7 +220,7 @@ export class Code {
             this.text.out.text("\n");
             this.text.out.line();
             const method = this.method(item, position);
-            this.inlined(method.routine);
+            this.labels(method.routine);
             this.text.out.text("def ");
             this.text.out.text(method.name);
             this.routine(method.routine, method);
@@ -215,8 +228,31 @@ export class Code {
         this.text.out.depth -= 1;
     }
 
-    // The line before a function that Mojo writes in place of its calls.
-    inlined(this: mut<Code>, routine: Routine): void {
+    notice(this: mut<Code>, note: Deprecation): void {
+        this.text.out.text("# Deprecated ");
+        quote(this.text.out, note.subject);
+        this.text.out.text(" ");
+        quote(this.text.out, note.message);
+        this.text.out.line();
+    }
+
+    private annotation(this: mut<Code>, start: string, value: string): void {
+        this.text.out.text(start);
+        quote(this.text.out, value);
+        this.text.out.text(")");
+        this.text.out.line();
+    }
+
+    labels(this: mut<Code>, routine: Routine): void {
+        const labels = routine.labels;
+        if (labels !== null) {
+            for (let i: uint32 = 0; i < labels.notes.count; i += 1) {
+                const note = this.tree.notes.at(this.tree.notes.item(labels.notes, i));
+                this.notice(note);
+            }
+            if (labels.message !== null) this.annotation("@deprecated(", labels.message);
+            if (labels.symbol !== null) this.annotation("@export(", labels.symbol);
+        }
         if (!routine.inlined) return;
         this.text.out.text("@always_inline");
         this.text.out.line();
@@ -225,8 +261,17 @@ export class Code {
     private method(item: StructItem, position: uint32): Method { return this.tree.methods.at(this.tree.methods.item(item.methods, position)); }
 
     private fields(this: mut<Code>, item: StructItem): void {
+        const labels = item.labels;
+        let next: uint32 = 0;
         for (let position: uint32 = 0; position < item.fields.count; position += 1) {
             this.text.out.line();
+            if (labels !== null && next < labels.notes.count) {
+                const note = this.tree.notes.at(this.tree.notes.item(labels.notes, next));
+                if (note.position === position) {
+                    this.notice(note);
+                    next += 1;
+                }
+            }
             const field = this.tree.fields.at(this.tree.fields.item(item.fields, position));
             this.text.out.text("var ");
             identifier(this.text.out, field.name);

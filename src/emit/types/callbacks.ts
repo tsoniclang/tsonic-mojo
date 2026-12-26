@@ -53,7 +53,7 @@ export class CallbackTable {
         const form = new StructForm(false, false, copyNever, null, null);
         const fields = link.tree.fields.run(this.fields);
         const methods = link.tree.methods.run(new IdList<Method>());
-        link.item(new StructItem(table, form, fields, methods));
+        link.item(new StructItem(table, form, fields, methods, null));
         const name = reference(link.tree, table);
         const result = invoke(link.tree, name, this.values);
         let statements = new IdList<Statement>();
@@ -62,7 +62,7 @@ export class CallbackTable {
         const parameters = link.tree.parameters.run(new IdList<Parameter>());
         const outcome = new Outcome(link.plain(table), null);
         const body = link.tree.block(statements);
-        link.item(new FunctionItem(binding, new Routine(parameters, outcome, body, false)));
+        link.item(new FunctionItem(binding, new Routine(parameters, outcome, body, false, null)));
     }
 }
 

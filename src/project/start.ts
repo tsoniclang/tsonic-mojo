@@ -137,6 +137,6 @@ export function startModule(entrance: Entrance): MojoFile {
     const main = tree.bindings.add(new Binding("main"));
     const parameters = tree.parameters.run(new IdList<Parameter>());
     const block = tree.block(statements);
-    tree.items.add(new FunctionItem(main, new Routine(parameters, new Outcome(null, null), block, false)));
+    tree.items.add(new FunctionItem(main, new Routine(parameters, new Outcome(null, null), block, false, null)));
     return new MojoFile(startPath, printModule(tree));
 }

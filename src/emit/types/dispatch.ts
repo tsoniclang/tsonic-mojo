@@ -156,7 +156,7 @@ class Dispatch {
         const error = throws ? this.link.runtimeType(runtimeFailure) : null;
         const parameters = this.link.tree.parameters.run(this.parameters);
         const body = this.link.tree.block(this.statements);
-        return new Method(name, self, null, new Routine(parameters, new Outcome(result, error), body, false));
+        return new Method(name, self, null, new Routine(parameters, new Outcome(result, error), body, false, null));
     }
 }
 
@@ -360,7 +360,7 @@ function callbackEnd(link: mut<Link>, type: TypeId, field: StructField | null): 
     const body = link.tree.block(statements);
     const parameters = link.tree.parameters.run(inputs);
     const failure = link.runtimeType(runtimeFailure);
-    return new Method("end", conventionEnd, null, new Routine(parameters, new Outcome(null, failure), body, false));
+    return new Method("end", conventionEnd, null, new Routine(parameters, new Outcome(null, failure), body, false, null));
 }
 
 // Only the argument of a native call carries the trait and the obligation to end it.
@@ -381,7 +381,7 @@ function writeEdge(link: mut<Link>, type: TypeId, edge: Edge, action: StructFiel
     methods.append(link.tree.methods.add(finish));
     const all = link.tree.fields.run(fields);
     const functions = link.tree.methods.run(methods);
-    link.item(new StructItem(binding, form, all, functions));
+    link.item(new StructItem(binding, form, all, functions, null));
 }
 
 // The struct of a function type or of an interface: a number that says which function or class it is, and its object.
@@ -415,7 +415,7 @@ export function writeDispatch(link: mut<Link>, type: TypeId, table: mut<Callback
     const form = structForm(link, type, copyBits);
     const all = link.tree.fields.run(fields);
     const functions = link.tree.methods.run(methods);
-    link.item(new StructItem(binding, form, all, functions));
+    link.item(new StructItem(binding, form, all, functions, null));
     // All wrappers of this function type share the call and, for owners, its release.
     let action: StructField | null = null;
     let release: StructField | null = null;

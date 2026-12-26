@@ -48,7 +48,7 @@ function wordCount(link: mut<Link>, type: TypeId, device: boolean): Id<Type> {
 function routine(link: mut<Link>, inputs: IdList<Parameter>, outcome: Outcome, statements: IdList<Statement>): Routine {
     const parameters = link.tree.parameters.run(inputs);
     const body = link.tree.block(statements);
-    return new Routine(parameters, outcome, body, false);
+    return new Routine(parameters, outcome, body, false, null);
 }
 
 function add(link: mut<Link>, statements: mut<IdList<Statement>>, statement: Statement): void { statements.append(link.tree.addStatement(statement)); }
@@ -295,5 +295,5 @@ function variant(link: mut<Link>, type: TypeId, binding: Id<Binding>, device: bo
     }
     const all = link.tree.fields.run(fields);
     const functions = link.tree.methods.run(methods);
-    link.item(new StructItem(binding, form, all, functions));
+    link.item(new StructItem(binding, form, all, functions, null));
 }

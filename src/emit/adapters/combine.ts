@@ -41,7 +41,7 @@ function method(link: mut<Link>, source: Source, child: uint32, type: TypeId, ou
     statements.append(link.tree.addStatement(new Return(call)));
     const parameters = link.tree.parameters.run(signature);
     const block = link.tree.block(statements);
-    const code = new Routine(parameters, new Outcome(output, null), block, false);
+    const code = new Routine(parameters, new Outcome(output, null), block, false, null);
     return new Method("call", conventionRead, null, code);
 }
 
@@ -74,7 +74,7 @@ export function combine(frame: mut<Frame>, source: Source, id: ExternalId, input
     const binding = frame.link.tree.bindings.add(new Binding("DeviceCallback"));
     const data = frame.link.tree.fields.run(fields);
     const functions = frame.link.tree.methods.run(methods);
-    frame.link.item(new StructItem(binding, form, data, functions));
+    frame.link.item(new StructItem(binding, form, data, functions, null));
     const make = reference(frame.link.tree, binding);
     const context = frame.link.gpu.at();
     return invoke2(frame.link.tree, make, context, value);

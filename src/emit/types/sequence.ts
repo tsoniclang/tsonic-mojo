@@ -73,7 +73,7 @@ function branching(link: mut<Link>, type: TypeId, name: string, result: Id<Type>
     const error = link.runtimeType(runtimeFailure);
     const parameters = link.tree.parameters.run(inputs);
     const direct = result !== null && rowCount(rows) === 1 && !matching;
-    return new Method(name, conventionEnd, null, new Routine(parameters, new Outcome(result, error), link.tree.block(statements), direct));
+    return new Method(name, conventionEnd, null, new Routine(parameters, new Outcome(result, error), link.tree.block(statements), direct, null));
 }
 
 // The struct of `Sequence<T>`: the address of a frame.
@@ -91,5 +91,5 @@ export function writeSequence(link: mut<Link>, type: TypeId): void {
     const form = structForm(link, type, copyNever);
     const all = link.tree.fields.run(fields);
     const functions = link.tree.methods.run(methods);
-    link.item(new StructItem(binding, form, all, functions));
+    link.item(new StructItem(binding, form, all, functions, null));
 }

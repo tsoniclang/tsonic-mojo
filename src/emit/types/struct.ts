@@ -2,6 +2,7 @@ import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { InstanceId } from "@core/storage/key";
 import { move, type mut, type uint32 } from "@platform/core";
+import { attrAlign, attrDeprecated } from "@program/rows/attributes";
 import type { Program } from "@program/rows/program";
 import type { TypeId } from "@types/rows/type-rows";
 import { emptyField, fieldAt, fieldRun } from "../../layout/class.js";
@@ -10,8 +11,8 @@ import { runtimeFailure, runtimePlaceas } from "../../runtime/catalog.js";
 import { Binding } from "../../tree/binding.js";
 import { receiver } from "../../tree/expression.js";
 import { intrinsicUInt8 } from "../../tree/intrinsic.js";
-import { copyNever, copyWritten, Method, StructField, StructItem } from "../../tree/item.js";
-import { Routine } from "../../tree/routine.js";
+import { copyNever, copyWritten, Method, StructField, StructItem, StructLabels } from "../../tree/item.js";
+import { Deprecation, Routine } from "../../tree/routine.js";
 import { Assign, Evaluate, type Statement } from "../../tree/statement.js";
 import { Parameter, conventionEnd, conventionMake, conventionOwn, conventionRead, Outcome, type Type } from "../../tree/type.js";
 import { applied } from "../adapters/apply.js";
@@ -23,7 +24,7 @@ import { instanceBody } from "../routine.js";
 import { changesLoans, contentType, loopParameter, readsLoans, valueType, whichType } from "./typing.js";
 
 // The fields in the order of the program. A class without fields has one byte, so that every object has an address of its own.
-function fields(link: mut<Link>, type: TypeId): IdList<StructField> {
+function fields(link: mut<Link>, type: TypeId, notes: mut<IdList<Deprecation>>): IdList<StructField> {
     const count = fieldRun(link.program, type).count;
     let rows = new IdList<StructField>();
     link.inside = true;
@@ -31,6 +32,10 @@ function fields(link: mut<Link>, type: TypeId): IdList<StructField> {
         const field = fieldAt(link.program, type, position);
         const form = contentType(link, field.type, field.content);
         rows.append(link.tree.fields.add(new StructField(field.name, form)));
+        const origin = field.origin;
+        if (origin === null) continue;
+        const old = link.program.attributes.find(origin, attrDeprecated);
+        if (old !== null) notes.append(link.tree.notes.add(new Deprecation(position, field.name, link.program.attributes.text(old))));
     }
     if (count === 0) {
         const nothing = link.plain(intrinsicUInt8);
@@ -72,7 +77,7 @@ function releasing(link: mut<Link>, type: TypeId): Method {
     const body = link.tree.block(statements);
     const error = link.layout.releasing.throws(type) ? link.runtimeType(runtimeFailure) : null;
     const parameters = link.tree.parameters.run(inputs);
-    return new Method("release", conventionEnd, null, new Routine(parameters, new Outcome(null, error), body, false));
+    return new Method("release", conventionEnd, null, new Routine(parameters, new Outcome(null, error), body, false, null));
 }
 
 // def __init__(out self, which: Which[1], …)
@@ -119,7 +124,7 @@ function filling(link: mut<Link>, type: TypeId, number: uint32): Method {
     }
     const body = link.tree.block(statements);
     const parameters = link.tree.parameters.run(inputs);
-    return new Method("__init__", conventionMake, self, new Routine(parameters, new Outcome(null, null), body, false));
+    return new Method("__init__", conventionMake, self, new Routine(parameters, new Outcome(null, null), body, false, null));
 }
 
 // The struct of a class or a record, with its constructors and its release.
@@ -128,7 +133,8 @@ export function writeStruct(link: mut<Link>, program: Program, layout: Layout, t
     // Mojo copies the constants of a module into static memory.
     const copies = link.program.copies(type) || link.layout.bits.has(type) ? copyWritten : copyNever;
     const form = structForm(link, type, copies);
-    const rows = fields(link, type);
+    let notes = new IdList<Deprecation>();
+    const rows = fields(link, type, notes);
     let methods = new IdList<Method>();
     for (let next = link.names.constructors.first(type); next !== null; next = link.names.constructors.after(next)) {
         const method = making(link, program, layout, next, type);
@@ -145,5 +151,17 @@ export function writeStruct(link: mut<Link>, program: Program, layout: Layout, t
     }
     const all = link.tree.fields.run(rows);
     const functions = link.tree.methods.run(methods);
-    link.item(new StructItem(binding, form, all, functions));
+    const labels = structLabels(link, type, notes);
+    link.item(new StructItem(binding, form, all, functions, labels));
+}
+
+function structLabels(link: mut<Link>, type: TypeId, notes: IdList<Deprecation>): StructLabels | null {
+    const row = link.program.rows.classLayout(type);
+    if (row === null) return null;
+    const aligned = link.program.attributes.find(row.origin, attrAlign);
+    const old = link.program.attributes.find(row.origin, attrDeprecated);
+    if (aligned === null && old === null && notes.count() === 0) return null;
+    const alignment = aligned === null ? null : link.program.attributes.alignment(aligned);
+    const message = old === null ? null : link.program.attributes.text(old);
+    return new StructLabels(alignment, message, link.tree.notes.run(notes));
 }

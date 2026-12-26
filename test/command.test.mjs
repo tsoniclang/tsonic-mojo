@@ -580,3 +580,16 @@ test("an acknowledged invalid store fails before its right side under --test", (
     const result = runBuilt(at, made.out);
     assert.equal(result.code, 0, result.errors);
 });
+
+test("a source C name survives compilation of the application", () => {
+    const at = placed("exported-symbol", "test/command/hello", [], "src/main.ts", () => [
+        'attr(inline, cname("tsonic_echo"));',
+        "function echo(x:int32):int32 { return x; }",
+        'export function main():void { if (echo(42) !== 42) throw new Error("echo"); }',
+    ].join("\n"));
+    const built = builtBy(at);
+    assert.equal(built.code, 0, built.errors);
+    const symbols = limited("nm", ["-g", "--defined-only", join(at, "app")]);
+    assert.equal(symbols.code, 0, symbols.errors);
+    assert.match(symbols.out, /\bT tsonic_echo$/m);
+});

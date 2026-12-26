@@ -1,3 +1,4 @@
+import type { Graph } from "@base/order/graph";
 import { Id } from "@base/identity/id";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { ClosureKey, InstanceKey } from "@core/storage/key";
@@ -35,6 +36,7 @@ export class Layout {
     // function or an interface value.
     private readonly read: Uint32Vector;
     readonly boxes: Boxes;
+    readonly places: Graph;
     readonly environments: Environments;
     readonly releasing: Releasing;
     readonly steps: Steps;
@@ -59,6 +61,7 @@ export class Layout {
         const releasing = new Releasing(program, bodies, this.contents, environments);
         environments.planned(program, bodies, releasing.owners);
         this.loans = new Loans(program, places);
+        this.places = move(places);
         this.views = new Views(program);
         this.threads = new Threads(program, bodies);
         const callers = new Callers(program, bodies);

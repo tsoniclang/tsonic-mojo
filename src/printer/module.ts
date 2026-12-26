@@ -2,6 +2,7 @@ import { appendText, createText, finishText } from "@platform/unicode";
 import { findUnits, sliceUnits, unitLength } from "@platform/strings";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { ConstantItem, FunctionItem, Import, StructItem, type Item } from "../tree/item.js";
+import { Deprecation } from "../tree/routine.js";
 import { choiceStrength } from "../tree/precedence.js";
 import type { Tree } from "../tree/tree.js";
 import { Code } from "./code.js";
@@ -35,13 +36,14 @@ function link(out: mut<Writer>, module: string, name: string, own: string): void
 }
 
 function printItem(code: mut<Code>, item: Item): void {
+    if (is<Deprecation>(item)) return code.notice(item);
     if (is<Import>(item)) return link(code.text.out, item.module, item.name, code.text.names.of(item.binding));
     if (is<StructItem>(item)) {
         code.text.out.text("\n\n");
         code.structure(item);
     } else if (is<FunctionItem>(item)) {
         code.text.out.text("\n\n");
-        code.inlined(item.routine);
+        code.labels(item.routine);
         code.text.out.text("def ");
         code.name(item.binding);
         code.routine(item.routine, null);

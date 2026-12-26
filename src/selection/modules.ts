@@ -6,6 +6,7 @@ import type { ClosureKey } from "@core/storage/key";
 import { type borrow, Error, move, type owned, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, editRow, type List, rowAt, rowCount } from "@platform/list";
 import { findUnits, sliceUnits, unitLength } from "@platform/strings";
+import { type Attribute, attrDeprecated, attrField, attrRecord } from "@program/rows/attributes";
 import type { Program } from "@program/rows/program";
 import { type ModuleMembers, type Reach, ReachedModules } from "@program/targets/reach";
 import type { ModuleId, ModuleKey } from "@source/project";
@@ -21,12 +22,14 @@ export class OutputModule {
     readonly path: string;
     readonly members: ModuleMembers;
     closures: IdList<ClosureKey>;
+    aliases: IdList<Attribute>;
 
     constructor(module: ModuleId, path: string, members: owned<ModuleMembers>) {
         this.module = module;
         this.path = path;
         this.members = move(members);
         this.closures = new IdList<ClosureKey>();
+        this.aliases = new IdList<Attribute>();
     }
 }
 
@@ -83,6 +86,16 @@ export class OutputModules {
             const module = structs.row(position).module;
             if (module !== null) groups.include(module);
         }
+        // A structural alias has no generated type of its own. Keep its messages with the source module.
+        let aliases = new IdList<Attribute>();
+        for (let i: uint32 = 0; i < program.attributes.count(); i += 1) {
+            const row = program.attributes.at(i);
+            const marker = row.core;
+            if (marker === null || !marker.same(attrDeprecated)) continue;
+            if (!row.place.same(attrRecord) && !(row.place.same(attrField) && row.member !== "")) continue;
+            groups.include(program.site(row.subject).module);
+            aliases.append(new Id<Attribute>(i));
+        }
         // A file cannot have the name of a folder beside it.
         let known = new TextIndex(0xffff_fff0);
         for (let position: uint32 = 0; position < count; position += 1) {
@@ -99,6 +112,11 @@ export class OutputModules {
             const path = freePath(known, pathOf(row.packageInstance, row.name));
             appendRow(this.rows, new OutputModule(id, path, move(members)));
             this.positions.replace(position, file + 1);
+        }
+        for (let i: uint32 = 0; i < aliases.count(); i += 1) {
+            const id = aliases.at(i);
+            const file = this.position(program.site(program.attributes.at(id.position).subject).module);
+            editRow(this.rows, file).aliases.append(id);
         }
         for (let position: uint32 = 0; position < reach.bodies.count(); position += 1) {
             const body = reach.bodies.at(position);

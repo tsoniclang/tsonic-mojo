@@ -128,7 +128,7 @@ function releasing(link: mut<Link>, id: ClosureId, proved: boolean): Method {
     const body = link.tree.block(statements);
     const error = !proved && endsThrowing(link, id) ? link.runtimeType(runtimeFailure) : null;
     const parameters = link.tree.parameters.run(inputs);
-    return new Method(proved ? provedName : releaseName, conventionEnd, null, new Routine(parameters, new Outcome(null, error), body, false));
+    return new Method(proved ? provedName : releaseName, conventionEnd, null, new Routine(parameters, new Outcome(null, error), body, false, null));
 }
 
 // The struct with a field for each capture.
@@ -155,7 +155,7 @@ export function writeEnvironment(link: mut<Link>, id: ClosureId): void {
     const form = new StructForm(lends(link, id, false), lends(link, id, true), copyNever, planned ? new StructEnd(null, null) : null, null);
     const fields = link.tree.fields.run(rows);
     const functions = link.tree.methods.run(methods);
-    link.item(new StructItem(binding, form, fields, functions));
+    link.item(new StructItem(binding, form, fields, functions, null));
 }
 
 // What a body uses for its captures: the fields behind a pointer to the environment.

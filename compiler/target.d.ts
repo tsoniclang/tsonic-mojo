@@ -1,6 +1,6 @@
 export type MojoOptions = Handle<"MojoOptions">;
 
-export type TargetCode = "MOJO_EXPORT" | "MOJO_LINK";
+export type TargetCode = "MOJO_EXPORT" | "MOJO_LINK" | "MOJO_ATTRIBUTE";
 
 export interface ExternalSite {
     readonly id: string;

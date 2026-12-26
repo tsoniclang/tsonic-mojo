@@ -9,6 +9,7 @@ import { placeText } from "../emit/frame/link.js";
 import { emitFrames, emitModule, emitTypes } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";
+import { checkAttributes } from "../selection/attributes.js";
 import { checkArguments } from "../selection/arguments.js";
 import { selectExports } from "../selection/exports.js";
 import { framesModule } from "../selection/frames.js";
@@ -71,6 +72,8 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
     const invalid = checkArguments(program, layout, reach, options.links);
     if (invalid !== null) return refused(invalid);
     const names = new OutputNames(program, reach, layout, move(functions));
+    const problem = checkAttributes(program, layout, names);
+    if (problem !== null) return refused(problem);
     let files = createList<MojoFile>();
     for (let file: uint32 = 0; file < names.modules.count(); file += 1) {
         const tree = emitModule(program, layout, names, file, options.test);

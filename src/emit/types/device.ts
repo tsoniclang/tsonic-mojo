@@ -95,7 +95,7 @@ export function deviceForm(link: mut<Link>, type: TypeId): Id<Type> {
     const form = new StructForm(false, false, packed ? copyWritten : copyBits, null, null);
     const parts = link.tree.fields.run(fields);
     const methods = link.tree.methods.run(new IdList<Method>());
-    link.item(new StructItem(binding, form, parts, methods));
+    link.item(new StructItem(binding, form, parts, methods, null));
     const result = link.plain(binding);
     if (packed) link.gpu.markPacked(result.position);
     link.gpu.forms.insert(type.position, 0, result.position);

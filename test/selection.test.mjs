@@ -197,3 +197,52 @@ test("a native callback input may have only one wrapper", () => {
 test("a selection index from outside the program must fit a uint32", () => {
     for (const index of [-1, 2 ** 32, 1.5]) assert.throws(() => api.selectEntry(api.createOptions(), index), /Invalid position/);
 });
+
+test("native attributes follow the declaration, including fields and a method", () => {
+    const program = checked([
+        'attr(align(64), deprecated("Use Pair"), { value: deprecated("Use other"), get: inline });',
+        'class Box { value: int32; constructor(value: int32) { this.value = value; } get(): int32 { return this.value; } }',
+        'attr(inline);',
+        'attr(cname("tsonic_echo"), deprecated("Use \\"identity\\""), { x: deprecated("first\\nsecond") });',
+        'export function run(x: int32): int32 { const box = new Box(x); return box.get(); }',
+    ].join("\n"));
+    const text = emit(program, select(program)).files.map(file => file.text).join("\n");
+    assert.match(text, /@deprecated\("Use Pair"\)\n@align\(64\)\nstruct Box/);
+    assert.match(text, /# Deprecated "value" "Use other"\n +var value: Int32/);
+    assert.match(text, /@always_inline\ndef get\(/);
+    assert.match(text, /# Deprecated "x" "first\\nsecond"\n@deprecated\("Use \\"identity\\""\)/);
+    assert.match(text, /@export\("tsonic_echo"\)\n@always_inline\ndef run\(x: Int32\) abi\(\.c\) -> Int32:/);
+});
+
+test("record deprecation stays with the alias and never spreads to an equal layout", () => {
+    const program = checked([
+        'attr(deprecated("Old type"), { value: deprecated("Old field") });',
+        'type Old = { value: int32 };',
+        'type Fresh = { value: int32 };',
+        'export function run(x: Fresh): int32 { return x.value; }',
+    ].join("\n"));
+    const text = emit(program, select(program)).files.map(file => file.text).join("\n");
+    assert.match(text, /# Deprecated "entry.ts:2:\d+" "Old type"/);
+    assert.match(text, /# Deprecated "entry.ts:2:\d+\.value" "Old field"/);
+    assert.doesNotMatch(text, /@deprecated/);
+});
+
+for (const [reason, marker, body] of [
+    ["reserved symbol", 'cname("main")', "export function run():void {}"],
+    ["non-scalar ABI", 'cname("read_text")', "export function run(x:string):string { return x; }"],
+    ["escaping error", 'cname("fail")', 'export function run():void { throw new Error("failed"); }'],
+    ["record alias", "align(64)", "type Pair = { x:int32 }; export function run(pair:Pair):int32 { return pair.x; }"],
+    ["tagged inline field", "align(64)", [
+        "class Cell { x:int32; constructor() { this.x=7; } }",
+        "class Holder { cell:Cell; constructor() { this.cell=new Cell(); } }",
+        "export function run(): Holder | int32 { return new Holder(); }",
+    ].join("\n")],
+]) test("a Mojo attribute refusal names the marker site for " + reason, () => {
+    const source = "attr(" + marker + ");\n" + body;
+    const program = checked(source);
+    const { project, diagnostic } = api.emitMojo(program, select(program));
+    assert.equal(project, null);
+    assert.equal(diagnostic?.code, "MOJO_ATTRIBUTE");
+    assert.equal(diagnostic.site.start, source.indexOf(marker));
+    assert.ok(diagnostic.message.includes("Mojo") && diagnostic.message.includes(marker.split("(")[0]));
+});

@@ -1,8 +1,8 @@
 import type { Id } from "@base/identity/id";
-import type { ImplicitlyCopyable } from "@platform/core";
+import type { ImplicitlyCopyable, uint32 } from "@platform/core";
 import type { Binding } from "./binding.js";
 import type { Expression } from "./expression.js";
-import type { Routine } from "./routine.js";
+import type { Deprecation, Routine } from "./routine.js";
 import type { Run } from "./run.js";
 import type { Convention, Type } from "./type.js";
 
@@ -131,14 +131,28 @@ export class Method implements ImplicitlyCopyable {
     }
 }
 
+export class StructLabels implements ImplicitlyCopyable {
+    readonly alignment: uint32 | null;
+    readonly message: string | null;
+    readonly notes: Run<Deprecation>;
+
+    constructor(alignment: uint32 | null, message: string | null, notes: Run<Deprecation>) {
+        this.alignment = alignment;
+        this.message = message;
+        this.notes = notes;
+    }
+}
+
 // A struct without `__init__` has the constructor that takes every field.
 export class StructItem implements ImplicitlyCopyable {
     readonly binding: Id<Binding>;
     readonly form: StructForm;
     readonly fields: Run<StructField>;
     readonly methods: Run<Method>;
+    readonly labels: StructLabels | null;
 
-    constructor(binding: Id<Binding>, form: StructForm, fields: Run<StructField>, methods: Run<Method>) {
+    constructor(binding: Id<Binding>, form: StructForm, fields: Run<StructField>, methods: Run<Method>, labels: StructLabels | null) {
+        this.labels = labels;
         this.binding = binding;
         this.form = form;
         this.fields = fields;
@@ -146,4 +160,4 @@ export class StructItem implements ImplicitlyCopyable {
     }
 }
 
-export type Item = Import | FunctionItem | ConstantItem | StructItem;
+export type Item = Import | Deprecation | FunctionItem | ConstantItem | StructItem;

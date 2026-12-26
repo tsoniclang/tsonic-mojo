@@ -15,6 +15,8 @@ import { typesModule } from "../selection/structs.js";
 import type { OutputNames } from "../selection/names.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
 import { ConstantItem, FunctionItem } from "../tree/item.js";
+import { Deprecation } from "../tree/routine.js";
+import { concat } from "../platform/format.js";
 import { Tree } from "../tree/tree.js";
 import { activation } from "./types/activation.js";
 import { writeSubmissions } from "./adapters/kernel.js";
@@ -23,7 +25,7 @@ import { constantValue, writeMaker } from "./values/constant.js";
 import { CallbackTable } from "./types/callbacks.js";
 import { writeDispatch } from "./types/dispatch.js";
 import { writeFrames } from "./types/frames.js";
-import { Link } from "./frame/link.js";
+import { Link, placeText } from "./frame/link.js";
 import { instanceBody } from "./routine.js";
 import { writeSequence } from "./types/sequence.js";
 import { writeSteps } from "./releases/step.js";
@@ -88,6 +90,12 @@ function finished(link: owned<Link>): Tree {
 export function emitModule(program: Program, layout: Layout, names: OutputNames, file: uint32, test: boolean): Tree {
     const module: borrow<OutputModule> = names.modules.at(file);
     let link = new Link(program, layout, names, module.module, test);
+    for (let i: uint32 = 0; i < module.aliases.count(); i += 1) {
+        const row = program.attributes.at(module.aliases.at(i).position);
+        const location = placeText(program, row.subject);
+        const subject = row.member === "" ? location : concat(concat(location, "."), row.member);
+        link.item(new Deprecation(i, subject, program.attributes.text(row)));
+    }
     writeStructs(link, program, layout, names, module.module);
     for (let position: uint32 = 0; position < module.members.constants.count(); position += 1) {
         writeConstant(link, program, module.members.constants.at(position));

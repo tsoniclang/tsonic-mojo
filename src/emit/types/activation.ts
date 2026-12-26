@@ -28,7 +28,7 @@ import { Incoming, inputName, inputSlot } from "../slots/incoming.js";
 import type { Link } from "../frame/link.js";
 import { movedOut } from "../slots/moved.js";
 import { Plan } from "../slots/plan.js";
-import { writeStatements } from "../routine.js";
+import { sourceRoutine, writeStatements } from "../routine.js";
 import { Source } from "../frame/source.js";
 import { innerType } from "../control/suspend.js";
 import { contentType, frameType, loansOf, loopParameter, storeType, typeOf1, valueType } from "./typing.js";
@@ -80,7 +80,7 @@ function stepping(link: mut<Link>, body: uint32, inlined: boolean): Method {
     const step = link.runtimeType(runtimeStep);
     const error = link.runtimeType(runtimeFailure);
     const parameters = link.tree.parameters.run(inputs);
-    return new Method("step", conventionChange, null, new Routine(parameters, new Outcome(step, error), link.tree.block(statements), inlined));
+    return new Method("step", conventionChange, null, new Routine(parameters, new Outcome(step, error), link.tree.block(statements), inlined, null));
 }
 
 // def drop(mut self, mut loop: Loop) raises Failure: the release of a result or an item that nobody took.
@@ -101,7 +101,7 @@ function dropping(link: mut<Link>, body: uint32, type: TypeId): Method {
     statements.append(link.tree.addStatement(new If(test, taken, null)));
     const error = link.runtimeType(runtimeFailure);
     const parameters = link.tree.parameters.run(inputs);
-    return new Method("drop", conventionChange, null, new Routine(parameters, new Outcome(null, error), link.tree.block(statements), false));
+    return new Method("drop", conventionChange, null, new Routine(parameters, new Outcome(null, error), link.tree.block(statements), false, null));
 }
 
 // Whether a generator asks no other sequence for its items. Its step is written in place of each request, so that Mojo keeps what
@@ -141,7 +141,7 @@ function writeFrame(link: mut<Link>, source: Source, fields: FrameFields, inner:
     const binding = link.frame(source.body);
     const all = link.tree.fields.run(rows);
     const steps = link.tree.methods.run(methods);
-    link.item(new StructItem(binding, form, all, steps));
+    link.item(new StructItem(binding, form, all, steps, null));
 }
 
 // load_frame(base=Base[String](), name=Keep[String]())
@@ -229,12 +229,12 @@ export function activation(link: mut<Link>, program: Program, layout: Layout, bo
     writeFrame(frame.link, source, frame.fields, inner);
     const step = frame.link.runtimeType(runtimeStep);
     const error = frame.link.runtimeType(runtimeFailure);
-    const routine = new Routine(frame.link.tree.parameters.run(inputs), new Outcome(step, error), block, innermost(source));
+    const routine = new Routine(frame.link.tree.parameters.run(inputs), new Outcome(step, error), block, innermost(source), null);
     const binding = frame.link.step(body);
     frame.link.item(new FunctionItem(binding, routine));
     const parameters = frame.link.tree.parameters.run(incoming.parameters);
     const given = frame.link.names.frames.at(body).result;
     const result = valueType(frame.link, given);
     const start = frame.link.tree.block(statements);
-    return new Routine(parameters, new Outcome(result, null), start, false);
+    return sourceRoutine(frame.link, body, parameters, new Outcome(result, null), start);
 }
