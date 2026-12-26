@@ -43,27 +43,31 @@ function end(reason, code) {
     if (failed) return;
     failed = true;
     process.exitCode = code;
+    console.error(reason);
     if (child.pid) {
         try {
             process.kill(-child.pid, "SIGKILL");
         } catch (error) {
-            if (error.code !== "ESRCH") throw error;
+            if (error.code !== "ESRCH") console.error("Cannot stop process group. " + error.message);
         }
     }
-    console.error(reason);
 }
 
-function memory() {
+function sampleGroup() {
     try {
-        const table = execFileSync("/bin/ps", ["-axo", "pgid=,rss="], { encoding: "utf8", timeout: 3000 });
-        let kib = 0;
+        const table = execFileSync("/bin/ps", ["-axo", "pgid=,rss=,stat="], { encoding: "utf8", timeout: 3000 });
+        let kib = 0, active = false;
         for (const line of table.trim().split("\n")) {
-            const [group, rss] = line.trim().split(/\s+/).map(Number);
-            if (group === child.pid) kib += rss;
+            const [group, rss, state] = line.trim().split(/\s+/);
+            if (Number(group) !== child.pid || state.startsWith("Z")) continue;
+            active = true;
+            kib += Number(rss);
         }
         if (kib > Number(mib) * 1024) end("Resident memory exceeded " + mib + " MiB", 125);
+        return active;
     } catch (error) {
         end("Cannot read process group sizes. " + error.message, 125);
+        return false;
     }
 }
 
@@ -85,7 +89,7 @@ function copy(source, dest) {
 }
 
 const deadline = setTimeout(() => end("Time exceeded " + seconds + " s", 124), Number(seconds) * 1000);
-const sample = setInterval(memory, 100);
+const sample = setInterval(sampleGroup, 100);
 for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
     process.on(signal, () => end("Interrupted by " + signal, 128 + constants.signals[signal]));
 }
@@ -93,18 +97,10 @@ copy(child.stdout, process.stdout);
 copy(child.stderr, process.stderr);
 child.on("error", error => end(error.message, 127));
 child.on("close", async (code, signal) => {
-    // The leader may exit before a descendant that redirected its standard streams.
-    while (child.pid) {
-        try {
-            process.kill(-child.pid, 0);
-        } catch (error) {
-            if (error.code !== "ESRCH") throw error;
-            break;
-        }
-        await delay(100);
-    }
-    closeSync(slot);
     clearInterval(sample);
+    // A redirected descendant can outlive its leader. Darwin can reject signal probes while a killed group is being reaped.
+    while (child.pid && sampleGroup()) await delay(100);
+    closeSync(slot);
     clearTimeout(deadline);
     if (!failed && leaks && code === 0 && !clean) {
         console.error("Missing zero-leak report from /usr/bin/leaks");

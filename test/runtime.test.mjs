@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { cpSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { buildMojo, join, limited, scratch, memoryCheck } from "./support/build.mjs";
@@ -7,6 +8,16 @@ import { writePatterns } from "./support/patterns.mjs";
 const folder = scratch("runtime"), options = ["-I", folder];
 cpSync("dist/mojo/tsonic_runtime", join(folder, "tsonic_runtime"), { recursive: true });
 cpSync("test/runtime", folder, { recursive: true });
+
+if (process.platform === "darwin") test("the Darwin supervisor preserves a timeout when the command forks", () => {
+    const guard = join(import.meta.dirname, "support/darwin.mjs");
+    for (const command of ["sleep 8 & wait", "sleep 8 >/dev/null 2>&1 & exit 0"]) {
+        const child = spawnSync(process.execPath, [guard, "1", "160", "/bin/sh", "-c", command], { encoding: "utf8" });
+        assert.ifError(child.error);
+        assert.equal(child.status, 124, child.stderr);
+        assert.equal(child.stderr, "Time exceeded 1 s\n");
+    }
+});
 
 // The engine of patterns against Node. A version of Node with other tables of Unicode cannot tell what is right.
 const rows = join(folder, "patterns"), inputs = { "pattern.mojo": [rows] };
