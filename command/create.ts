@@ -2,7 +2,7 @@
 import { NewFile } from "@command/target";
 import { buildLine } from "./build";
 import { pinned } from "../libraries/standard";
-import { quoted } from "./manifest";
+import { quoted } from "@command/output/json";
 
 const packageText = `[workspace]
 name = "app"

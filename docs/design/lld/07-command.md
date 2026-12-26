@@ -8,7 +8,6 @@ What `tsonic-mojo` adds to the command line of the shared compiler. [Part 21](ht
 | --- | --- | --- |
 | `main` | the start: makes the target, runs the shared command, ends with its code | everything else |
 | `target` | the class that implements `Target`: which file answers which question | the answers |
-| `settings` | the fields of `mojo` in `tsonic.json` | `output`, which every target has |
 | `describe` | the rows of the reader as calls of `Answer` | reading a package |
 | `links` | the rows of the reader and the functions of native files as links of the backend | which functions are reached |
 | `manifest` | the text of `manifest.json` | its data, which `project/manifest` has |
@@ -21,7 +20,7 @@ What `tsonic-mojo` adds to the command line of the shared compiler. [Part 21](ht
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `exports` | none | a nonempty list of function names for each source file. Only a package without `main` may select entries for Mojo callers. |
+| `exports` | none | `readExports` from the shared `settings/exports` reads one or more source files, each with a nonempty list of function names. Only a package without `main` may select them. |
 | `output` | `out/mojo` | [part 13](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md#3-form-of-a-package) of the specification |
 
     { "targets": { "mojo": { "exports": { "src/greet.ts": ["greet", "leave"] } } } }
@@ -76,7 +75,7 @@ library has no glibc dependency. Existing workspaces keep their selected platfor
 | `exports` | one or more selected functions, each with its module, name in Tsonic, name in Mojo and two flags. `fails` says the call can fail and `waits` says it returns a task. The task keeps its own error. |
 | `packages` | name, version and content of each Mojo package that was described, once in the order the reader first read the packages |
 
-`command/manifest` writes the text itself, field by field. Use the package identities the reader already holds. Quote each text, escaping a quote and a backslash. Use two hexadecimal digits after `\u00` for a control code below 32. Preserve all other characters. There is no general writer for JSON.
+`command/manifest` writes the fields in order with the package identities the reader already holds. It uses the shared `output/json` functions `quoted`, `texts` and `listed` for strings, lists of strings and lists of written objects.
 
 ## 6. How the command is built
 
