@@ -3,7 +3,7 @@ import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { Block } from "@core/storage/block";
 import type { BodyRows } from "@core/bodies/body";
 import { Call } from "@core/operations/call";
-import { Advance, Choose, Leave, Loop, Protect, Scope, ThrowExit } from "@core/operations/control";
+import { Choose, Leave, Loop, Protect, Scope, ThrowExit } from "@core/operations/control";
 import type { InstanceKey } from "@core/storage/key";
 import type { OperationId, OperationRow } from "@core/operations/operation";
 import type { ScopeExit } from "@core/bodies/release";
@@ -116,7 +116,6 @@ export class Raising {
         if (is<Scope>(operation)) return this.block(code, body, operation.body);
         if (is<Choose>(operation)) return this.block(code, body, operation.yes) || this.block(code, body, operation.no);
         if (is<Loop>(operation)) return this.block(code, body, operation.body) || this.block(code, body, operation.step);
-        if (is<Advance>(operation)) return this.block(code, body, operation.end);
         if (!is<Protect>(operation)) return false;
         const handler = operation.handler;
         const finalizer = operation.finalizer;

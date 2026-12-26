@@ -8,7 +8,7 @@ import type { OperationRow } from "@core/operations/operation";
 import type { Slot } from "@core/storage/slot";
 import { Release, type ReleaseStep } from "@core/bodies/release";
 import type { FunctionEnd, Verified } from "@core/bodies/verified";
-import { type borrow, is, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import type { BodyList } from "@program/rows/body-list";
 import type { Program } from "@program/rows/program";
 import type { Releasing } from "@program/targets/releasing";
@@ -78,7 +78,7 @@ export class Environments {
     captured(program: Program, bodies: BodyList, id: ClosureId, position: uint32): FunctionEnd | null {
         const code: borrow<Verified> = bodies.code(program, this.creators.at(id.position));
         const build = code.body.rows.operations.at(new Id<OperationRow>(this.builds.at(id.position))).operation;
-        if (!is<ClosureBuild>(build)) return null;
+        if (!is<ClosureBuild>(build)) throw new Error("Expected the construction of a closure");
         const value = code.body.rows.captures.at(code.body.rows.pool.at(build.captures, position)).value;
         return code.facts.ends.at(value);
     }
