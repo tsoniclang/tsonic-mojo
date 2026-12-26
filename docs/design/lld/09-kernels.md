@@ -40,8 +40,7 @@ The plan enqueues the concrete closure using the native closure API.
 ## Device routine
 
 Bind a device instance to a separate function. It receives its position
-as context, then the data inputs and flattened environment in checked
-order. A call uses the selected binding directly. There is no loop of host
+as context, then its captures in declaration order and its ordinary inputs. A call uses the selected binding directly. There is no loop of host
 tasks, erased callback, allocation of a function table or raising path.
 Use native named fields for the declared value type of the position.
 For a checked native call append the unsigned 32-bit place after the
@@ -83,3 +82,16 @@ the printer. The backend never writes an unparsed source fragment.
 | `src/tree/statement.ts`, `type.ts`, `src/printer/code.ts`, `types.ts` | Capturing definitions and associated types |
 | `src/emit/types/arrow.ts`, `dispatch.ts`, `src/emit/module.ts` | Separate host dispatch from submission |
 | `src/emit/adapters/device.ts`, `src/emit/types/device.ts` | Device calls, positions and projected device forms |
+| `src/emit/types/fixed.ts`, `src/emit/slots/incoming.ts`, `operand.ts`, `src/emit/values/constant.ts` | Concrete environments for function slots |
+
+## Functions on the device
+
+Use the fixed function in the shared instance for the type of each
+function slot. Its value is a struct of its captures, recursively, or
+a single false bit when there are none. A launch visits these fields in
+the same order as the shared list of capture leaves. It takes the
+corresponding value from each actual host environment, including two
+occurrences of the same function with different data. A closure built on
+the device constructs the same value directly. A call takes the fields
+of its callee once and passes them to the selected routine. Only the
+host uses a pointer to find a closure environment.

@@ -12,6 +12,8 @@ import { type ExpressionId, integer, invoke, invoke3, member, reference, truth }
 import type { Frame } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import type { Source } from "../frame/source.js";
+import { captureName } from "../types/environment.js";
+import { fixedForm } from "../types/fixed.js";
 import { finish, input, taken } from "../slots/operand.js";
 import type { Variables } from "../slots/variable.js";
 
@@ -92,7 +94,14 @@ function selected(frame: mut<Frame>, source: Source, id: OperationId, call: Call
     if (is<ValueTarget>(target)) {
         const value = taken(frame, source, target.callee);
         const body = rowAt(source.program.kernels.devices, child).body;
-        if (source.layout.bodies.code(source.program, body).body.captures.count !== 0) inputs.append(value);
+        const count = source.layout.bodies.code(source.program, body).body.captures.count;
+        const fixed = instance.functions.lookup(id.position, 0);
+        if (fixed === null) throw new Error("A device call without a fixed function");
+        if (count !== 0) {
+            const form = fixedForm(frame.link, fixed);
+            const object = count === 1 ? value : frame.keep(value, form);
+            for (let i: uint32 = 0; i < count; i += 1) inputs.append(member(frame.link.tree, object, captureName(i)));
+        }
     }
     for (let i: uint32 = 0; i < call.inputs.count; i += 1) inputs.append(input(frame, source, call, i));
     return invoke(frame.link.tree, callee, inputs);

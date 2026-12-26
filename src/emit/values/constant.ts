@@ -101,6 +101,7 @@ export function constantValue(link: mut<Link>, program: Program, id: ConstantId)
     if (is<AggregateConstant>(constant)) return aggregate(link, program, constant);
     if (is<FilledConstant>(constant)) return filled(link, program, constant);
     if (is<CallableConstant>(constant)) {
+        if (link.gpu.device !== null) return truth(link.tree, false);
         const number = link.names.callables.constant(id);
         return plainFunction(link, constant.type, number);
     }

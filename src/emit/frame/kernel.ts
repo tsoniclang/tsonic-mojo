@@ -19,6 +19,7 @@ export class KernelOutput {
     position: Id<Expression> | null;
     routines: PairIndex;
     forms: PairIndex;
+    fixed: PairIndex;
     submissions: PairIndex;
     answers: Uint32Vector;
     places: PairIndex;
@@ -35,6 +36,7 @@ export class KernelOutput {
         this.provider = "";
         this.routines = new PairIndex();
         this.forms = new PairIndex();
+        this.fixed = new PairIndex();
         this.submissions = new PairIndex();
         this.places = new PairIndex();
         this.origins = createList<Origin>();

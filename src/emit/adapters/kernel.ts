@@ -3,7 +3,6 @@ import { IdList } from "@base/identity/list";
 import { PairIndex } from "@base/identity/pair-index";
 import { zeros } from "@base/identity/uint32-vector";
 import { Call, externalOfTarget } from "@core/operations/call";
-import type { ClosureId, ClosureKey } from "@core/storage/key";
 import type { Slot } from "@core/storage/slot";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import { rowAt, rowCount } from "@platform/list";
@@ -21,21 +20,15 @@ import { Routine } from "../../tree/routine.js";
 import { Capturing, Evaluate, If, Inferred, type Statement } from "../../tree/statement.js";
 import { conventionChange, conventionRead, Outcome, Parameter, type Type } from "../../tree/type.js";
 import { type ExpressionId, integer, invoke, invoke1, invoke2, load, member, method0, method1, method2, reference, text,
-    truth } from "../frame/expression.js";
+    truth, typeValue } from "../frame/expression.js";
 import { behind, Frame, heldAs, heldValue } from "../frame/frame.js";
 import { type Link, placeText } from "../frame/link.js";
 import { Source } from "../frame/source.js";
 import { writeBody } from "../routine.js";
 import { active, deviceForm, encode, Projection } from "../types/device.js";
-import { captureName, environmentPointer, environmentType, lends, objectName } from "../types/environment.js";
+import { environment, fixedForm, nested } from "../types/fixed.js";
+import { captureCount, captureName, captureSlot, environmentPointer, environmentType, lends, objectName } from "../types/environment.js";
 import { applied } from "./apply.js";
-
-function environment(program: Program, launch: KernelLaunch): ClosureId | null {
-    const fn = rowAt(program.kernels.functions, launch.kernel);
-    if (fn.build === null) return null;
-    const id = new Id<ClosureKey>(fn.body - program.rows.instances.count());
-    return program.rows.closures.at(id).code.body.captures.count === 0 ? null : id;
-}
 
 // The host adapter borrows the environment only until submit has encoded its values.
 export function kernelValue(link: mut<Link>, program: Program, index: uint32, value: ExpressionId): ExpressionId {
@@ -45,7 +38,7 @@ export function kernelValue(link: mut<Link>, program: Program, index: uint32, va
         link.gpu.submissions.insert(index, 0, known);
     }
     const constructor = reference(link.tree, new Id<Binding>(known));
-    const id = environment(program, rowAt(program.kernels.launches, index));
+    const id = environment(program, rowAt(program.kernels.launches, index).kernel);
     if (id === null) {
         const empty = truth(link.tree, false);
         return invoke1(link.tree, constructor, empty);
@@ -78,10 +71,11 @@ function local(link: mut<Link>, body: mut<IdList<Statement>>, name: string, valu
     return reference(link.tree, binding);
 }
 
-function captureParameters(frame: mut<Frame>, source: Source, extra: mut<IdList<Parameter>>): void {
+function captureParameters(frame: mut<Frame>, source: Source, bindings: uint32, extra: mut<IdList<Parameter>>): void {
     for (let i: uint32 = 0; i < source.code.body.captures.count; i += 1) {
         const slot = source.code.body.rows.pool.at<Slot>(source.code.body.captures, i);
-        const type = deviceForm(frame.link, source.slot(slot).type);
+        const fixed = source.program.kernels.fixed(bindings, slot);
+        const type = fixed === null ? deviceForm(frame.link, source.slot(slot).type) : fixedForm(frame.link, fixed);
         const binding = frame.link.tree.bindings.add(new Binding(captureName(i)));
         extra.append(frame.link.tree.parameters.add(new Parameter(conventionRead, binding, type)));
         frame.bind(slot, binding, heldValue);
@@ -99,7 +93,7 @@ function routine(link: mut<Link>, program: Program, layout: Layout, index: uint3
     extra.append(link.tree.parameters.add(new Parameter(conventionRead, at, type)));
     let source = new Source(program, layout, code, closed.body);
     let frame = new Frame(link, code.body.rows.slots.count());
-    captureParameters(frame, source, extra);
+    captureParameters(frame, source, closed.bindings, extra);
     frame.link.gpu.device = index;
     frame.link.gpu.position = reference(frame.link.tree, at);
     const output = layout.result(program, closed.body);
@@ -141,27 +135,56 @@ class Submission {
     readonly launch: borrow<KernelLaunch, launch>;
     readonly plan: ExpressionId;
     body: IdList<Statement>;
+    private leaf: uint32;
 
     constructor(launch: KernelLaunch, plan: ExpressionId) {
         this.launch = launch;
         this.plan = plan;
         this.body = new IdList<Statement>();
+        this.leaf = 0;
+    }
+
+    private projected(this: mut<Submission>, link: mut<Link>, fixed: uint32, object: ExpressionId, i: uint32): ExpressionId {
+        const id = environment(link.program, fixed);
+        if (id === null) throw new Error("A field of an empty kernel environment");
+        const slot = captureSlot(link.program, id, i);
+        const held = heldAs(link, slot.type, slot.content);
+        const field = member(link.tree, object, captureName(i));
+        const source = behind(link.tree, field, held);
+        const inner = nested(link.program, fixed, id, i);
+        if (inner !== null) return this.callable(link, inner, source);
+        const capture = rowAt(this.launch.captures, this.leaf);
+        if (capture.fixed !== fixed || capture.position !== i) throw new Error("Inconsistent device capture order");
+        const projection = new Projection(this.plan, this.leaf, 0);
+        this.leaf += 1;
+        return encode(link, this.launch, projection, capture.type, source);
+    }
+
+    private callable(this: mut<Submission>, link: mut<Link>, fixed: uint32, source: ExpressionId): ExpressionId {
+        const id = environment(link.program, fixed);
+        if (id === null) return truth(link.tree, false);
+        const raw = member(link.tree, source, objectName);
+        const type = environmentType(link, id);
+        const pointer = applied(link, runtimeKnown, type, raw);
+        const object = load(link.tree, pointer, true);
+        let fields = new IdList<Expression>();
+        for (let i: uint32 = 0; i < captureCount(link.program, id); i += 1) {
+            fields.append(this.projected(link, fixed, object, i));
+        }
+        const form = fixedForm(link, fixed);
+        const make = typeValue(link.tree, form);
+        return invoke(link.tree, make, fields);
     }
 
     private captures(this: mut<Submission>, link: mut<Link>, inputs: mut<IdList<Expression>>): void {
-        const id = environment(link.program, this.launch);
+        const fixed = this.launch.kernel;
+        const id = environment(link.program, fixed);
         if (id === null) return;
         const self = link.tree.expressions.add(receiver);
         const pointer = member(link.tree, self, "captured");
         const object = load(link.tree, pointer, true);
-        for (let i: uint32 = 0; i < rowCount(this.launch.captures); i += 1) {
-            const capture = rowAt(this.launch.captures, i);
-            const code = link.program.rows.closures.at(id);
-            const formal = code.code.body.rows.slots.at(code.code.body.rows.pool.at<Slot>(code.code.body.captures, capture.position));
-            const held = heldAs(link, capture.type, formal.content);
-            const field = member(link.tree, object, captureName(capture.position));
-            const source = behind(link.tree, field, held);
-            const value = encode(link, this.launch, new Projection(this.plan, i, 0), capture.type, source);
+        for (let i: uint32 = 0; i < captureCount(link.program, id); i += 1) {
+            const value = this.projected(link, fixed, object, i);
             inputs.append(local(link, this.body, captureName(i), value));
         }
     }
@@ -243,7 +266,7 @@ function submission(link: mut<Link>, program: Program, layout: Layout, index: ui
     link.gpu.answers = zeros(rowCount(launch.plan.queries));
     const module = link.gpu.provider;
     const trait = link.library(module, "Kernel");
-    const id = environment(program, launch);
+    const id = environment(program, launch.kernel);
     link.inside = true;
     const value = id === null ? link.plain(intrinsicBool) : environmentPointer(link, id);
     link.inside = false;

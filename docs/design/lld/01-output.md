@@ -178,6 +178,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
           callbacks.ts          thin method addresses for native callbacks, taken when a loop is made
           dispatch.ts           the structs of function types and interfaces, with their branches
           device.ts             device representations and encoding
+          fixed.ts              concrete environments of device functions
           environment.ts        the struct of what an arrow has captured
           frames.ts             the module that steps and closes a frame by its number
           sequence.ts           the struct of `Sequence<T>` with its branches
