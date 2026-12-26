@@ -115,24 +115,24 @@ in the installed package. The build machine's absolute paths must not
 occur in the library path. Distribution rights for the runtime files
 must be resolved before release.
 
-Only the libraries have a `recipe.yaml` for `rattler-build`.
-A library recipe takes the unscoped name, version, files and license from
-the repository's package metadata. It installs the files under
-`share/tsonic/<package>`. The import name stays in `tsonic.json`.
-Each recipe declares the exact Mojo version and the native libraries the
-package needs. The application needs only the installed package.
+The Tsonic libraries also come from npm. Install each archive as
+a direct dependency of the client. Its `tsonic.json` selects all its
+targets and stays byte-identical during installation. The native
+requirements of the installed Tsonic packages come from their own
+`pixi.toml` files, as described in [part 6](06-libraries.md).
 
-Before release, `scripts/pixi.mjs` packs the launcher, backend and
-binary using the shared staging functions. Install the archives with npm
-offline and scripts disabled. In a separate Pixi environment run
-`rattler-build` for the three library recipes and use one local channel.
-Run `tsonic new mojo` in two empty projects. For each one add that channel
-and the direct library dependencies, run `pixi install`, run the generated
-task with `pixi run build` and run the result. The launcher comes from
-the local npm installation. One project uses JSON. The second uses
-`js:` and `node:` together. Check the versions, installed files and
-results. The trial uses real library channels, runs separately from
-`npm test` and publishes nothing.
+Before release, `scripts/pixi.mjs` packs the launcher, backend, local
+binary, `@tsonic/json`, `@tsonic/globals-mojo` and `@tsonic/node-mojo`.
+Install the archives offline with npm scripts disabled. Run
+`tsonic new mojo` in two projects. The first uses JSON and the
+second both providers. Compare the installed versions, manifests and
+listed files with each source package. Run `pixi install` for the
+project's native dependencies and `tsonic check`. When the command
+reports missing or outdated native dependencies, pass the arguments of
+its one `pixi add` suggestion to Pixi and check again. Require a clean
+check before `pixi run build`, then run the executable and compare its
+output. Pixi resolves the native dependencies from the project channels.
+The trial runs separately from `npm test` and publishes nothing.
 
 ## 7. Tests
 

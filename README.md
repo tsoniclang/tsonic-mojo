@@ -86,15 +86,10 @@ Replace `INSTALL` with the path to this tree.
 
     node scripts/pixi.mjs INSTALL ../globals-mojo ../node-mojo ../libs/json
 
-The test packs the compiler and launcher locally and installs them
-offline with npm scripts disabled. It builds three library packages
-into one local Pixi channel under `.temp` and uses them in two projects.
-It compiles and runs the JSON example and a program that uses both
-providers. The test prints the working directory and keeps the channel
-and projects there. It does not upload packages.
-
-To use the local packages in another project, put the channel first in
-the channels of `pixi.toml`. Use its absolute `file://` URL, ending in
-`/channel`. Add `json`, `globals-mojo` or `node-mojo` under
-`[dependencies]` and run `pixi install`. The imports are
-`@tsonic/json`, `js:globals` or `js:intl`, and `node:` module names.
+The test packs the launcher, compiler and Tsonic libraries locally.
+It installs the archives using npm offline with scripts disabled.
+Pixi supplies the Mojo toolchain and native libraries. The trial follows
+the compiler's `pixi add` suggestion when a library needs further native
+packages. It builds and runs the JSON example and a program that uses
+both providers. It prints the working folder and keeps both projects
+there. It does not upload packages.
