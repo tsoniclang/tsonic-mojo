@@ -31,6 +31,15 @@ The language is described in the [specification](https://github.com/tsoniclang/t
 
 ## 2. From Program to the native program
 
+The Mojo backend borrows [rows and layouts](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md#7-program)
+from `Program`. A [`Kind`](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/01-source-to-signatures.md#6-types)
+identifies a position in the shared type vocabulary. Use its queries for
+numeric domains and library families.
+
+The [manifest](lld/07-command.md#5-manifest) maps a selected export to
+its defining Mojo function. Public types use declaration names, exported
+aliases and [shared structural codes](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md#15-public-type-names).
+
     Program -> exports and reach -> links -> layout -> names -> emit -> tree -> printer -> modules of Mojo -> mojo build -> program
 
 | Step | Folder | Gives | Part |

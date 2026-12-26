@@ -2,6 +2,10 @@
 
 How the target reads Mojo packages and describes them to the shared compiler, and how generated code calls them. The rules for descriptions are in [part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md) of the specification.
 
+The [worker provider](https://github.com/tsoniclang/node-mojo/blob/main/docs/host/worker_threads.md)
+transfers a port with its unread input, pending writes and attached descriptors.
+On macOS it retains the descriptors until the receipt pipe reaches EOF.
+
 ## 1. Files
 
 | File | Owns | Excludes |
@@ -203,8 +207,8 @@ A link records the module, owner if any, name, input and result conversions, `ra
 struct must document a field of the same name and native type. Bind the
 struct parameters to the closed class arguments as for its methods. Check
 even a field the program does not read. Report a missing or incompatible
-field with MOJO_LINK at its declaration. Use the restriction recorded on
-the program field. A private field describes implementation storage and
+field with MOJO_LINK at its declaration. Read `Field.restricted` independently
+of the `readonly` flag. A private field describes implementation storage and
 imposes no public field requirement. Extra native fields are allowed.
 
 **Identity of handles.** A native struct for a handle with the `identity` fact conforms to Mojo `Identifiable`. The command checks that trait in the documentation of the struct and reports MOJO_LINK at the class when it is missing. The output compares the handle values with `is` or `is not`. Ordinary loans still compare addresses.
