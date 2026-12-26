@@ -93,7 +93,7 @@ def join[*Parts: Piece](*parts: *Parts, owners: Optional[Pointer[NoneType, ImmUn
     comptime for i in range(parts.__len__()):
         total += parts[i].size()
     var text = String(unsafe_uninit_length=total)
-    var to = text.unsafe_ptr_mut().unsafe_origin_cast[MutUnsafeAnyOrigin]()
+    var to = text.unsafe_ptr_mut()
     comptime for i in range(parts.__len__()):
         parts[i].write(to)
         to = to.unsafe_offset(parts[i].size())

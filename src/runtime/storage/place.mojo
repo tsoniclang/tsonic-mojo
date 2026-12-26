@@ -11,25 +11,25 @@ comptime Around[mutable: Bool] = UnsafeAnyOrigin[mut=mutable]
 @always_inline
 def lend[T: AnyType](ref place: T) -> Pointer[T, Read]:
     """A loan for reading. The wildcard keeps the owner alive as long as the loan is used."""
-    return Pointer(to=place).unsafe_mut_cast[False]().unsafe_origin_cast[Read]()
+    return Pointer(to=place).unsafe_mut_cast[False]()
 
 
 @always_inline
 def lendmut[T: AnyType](ref place: T) -> Pointer[T, Change]:
     """A loan for change. The shared compiler has proved that nobody else has one of this place."""
-    return Pointer(to=place).unsafe_mut_cast[True]().unsafe_origin_cast[Change]()
+    return Pointer(to=place).unsafe_mut_cast[True]()
 
 
 @always_inline
 def lendstate[T: AnyType](ref place: T) -> Pointer[T, Change]:
     """Access for change behind a loan for reading: to an `Atomic`, and to the parts of a `Mutex`. For nothing else."""
-    return Pointer(to=place).unsafe_mut_cast[True]().unsafe_origin_cast[Change]()
+    return Pointer(to=place).unsafe_mut_cast[True]()
 
 
 @always_inline
 def sameobject[T: AnyType](first: T, second: T) -> Bool:
     """Whether two loans are of one object."""
-    return Pointer(to=first).unsafe_mut_cast[False]().unsafe_origin_cast[Read]() == Pointer(to=second).unsafe_mut_cast[False]().unsafe_origin_cast[Read]()
+    return Pointer(to=first) == Pointer(to=second)
 
 
 @always_inline
@@ -37,7 +37,7 @@ def lendmaybe[T: Movable](ref place: Optional[T]) -> Optional[Pointer[T, Read]]:
     """The loan of `T | null`: of what is inside, or `None`."""
     if place is None:
         return None
-    return lend(place.unsafe_value())
+    return lend(place.value())
 
 
 @always_inline
@@ -45,13 +45,13 @@ def copymaybe[T: Copyable](loan: Optional[Pointer[T, Read]]) -> Optional[T]:
     """The value behind a loan of `T | null`."""
     if loan is None:
         return None
-    return loan.unsafe_value()[].copy()
+    return loan.value()[].copy()
 
 
 @always_inline
 def placeas[S: AnyType, //, T: AnyType](ref place: S) -> ref[Around[origin_of(place).mut]] T:
     """The same object with the wildcards for its loans, as the functions of the program take it."""
-    return Pointer(to=place).unsafe_bitcast[T]().unsafe_origin_cast[Around[origin_of(place).mut]]()[]
+    return Pointer(to=place).unsafe_bitcast[T]()[]
 
 
 @always_inline
@@ -130,7 +130,7 @@ struct Space[T: Movable](Movable):
 
     @always_inline
     def at(ref self) -> ref[Around[origin_of(self).mut]] Self.T:
-        return Pointer(to=self.value.unsafe_assume_init()).unsafe_origin_cast[Around[origin_of(self).mut]]()[]
+        return Pointer(to=self.value.unsafe_assume_init())[]
 
     @always_inline
     def fill(mut self, var value: Self.T):
@@ -157,7 +157,7 @@ def releasemaybe[T: Planned](var value: Optional[T]) raises T.Error:
     if value is None:
         value^.deinit_assert_empty()
         return
-    var inside = value.unsafe_take()
+    var inside = value.take()
     value^.deinit_assert_empty()
     inside^.release()
 
@@ -172,16 +172,16 @@ def releaselist[T: Planned](var value: List[T]) raises T.Error:
             pending = error^
     value^.deinit_with(forget[T])
     if pending:
-        raise pending.unsafe_take()
+        raise pending.take()
 
 
 def releasearray[T: Planned, count: Int](var value: Array[T, count]) raises T.Error:
     var pending: Optional[T.Error] = None
-    for i in range(count - 1, -1, -1):
+    for j in range(count):
         try:
-            takefrom(value.unsafe_get(i)).release()
+            takefrom(value[count - 1 - j]).release()
         except error:
             pending = error^
     forget(value^)
     if pending:
-        raise pending.unsafe_take()
+        raise pending.take()

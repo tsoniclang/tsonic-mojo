@@ -7,19 +7,19 @@ from .place import Around, Change, Read
 @always_inline
 def viewlist[T: Movable](ref list: List[T]) -> Span[T, Around[origin_of(list).mut]]:
     """All elements of a list."""
-    return Span(list).unsafe_origin_cast[Around[origin_of(list).mut]]()
+    return Span(list)
 
 
 @always_inline
 def viewarray[T: Movable, count: Int](ref array: Array[T, count]) -> Span[T, Around[origin_of(array).mut]]:
     """All elements of an array."""
-    return Span(array).unsafe_origin_cast[Around[origin_of(array).mut]]()
+    return Span(array)
 
 
 @always_inline
 def readview[T: AnyType](view: Span[T, Change]) -> Span[T, Read]:
     """From a slice for change to one for reading."""
-    return Span[T, Read](unsafe_ptr=view.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[Read](), length=len(view))
+    return view
 
 
 @always_inline

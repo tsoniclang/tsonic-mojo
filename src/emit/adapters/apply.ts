@@ -5,7 +5,7 @@ import type { TypeId } from "@types/rows/type-rows";
 import { emptyField } from "../../layout/class.js";
 import { runtimeAddressof, runtimeLend, runtimeLendmaybe, runtimeLendmaybebox, runtimeLendmut, runtimeLendstate,
     type RuntimeName, runtimeObjectof, runtimePlaceas, runtimePlaceat, runtimeSharedvalue, runtimeUnionarm, runtimeViewarray, runtimeViewlist } from "../../runtime/catalog.js";
-import { type Expression, Invoke, Load, Member, Receiver, Reference, Specialize } from "../../tree/expression.js";
+import { type Expression, Invoke, Load, Member, Subscript, Receiver, Reference, Specialize } from "../../tree/expression.js";
 import type { Type } from "../../tree/type.js";
 import { type ExpressionId, integer, invoke, invoke0, invoke1, invoke2, invoke3, named, reference, typeValue } from "../frame/expression.js";
 import type { Link } from "../frame/link.js";
@@ -49,6 +49,7 @@ export function requirePlace(link: Link, input: ExpressionId): void {
         const row = link.tree.expressions.at(at);
         if (is<Reference>(row) && !link.text(row.binding)) return;
         if (is<Receiver>(row) || is<Load>(row)) return;
+        if (is<Subscript>(row)) { at = row.value; continue; }
         if (is<Member>(row)) {
             at = row.value;
             continue;

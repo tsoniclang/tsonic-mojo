@@ -35,7 +35,7 @@ def shrinkplanned[T: Planned](mut list: List[T], count: Int) raises T.Error:
         except error:
             pending = error^
     if pending:
-        raise pending.unsafe_take()
+        raise pending.take()
 
 
 def resizelist[T: Copyable & Deinitable](mut list: List[T], count: UInt32, value: T):
@@ -99,7 +99,7 @@ def appendmoved[T: Movable](mut list: List[T], view: Span[T, Change]):
             unsafe_memcpy(dest=list.unsafe_ptr().unsafe_offset(start), src=view.unsafe_ptr(), count=len(view))
             return
     for i in range(len(view)):
-        list.append(takefrom(view.unsafe_get(i)))
+        list.append(takefrom(view[i]))
 
 
 # Taking an array or a list apart. The places of what these functions give are empty, so the owner has to end in `forget` or
@@ -110,7 +110,7 @@ def appendmoved[T: Movable](mut list: List[T], view: Span[T, Change]):
 def takeelement[T: Movable](view: Span[T, Change], at: UInt32) -> Optional[T]:
     if Int(at) >= len(view):
         return None
-    return takefrom(view.unsafe_get(Int(at)))
+    return takefrom(view[Int(at)])
 
 
 def skippedof[T: Movable](view: Span[T, Change], gaps: List[UInt32], tail: Int = 0) -> List[T]:
@@ -118,7 +118,7 @@ def skippedof[T: Movable](view: Span[T, Change], gaps: List[UInt32], tail: Int =
     var skipped = List[T](capacity=len(gaps) + tail)
     for at in gaps:
         if Int(at) < len(view):
-            skipped.append(takefrom(view.unsafe_get(Int(at))))
+            skipped.append(takefrom(view[Int(at)]))
     return skipped^
 
 

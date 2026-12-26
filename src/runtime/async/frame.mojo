@@ -209,7 +209,7 @@ def closeframe[F: Suspended](at: Address, mut loop: Loop) raises Failure:
                 pending = failure^
     freeframe[F](at)
     if pending is not None:
-        raise pending.unsafe_take()
+        raise pending.take()
 
 
 def endframe(at: Address, mut loop: Loop) raises Failure:
@@ -262,7 +262,7 @@ def taketask[T: Movable, F: Deinitable & Movable = NoneType](at: Address, mut lo
     ref base = placeat[Base[T]](at)
     base.head.answered = False
     if base.head.failure:
-        var failure = base.head.failure.unsafe_take()
+        var failure = base.head.failure.take()
         freeended[F](at, loop)
         raise failure^
     var value = base.value.take()
@@ -283,7 +283,7 @@ def arrived(mut head: Head, mut loop: Loop) raises Failure -> Optional[Address]:
     if not inner.ended:
         return at
     if inner.failure:
-        var failure = inner.failure.unsafe_take()
+        var failure = inner.failure.take()
         freeended(at, loop)
         raise failure^
     freeended(at, loop)
@@ -372,7 +372,7 @@ def endsequence[F: Stepped](at: Address) raises Failure:
             pending = failure^
     freeframe[F](at)
     if pending is not None:
-        raise pending.unsafe_take()
+        raise pending.take()
 
 
 def endsequencelooped[F: Suspended](at: Address, mut loop: Loop) raises Failure:

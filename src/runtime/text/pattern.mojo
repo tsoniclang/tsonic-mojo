@@ -95,14 +95,14 @@ def samename(codes: Pointer[Int32, ImmStaticOrigin], size: Int, name: String) ->
 
 @always_inline
 def searched(pattern: RegExp, text: String, start: Int, mut groups: List[Int32]) -> Range:
-    return findmatch(pattern.code(), text.as_bytes().unsafe_origin_cast[Read](), start, groups)
+    return findmatch(pattern.code(), text.as_bytes(), start, groups)
 
 
 def beyond(text: String, found: Range) -> Int:
     """Where the next search begins. Behind an empty match it is one character further."""
     if found.end != found.start:
         return found.end
-    var next = after(text.as_bytes().unsafe_origin_cast[Read](), found.end).at
+    var next = after(text.as_bytes(), found.end).at
     return next if next >= 0 else found.end + 1
 
 

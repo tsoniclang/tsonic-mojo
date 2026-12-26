@@ -26,7 +26,7 @@ struct Character(ImplicitlyCopyable, RegisterPassable):
 
 
 @always_inline
-def after(text: Span[UInt8, Read], at: Int) -> Character:
+def after(text: Span[UInt8, _], at: Int) -> Character:
     if at >= len(text):
         return Character(0, -1)
     var first = UInt32(text.unsafe_get(at))
@@ -42,7 +42,7 @@ def after(text: Span[UInt8, Read], at: Int) -> Character:
 
 
 @always_inline
-def before(text: Span[UInt8, Read], at: Int) -> Character:
+def before(text: Span[UInt8, _], at: Int) -> Character:
     if at == 0:
         return Character(0, -1)
     var start = at - 1
@@ -76,7 +76,7 @@ def member(table: Table, code: UInt32) -> Bool:
 
 
 @always_inline
-def taken(table: Table, text: Span[UInt8, Read], at: Int, folds: Bool) -> Int:
+def taken(table: Table, text: Span[UInt8, _], at: Int, folds: Bool) -> Int:
     """The place behind the character that the step takes, or -1."""
     var kind = table[unsafe_offset=0]
     var back = kind > stepback
@@ -130,7 +130,7 @@ struct Search(Movable):
         self.ways.append(Way(-1 - Int32(register), self.registers.unsafe_get(register), -1))
         self.registers.unsafe_get(register) = value
 
-    def back(mut self, text: Span[UInt8, Read]) -> Bool:
+    def back(mut self, text: Span[UInt8, _]) -> Bool:
         """Goes back to the last open way. False if there is none."""
         while len(self.ways) > 0:
             var way = self.ways.pop()
@@ -146,7 +146,7 @@ struct Search(Movable):
             return True
         return False
 
-    def run(mut self, table: Table, text: Span[UInt8, Read], folds: Bool) -> Bool:
+    def run(mut self, table: Table, text: Span[UInt8, _], folds: Bool) -> Bool:
         """A repetition of one step that takes a character, as often as possible."""
         var least = Int(table[unsafe_offset=1])
         var most = Int(table[unsafe_offset=2])
@@ -202,7 +202,7 @@ struct Search(Movable):
         self.step += Int(table[unsafe_offset=3])
         return True
 
-    def reference(mut self, table: Table, text: Span[UInt8, Read], folds: Bool) -> Bool:
+    def reference(mut self, table: Table, text: Span[UInt8, _], folds: Bool) -> Bool:
         """The text of a group once more. A group that took no part matches nothing."""
         var register = Int(table[unsafe_offset=1])
         var start = Int(self.registers.unsafe_get(register))
@@ -256,7 +256,7 @@ struct Search(Movable):
         self.step += 3
         return True
 
-    def matches(mut self, code: Table, text: Span[UInt8, Read], start: Int) -> Bool:
+    def matches(mut self, code: Table, text: Span[UInt8, _], start: Int) -> Bool:
         """Whether a match begins at this place. If so, it ends at `at`."""
         var flags = code[unsafe_offset=headerflags]
         var folds = flags & flagfolds != 0
@@ -330,7 +330,7 @@ def checklength(size: Int):
         abort("A pattern search accepts at most 2147483647 bytes of text")
 
 
-def findmatch(code: Table, text: Span[UInt8, Read], start: Int, mut groups: List[Int32]) -> Range:
+def findmatch(code: Table, text: Span[UInt8, _], start: Int, mut groups: List[Int32]) -> Range:
     """The first match from this place on. `groups` gets start and end of each group in bytes, or -1."""
     checklength(len(text))
     var search = Search(Int(code[unsafe_offset=headerregisters]))

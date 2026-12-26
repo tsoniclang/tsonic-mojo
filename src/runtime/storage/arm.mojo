@@ -47,7 +47,7 @@ def maybearm[T: Movable](var value: Optional[T], tag: UInt32) -> UnionParts[unio
     var parts = UnionParts[unionwords[T]()](0)
     if value is not None:
         parts.tag = tag
-        putarm(parts.words, value.unsafe_take())
+        putarm(parts.words, value.take())
     value^.deinit_assert_empty()
     return parts^
 
@@ -64,7 +64,8 @@ def partsof[count: Int](words: Array[UInt64, count], tag: UInt32) -> UnionParts[
 def wordsin[count: Int](parts: UnionParts[_]) -> Array[UInt64, count]:
     """The words of the arm in a union of another size. The program has tested that this union has the arm."""
     var words = Array[UInt64, count](fill=0)
-    unsafe_memcpy(dest=words.unsafe_ptr(), src=parts.words.unsafe_ptr(), count=min(count, parts.count))
+    comptime n = min(count, parts.count)
+    Span(words)[:n].copy_from(Span(parts.words)[:n])
     return words^
 
 
@@ -81,7 +82,7 @@ def optionalof[T: Movable](var parts: UnionParts[_], tag: UInt32) -> Optional[T]
 @always_inline
 def unionarm[T: AnyType](ref words: Array[UInt64, _]) -> ref[Around[origin_of(words).mut]] T:
     """An arm in the words of a stored union."""
-    return Pointer(to=words).unsafe_bitcast[T]().unsafe_origin_cast[Around[origin_of(words).mut]]()[]
+    return Pointer(to=words).unsafe_bitcast[T]()[]
 
 
 @always_inline
@@ -143,7 +144,7 @@ def loanarm[T: ImplicitlyCopyable & Deinitable](loan: UnionLoan[Read]) -> T:
 @always_inline
 def maybeloan[T: ImplicitlyCopyable & Deinitable](loan: Optional[T], tag: UInt32) -> UnionLoan[Read]:
     """From the loan of `T | null` to the loan of a union with more arms."""
-    return UnionLoan[Read](0, 0) if loan is None else armloan(loan.unsafe_value(), tag)
+    return UnionLoan[Read](0, 0) if loan is None else armloan(loan.value(), tag)
 
 
 @always_inline
@@ -189,7 +190,7 @@ def loanwide[T: ImplicitlyCopyable & Deinitable](loan: WideLoan[Read]) -> T:
 
 @always_inline
 def maybewide[T: ImplicitlyCopyable & Deinitable](loan: Optional[T], tag: UInt32) -> WideLoan[Read]:
-    return WideLoan[Read](0) if loan is None else widearm(loan.unsafe_value(), tag)
+    return WideLoan[Read](0) if loan is None else widearm(loan.value(), tag)
 
 
 @always_inline
@@ -202,4 +203,4 @@ def widemaybe[T: ImplicitlyCopyable & Deinitable](loan: WideLoan[Read]) -> Optio
 @always_inline
 def narrowloan(loan: WideLoan[Read]) -> UnionLoan[Read]:
     """After a test no arm is left whose loan needs more than one word."""
-    return UnionLoan[Read](loan.words.unsafe_get(0), loan.tag)
+    return UnionLoan[Read](loan.words[0], loan.tag)

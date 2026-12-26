@@ -105,6 +105,16 @@ export class Member implements ImplicitlyCopyable {
     }
 }
 
+export class Subscript implements ImplicitlyCopyable {
+    readonly value: Id<Expression>;
+    readonly index: Id<Expression>;
+
+    constructor(value: Id<Expression>, index: Id<Expression>) {
+        this.value = value;
+        this.index = index;
+    }
+}
+
 // `pointer[]`, the place behind a pointer.
 export class Load implements ImplicitlyCopyable {
     readonly pointer: Id<Expression>;
@@ -143,4 +153,4 @@ export class TypeValue implements ImplicitlyCopyable {
 }
 
 export type Expression = Reference | Receiver | Intrinsic | TextLiteral | TruthLiteral | IntegerLiteral | FloatLiteral | AbsentLiteral | ListLiteral
-    | Invoke | Specialize | TypeValue | Unary | Binary | Choice | Take | Member | Load | Named;
+    | Invoke | Specialize | TypeValue | Unary | Binary | Choice | Take | Member | Load | Subscript | Named;

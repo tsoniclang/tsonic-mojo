@@ -57,7 +57,7 @@ def partat(text: String, part: String, at: Int) -> Bool:
     if at + len(wanted) > len(bytes):
         return False
     for i in range(len(wanted)):
-        if bytes.unsafe_get(at + i) != wanted.unsafe_get(i):
+        if bytes.unsafe_get(at + i) != wanted[i]:
             return False
     return True
 

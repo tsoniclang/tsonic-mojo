@@ -17,10 +17,10 @@ import { applied2 } from "../adapters/apply.js";
 import { copiedArm, noArm } from "../values/arm.js";
 import { fieldAt } from "../../layout/class.js";
 import { Binding } from "../../tree/binding.js";
-import { Choice, type Expression } from "../../tree/expression.js";
+import { Choice, type Expression, Subscript } from "../../tree/expression.js";
 import { copyBits, copyWritten, type Method, StructField, StructForm, StructItem } from "../../tree/item.js";
 import { Associated, CountName, type Type } from "../../tree/type.js";
-import { binary, type ExpressionId, integer, invoke, invoke1, list, member, method1, method2, typeValue } from "../frame/expression.js";
+import { binary, type ExpressionId, integer, invoke, invoke1, list, member, method2, typeValue } from "../frame/expression.js";
 import type { Link } from "../frame/link.js";
 import { deviceUnion } from "./variant.js";
 import { arm as selected, Spot } from "../values/place.js";
@@ -144,7 +144,7 @@ function elements(link: mut<Link>, launch: KernelLaunch, at: Projection, type: T
     const size = extent(link, type);
     for (let i: uint32 = 0; i < size; i += 1) {
         const index = integer(link.tree, i);
-        const part = method1(link.tree, value, "unsafe_get", index);
+        const part = link.tree.expressions.add(new Subscript(value, index));
         const child = at.part(link, launch, i);
         items.append(encode(link, launch, child, new Spot(part, element, ownedPassing)));
     }

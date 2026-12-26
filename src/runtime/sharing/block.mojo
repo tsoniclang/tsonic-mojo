@@ -79,7 +79,7 @@ def lendmaybebox[T: Movable](ref place: Optional[Box[T]]) -> Optional[Pointer[T,
     """The loan of `T | null` whose value is in a block."""
     if place is None:
         return None
-    return lend(place.unsafe_value().at())
+    return lend(place.value().at())
 
 
 struct ReleaseEntry(ImplicitlyCopyable, Movable):
@@ -154,7 +154,7 @@ struct Releases(Movable):
 
     def finish(mut self) raises Failure:
         if self.pending is not None:
-            raise self.pending.unsafe_take()
+            raise self.pending.take()
 
 
 @always_inline
@@ -178,13 +178,13 @@ def stepobject(object: Pointer[NoneType, _], mut releases: Releases, step: UInt3
 @always_inline
 def stepmaybe[T: Movable](ref place: Optional[T], mut releases: Releases, step: UInt32):
     if place is not None:
-        releases.into(addressof(place.unsafe_value()), step)
+        releases.into(addressof(place.value()), step)
 
 
 @always_inline
 def stepmaybebox[T: Movable](ref place: Optional[Box[T]], mut releases: Releases, step: UInt32):
     if place is not None:
-        stepbox(place.unsafe_value(), releases, step)
+        stepbox(place.value(), releases, step)
 
 
 def steplist[T: Movable](ref list: List[T], mut releases: Releases, step: UInt32):
@@ -199,4 +199,4 @@ def steplist[T: Movable](ref list: List[T], mut releases: Releases, step: UInt32
 
 def steparray[T: Movable, count: Int](ref array: Array[T, count], mut releases: Releases, step: UInt32):
     for i in range(count):
-        releases.into(addressof(array.unsafe_get(i)), step)
+        releases.into(addressof(array[i]), step)

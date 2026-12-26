@@ -179,7 +179,7 @@ struct OrderedMap[K: MapKey, V: AnyType](
     def empty(mut self):
         """Every entry is gone. The memory stays."""
         for at in range(len(self.table)):
-            self.table.unsafe_get(at) = free
+            self.table[at] = free
         self.gaps = 0
         self.used = 0
 
@@ -249,7 +249,7 @@ def clearmap[K: MapKey, V: Planned](mut map: OrderedMap[K, V]) raises V.Error:
         if value is None:
             nothingleft(value^)
             break
-        var inside = value.unsafe_take()
+        var inside = value.take()
         nothingleft(value^)
         try:
             inside^.release()
@@ -257,7 +257,7 @@ def clearmap[K: MapKey, V: Planned](mut map: OrderedMap[K, V]) raises V.Error:
             pending = error^
     map.empty()
     if pending:
-        raise pending.unsafe_take()
+        raise pending.take()
 
 
 def releasemap[K: MapKey, V: Planned](var map: OrderedMap[K, V]) raises V.Error:

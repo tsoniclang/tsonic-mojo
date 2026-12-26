@@ -9,7 +9,7 @@ from tsonic_runtime.map import (OrderedMap, Present, clearmap, excludekey, getco
     releasemap)
 from tsonic_runtime.place import *
 from tsonic_runtime.position import *
-from tsonic_runtime.slice import exchangeat, firstpart, partfrom, partof, secondpart, splitcheck, viewlist
+from tsonic_runtime.slice import exchangeat, firstpart, partfrom, partof, secondpart, splitcheck, readview, viewarray, viewlist
 from tsonic_runtime.text import (characterat, comparetexts, containstext, countbytes, countcharacters, endstext, jointexts, splittext, startstext,
     textbytes, textfromcode)
 from tsonic_runtime.unknown import absentvalue, handlevalue, numbervalue, unknownabsent, unknownnumber, unknowntext
@@ -82,6 +82,16 @@ def places(mut r: Report):
     r.text(space.take(), "in a space that is filled later than its declaration.")
 
 def lists(mut r: Report) raises Failure:
+    var fixed: Array[Int32, 2] = [1, 2]
+    viewarray(fixed)[1] = 17
+    r.same(readview(viewarray(fixed))[1], 17)
+    r.same(fixed[1], 17)
+    try:
+        exchangeat(viewarray(fixed), 2, 2, "fixed:2")
+        r.same(True, False)
+    except failure:
+        r.text(failure.text, "The index is out of range")
+        r.text(String(failure.place), "fixed:2")
     var numbers: List[Int32] = [1, 2, 3, 4, 5]
     r.same(poplast(numbers).value(), 5)
     r.same(removeat(numbers, 1, "p"), 2)
