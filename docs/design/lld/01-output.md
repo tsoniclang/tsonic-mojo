@@ -53,7 +53,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
           map.mojo              the map in the order of its keys
           slice.mojo            parts of a list
         numbers/              numbers and conversions
-          number.mojo           division, conversions, checked arithmetic
+          number.mojo           division, conversions, checked arithmetic, scalar numeric type to DType
           number_text.mojo      numbers as text, and back
         sharing/              shared ownership and locking
           block.mojo            a block with one owner, and the list of a release by steps
