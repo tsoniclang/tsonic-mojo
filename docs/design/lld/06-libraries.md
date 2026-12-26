@@ -46,7 +46,8 @@ After checking the Mojo version, compare the requirements of packages
 with a reached Tsonic module against the project's `conda-meta` records.
 Inspect each installed version once. Keep unsatisfied requirements in
 package and file order, merging bounds for the same name. Report one
-MOJO_DEPENDENCY at `tsonic.json`, for example
+MOJO_DEPENDENCY at `tsonic.json`. Give the address of the
+[build instructions](https://tsonic.org/handbook/mojo/build/) and finish with the command, for example
 `Run pixi add "openssl>=3.5,<4" "icu>=74,<100"`. Run no installer.
 A library without `pixi.toml` has no additional native requirements.
 
