@@ -8,7 +8,7 @@ import type { Program } from "@program/rows/program";
 import { kindArray, kindCallable, kindError, kindList, kindSlice, kindTask, kindUnknown } from "@types/domains/domains";
 import type { TypeId } from "@types/rows/type-rows";
 import { foreignClass } from "../layout/release.js";
-import { typeName } from "../layout/shape.js";
+import { nativeCount, typeName } from "../layout/shape.js";
 import { loanForm, loanMaybe, loanPointer } from "../layout/loan.js";
 import { onlyArm } from "../layout/union.js";
 import { concat, decimal } from "../platform/format.js";
@@ -91,7 +91,12 @@ export class ExternalSite {
         }
         if (device !== null && device.place) appendRow(this.inputs, new ExternalInput("imm", "UInt32", false, false, false));
         const callback = program.types.kind(signature.result).same(kindCallable);
-        this.result = new ExternalInput(signature.content.owned() ? "" : "ref", signatureType(program, external, signature.result), callback, false, false);
+        const span = program.types.kind(signature.result).same(kindSlice);
+        const reference = !span && !signature.content.owned();
+        const result = span && signature.content.mutable()
+            ? around("MutSpan", signatureType(program, external, program.types.argument(signature.result, 0)))
+            : signatureType(program, external, signature.result);
+        this.result = new ExternalInput(reference ? "ref" : "", result, callback, false, false);
     }
 }
 
@@ -159,6 +164,8 @@ function around(name: string, inside: string): string { return inside === "" ? "
 // A native generic can refer to its own arguments even when their concrete types belong to this program.
 // The same symbol at two positions means the very same argument. It is never a name of the generated output.
 function argumentName(program: Program, type: TypeId): string {
+    const count = nativeCount(program, type);
+    if (count !== null) return decimal(count);
     const known = nativeType(program, type);
     return known === "" ? concat("Argument", decimal(type.position)) : known;
 }

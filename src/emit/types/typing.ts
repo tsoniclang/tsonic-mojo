@@ -9,7 +9,7 @@ import type { PassingMode, TypeId } from "@types/rows/type-rows";
 import { ownStruct } from "../../layout/class.js";
 import { loanForm, loanMaybe, loanUnion, loanValue, loanView, loanWide } from "../../layout/loan.js";
 import { foreignClass } from "../../layout/release.js";
-import { typeName } from "../../layout/shape.js";
+import { nativeCount, typeName } from "../../layout/shape.js";
 import { onlyArm } from "../../layout/union.js";
 import { runtimeAsyncSequence, runtimeBox, runtimeGuard, runtimeKeep, runtimeLoop, runtimeMutex, RuntimeName, runtimeOrderedMap, runtimePresent,
     runtimeShared, runtimeSpace, runtimeTask, runtimeUnionLoan, runtimeWeak, runtimeWhich, runtimeWideLoan } from "../../runtime/catalog.js";
@@ -122,7 +122,8 @@ function made(link: mut<Link>, type: TypeId): Id<Type> {
         const count = link.program.types.argumentCount(type);
         for (let position: uint32 = 0; position < count; position += 1) {
             const argument = link.program.types.argument(type, position);
-            inputs.append(valueType(link, argument));
+            const size = nativeCount(link.program, argument);
+            inputs.append(size === null ? valueType(link, argument) : link.plain(new CountName(size)));
         }
         const run = link.tree.types.run(inputs);
         return link.tree.types.add(new Type(binding, run));

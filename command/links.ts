@@ -8,7 +8,7 @@ import { shown } from "@command/package/sources";
 import { Plan } from "@command/project/plan";
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
-import { externalClasses, externals, linkBound, linkCallback, linkClass, linkFunction, linkNeeds, linkParameter, linkTrait, linkValue } from "../src/index";
+import { externalClasses, externals, linkBound, linkCallback, linkClass, linkExplicit, linkFunction, linkNeeds, linkParameter, linkTrait, linkValue } from "../src/index";
 import { ExternalSite, ExternalType } from "../src/selection/native";
 import { MojoOptions } from "../src/selection/options";
 import { Reader } from "../libraries/describe";
@@ -169,6 +169,7 @@ class Natives {
             let path = createList<uint32>();
             for (const index of requirement.path) appendRow(path, index);
             for (const trait of requirement.bound.split(" & ")) linkParameter(options, position, requirement.input, path, trait);
+            if (requirement.explicit !== null) linkExplicit(options, position, requirement.explicit);
         }
     }
 }

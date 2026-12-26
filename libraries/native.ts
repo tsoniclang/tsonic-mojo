@@ -83,12 +83,16 @@ class Matching {
 
 // Whether both are the same type, where a type parameter of the native function stands for any type, but always for the same one.
 function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], match: mut<Matching>, path: uint32[]): boolean {
+    let ordinal: uint32 = 0;
     for (const parameter of parameters) {
-        if (parameter.name !== found.name || found.inputs.count > 0) continue;
+        if (parameter.name !== found.name || found.inputs.count > 0) {
+            if (!parameter.inferred) ordinal += 1;
+            continue;
+        }
         const text = wanted.text();
         if (match.chosen.has(parameter.name)) return match.chosen[parameter.name] === text;
         match.chosen.set(parameter.name, text);
-        match.required.add(new Requirement(match.input, [...path], parameter.bound));
+        match.required.add(new Requirement(match.input, [...path], parameter.bound, parameter.inferred ? null : ordinal));
         return true;
     }
     if (match.chosen.has(found.name) && found.inputs.count === 0) return match.chosen[found.name] === wanted.text();

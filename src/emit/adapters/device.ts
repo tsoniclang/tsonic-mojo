@@ -14,6 +14,7 @@ import { type ExpressionId, integer, invoke, invoke3, member, reference, truth }
 import type { Frame } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import type { Source } from "../frame/source.js";
+import { nativeCallee } from "./foreign.js";
 import { combine } from "./combine.js";
 import { valueType } from "../types/typing.js";
 import { captureName } from "../types/environment.js";
@@ -77,16 +78,9 @@ function native(frame: mut<Frame>, source: Source, id: OperationId, call: Call, 
         const answer = frame.link.gpu.answer(source.program, literal);
         return truth(frame.link.tree, answer);
     }
-    const link = frame.link.names.functions.at(target);
-    let callee: ExpressionId;
-    if (external.signature.receiver) {
-        const object = input(frame, source, call, 0);
-        callee = role === "shared" ? shared(frame, source, target, object, origin.node.position + 1) : member(frame.link.tree, object, link.name);
-    } else {
-        const binding = frame.link.library(link.module, link.owner ?? link.name);
-        const own = reference(frame.link.tree, binding);
-        callee = link.owner === null ? own : member(frame.link.tree, own, link.name);
-    }
+    const object = external.signature.receiver ? input(frame, source, call, 0) : null;
+    const callee = role === "shared" && object !== null ? shared(frame, source, target, object, origin.node.position + 1)
+        : nativeCallee(frame.link, target, object);
     let inputs = new IdList<Expression>();
     const signature = external.signature.inputs;
     for (let i: uint32 = external.signature.receiver ? 1 : 0; i < call.inputs.count; i += 1) {

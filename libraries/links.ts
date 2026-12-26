@@ -34,8 +34,10 @@ export class Requirement {
     readonly input: uint32;
     readonly path: uint32[];
     readonly bound: string;
+    readonly explicit: uint32 | null;
 
-    constructor(input: uint32, path: owned<uint32[]>, bound: string) {
+    constructor(input: uint32, path: owned<uint32[]>, bound: string, explicit: uint32 | null) {
+        this.explicit = explicit;
         this.input = input;
         this.path = move(path);
         this.bound = bound;
