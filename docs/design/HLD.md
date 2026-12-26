@@ -135,6 +135,7 @@ A refusal has a code, a message and, where a source caused it, a site. The comma
 | Code | When | Owner |
 | --- | --- | --- |
 | MOJO_LINK | A reached link is absent or duplicated, a native declaration or callback does not match, or a required trait is absent. | `command/links`, `libraries/native`, `selection/links`, `selection/arguments` |
+| MOJO_ATTRIBUTE | A requested attribute has no Mojo implementation, no distinct layout, insufficient alignment or an incompatible C entry. Deprecation remains information even where Mojo has no decorator. | `selection/attributes` |
 | MOJO_EXPORT | An application selects another entry, or a library selection is empty, invalid or repeats a name in one module. | `command/target`, `selection/exports` |
 | MOJO_VERSION | the installed Mojo is not the pinned one, or there is none | `command/describe` |
 

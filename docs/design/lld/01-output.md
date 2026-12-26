@@ -92,6 +92,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         constructors.ts       which functions are constructors, and of which struct
         exports.ts            the functions that a caller of the output can use
         frames.ts             the names and numbers of the frames
+        attributes.ts         target placements, storage alignment and C symbol eligibility
         arguments.ts          native class arguments, release plans and bounds at the use
         links.ts              external operations and what implements them
         modules.ts            which module becomes which file
@@ -345,7 +346,7 @@ forms one package from its source folders as described in section 7.
 | `src/printer` | `module.ts` |
 | `src/project` | `emission.ts`, `manifest.ts` |
 | `src/runtime` | `catalog.ts` |
-| `src/selection` | `arguments.ts`, `callables.ts`, `constructors.ts`, `exports.ts`, `frames.ts`, `kernels.ts`, `links.ts`, `modules.ts`, `names.ts`, `native.ts`, `options.ts`, `structs.ts`, `taken.ts` |
+| `src/selection` | `arguments.ts`, `attributes.ts`, `callables.ts`, `constructors.ts`, `exports.ts`, `frames.ts`, `kernels.ts`, `links.ts`, `modules.ts`, `names.ts`, `native.ts`, `options.ts`, `structs.ts`, `taken.ts` |
 | `src/tree` | `binding.ts`, `block.ts`, `expression.ts`, `intrinsic.ts`, `item.ts`, `literal.ts`, `operator.ts`, `precedence.ts`, `routine.ts`, `rows.ts`, `run.ts`, `statement.ts`, `tree.ts`, `type.ts` |
 
 | Folder | Reads of the shared compiler |
@@ -392,6 +393,7 @@ An answer that is the same for every backend is given by the shared compiler. No
 | what an export needs | `Reach` | `selection/modules` |
 | the function that starts the program, the functions for callers outside | `main`, `entries` | `selection/exports`, `project/start` |
 | constants of a module and their names, every constant value | `moduleConstants`, `constants` | `selection/names`, `emit/values/constant` |
+| attribute requests by declaration | `attributes` | `selection/attributes`, `selection/modules`, `emit/routine`, `emit/types/struct`, `emit/module` |
 | places in the source | `site`, `position` | `selection/links`, `selection/native`, `emit/frame/link` |
 
 `Releasing`, `Stays`, `Frames`, `Callers` and `SharedOwners` are described in part 24 of the specification.
@@ -491,6 +493,7 @@ The package build collects the runtime sources by their module name across the s
 | File | Owns | Excludes |
 | --- | --- | --- |
 | `options` | selected entry indices and supplied links | whether they are valid |
+| `attributes` | check each marker and closed form against Mojo and report `MOJO_ATTRIBUTE` at the marker | reading the directive, evaluating arguments and printing syntax |
 | `exports` | the functions that a caller of the output can use and refusals with `MOJO_EXPORT` | |
 | `links` | one link per reached external operation, callback bindings and MOJO_LINK refusals | native signature matching and argument bounds |
 | `native` | external class and function declarations, their source sites and expected signatures | locating a native file, owned by `command/links` |
@@ -504,6 +507,38 @@ The package build collects the runtime sources by their module name across the s
 - [Part 6](06-libraries.md#7-links-and-calls) defines links and conversions.
 
 The codes are in [section 5 of the HLD](../HLD.md#5-limits-and-refusals).
+
+### Source attributes
+
+Use [shared part 27](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/27-attributes.md).
+Read the checked marker and place kinds. A foreign marker has no meaning
+in Mojo. Report a refusal with the requested marker, target and source
+site. Selection checks the actual representation after naming and before
+writing any file. An attribute cannot add a call or a hidden parameter.
+
+- Use the inline flag of the routine for `@always_inline`. Apply a source
+  hint to each closed function or method, including a device copy. On a
+  suspended function the callable entry receives it.
+- For `cname`, require a single emitted host function with a free symbol.
+  Reserve `main`. Use a scalar C signature with no receiver, loans, hidden
+  inputs, task, sequence or error. A void result is also valid. Write
+  `@export("name")` and `abi(.c)` together. Never export a device copy.
+- Use `@align(n)` on the generated struct of a class. Mojo then supplies
+  the alignment and stride of the type, including each typed field and
+  array element. Check the in-place edges of `layout/box` for a path to
+  an unboxed arm in the eight-byte words of a tagged union. A request
+  above eight there is an error. A box or reference breaks this path.
+  A structural record has no distinct alias layout to align.
+- Use `@deprecated` on a routine, constructor or class. Keep deprecation
+  of fields and parameters as comments at their declarations. A record
+  alias and its named fields get source-located comments in the original
+  module, since sharing a structural type must not deprecate other aliases.
+  Deprecation alone never refuses a program.
+
+Keep these data on typed items and routines. The printer quotes all
+messages and symbols, including text in a single-line comment. Check
+text and native compilation, alignment and symbol visibility, comments
+and marker-site refusals with the command tests.
 
 ## 9. Files of a build
 
