@@ -63,7 +63,7 @@ export class Mojo implements Target {
 
     setup(): string {
         return `pixi init -c https://conda.modular.com/max/ -c conda-forge
-pixi add mojo
+pixi add "mojo==${pinned}"
 pixi run mojo --version
 npm init -y
 npm install --save-dev tsonic @tsonic/mojo

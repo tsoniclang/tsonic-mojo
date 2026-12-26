@@ -11,7 +11,7 @@ run these commands in an empty project after installing Node 26.13.1 and Pixi.
 
 ```sh
 pixi init -c https://conda.modular.com/max/ -c conda-forge
-pixi add mojo
+pixi add "mojo==1.3.0"
 pixi run mojo --version
 npm init -y
 npm install --save-dev tsonic @tsonic/mojo
