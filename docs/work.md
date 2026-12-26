@@ -21,7 +21,7 @@ What is open, in which order it is written, and how it is checked. The design do
 | `node scripts/unicode.mjs` | writes `src/runtime/text/unicode.mojo` |
 | `npm test` | the suite without the two self tests. Use `TSONIC_SELF=1 npm test` to include them. |
 
-`TSONIC_MOJO` names the program `mojo` if it is not in the path. The [README](../README.md#requirements) names the repositories that have to be beside this one, with their commits. `test/platform` has what the command itself needs of `node:` on Mojo; it is no library for programs.
+`TSONIC_MOJO` names the program `mojo` if it is not in the path. The [README](../README.md#requirements) names the repositories that have to be beside this one. `test/platform` has what the command itself needs of `node:` on Mojo; it is no library for programs.
 
 The files of `src` are written in the language that the released compiler knows: lists are `List<T>` with `appendRow` and `rowAt`, and imports of this repository end with `.js`. The files of `libraries` and `command` are written in the language of today: `T[]`, `for…of`, imports without an ending.
 

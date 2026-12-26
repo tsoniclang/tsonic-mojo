@@ -99,39 +99,24 @@ manifest or task and invokes no platform command.
 - The native executable itself needs neither Node nor npm. The project installs and selects it through the npm launcher of part 21, section 12.
 - The release trial below checks the four shared Mojo libraries of the staged compiler. The application’s own packages can have additional native dependencies.
 
-### Packages for pixi
+### Release archives
 
-The project installs the launcher and backend from npm. Its binary
-package contains `bin/tsonic-mojo`, `share/tsonic-mojo`, the permitted
-runtime files and the required notices. A local installation check uses
-a prepared tree with those files. Check the version, the executable's
-relative library path and the resolution of `libKGENCompilerRTShared.so`,
-`libAsyncRTRuntimeGlobals.so`, `libMSupportGlobals.so` and `libLLVMSupport.so`
-in the installed package. The builder passes the canonical project directory with a trailing
-slash as `-strip-file-prefix` to Mojo. The build machine's absolute
-paths must not occur in diagnostics embedded in the executable or in the
-library search path. Distribution rights for the runtime files
-must be resolved before release.
+The builder passes the canonical project directory with a trailing slash as
+`-strip-file-prefix` to Mojo. The release check rejects paths to the build
+host in the executable or its library search path.
 
-The Tsonic libraries also come from npm. Install each archive as
-a direct dependency of the client. Its `tsonic.json` selects all its
-targets and stays byte-identical during installation. The native
-requirements of the installed Tsonic packages come from their own
-`pixi.toml` files, as described in [part 6](06-libraries.md).
+`launcher/archives.mjs` in the shared compiler stages both backend packages
+and checks the runtime libraries, licences and notices. The [release
+design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#release-archives)
+specifies which files may appear in the archives and how to check the installed packages.
 
-Before release, `scripts/pixi.mjs` packs the launcher, backend, local
-binary, `@tsonic/json`, `@tsonic/globals-mojo` and `@tsonic/node-mojo`.
-Create two projects with `pixi init`, `pixi add` and `npm init`.
-Install their local npm archives offline with npm scripts disabled, then
-run `npx tsonic new mojo`. The first uses JSON and the
-second both providers. Compare the installed versions, manifests and
-listed files with each source package. Use the Pixi environment for the
-project's native dependencies and `tsonic check`. When the command
-reports missing or outdated native dependencies, pass the arguments of
-its one `pixi add` suggestion to Pixi and check again. Require a clean
-check before `tsonic build`. Run the printed Mojo invocation in the Pixi environment, then run the executable and compare its
-output. Pixi resolves the native dependencies from the project channels.
-The trial runs separately from `npm test` and publishes nothing.
+Install the compiler and Tsonic libraries from their npm archives with scripts
+disabled. The target lists in `tsonic.json` stay intact. Use the project's
+Pixi environment for Mojo and the native dependencies of the installed
+packages ([part 6](06-libraries.md)). When the command reports missing or
+outdated native dependencies, run its `pixi add` suggestion and check again.
+Require a clean check before `tsonic build`. Run the printed Mojo invocation
+in that environment and compare the application's output with its expected result.
 
 ## 7. Tests
 

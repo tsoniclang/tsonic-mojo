@@ -3,19 +3,11 @@
 Compile a [Tsonic](https://github.com/tsoniclang/tsonic) program to a native
 executable with Mojo. The resulting program runs without Node.js.
 
-## Fixed sizes
-
-The compiler works out [array sizes and static arguments](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/compile-time/static.md) before emission. A construction can use an expression such as `new int32[twice(4)]()`. In a type or between angle brackets give the calculation a name.
-
-## Tasks
-
-A stand-alone task call runs in the background on its thread. On normal return the loop continues until those tasks complete. A task kept in a variable closes immediately when its owner releases it. See [tasks and threads](docs/design/lld/05-tasks-and-threads.md).
-
 ## Install and run a program
 
 The next release uses npm to install the compiler and Pixi to install
 the platform tools and libraries. For Linux x64 with glibc 2.38 or later,
-run these commands in an empty project after installing Node and Pixi.
+run these commands in an empty project after installing Node 26.13.1 and Pixi.
 
 ```sh
 pixi init -c https://conda.modular.com/max/ -c conda-forge
@@ -26,75 +18,43 @@ npm install --save-dev tsonic @tsonic/mojo
 npx tsonic new mojo
 ```
 
-Replace `src/main.ts` with this program.
-
-```ts
-function double(n: int32): int32 {
-    return n * 2;
-}
-
-export function main(): void {
-    if (double(21) !== 42) throw new Error("Unexpected result");
-}
-```
-
-Build the program and run it.
+First check the program in `src/main.ts` and generate the Mojo files.
 
 ```sh
 pixi run npx tsonic check
 pixi run npx tsonic build
+```
+
+Then run the printed Mojo command inside Pixi and start the executable.
+
+```sh
 pixi run mojo build -I out/mojo out/mojo/start.mojo -o app
 ./app
 ```
 
-The program exits without printing anything on success. The Tsonic
-command generates Mojo source under `out/mojo` and prints the command
-for compiling it. Run that command in Pixi. Use `npx tsonic help mojo`
-to see setup steps again.
-
-For the compiler and target design, see the [overview](docs/design/HLD.md)
-and [current state](docs/design/HLD.md#6-state).
+The starter program exits without printing anything. The
+[Mojo handbook](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/mojo/build.md)
+explains where Tsonic writes the files and how to distribute a program.
+Install Tsonic libraries with npm. Pixi supplies the native dependencies.
 
 ## Requirements
 
-The native command package for Linux x64 requires glibc 2.38 or later.
-On the release build host the linker selects `fmod@GLIBC_2.38` from
-the system math library. A new project declares this minimum in
-`pixi.toml` so that the solver selects compatible packages.
-
-The repository build and tests use the following tools.
-
-- Mojo 1.3.0. The path of the program `mojo` is taken from `PATH`, or from the variable `TSONIC_MOJO`.
-- Node 26.13.1, for building and testing this repository. The finished command does not need it.
-- These repositories beside this one. Use the three revisions in the commands below together.
+Place matching checkouts of `tsonic`, `tsonic-js` and `node-js` beside this
+repository. Use Node 26.13.1 and Mojo 1.3.0. Make `mojo` available on
+`PATH` or set `TSONIC_MOJO` to its path.
 
 ## Build and test
 
-Start in an empty folder.
+Run these commands from the repository root.
 
-    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout f7b831b2eb6148515f61e49ceabfcee1bd98af31
-    git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout fe5d6e442cce6d54d7a3657a0388b98c74615784
-    git clone https://github.com/tsoniclang/node-js && git -C node-js checkout 245eb5ce70285f685961a0cc22002376f298de7f
-    git clone https://github.com/tsoniclang/tsonic-mojo
-    for name in tsonic tsonic-js node-js; do (cd $name && npm ci --ignore-scripts && npm run build --if-present); done
-    cd tsonic-mojo
-    npm ci --ignore-scripts
-    npm test
+```sh
+(cd ../tsonic && npm ci --ignore-scripts && npm run build)
+(cd ../node-js && npm ci --ignore-scripts)
+(cd ../tsonic-js && npm ci --ignore-scripts && npm run build)
+npm ci --ignore-scripts
+npm run build
+npm test
+```
 
-## Test the local packages
-
-Use Linux x64, Pixi 0.87.0, `readelf` and `ldd`. Prepare an installation
-tree from `scripts/native-command.mjs` with the four shared libraries
-and notices listed in the [command design](docs/design/lld/07-command.md#packages-for-pixi).
-Its executable must use the relative library path `$ORIGIN/../lib`.
-Replace `INSTALL` with the path to this tree.
-
-    node scripts/pixi.mjs INSTALL ../globals-mojo ../node-mojo ../libs/json
-
-The test packs the launcher, compiler and Tsonic libraries locally.
-It installs the archives using npm offline with scripts disabled.
-Pixi supplies the Mojo toolchain and native libraries. The trial follows
-the compiler's `pixi add` suggestion when a library needs further native
-packages. It builds and runs the JSON example and a program that uses
-both providers. It prints the working folder and keeps both projects
-there. It does not upload packages.
+See the [command design](docs/design/lld/07-command.md#release-archives)
+for the native build and npm archive checks.
