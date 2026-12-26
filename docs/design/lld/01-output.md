@@ -332,6 +332,7 @@ An answer that is the same for every backend is given by the shared compiler. No
 | --- | --- | --- |
 | functions, closures, their inputs, results, slots | `instances`, `closure`, signatures | `emit/body`, `emit/frame/source` |
 | operations and blocks, in their order | core, `written`, `Outline` | `emit` |
+| operations that can run, in row order or at a given position | `Verified.nextReached(start)`, `Verified.reached(id)` | `selection`, `emit`, `layout` |
 | one number for each body and slot | `BodyList`, `SlotSpace` | `layout/loan` |
 | fields of a class or a record, arms of a union, elements | `classLayout`, `recordLayout`, types | `layout` |
 | which loans, functions and interface values a type contains; types that contain themselves in storage | `TypeContents` | `layout/loan`, `layout/box` |

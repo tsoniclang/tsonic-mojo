@@ -10,6 +10,8 @@ Immediate close of an owned task is a Mojo guarantee. The common checker proves 
 
 The shared verifier supplies `reached` separately from `completes`. Only reached suspensions are numbered. An unreached operation needs no frame storage, loop registration or background work. A reached call without a return still runs.
 
+Use `Verified.nextReached(start)` for the plan. Number suspension points in written order with `Verified.reached(id)`. A block writer asks `Verified.reached(id)` and stops at the first unreachable operation. Only structural walks that need every row use the bound `allOperations`.
+
 | File | Owns | Excludes |
 | --- | --- | --- |
 | `selection/frames` | the name and the number of each frame: of a body that waits, and of an external function that gives a task | the frames |
