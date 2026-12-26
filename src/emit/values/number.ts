@@ -172,7 +172,7 @@ export function single(link: mut<Link>, operation: NumericOperation, operand: Ex
 }
 
 // name[DType.int32](value, place)
-function checked(link: mut<Link>, name: RuntimeName, to: NumericDomain, value: ExpressionId, place: ExpressionId): ExpressionId {
+export function checked(link: mut<Link>, name: RuntimeName, to: NumericDomain, value: ExpressionId, place: ExpressionId | null): ExpressionId {
     const binding = link.runtime(name);
     let types = new IdList<Type>();
     const type: Id<Type> = link.plain(numberKind(to));
@@ -181,7 +181,7 @@ function checked(link: mut<Link>, name: RuntimeName, to: NumericDomain, value: E
     const callee = link.tree.expressions.add(new Specialize(binding, run));
     let inputs = new IdList<Expression>();
     inputs.append(value);
-    inputs.append(place);
+    if (place !== null) inputs.append(place);
     return invoke(link.tree, callee, inputs);
 }
 

@@ -30,7 +30,7 @@ import { operatorAdd, operatorEqual } from "../../tree/operator.js";
 import { applied, runtimeCall, runtimeCall2 } from "../adapters/apply.js";
 import { binary, type ExpressionId, integer, invoke, invoke1, reference } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
-import { viewed } from "../operations/list.js";
+import { viewed } from "../adapters/view.js";
 import { numberKind, typed } from "./number.js";
 import { input, inputType, plainCall, seen } from "../slots/operand.js";
 import type { Source } from "../frame/source.js";

@@ -117,38 +117,77 @@ def remainder64(left: Float64, right: Float64) -> Float64:
 # With `checked(...)`: the exact result, or a failure.
 
 
+# The host turns a failed calculation into a Failure. A device records its
+# position in the launch and continues with the zero stored here.
+struct Calculated[D: DType](ImplicitlyCopyable):
+    var value: Scalar[Self.D]
+    var failed: Bool
+
+    @always_inline
+    def __init__(out self, value: Scalar[Self.D], failed: Bool):
+        self.value = 0 if failed else value
+        self.failed = failed
+
+    @always_inline
+    def checked(self, place: StaticString) raises Failure -> Scalar[Self.D]:
+        if self.failed:
+            raise overflow(place)
+        return self.value
+
+
 @always_inline
-def plus[D: DType](left: Scalar[D], right: Scalar[D], place: StaticString) raises Failure -> Scalar[D]:
+def tryplus[D: DType](left: Scalar[D], right: Scalar[D]) -> Calculated[D]:
     var sum = left + right
     comptime if D.is_unsigned():
-        if sum < left:
-            raise overflow(place)
+        return Calculated[D](sum, sum < left)
     else:
-        if ((left ^ sum) & (right ^ sum)) < 0:
-            raise overflow(place)
-    return sum
+        return Calculated[D](sum, ((left ^ sum) & (right ^ sum)) < 0)
+
+
+@always_inline
+def plus[D: DType](left: Scalar[D], right: Scalar[D], place: StaticString) raises Failure -> Scalar[D]:
+    return tryplus(left, right).checked(place)
+
+
+@always_inline
+def tryminus[D: DType](left: Scalar[D], right: Scalar[D]) -> Calculated[D]:
+    var difference = left - right
+    comptime if D.is_unsigned():
+        return Calculated[D](difference, left < right)
+    else:
+        return Calculated[D](difference, ((left ^ right) & (left ^ difference)) < 0)
 
 
 @always_inline
 def minus[D: DType](left: Scalar[D], right: Scalar[D], place: StaticString) raises Failure -> Scalar[D]:
-    var difference = left - right
-    comptime if D.is_unsigned():
-        if left < right:
-            raise overflow(place)
+    return tryminus(left, right).checked(place)
+
+
+@always_inline
+def trytimes[D: DType](left: Scalar[D], right: Scalar[D]) -> Calculated[D]:
+    comptime if is_gpu() and bit_width_of[D]() == 64:
+        # Bound the magnitude before multiplying. A negative result has
+        # one extra unit of range, including the most negative integer.
+        var limit = Scalar[D].max.cast[unsigned[D]()]()
+        comptime if not D.is_unsigned():
+            if (left < 0) != (right < 0):
+                limit += 1
+        var divisor = magnitude(right)
+        if divisor != 0 and magnitude(left) > limit // divisor:
+            return Calculated[D](0, True)
+        return Calculated[D](left * right, False)
     else:
-        if ((left ^ right) & (left ^ difference)) < 0:
-            raise overflow(place)
-    return difference
+        comptime Upper = DType.uint128 if D.is_unsigned() else DType.int128
+        comptime Lower = DType.uint64 if D.is_unsigned() else DType.int64
+        comptime Wide = Upper if bit_width_of[D]() == 64 else Lower
+        var product = left.cast[Wide]() * right.cast[Wide]()
+        var result = product.cast[D]()
+        return Calculated[D](result, result.cast[Wide]() != product)
 
 
 @always_inline
 def times[D: DType](left: Scalar[D], right: Scalar[D], place: StaticString) raises Failure -> Scalar[D]:
-    comptime Wide = DType.uint128 if D.is_unsigned() else DType.int128 if D == DType.int64 else DType.int64
-    var product = left.cast[Wide]() * right.cast[Wide]()
-    var result = product.cast[D]()
-    if result.cast[Wide]() != product:
-        raise overflow(place)
-    return result
+    return trytimes(left, right).checked(place)
 
 
 def power[D: DType](base: Scalar[D], exponent: UInt32) -> Scalar[D]:
@@ -164,23 +203,38 @@ def power[D: DType](base: Scalar[D], exponent: UInt32) -> Scalar[D]:
     return result
 
 
-def powerchecked[D: DType](base: Scalar[D], exponent: UInt32, place: StaticString) raises Failure -> Scalar[D]:
+def trypower[D: DType](base: Scalar[D], exponent: UInt32) -> Calculated[D]:
     var result = Scalar[D](1)
     var factor = base
     var rest = exponent
     while rest != 0:
         if rest & 1 != 0:
-            result = times(result, factor, place)
+            var product = trytimes(result, factor)
+            if product.failed:
+                return product
+            result = product.value
         rest >>= 1
         # A square that is still needed is not bigger than the result.
         if rest != 0:
-            factor = times(factor, factor, place)
-    return result
+            var square = trytimes(factor, factor)
+            if square.failed:
+                return square
+            factor = square.value
+    return Calculated[D](result, False)
+
+
+def powerchecked[D: DType](base: Scalar[D], exponent: UInt32, place: StaticString) raises Failure -> Scalar[D]:
+    return trypower(base, exponent).checked(place)
+
+
+@always_inline
+def trynegative[D: DType](value: Scalar[D]) -> Calculated[D]:
+    return tryminus(Scalar[D](0), value)
 
 
 @always_inline
 def negative[D: DType](value: Scalar[D], place: StaticString) raises Failure -> Scalar[D]:
-    return minus(Scalar[D](0), value, place)
+    return trynegative(value).checked(place)
 
 
 @always_inline
@@ -197,25 +251,55 @@ def dividechecked[D: DType](left: Scalar[D], right: Scalar[D], place: StaticStri
 
 
 @always_inline
-def left[D: DType](value: Scalar[D], count: UInt32, place: StaticString) raises Failure -> Scalar[D]:
+def tryleft[D: DType](value: Scalar[D], count: UInt32) -> Calculated[D]:
     if count >= UInt32(bit_width_of[D]()):
+        return Calculated[D](0, True)
+    return Calculated[D](value << count.cast[D](), False)
+
+
+@always_inline
+def left[D: DType](value: Scalar[D], count: UInt32, place: StaticString) raises Failure -> Scalar[D]:
+    var result = tryleft(value, count)
+    if result.failed:
         raise shiftrange(place)
-    return value << count.cast[D]()
+    return result.value
+
+
+@always_inline
+def tryright[D: DType](value: Scalar[D], count: UInt32) -> Calculated[D]:
+    if count >= UInt32(bit_width_of[D]()):
+        return Calculated[D](0, True)
+    return Calculated[D](value >> count.cast[D](), False)
+
+
+@always_inline
+def trylogical[D: DType](value: Scalar[D], count: UInt32) -> Calculated[D]:
+    var result = tryright(value.cast[unsigned[D]()](), count)
+    return Calculated[D](result.value.cast[D](), result.failed)
 
 
 @always_inline
 def right[D: DType](value: Scalar[D], count: UInt32, place: StaticString) raises Failure -> Scalar[D]:
-    if count >= UInt32(bit_width_of[D]()):
+    var result = tryright(value, count)
+    if result.failed:
         raise shiftrange(place)
-    return value >> count.cast[D]()
+    return result.value
+
+
+@always_inline
+def tryleftchecked[D: DType](value: Scalar[D], count: UInt32) -> Calculated[D]:
+    var result = tryleft(value, count)
+    if result.failed:
+        return result
+    return Calculated[D](result.value, result.value >> count.cast[D]() != value)
 
 
 @always_inline
 def leftchecked[D: DType](value: Scalar[D], count: UInt32, place: StaticString) raises Failure -> Scalar[D]:
-    var result = left(value, count, place)
-    if result >> count.cast[D]() != value:
-        raise overflow(place)
-    return result
+    var result = tryleftchecked(value, count)
+    if result.failed and count >= UInt32(bit_width_of[D]()):
+        raise shiftrange(place)
+    return result.checked(place)
 
 
 # Small floating-point formats. Keep the original precision up to the final rounding step.
@@ -292,23 +376,34 @@ def remainder16[D: DType](left: Scalar[D], right: Scalar[D]) -> Scalar[D]:
 
 
 @always_inline
-def narrow[To: DType, From: DType](value: Scalar[From], place: StaticString) raises Failure -> Scalar[To]:
+def trynarrow[To: DType, From: DType](value: Scalar[From]) -> Calculated[To]:
     var result = value.cast[To]()
-    if result.cast[From]() != value or (result < 0) != (value < 0):
-        raise overflow(place)
-    return result
+    return Calculated[To](result, result.cast[From]() != value or (result < 0) != (value < 0))
 
 
 @always_inline
-def whole[To: DType, From: DType](value: Scalar[From], place: StaticString) raises Failure -> Scalar[To]:
+def narrow[To: DType, From: DType](value: Scalar[From], place: StaticString) raises Failure -> Scalar[To]:
+    return trynarrow[To](value).checked(place)
+
+
+@always_inline
+def trywhole[To: DType, From: DType](value: Scalar[From]) -> Calculated[To]:
     """The integer without the fraction. NaN fails both comparisons."""
     comptime if From == DType.float16 or From == DType.bfloat16:
-        return whole[To](Float32(value), place)
+        return trywhole[To](Float32(value))
     else:
         comptime half = Scalar[From](UInt64(1) << UInt64(bit_width_of[To]() - 1))
         comptime above = half * 2 if To.is_unsigned() else half
         comptime below = Scalar[From](0) if To.is_unsigned() else -half
         var result = trunc(value)
         if not (result >= below and result < above):
-            raise conversion(place)
-        return result.cast[To]()
+            return Calculated[To](0, True)
+        return Calculated[To](result.cast[To](), False)
+
+
+@always_inline
+def whole[To: DType, From: DType](value: Scalar[From], place: StaticString) raises Failure -> Scalar[To]:
+    var result = trywhole[To](value)
+    if result.failed:
+        raise conversion(place)
+    return result.value

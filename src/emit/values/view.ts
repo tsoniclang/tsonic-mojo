@@ -18,7 +18,7 @@ import { giveLoop } from "../operations/closure.js";
 import { requirement, valueOf } from "../types/dispatch.js";
 import { type ExpressionId, invoke, member } from "../frame/expression.js";
 import { type Frame, Result } from "../frame/frame.js";
-import { counted } from "../operations/list.js";
+import { counted } from "../adapters/view.js";
 import { finish, give, input, inputType, passed, taken } from "../slots/operand.js";
 import { slotValue } from "./place.js";
 import type { Source } from "../frame/source.js";
