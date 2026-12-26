@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const [seconds, mib, ...words] = process.argv.slice(2);
+const leaks = words[0] === "--leaks";
 const build = words[0] === "--build" || words[1] === "build";
-const [command, ...args] = words[0] === "--build" ? words.slice(1) : words;
+const [command, ...args] = leaks || words[0] === "--build" ? words.slice(1) : words;
 if (![seconds, mib].every(value => Number.isSafeInteger(Number(value)) && Number(value) > 0) || !command) {
     throw new Error("Expected seconds, MiB, command and its arguments");
 }
@@ -30,7 +31,13 @@ async function acquire(kind, count) {
 }
 
 const slot = await (build ? acquire("build", 2) : acquire("run", 6));
-const child = spawn(command, args, { detached: true, stdio: ["inherit", "pipe", "pipe", slot] });
+const options = { detached: true, stdio: ["inherit", "pipe", "pipe", slot] };
+const child = leaks
+    ? spawn("/usr/bin/leaks", ["-quiet", "--atExit", "--", command, ...args], {
+        ...options, env: { ...process.env, MallocScribble: "1", MallocStackLogging: "1" }
+    })
+    : spawn(command, args, options);
+let clean = false, tail = "";
 let bytes = 0, failed = false;
 function end(reason, code) {
     if (failed) return;
@@ -64,6 +71,12 @@ function copy(source, dest) {
     source.on("data", chunk => {
         bytes += chunk.length;
         if (bytes > 2 ** 28) return end("Output exceeded 256 MiB", 125);
+        if (leaks && source === child.stdout) {
+            // The summary may span two reads. A successful exit alone is insufficient.
+            const text = tail + chunk.toString();
+            if (/Process [0-9]+: 0 leaks for 0 total leaked bytes\./.test(text)) clean = true;
+            tail = text.slice(-128);
+        }
         if (!dest.write(chunk)) {
             source.pause();
             dest.once("drain", () => source.resume());
@@ -93,5 +106,8 @@ child.on("close", async (code, signal) => {
     closeSync(slot);
     clearInterval(sample);
     clearTimeout(deadline);
-    if (!failed) process.exitCode = code ?? 128 + constants.signals[signal];
+    if (!failed && leaks && code === 0 && !clean) {
+        console.error("Missing zero-leak report from /usr/bin/leaks");
+        process.exitCode = 1;
+    } else if (!failed) process.exitCode = code ?? 128 + constants.signals[signal];
 });
