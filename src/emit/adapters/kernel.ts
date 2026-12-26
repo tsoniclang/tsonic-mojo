@@ -1,6 +1,5 @@
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
-import { PairIndex } from "@base/identity/pair-index";
 import { zeros } from "@base/identity/uint32-vector";
 import { Call, externalOfTarget } from "@core/operations/call";
 import type { Slot } from "@core/storage/slot";
@@ -104,7 +103,7 @@ function routine(link: mut<Link>, program: Program, layout: Layout, index: uint3
 }
 
 function routines(link: mut<Link>, program: Program, layout: Layout, launch: KernelLaunch): void {
-    link.gpu.routines = new PairIndex();
+    link.gpu.variant();
     for (let i: uint32 = 0; i < launch.devices.count(); i += 1) {
         const binding = link.tree.bindings.add(new Binding("device"));
         link.gpu.routines.insert(launch.devices.at(i), 0, binding.position);

@@ -18,6 +18,7 @@ import { intrinsicInt } from "../../tree/intrinsic.js";
 import { absent } from "../../tree/literal.js";
 import { operatorEqual } from "../../tree/operator.js";
 import { applied, runtimeCall } from "../adapters/apply.js";
+import { deviceElement } from "../adapters/checks.js";
 import { constantValue, inMemory, kept, textPlace } from "./constant.js";
 import { binary, type ExpressionId, integer, invoke1, load, member, method0, method1, reference } from "../frame/expression.js";
 import { behind, type Frame, heldChange, heldRead, holding, literal } from "../frame/frame.js";
@@ -112,7 +113,8 @@ function element(frame: mut<Frame>, source: Source, spot: Spot, step: ElementSte
         const type = frame.link.tree.expressions.add(intrinsicInt);
         place = invoke1(frame.link.tree, type, place);
     }
-    return method1(frame.link.tree, spot.value, "unsafe_get", place);
+    const value = method1(frame.link.tree, spot.value, "unsafe_get", place);
+    return deviceElement(frame, step, value, !spot.content.read());
 }
 
 // The arm of a stored union, or the loan of it in the loan of a union.

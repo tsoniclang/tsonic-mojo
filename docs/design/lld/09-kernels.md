@@ -111,6 +111,31 @@ For an operation with role shared, supply the element type, constant
 extent and unique source site as parameters to the method. A dynamic
 allocation through an ordinary input needs no such parameters.
 
+## Continuing after a failed check
+
+Emit the comparison at the verified bound operation. Record a failed
+check there, before evaluating the next operation. Save the comparison
+by device instance and operation position. When forming a place, use the bound
+of the element step to select storage. Form the address of the real
+element only in the valid branch. On the other branch the place is a
+local zero of the element type, including for a loan or a later write.
+A statically valid element needs neither a comparison nor local storage.
+
+Evaluate integer operands once, in order. On a zero divisor record code 2.
+In checked signed division also guard the smallest integer divided by
+negative one. On failure the result stays zero. The valid branch uses
+the same nonraising arithmetic as a proved operation on the host.
+For other failing arithmetic or integer narrowing record code 5.
+For a failed conversion from floating point to a whole number use 6. Invalid
+parts and splits produce empty spans and record bounds code 1.
+
+| Files | Responsibility |
+| --- | --- |
+| `src/emit/adapters/checks.ts`, `src/emit/frame/kernel.ts`, `src/emit/values/place.ts` | Check, remember and select a valid place, guard integer division |
+| `src/emit/operations/list.ts`, `compute.ts`, `parts.ts` | Apply device guards at the verified operation |
+| `src/emit/adapters/numeric.ts`, `slice.ts`, `view.ts`, `src/emit/values/number.ts` | Checked results for numbers and slices, span construction and counts |
+| `src/runtime/catalog.ts`, `numbers/number.mojo`, `collections/slice.mojo` | Nonraising checked calculations shared with host operations |
+
 | Files | Responsibility |
 | --- | --- |
 | `libraries/document.ts`, `src/selection/links.ts` | Identify the native trait of a device input |

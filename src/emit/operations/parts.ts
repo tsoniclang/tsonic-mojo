@@ -21,7 +21,8 @@ import { runtimeCall, runtimeCall2, runtimeCalls } from "../adapters/apply.js";
 import { maybeValue } from "../values/arm.js";
 import { binary, type ExpressionId, integer, list, method1 } from "../frame/expression.js";
 import { type Frame, literal, Result } from "../frame/frame.js";
-import { counted, viewed } from "./list.js";
+import { counted, viewed } from "../adapters/view.js";
+import { deviceSplit } from "../adapters/slice.js";
 import { movedOut, still } from "../slots/moved.js";
 import { give, operand, taken } from "../slots/operand.js";
 import { field, Spot } from "../values/place.js";
@@ -199,5 +200,6 @@ function halves(frame: mut<Frame>, source: Source, variables: Variables, id: Ope
 export function takeApart(frame: mut<Frame>, source: Source, variables: Variables, id: OperationId, operation: Parts): void {
     if (is<Unpack>(operation)) return fields(frame, source, variables, operation);
     if (is<UnpackList>(operation)) return elements(frame, source, variables, operation);
+    if (operation.fails && frame.link.gpu.device !== null) return deviceSplit(frame, source, variables, id, operation);
     halves(frame, source, variables, id, operation);
 }

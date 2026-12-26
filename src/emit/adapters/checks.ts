@@ -1,0 +1,109 @@
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { Arithmetic } from "@core/operations/compute";
+import type { OperationId } from "@core/operations/operation";
+import type { ElementStep } from "@core/storage/place";
+import { Error, type mut } from "@platform/core";
+import { opDivide } from "@syntax/tokens/operators";
+import { signedInteger } from "@types/domains/numbers";
+import { modeChecked, NumericOperation } from "@types/domains/operators";
+import type { TypeId } from "@types/rows/type-rows";
+import { runtimeLend, runtimeLendmut } from "../../runtime/catalog.js";
+import type { Block } from "../../tree/block.js";
+import type { Expression } from "../../tree/expression.js";
+import { intrinsicBool } from "../../tree/intrinsic.js";
+import { operatorAnd, operatorEqual, operatorLess, operatorNegate, operatorNot } from "../../tree/operator.js";
+import { Assign, Evaluate, If, type Statement } from "../../tree/statement.js";
+import { binary, type ExpressionId, integer, load, member, method0, typeValue, unary } from "../frame/expression.js";
+import type { Frame } from "../frame/frame.js";
+import type { Link } from "../frame/link.js";
+import type { Source } from "../frame/source.js";
+import { pointerTo, typeOf1, valueType } from "../types/typing.js";
+import { arithmetic } from "../values/number.js";
+import { runtimeCall } from "./apply.js";
+import { noted } from "./device.js";
+
+function block(link: mut<Link>, statement: Statement): Block {
+    let statements = new IdList<Statement>();
+    statements.append(link.tree.addStatement(statement));
+    return link.tree.block(statements);
+}
+
+export function deviceBound(frame: mut<Frame>, source: Source, id: OperationId, index: ExpressionId, length: ExpressionId): void {
+    const device = frame.link.gpu.device;
+    if (device === null) throw new Error("A device bound without a device");
+    const valid = binary(frame.link.tree, operatorLess, index, length);
+    const type = frame.link.plain(intrinsicBool);
+    const test = frame.keep(valid, type);
+    frame.link.gpu.bounds.insert(device, id.position, test.position);
+    const invalid = unary(frame.link.tree, operatorNot, test);
+    const record = noted(frame.link, source.code.body.rows.operations.at(id).origin, 1, "");
+    const failure = block(frame.link, new Evaluate(record, true));
+    frame.statement(new If(invalid, failure, null));
+}
+
+// A failed loan points at thread-local storage for its whole lifetime. Never form an invalid address.
+function scratch(frame: mut<Frame>, type: TypeId): ExpressionId {
+    const form = valueType(frame.link, type);
+    const binding = frame.link.library("std.memory", "MaybeUninit");
+    const box = typeOf1(frame.link, binding, form);
+    const constructor = typeValue(frame.link.tree, box);
+    const zeros = method0(frame.link.tree, constructor, "zeroed");
+    const value = method0(frame.link.tree, zeros, "unsafe_assume_init");
+    return frame.keep(value, form);
+}
+
+export function deviceElement(frame: mut<Frame>, step: ElementStep, element: ExpressionId, change: boolean): ExpressionId {
+    const device = frame.link.gpu.device;
+    if (device === null || step.bound === null) return element;
+    const saved = frame.link.gpu.bounds.lookup(device, step.bound);
+    if (saved === null) return element;
+    const test = new Id<Expression>(saved);
+    const empty = scratch(frame, step.type);
+    const lend = change ? runtimeLendmut : runtimeLend;
+    const initial = runtimeCall(frame.link, lend, empty);
+    const type = valueType(frame.link, step.type);
+    const form = pointerTo(frame.link, type, change);
+    const pointer = frame.keep(initial, form);
+    const address = runtimeCall(frame.link, lend, element);
+    const yes = block(frame.link, new Assign(pointer, address));
+    frame.statement(new If(test, yes, null));
+    return load(frame.link.tree, pointer, change);
+}
+
+function overflow(link: mut<Link>, op: Arithmetic, left: ExpressionId, right: ExpressionId, type: TypeId): ExpressionId | null {
+    if (!op.policy.same(modeChecked) || !op.operator.same(opDivide) || !signedInteger(op.domain)) return null;
+    const form = valueType(link, type);
+    const name = typeValue(link.tree, form);
+    const minimum = member(link.tree, name, "min");
+    const first = binary(link.tree, operatorEqual, left, minimum);
+    const one = integer(link.tree, 1);
+    const minus = unary(link.tree, operatorNegate, one);
+    const second = binary(link.tree, operatorEqual, right, minus);
+    return binary(link.tree, operatorAnd, first, second);
+}
+
+// Materialize both operands before checking either one. The valid branch cannot raise.
+export function division(frame: mut<Frame>, source: Source, op: Arithmetic, first: ExpressionId, second: ExpressionId): ExpressionId {
+    const type = source.slot(op.result).type;
+    const form = valueType(frame.link, type);
+    const left = frame.keep(first, form);
+    const right = frame.keep(second, form);
+    const zero = integer(frame.link.tree, 0);
+    const result = frame.keep(zero, form);
+    const origin = source.code.body.rows.operations.at(frame.current).origin;
+    const empty = binary(frame.link.tree, operatorEqual, right, zero);
+    const record = noted(frame.link, origin, 2, "");
+    const failure = block(frame.link, new Evaluate(record, true));
+    const operation = new NumericOperation(op.operator, op.domain, op.policy);
+    const value = arithmetic(frame.link, operation, left, right, null);
+    let valid = block(frame.link, new Assign(result, value));
+    const invalid = overflow(frame.link, op, left, right, type);
+    if (invalid !== null) {
+        const error = noted(frame.link, origin, 5, "");
+        const large = block(frame.link, new Evaluate(error, true));
+        valid = block(frame.link, new If(invalid, large, valid));
+    }
+    frame.statement(new If(empty, failure, valid));
+    return result;
+}

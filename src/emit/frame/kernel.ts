@@ -3,7 +3,7 @@ import { PairIndex } from "@base/identity/pair-index";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { Origin } from "@core/storage/origin";
 import type { OperationId } from "@core/operations/operation";
-import { Error, type uint32 } from "@platform/core";
+import { Error, type mut, type uint32 } from "@platform/core";
 import { createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import type { Binding } from "../../tree/binding.js";
@@ -23,6 +23,7 @@ export class KernelOutput {
     submissions: PairIndex;
     answers: Uint32Vector;
     places: PairIndex;
+    bounds: PairIndex;
     origins: List<Origin>;
     messages: List<string>;
     private roots: PairIndex;
@@ -39,6 +40,7 @@ export class KernelOutput {
         this.fixed = new PairIndex();
         this.submissions = new PairIndex();
         this.places = new PairIndex();
+        this.bounds = new PairIndex();
         this.origins = createList<Origin>();
         this.messages = createList<string>();
         this.answers = zeros(0);
@@ -47,6 +49,14 @@ export class KernelOutput {
             const row = rowAt(program.kernels.hosts, i);
             if (row.bindings === 0) this.roots.insert(row.body, 0, i);
         }
+    }
+
+    variant(this: mut<KernelOutput>): void {
+        this.routines = new PairIndex();
+        this.bounds = new PairIndex();
+        this.places = new PairIndex();
+        this.origins = createList<Origin>();
+        this.messages = createList<string>();
     }
 
     selected(program: Program, body: uint32, id: OperationId): uint32 | null {

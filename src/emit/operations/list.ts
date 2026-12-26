@@ -3,47 +3,29 @@ import { BuiltInTarget, type Call } from "@core/operations/call";
 import type { Bound } from "@core/operations/compute";
 import type { OperationId } from "@core/operations/operation";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import { kindArray, kindList, kindMap, kindSet, kindSlice } from "@types/domains/domains";
+import { kindArray, kindMap, kindSet } from "@types/domains/domains";
 import { builtAdd, builtAppend, builtAppendOwned, builtClear, builtCount, builtExchange, type BuiltIn, builtInsert, builtPart,
     builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/builtins/operations";
 import type { TypeId } from "@types/rows/type-rows";
 import { onlyArm } from "../../layout/union.js";
 import { runtimeAppendarray, runtimeAppendcopied, runtimeAppendlist, runtimeCheckindex, runtimeClearentries, runtimeClearmap,
     runtimeClearplanned, runtimeExchangeat, runtimeExchangeplace, type RuntimeName, runtimePartfrom, runtimePartof, runtimePoplast,
-    runtimeRemoveat, runtimeResizecut, runtimeResizelist, runtimeResizeplanned, runtimeViewarray, runtimeViewlist } from "../../runtime/catalog.js";
+    runtimeRemoveat, runtimeResizecut, runtimeResizelist, runtimeResizeplanned } from "../../runtime/catalog.js";
 import type { Expression } from "../../tree/expression.js";
-import { type Intrinsic, intrinsicInt, intrinsicLen, intrinsicUInt32 } from "../../tree/intrinsic.js";
+import { intrinsicInt, intrinsicLen } from "../../tree/intrinsic.js";
 import { operatorNotEqual } from "../../tree/operator.js";
 import { Evaluate } from "../../tree/statement.js";
 import { runtimeCall, runtimeCall2, runtimeCalls } from "../adapters/apply.js";
+import { deviceBound } from "../adapters/checks.js";
 import { maybeValue } from "../values/arm.js";
 import { planned, released } from "../releases/ending.js";
-import { binary, type ExpressionId, integer, invoke0, invoke1, method0, method1, method2, typeValue } from "../frame/expression.js";
+import { binary, type ExpressionId, integer, invoke0, method0, method1, method2, typeValue } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
-import type { Link } from "../frame/link.js";
+import { counted, plainInvoke, viewed } from "../adapters/view.js";
+import { devicePart } from "../adapters/slice.js";
 import { input, inputType, operand, plainCall } from "../slots/operand.js";
 import type { Source } from "../frame/source.js";
 import { valueType } from "../types/typing.js";
-
-function plainInvoke(link: mut<Link>, name: Intrinsic, value: ExpressionId): ExpressionId {
-    const callee = link.tree.expressions.add(name);
-    return invoke1(link.tree, callee, value);
-}
-
-// UInt32(len(xs))
-export function counted(link: mut<Link>, value: ExpressionId): ExpressionId {
-    const length = plainInvoke(link, intrinsicLen, value);
-    return plainInvoke(link, intrinsicUInt32, length);
-}
-
-// All elements as a slice, with the access that the place has.
-export function viewed(link: mut<Link>, type: TypeId, value: ExpressionId): ExpressionId {
-    const kind = link.program.types.kind(type);
-    if (kind.same(kindSlice)) return value;
-    if (kind.same(kindArray)) return runtimeCall(link, runtimeViewarray, value);
-    if (!kind.same(kindList)) throw new Error("Expected an array, a list or a slice");
-    return runtimeCall(link, runtimeViewlist, value);
-}
 
 // Int(n) of the input at this position.
 function size(frame: mut<Frame>, source: Source, operation: Call, position: uint32): ExpressionId {
@@ -123,6 +105,7 @@ function viewCall(frame: mut<Frame>, source: Source, id: OperationId, operation:
 // `partof(view, start, end, place)`, `partfrom(view, start, place)`, or all elements.
 function part(frame: mut<Frame>, source: Source, id: OperationId, operation: Call): ExpressionId {
     const type = inputType(source, operation, 0);
+    if (operation.inputs.count > 1 && frame.link.gpu.device !== null) return devicePart(frame, source, id, operation);
     if (operation.inputs.count > 1) return viewCall(frame, source, id, operation, operation.inputs.count === 2 ? runtimePartfrom : runtimePartof);
     const place = input(frame, source, operation, 0);
     return viewed(frame.link, type, place);
@@ -184,6 +167,7 @@ export function bound(frame: mut<Frame>, source: Source, id: OperationId, operat
     const index = operand(frame, source, operation.index);
     const length = operand(frame, source, operation.length);
     if (!operation.fails) return;
+    if (frame.link.gpu.device !== null) return deviceBound(frame, source, id, index, length);
     let inputs = new IdList<Expression>();
     inputs.append(index);
     inputs.append(length);
