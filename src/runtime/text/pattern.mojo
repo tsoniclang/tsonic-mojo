@@ -22,11 +22,13 @@ struct RegExp(Copyable):
 
     def __init__(out self, var steps: List[Int32]):
         var owner = ArcPointer(steps^)
+        # The retained owner keeps the nonempty step table stable.
         self.table = Pointer(to=owner[].unsafe_get(0)).unsafe_mut_cast[False]().unsafe_origin_cast[ImmStaticOrigin]()
         self.owner = owner^
 
     @always_inline
     def code(self) -> Table:
+        # The search borrows the table only while its pattern lives.
         return self.table.unsafe_origin_cast[Read]()
 
 
@@ -67,6 +69,7 @@ struct Match(Copyable):
         """The range of a group. It begins at -1 if the group took no part."""
         if number == 0:
             return Range(self.start, self.end)
+        # The fixed header includes the group count.
         if number > UInt32(self.pattern.table[unsafe_offset=headergroups]):
             raise missinggroup(place)
         var at = Int(number) * 2 - 2
@@ -74,6 +77,7 @@ struct Match(Copyable):
 
     def named(self, name: String, place: StaticString) raises Failure -> Range:
         var table = self.pattern.table
+        # The compiled name table stores each length before its codes.
         var at = Int(table[unsafe_offset=headernames])
         for _ in range(Int(table[unsafe_offset=at])):
             var number = Int(table[unsafe_offset=at + 1])
@@ -87,6 +91,7 @@ struct Match(Copyable):
 def samename(codes: Pointer[Int32, ImmStaticOrigin], size: Int, name: String) -> Bool:
     var count = 0
     for part in name.codepoints():
+        # The stored name length bounds each code comparison.
         if count == size or codes[unsafe_offset=count] != Int32(part.to_u32()):
             return False
         count += 1

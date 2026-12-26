@@ -414,6 +414,7 @@ export class Writer {
         if (error !== null) {
             this.frame.enter();
             this.scopes.failed(this.frame, guard);
+            // The generated branch tests for a pending error before taking it.
             const kept = method0(this.frame.link.tree, error, "unsafe_take");
             this.frame.statement(new Raise(kept));
             const inside = this.frame.leave();

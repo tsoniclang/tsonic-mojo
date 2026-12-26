@@ -177,6 +177,7 @@ export function item(frame: mut<Frame>, source: Source, variables: Variables, op
     const kind = source.slot(operation.sequence).type;
     const form = valueType(frame.link, kind);
     const callee = typeValue(frame.link.tree, form);
+    // Only a successful advance reaches these two projections.
     const at = method0(frame.link.tree, found, "unsafe_value");
     const again = invoke1(frame.link.tree, callee, at);
     give(frame, source, variables, operation.sequence, new Result(again, false));

@@ -50,6 +50,7 @@ struct OrderedMap[K: MapKey, V: AnyType](
         var mask = len(self.table) - 1
         var at = Int(code & UInt64(mask))
         while True:
+            # The mask bounds the probe and only live entries have nonnegative indices.
             var entry = self.table.unsafe_get(at)
             if entry == free:
                 return -1
@@ -61,6 +62,7 @@ struct OrderedMap[K: MapKey, V: AnyType](
     def find(self, key: Self.K) -> Int32:
         """The number of the entry, or -1."""
         var at = self.spot(key, hash(key))
+        # A successful probe names a slot in the current table.
         return -1 if at < 0 else self.table.unsafe_get(at)
 
     @always_inline
@@ -73,6 +75,7 @@ struct OrderedMap[K: MapKey, V: AnyType](
         """The next entry that is not a gap, or -1."""
         var at = Int(entry) + 1
         while at < len(self.keys):
+            # The cursor starts at zero or after a live entry and stops at the key count.
             if self.keys.unsafe_get(at) is not None:
                 return Int32(at)
             at += 1
@@ -80,10 +83,12 @@ struct OrderedMap[K: MapKey, V: AnyType](
 
     @always_inline
     def keyat(ref self, entry: Int32) -> ref[Around[origin_of(self).mut]] Self.K:
+        # Iteration lends a present key without changing the table.
         return Pointer(to=self.keys.unsafe_get(Int(entry)).unsafe_value()).unsafe_origin_cast[Around[origin_of(self).mut]]()[]
 
     @always_inline
     def valueat(ref self, entry: Int32) -> ref[Around[origin_of(self).mut]] Self.V:
+        # The live key and its value occupy the same entry.
         return Pointer(to=self.values.unsafe_get(Int(entry)).unsafe_value()).unsafe_origin_cast[Around[origin_of(self).mut]]()[]
 
     def reserve(mut self, count: UInt32) where conforms_to(Self.V, Movable):
@@ -103,6 +108,7 @@ struct OrderedMap[K: MapKey, V: AnyType](
         self.table = List[Int32](length=size, fill=free)
         self.used = len(self.keys)
         for entry in range(len(self.keys)):
+            # Parallel columns have equal length and the probe wraps by the new mask.
             var at = Int(self.hashes.unsafe_get(entry) & UInt64(size - 1))
             while self.table.unsafe_get(at) != free:
                 at = (at + 1) & (size - 1)
@@ -112,6 +118,7 @@ struct OrderedMap[K: MapKey, V: AnyType](
         """Moves the entries together."""
         var to = 0
         for entry in range(len(self.keys)):
+            # Compaction swaps live rows without shortening the columns during traversal.
             if self.keys.unsafe_get(entry) is None:
                 continue
             if to != entry:
@@ -134,6 +141,7 @@ struct OrderedMap[K: MapKey, V: AnyType](
             self.rebuild(size)
         var mask = len(self.table) - 1
         var at = Int(code & UInt64(mask))
+        # A reserved table has a free slot and the mask bounds every probe.
         while self.table.unsafe_get(at) != free:
             at = (at + 1) & mask
         self.table.unsafe_get(at) = Int32(len(self.keys))
@@ -149,6 +157,7 @@ struct OrderedMap[K: MapKey, V: AnyType](
         if at < 0:
             self.add(key^, code, value^)
             return None
+        # The successful probe selects an initialized value for replacement.
         ref place = self.values.unsafe_get(Int(self.table.unsafe_get(at))).unsafe_value()
         var old = takefrom(place)
         fillplace(place, value^)
@@ -159,6 +168,7 @@ struct OrderedMap[K: MapKey, V: AnyType](
         var at = self.spot(key, hash(key))
         if at < 0:
             return None
+        # The live row is removed from the index before its payload moves.
         var entry = Int(self.table.unsafe_get(at))
         self.table.unsafe_get(at) = gone
         self.keys.unsafe_get(entry) = None
@@ -221,6 +231,7 @@ def putplanned[K: MapKey, V: Planned](mut map: OrderedMap[K, V], var key: K, var
 def stepmap[K: MapKey, V: Movable](ref map: OrderedMap[K, V], mut releases: Releases, step: UInt32):
     """The last entry first. The part is one more than the number of entries that are left."""
     var left = len(map.keys) if releases.part == 0 else Int(releases.part) - 1
+    # The release cursor skips holes and visits each live row once.
     while left > 0 and map.keys.unsafe_get(left - 1) is None:
         left -= 1
     if left == 0:

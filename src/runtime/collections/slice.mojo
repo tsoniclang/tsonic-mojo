@@ -49,6 +49,7 @@ def partbounds(start: UInt32, end: UInt32, count: UInt32) -> PartBounds:
 def safepart[
     T: AnyType, mutable: Bool, //, O: Origin[mut=mutable]
 ](view: Span[T, O], limits: PartBounds) -> Span[T, O]:
+    # PartBounds substitutes an empty range for invalid endpoints.
     return view.unsafe_subspan(offset=Int(limits.start), length=Int(limits.end - limits.start))
 
 
@@ -83,11 +84,13 @@ def splitcheck(at: UInt32, count: UInt32, place: StaticString) raises Failure:
 
 @always_inline
 def firstpart[T: AnyType, mutable: Bool, //, O: Origin[mut=mutable]](view: Span[T, O], at: UInt32) -> Span[T, O]:
+    # splitcheck limits the prefix to the current view.
     return view.unsafe_subspan(offset=0, length=Int(at))
 
 
 @always_inline
 def secondpart[T: AnyType, mutable: Bool, //, O: Origin[mut=mutable]](view: Span[T, O], at: UInt32) -> Span[T, O]:
+    # The checked split leaves exactly length minus offset elements.
     return view.unsafe_subspan(offset=Int(at), length=len(view) - Int(at))
 
 
@@ -95,4 +98,5 @@ def exchangeat[T: Movable](view: Span[T, Change], first: UInt32, second: UInt32,
     if Int(first) >= len(view) or Int(second) >= len(view):
         raise bounds(place)
     if first != second:
+        # Both indices are checked above and equal indices need no exchange.
         view.unsafe_swap_elements(Int(first), Int(second))

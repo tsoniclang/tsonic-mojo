@@ -31,6 +31,7 @@ comptime Gate: Lock = Futex if CompilationTarget.is_linux() else Unfair
 @always_inline
 def cell[T: Movable & Deinitable](ref place: T) -> ref[Change] Atomic[T]:
     """Several threads change these fields, so they are reached only through their address."""
+    # The lock protocol restricts interior changes to atomic operations.
     return lendstate(place).unsafe_bitcast[Atomic[T]]()[]
 
 
@@ -69,4 +70,5 @@ def lockmutex[T: Movable](ref mutex: Mutex[T], place: StaticString) raises Failu
     if mutex.gate.held(thread):
         raise reentry(place)
     mutex.gate.enter(thread)
+    # The guard cannot outlive the locked mutex.
     return Guard[T, Read](Pointer(to=mutex).unsafe_mut_cast[False]().unsafe_origin_cast[Read]())

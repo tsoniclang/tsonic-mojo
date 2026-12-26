@@ -85,6 +85,7 @@ class Elements implements ImplicitlyCopyable {
             const view = this.view(frame);
             return runtimeCall2(frame.link, runtimeTakeelement, view, index);
         }
+        // The verified destructuring shape covers this index.
         const place = method1(frame.link.tree, this.object, "unsafe_get", index);
         const item = this.plain ? place : runtimeCall(frame.link, runtimeTakefrom, place);
         if (!this.grows) return item;

@@ -32,6 +32,7 @@ struct TextPiece[O: ImmOrigin](Piece):
 
     @always_inline
     def write(self, to: Bytes):
+        # The destination reserves the exact byte length of this piece.
         unsafe_memcpy(dest=to, src=self.text.unsafe_ptr(), count=self.text.byte_length())
 
 
@@ -62,6 +63,7 @@ struct DigitsPiece(Piece):
         var rest = self.magnitude
         while True:
             at -= 1
+            # The decimal width includes every digit and the optional sign.
             to.unsafe_offset(at)[] = UInt8(48 + rest % 10)
             rest //= 10
             if rest == 0:
@@ -92,6 +94,7 @@ def join[*Parts: Piece](*parts: *Parts, owners: Optional[Pointer[NoneType, ImmUn
     var total = 0
     comptime for i in range(parts.__len__()):
         total += parts[i].size()
+    # Each piece fills its own interval of the exact total length.
     var text = String(unsafe_uninit_length=total)
     var to = text.unsafe_ptr_mut()
     comptime for i in range(parts.__len__()):
@@ -145,6 +148,7 @@ def countcharacters(text: String) -> UInt32:
 def characterat(text: String, at: UInt32) -> UInt32:
     """The character whose first byte is there."""
     var bytes = text.as_bytes()
+    # Valid UTF-8 supplies every continuation byte after the leading byte.
     var first = UInt32(bytes.unsafe_get(at))
     if first < 0x80:
         return first
@@ -169,6 +173,7 @@ def characterwidth(code: UInt32) -> UInt32:
 
 def madetext(bytes: List[UInt8]) -> String:
     """A text of bytes that are UTF-8."""
+    # The builder emits complete UTF-8 characters only.
     return String(StringSpan(unsafe_from_utf8=Span(bytes)))
 
 
@@ -192,6 +197,7 @@ def appendcode(mut into: List[UInt8], code: UInt32):
 def characterbefore(text: String, end: UInt32) -> UInt32:
     """The first byte of the character that ends there."""
     var at = end - 1
+    # Walking backward from a character boundary reaches a leading byte.
     while (text.as_bytes().unsafe_get(at) & 0xC0) == 0x80:
         at -= 1
     return at
@@ -211,6 +217,7 @@ def trimtext(text: String) -> String:
         if not whitespace(characterat(text, last)):
             break
         end = last
+    # Trimming stops at character boundaries within the original text.
     return String(StringSpan(unsafe_from_utf8=text.as_bytes().unsafe_subspan(offset=Int(start), length=Int(end - start))))
 
 

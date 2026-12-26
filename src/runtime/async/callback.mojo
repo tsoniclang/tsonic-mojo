@@ -19,12 +19,14 @@ struct Called[Action: Deinitable & Movable](Movable):
     var call: Self.Action
 
     def __init__[H: Callback](out self, var handler: H, var action: Self.Action):
+        # The handler and its typed end function travel together.
         self.at = makeblock(handler^).unsafe_bitcast[NoneType]()
         self.finish = ended[H]
         self.call = action^
 
 
 def ended[H: Callback](at: Address, mut loop: Loop) raises Failure:
+    # The final call consumes the registered handler once.
     var pointer = at.unsafe_bitcast[H]()
     var handler = pointer.unsafe_take_pointee()
     freeblock(pointer)

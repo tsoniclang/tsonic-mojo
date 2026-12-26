@@ -73,6 +73,7 @@ function scratch(frame: mut<Frame>, type: TypeId, test: ExpressionId): Expressio
     const empty = invoke0(frame.link.tree, home);
     const storage = frame.keep(empty, space);
     const zeros = method0(frame.link.tree, constructor, "zeroed");
+    // Device scratch holds only plain values with a valid zero representation.
     const value = method0(frame.link.tree, zeros, "unsafe_assume_init");
     const fill = method1(frame.link.tree, storage, "fill", value);
     const invalid = unary(frame.link.tree, operatorNot, test);

@@ -40,6 +40,7 @@ def noend(at: Address, mut loop: Loop) raises Failure:
 comptime Scheduled = Called[def(Address, mut Loop) raises Failure thin -> Optional[UInt64]]
 
 def called[H: Handler](at: Address, mut loop: Loop) raises Failure -> Optional[UInt64]:
+    # The registered callback retains the matching H.
     return at.unsafe_bitcast[H]()[].call(loop)
 
 @fieldwise_init
@@ -122,8 +123,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
     # Only the first thread supplies the status at the normal end of the program.
     var status: Optional[Int32]
     var events: Optional[Events]
-    # The functions that step and close a frame by its number. The program itself uses no address of a function, because Mojo
-    # refuses that in a circle.
+    # Dispatch by frame number because Mojo rejects cyclic function addresses.
     var step: StepFrame
     var close: CloseFrame
     # The frames that can go on, in their order, and how many of them had their turn. An entry that was closed is empty.
@@ -202,14 +202,14 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
             self.fill(number, make)
         return self.at[T](number)
 
-    # Programs call `keep` and `state` thousands of times. A subscript of a list would be written out with its check in each of them.
-
+    # State numbers are nonnegative and the length test guards the slot.
     @always_inline
     def has(self, number: Int) -> Bool:
         return number < len(self.made) and self.made.unsafe_ptr()[unsafe_offset=number] is not None
 
     @always_inline
     def at[T: AnyType](self, number: Int) -> Pointer[T, MutUnsafeAnyOrigin]:
+        # Registration fixes T and fills this slot before lookup.
         return self.made.unsafe_ptr()[unsafe_offset=number].unsafe_value().unsafe_bitcast[T]().unsafe_origin_cast[MutUnsafeAnyOrigin]()
 
     @no_inline
@@ -570,6 +570,7 @@ def callbacks[T: AnyType](loop: Loop, number: Int) -> Pointer[T, ImmUnsafeAnyOri
     """Only newloop knows the addresses of the program's callback methods."""
     if not loop.has(number):
         abort("a native callback needs a loop made by newloop")
+    # The loop retains the callback state for the duration of this loan.
     return loop.at[T](number).unsafe_mut_cast[False]()
 
 @always_inline

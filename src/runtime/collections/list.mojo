@@ -126,6 +126,7 @@ def skippedfrom[T: Movable](view: Span[T, Change], gaps: List[UInt32], width: UI
     """The elements at these positions, and then those from `width` on."""
     var skipped = skippedof(view, gaps, max(len(view) - Int(width), 0))
     for i in range(Int(width), len(view)):
+        # The loop visits only the suffix after the skipped prefix.
         skipped.append(takefrom(view.unsafe_get(i)))
     return skipped^
 
@@ -134,6 +135,7 @@ def tailof[T: Movable](view: Span[T, Change], width: UInt32) -> List[T]:
     """The elements from `width` on."""
     var tail = List[T](capacity=max(len(view) - Int(width), 0))
     for i in range(Int(width), len(view)):
+        # Each remaining element moves exactly once before the source ends.
         tail.append(takefrom(view.unsafe_get(i)))
     return tail^
 

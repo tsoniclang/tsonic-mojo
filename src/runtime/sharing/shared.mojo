@@ -34,6 +34,7 @@ struct Shared[T: AnyType, atomic: Bool](Movable, Copyable, Deinitable where conf
         self.block = copy.block
 
     def __deinit__(deinit self) where conforms_to(Self.T, Deinitable) and conforms_to(Self.T, Movable):
+        # Only the last strong release takes the value from the counted block.
         var counts = self.block.unsafe_bitcast[UInt32]()
         if leaveowner[Self.atomic](counts):
             _ = Pointer(to=self.block[].value).unsafe_take_pointee()
@@ -41,6 +42,7 @@ struct Shared[T: AnyType, atomic: Bool](Movable, Copyable, Deinitable where conf
 
     @always_inline
     def counts(self) -> Counts:
+        # The strong count is the first word of the block.
         return self.block.unsafe_bitcast[UInt32]()
 
     @always_inline
@@ -57,26 +59,31 @@ struct Weak[T: AnyType, atomic: Bool](Movable, Copyable):
         self.block = block
 
     def __init__(out self, *, copy: Self):
+        # Copying a weak handle increments the second count word.
         addowner[Self.atomic](copy.block.unsafe_bitcast[UInt32]().unsafe_offset(1))
         self.block = copy.block
 
     def __deinit__(deinit self):
+        # A weak reference keeps the header alive until its own release.
         leaveblock[Self.atomic](self.block.unsafe_bitcast[UInt32]())
 
 
 @always_inline
 def sharedvalue[T: Movable, atomic: Bool](owner: Shared[T, atomic]) -> Pointer[T, Read]:
     """The value behind an owner."""
+    # A strong owner keeps the payload live for this read.
     return Pointer(to=owner.block[].value).unsafe_mut_cast[False]().unsafe_origin_cast[Read]()
 
 
 def weakof[T: Movable, atomic: Bool](owner: Shared[T, atomic]) -> Weak[T, atomic]:
+    # The second count word tracks weak handles independently.
     addowner[atomic](owner.counts().unsafe_offset(1))
     return Weak[T, atomic](owner.block)
 
 
 def upgradeweak[T: Movable, atomic: Bool](owner: Weak[T, atomic]) -> Optional[Shared[T, atomic]]:
     """A strong owner if there is still one, in one step with the test."""
+    # Increment the first count only while a strong owner remains.
     if not addunlessgone[atomic](owner.block.unsafe_bitcast[UInt32]()):
         return None
     return Shared[T, atomic](owner.block)
@@ -86,6 +93,7 @@ def releaseshared[T: Planned, atomic: Bool](var owner: Shared[T, atomic]) raises
     """The end of an owner of a value with a planned release. The strong count is 0 before the release begins, and the block goes
     also after one that fails."""
     var block = owner^.open()
+    # Only the final strong owner may move the payload to release it.
     var counts = block.unsafe_bitcast[UInt32]()
     if not leaveowner[atomic](counts):
         return
@@ -100,6 +108,7 @@ def releaseshared[T: Planned, atomic: Bool](var owner: Shared[T, atomic]) raises
 def startshared[T: Movable, atomic: Bool](var owner: Shared[T, atomic], step: UInt32) -> Optional[Releases]:
     """Start a traversal at the payload only when the strong count reaches zero."""
     var block = owner^.open()
+    # The last strong step schedules the block after its contents.
     if not leaveowner[atomic](block.unsafe_bitcast[UInt32]()):
         return None
     var releases = Releases(addressof(block[].value), step)
@@ -110,6 +119,7 @@ def startshared[T: Movable, atomic: Bool](var owner: Shared[T, atomic], step: UI
 def stepshared[T: Movable, atomic: Bool](ref owner: Shared[T, atomic], mut releases: Releases, step: UInt32):
     """The last owner releases the value next, then gives up the weak count."""
     var block = owner.block
+    # The release stack retains the header until its final weak release.
     if leaveowner[atomic](block.unsafe_bitcast[UInt32]()):
         releases.leave[atomic](block.unsafe_bitcast[NoneType]())
         releases.into(addressof(block[].value), step)

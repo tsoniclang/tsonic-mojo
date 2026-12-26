@@ -29,6 +29,7 @@ struct Character(ImplicitlyCopyable, RegisterPassable):
 def after(text: Span[UInt8, _], at: Int) -> Character:
     if at >= len(text):
         return Character(0, -1)
+    # A valid leading byte determines the remaining UTF-8 width.
     var first = UInt32(text.unsafe_get(at))
     if first < 0x80:
         return Character(first, at + 1)
@@ -46,6 +47,7 @@ def before(text: Span[UInt8, _], at: Int) -> Character:
     if at == 0:
         return Character(0, -1)
     var start = at - 1
+    # The preceding character starts before this nonzero boundary.
     while text.unsafe_get(start) & 0xC0 == 0x80:
         start -= 1
     return Character(after(text, start).code, start)
@@ -54,6 +56,7 @@ def before(text: Span[UInt8, _], at: Int) -> Character:
 def member(table: Table, code: UInt32) -> Bool:
     """Whether the set has the character, which is folded already. `table` begins at the step."""
     if code < 128:
+        # The set header supplies the bitmap and range count.
         return UInt32(table[unsafe_offset=Int(code // 32) + 2]) >> (code % 32) & 1 != 0
     var negated = table[unsafe_offset=6] != 0
     var count = Int(table[unsafe_offset=7])
@@ -78,6 +81,7 @@ def member(table: Table, code: UInt32) -> Bool:
 @always_inline
 def taken(table: Table, text: Span[UInt8, _], at: Int, folds: Bool) -> Int:
     """The place behind the character that the step takes, or -1."""
+    # The opcode determines the width and operands of this step.
     var kind = table[unsafe_offset=0]
     var back = kind > stepback
     var found = before(text, at) if back else after(text, at)
@@ -127,6 +131,7 @@ struct Search(Movable):
 
     @always_inline
     def set(mut self, register: Int, value: Int32):
+        # The compiler reserves this register and backtracking saves its prior value.
         self.ways.append(Way(-1 - Int32(register), self.registers.unsafe_get(register), -1))
         self.registers.unsafe_get(register) = value
 
@@ -135,6 +140,7 @@ struct Search(Movable):
         while len(self.ways) > 0:
             var way = self.ways.pop()
             if way.step < 0:
+                # Negative saved steps encode previously written register indices.
                 self.registers.unsafe_get(-1 - Int(way.step)) = way.at
                 continue
             self.step = Int(way.step)
@@ -148,6 +154,7 @@ struct Search(Movable):
 
     def run(mut self, table: Table, text: Span[UInt8, _], folds: Bool) -> Bool:
         """A repetition of one step that takes a character, as often as possible."""
+        # The repeat instruction reserves the two adjacent counters.
         var least = Int(table[unsafe_offset=1])
         var most = Int(table[unsafe_offset=2])
         var one = table.unsafe_offset(4)
@@ -170,6 +177,7 @@ struct Search(Movable):
 
     def head(mut self, table: Table):
         """Another round of a repetition, or its end."""
+        # The compiled loop head supplies both targets and its register.
         var register = Int(table[unsafe_offset=1])
         var count = self.registers.unsafe_get(register)
         var behind = self.step + Int(table[unsafe_offset=7])
@@ -196,6 +204,7 @@ struct Search(Movable):
 
     def tail(mut self, table: Table) -> Bool:
         """The end of a round. One that took nothing and was not needed fails."""
+        # The matching head reserves the counter pair used by this tail.
         var register = Int(table[unsafe_offset=1])
         if self.registers.unsafe_get(register) > table[unsafe_offset=2] and self.registers.unsafe_get(register + 1) == Int32(self.at):
             return False
@@ -204,6 +213,7 @@ struct Search(Movable):
 
     def reference(mut self, table: Table, text: Span[UInt8, _], folds: Bool) -> Bool:
         """The text of a group once more. A group that took no part matches nothing."""
+        # A capture reserves adjacent start and end registers.
         var register = Int(table[unsafe_offset=1])
         var start = Int(self.registers.unsafe_get(register))
         var end = Int(self.registers.unsafe_get(register + 1))
@@ -227,6 +237,7 @@ struct Search(Movable):
 
     def look(mut self, table: Table):
         """Notes where it begins. A negative one leaves the way that goes on if nothing matches."""
+        # A look reserves both the saved height and the input offset.
         var register = Int(table[unsafe_offset=1])
         if table[unsafe_offset=2] != 0:
             self.ways.append(Way(Int32(self.step + Int(table[unsafe_offset=3])), Int32(self.at), -1))
@@ -236,6 +247,7 @@ struct Search(Movable):
 
     def looked(mut self, table: Table) -> Bool:
         """The inside of a look has matched."""
+        # The saved height bounds compaction and paired registers restore the cursor.
         var register = Int(table[unsafe_offset=1])
         var height = Int(self.registers.unsafe_get(register))
         if table[unsafe_offset=2] != 0:
@@ -258,6 +270,7 @@ struct Search(Movable):
 
     def matches(mut self, code: Table, text: Span[UInt8, _], start: Int) -> Bool:
         """Whether a match begins at this place. If so, it ends at `at`."""
+        # Each compiled opcode fixes its operand width and legal jump destinations.
         var flags = code[unsafe_offset=headerflags]
         var folds = flags & flagfolds != 0
         self.step = headersize
@@ -333,6 +346,7 @@ def checklength(size: Int):
 def findmatch(code: Table, text: Span[UInt8, _], start: Int, mut groups: List[Int32]) -> Range:
     """The first match from this place on. `groups` gets start and end of each group in bytes, or -1."""
     checklength(len(text))
+    # The header gives the register count and the byte scan stops at the input length.
     var search = Search(Int(code[unsafe_offset=headerregisters]))
     var first = -1
     if code[unsafe_offset=headersize] == stepcharacter and code[unsafe_offset=headerflags] & flagfolds == 0:

@@ -13,6 +13,7 @@ comptime names: StaticString = "|0C=0,742|0Cased_Letter=742,144|0Cc=886,2|0Cf=88
 def codeat(table: StaticString, at: Int) -> UInt32:
     """The character that begins at a byte of a table."""
     var bytes = table.as_bytes()
+    # Every encoded scalar occupies three bytes in the generated table.
     return UInt32(bytes.unsafe_get(at)) << 14 | UInt32(bytes.unsafe_get(at + 1)) << 7 | UInt32(bytes.unsafe_get(at + 2))
 
 
@@ -102,6 +103,7 @@ def propertyset(kind: Int, name: String) -> Optional[PropertySet]:
     var at = found.value() + name.byte_length() + 3
     var start = 0
     var number = 0
+    # Each generated property entry ends with a vertical bar.
     while bytes.unsafe_get(at) != 124:
         var digit = Int(bytes.unsafe_get(at))
         if digit == 44:

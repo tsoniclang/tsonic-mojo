@@ -13,6 +13,7 @@ def executable() raises -> String:
         var first: UInt8 = 0
         _ = external_call["_NSGetExecutablePath", Int32](Pointer(to=first), Pointer(to=size))
         var path = List[UInt8]()
+        # The first call reports the buffer size required by the executable path.
         path.resize(unsafe_uninit_length=Int(size))
         if size == 0 or external_call["_NSGetExecutablePath", Int32](path.unsafe_ptr(), Pointer(to=size)) != 0:
             raise Error("Cannot locate the executable")

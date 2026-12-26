@@ -93,6 +93,7 @@ struct Kqueue(Waiting):
 
     @always_inline
     def poll(mut self, timeout: Optional[Int]) -> Int32:
+        # The kernel may fill at most the 64 supplied event slots.
         return events(self.descriptor, self.answers.unsafe_ptr(), 64, timeout)
 
     def deliver(self, count: Int32, mut watches: List[Watch], mut ready: List[Token]) -> Bool:

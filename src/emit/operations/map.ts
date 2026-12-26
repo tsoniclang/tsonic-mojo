@@ -96,6 +96,7 @@ function given(frame: mut<Frame>, source: Source, operation: Call, map: TypeId, 
     if (frame.link.layout.releasing.has(element)) return emptied(frame, element, to, found, type);
     const kept = frame.keep(found, type);
     const there = filled(frame.link, kept);
+    // Only the filled branch takes the previous entry.
     const value = method0(frame.link.tree, kept, "unsafe_take");
     return maybeValue(frame, element, to, there, value);
 }

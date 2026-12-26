@@ -120,6 +120,7 @@ function element(frame: mut<Frame>, source: Source, spot: Spot, step: ElementSte
         const type = frame.link.tree.expressions.add(intrinsicInt);
         place = invoke1(frame.link.tree, type, place);
     }
+    // The bound or a static proof covers this step. Device faults use scratch storage.
     const value = method1(frame.link.tree, spot.value, "unsafe_get", place);
     return deviceElement(frame, step, value, !spot.content.read());
 }
@@ -129,6 +130,7 @@ export function arm(link: mut<Link>, spot: Spot, type: TypeId): Spot {
     if (absence(link.program, type)) return new Spot(link.tree.expressions.add(absent), type, ownedPassing);
     const only = onlyArm(link.program, spot.type) !== null;
     const form = loanForm(link.program, spot.type, spot.content.mutable());
+    // The selected nonempty arm proves presence for both storage forms.
     const stored = spot.content.owned() || !form.whole || form.same(loanValue);
     if (stored) {
         let place = spot.value;

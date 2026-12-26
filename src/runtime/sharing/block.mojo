@@ -12,16 +12,19 @@ comptime Address = Pointer[NoneType, MutUntrackedOrigin]
 @always_inline
 def addressof[T: AnyType](ref place: T) -> Address:
     """Where a value is, for a step of a release."""
+    # The release stack owns the place until its typed step finishes.
     return Pointer(to=place).unsafe_mut_cast[True]().unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
 
 
 @always_inline
 def placeat[T: AnyType](at: Address) -> ref[Around[True]] T:
     """The value at this address."""
+    # The step number selects the original payload type.
     return at.unsafe_bitcast[T]().unsafe_origin_cast[Around[True]]()[]
 
 
 def makeblock[T: Movable](var value: T) -> Pointer[T, MutUntrackedOrigin]:
+    # The single owner receives one initialized stable allocation.
     var at = unsafe_alloc[T](1)
     at.unsafe_write(value^)
     return at.unsafe_origin_cast[MutUntrackedOrigin]()
@@ -40,6 +43,7 @@ struct Block(Movable):
     var drop: def(Address) thin -> None
 
     def __init__[T: Deinitable & Movable](out self, var value: T):
+        # The block records the matching destructor before the address escapes.
         var at = unsafe_alloc[T](1)
         at.unsafe_write(value^)
         self.at = at.unsafe_bitcast[NoneType]()
@@ -50,6 +54,7 @@ struct Block(Movable):
 
 
 def dropped[T: Deinitable & Movable](at: Address):
+    # The matching destructor consumes the only initialized payload.
     var value = at.unsafe_bitcast[T]()
     value.unsafe_deinit_pointee()
     value.unsafe_free()
@@ -65,10 +70,12 @@ struct Box[T: Movable](Movable, not Deinitable else "a defect of the compiler: a
 
     @always_inline
     def at(ref self) -> ref[Around[origin_of(self).mut]] Self.T:
+        # The box keeps its block live with the access of the loan.
         return self.block.unsafe_mut_cast[origin_of(self).mut]().unsafe_origin_cast[Around[origin_of(self).mut]]()[]
 
     def take(deinit self) -> Self.T:
         """The value. Its block is freed."""
+        # The consuming box owns the only move from this block.
         var value = self.block.unsafe_take_pointee()
         freeblock(self.block)
         return value^
@@ -140,6 +147,7 @@ struct Releases(Movable):
         if entry.part == 0:
             freeblock(entry.at)
         elif entry.part == 1:
+            # A release step retains the block until its contents are gone.
             leaveblock[False](entry.at.unsafe_bitcast[UInt32]())
         else:
             leaveblock[True](entry.at.unsafe_bitcast[UInt32]())
@@ -160,12 +168,14 @@ struct Releases(Movable):
 @always_inline
 def stepbox[T: Movable](ref box: Box[T], mut releases: Releases, step: UInt32):
     """The value in the block, then the block."""
+    # The payload step precedes the scheduled free on the release stack.
     releases.into(box.block.unsafe_bitcast[NoneType](), 0)
     releases.into(addressof(box.block[]), step)
 
 
 def stepblock(object: Pointer[NoneType, _], mut releases: Releases, step: UInt32):
     """A block without the type of its object: with 0 it is freed, else the object is released next."""
+    # The pending step owns this allocation until the final free.
     releases.into(object.unsafe_mut_cast[True]().unsafe_origin_cast[MutUntrackedOrigin](), step)
 
 
@@ -194,6 +204,7 @@ def steplist[T: Movable](ref list: List[T], mut releases: Releases, step: UInt32
         takefrom(list).deinit_with(forget[T])
         return
     releases.again(left)
+    # The saved cursor counts only the unconsumed list prefix.
     releases.into(addressof(list.unsafe_get(Int(left - 1))), step)
 
 

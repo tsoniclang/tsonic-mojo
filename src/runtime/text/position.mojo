@@ -57,6 +57,7 @@ def partat(text: String, part: String, at: Int) -> Bool:
     if at + len(wanted) > len(bytes):
         return False
     for i in range(len(wanted)):
+        # The length test covers the entire candidate starting at this byte.
         if bytes.unsafe_get(at + i) != wanted[i]:
             return False
     return True
@@ -84,6 +85,7 @@ def findlastplace(text: String, part: String) -> Optional[Position]:
 
 def partbetween(text: String, start: Int, end: Int) -> String:
     """Both ends are between two characters."""
+    # Both offsets are character boundaries of this same text.
     var part = text.as_bytes().unsafe_subspan(offset=start, length=end - start)
     return String(StringSpan(unsafe_from_utf8=part))
 
@@ -105,6 +107,7 @@ def sliceto(text: String, start: Position, end: Position, place: StaticString) r
 @always_inline
 def widthat(text: String, at: Int) -> UInt32:
     """The byte width at a character boundary before the end of the text."""
+    # The caller has excluded the end position.
     var first = text.as_bytes().unsafe_get(at)
     if first < 0x80:
         return 1
@@ -155,6 +158,7 @@ def previousplace(at: Position) -> Optional[Position]:
     if at.at == 0:
         return None
     var before = at.at - 1
+    # A nonzero character boundary has a preceding lead byte.
     while at.text.as_bytes().unsafe_get(before) & 0xC0 == 0x80:
         before -= 1
     return Position(at.text, before)

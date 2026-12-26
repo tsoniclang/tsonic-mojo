@@ -50,6 +50,7 @@ struct Outcome[T: Deinitable & Movable](Movable):
 
 
 def dropoutcome[T: Deinitable & Movable](body: Raw):
+    # An undelivered letter owns the initialized outcome of T.
     var outcome = body.unsafe_bitcast[Outcome[T]]()
     outcome.unsafe_deinit_pointee()
     outcome.unsafe_free()
@@ -76,6 +77,7 @@ struct Sender[T: Deinitable & Movable](Movable):
 
 
 def post[T: Deinitable & Movable](inbox: InboxShare, to: Token, var outcome: Outcome[T]):
+    # The letter carries the matching drop function with the erased payload.
     var body = unsafe_alloc[Outcome[T]](1)
     body.unsafe_write(outcome^)
     inbox.post(Letter(to, body.unsafe_bitcast[NoneType](), dropoutcome[T]))
@@ -121,6 +123,7 @@ struct Pending[T: Deinitable & Movable](Movable, not Deinitable else "take or cl
         var body = letter^.open()
         if not body:
             return self.value.take().open()
+        # Delivery transfers the outcome once before freeing its storage.
         var at = body.value().unsafe_bitcast[Outcome[Self.T]]()
         var outcome = at.unsafe_take_pointee()
         at.unsafe_free()

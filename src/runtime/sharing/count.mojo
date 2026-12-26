@@ -8,6 +8,7 @@ comptime Counts = Pointer[UInt32, MutUntrackedOrigin]
 
 @always_inline
 def shared(count: Counts) -> ref[MutUntrackedOrigin] Atomic[UInt32]:
+    # Atomic access uses the aligned shared counter representation.
     return count.unsafe_bitcast[Atomic[UInt32]]()[]
 
 
@@ -48,5 +49,6 @@ def addunlessgone[atomic: Bool](count: Counts) -> Bool:
 @always_inline
 def leaveblock[atomic: Bool](counts: Counts):
     """One weak owner less. The last one frees the block."""
+    # The second counter owns the allocation after the last strong release.
     if leaveowner[atomic](counts.unsafe_offset(1)):
         counts.unsafe_free()

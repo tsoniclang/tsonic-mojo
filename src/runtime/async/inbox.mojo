@@ -34,6 +34,7 @@ struct Lock(Movable):
     var at: Pointer[MutexBytes, MutUntrackedOrigin]
 
     def __init__(out self):
+        # The native mutex needs a stable address until destruction.
         self.at = unsafe_alloc[MutexBytes](1)
         self.at.unsafe_write(MutexBytes(fill=0))
         comptime if not CompilationTarget.is_linux():
@@ -42,6 +43,7 @@ struct Lock(Movable):
 
     def __deinit__(deinit self):
         _ = external_call["pthread_mutex_destroy", Int32](self.at)
+        # The mutex is destroyed before its backing storage is freed.
         self.at.unsafe_free()
 
     @always_inline
@@ -59,6 +61,7 @@ struct Condition(Movable):
     var at: Pointer[Array[UInt64, 6], MutUntrackedOrigin]
 
     def __init__(out self):
+        # The condition variable cannot move while threads wait.
         self.at = unsafe_alloc[Array[UInt64, 6]](1)
         self.at.unsafe_write(Array[UInt64, 6](fill=0))
         comptime if not CompilationTarget.is_linux():
@@ -67,6 +70,7 @@ struct Condition(Movable):
 
     def __deinit__(deinit self):
         _ = external_call["pthread_cond_destroy", Int32](self.at)
+        # No waiter remains when the condition storage is freed.
         self.at.unsafe_free()
 
     def wait(self, lock: Lock):
@@ -135,6 +139,7 @@ struct InboxShare(Movable):
     var at: Pointer[Inbox, MutUntrackedOrigin]
 
     def __init__(out self):
+        # All senders share one stable inbox address.
         self.at = unsafe_alloc[Inbox](1)
         self.at.unsafe_write(Inbox())
 
@@ -146,6 +151,7 @@ struct InboxShare(Movable):
         if self.at[].owners.fetch_sub(1) != 1:
             return
         _ = external_call["close", Int32](self.at[].bell)
+        # Only the last holder destroys the inbox and frees its storage.
         self.at.unsafe_deinit_pointee()
         self.at.unsafe_free()
 

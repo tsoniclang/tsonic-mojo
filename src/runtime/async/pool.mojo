@@ -37,6 +37,7 @@ struct Order(Movable):
     var drop: Drop
 
     def __init__[W: Work](out self, var job: Job[W]):
+        # The queue pairs one allocation with the run and drop functions for W.
         var at = unsafe_alloc[Job[W]](1)
         at.unsafe_write(job^)
         self.at = at.unsafe_bitcast[NoneType]()
@@ -51,6 +52,7 @@ struct Order(Movable):
 
 
 def runjob[W: Work](at: Raw, worker: Bool):
+    # A dequeued job moves to the worker and leaves an empty allocation.
     var job = at.unsafe_bitcast[Job[W]]()
     var value = job.unsafe_take_pointee()
     job.unsafe_free()
@@ -58,6 +60,7 @@ def runjob[W: Work](at: Raw, worker: Bool):
 
 
 def dropjob[W: Work](at: Raw):
+    # Only a job that never ran still owns its payload.
     var job = at.unsafe_bitcast[Job[W]]()
     job.unsafe_deinit_pointee()
     job.unsafe_free()
@@ -122,14 +125,17 @@ struct PoolShare(Movable):
     var at: Pointer[Pool, MutUntrackedOrigin]
 
     def __init__(out self):
+        # Workers require a stable pool address.
         self.at = unsafe_alloc[Pool](1)
         self.at.unsafe_write(Pool())
 
     def __init__(out self, *, at: Raw):
+        # The thread entry receives the pool pointer passed to pthread_create.
         self.at = at.unsafe_bitcast[Pool]()
 
     def __deinit__(deinit self):
         if self.at[].owners.fetch_sub(1) == 1:
+            # Only the owning handle destroys the pool after workers leave.
             self.at.unsafe_deinit_pointee()
             self.at.unsafe_free()
 
@@ -145,6 +151,7 @@ struct PoolShare(Movable):
     def start(self):
         var thread: UInt64 = 0
         _ = self.at[].owners.fetch_add(1)
+        # The pool outlives every worker started with this argument.
         var error = external_call["pthread_create", Int32](Pointer(to=thread), Int(0), serve, self.at.unsafe_bitcast[NoneType]())
         if error == 0:
             _ = external_call["pthread_detach", Int32](thread)

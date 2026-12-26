@@ -19,6 +19,7 @@ struct DecimalBuffer(Movable):
         self.count += 1
 
     def text(self) -> String:
+        # The initialized prefix contains only ASCII digits and punctuation.
         return String(StringSpan(unsafe_from_utf8=Span(self.bytes).unsafe_subspan(offset=0, length=self.count)))
 
 
@@ -35,6 +36,7 @@ def textof64(value: Float64) -> String:
 def notation(text: String) -> String:
     """The digits are those of Mojo. The point and the exponent are written again."""
     var bytes = text.as_bytes()
+    # The formatter supplies a nonempty magnitude after any sign.
     var negative = bytes.unsafe_get(0) == 0x2D
     var at = 1 if negative else 0
     if bytes.unsafe_get(at) == 0x6E:
@@ -62,6 +64,7 @@ def notation(text: String) -> String:
 
 
 def _render(var digits: DecimalBuffer, point: Int, negative: Bool) -> String:
+    # A formatted magnitude has a digit before any exponent.
     while digits.count != 0 and digits.bytes.unsafe_get(digits.count - 1) == 0x30:
         digits.count -= 1
     var written = DecimalBuffer()
@@ -78,6 +81,7 @@ def _render(var digits: DecimalBuffer, point: Int, negative: Bool) -> String:
 
 def exponentof(text: String, start: Int) -> Int:
     var bytes = text.as_bytes()
+    # The exponent follows a marker and contains digits after any sign.
     var negative = bytes.unsafe_get(start) == 0x2D
     var value = 0
     for at in range(start, len(bytes)):
@@ -96,12 +100,14 @@ def withoutexponent(mut into: DecimalBuffer, digits: DecimalBuffer, point: Int):
     for i in range(digits.count):
         if i == point and point > 0:
             into.append(0x2E)
+        # Only the significant prefix of the digit buffer is read.
         into.append(digits.bytes.unsafe_get(i))
     for _ in range(digits.count, point):
         into.append(0x30)
 
 
 def withexponent(mut into: DecimalBuffer, digits: DecimalBuffer, exponent: Int):
+    # Scientific notation has a leading digit and a counted suffix.
     into.append(digits.bytes.unsafe_get(0))
     if digits.count > 1:
         into.append(0x2E)
@@ -126,6 +132,7 @@ def digitsfrom(text: String, start: Int) -> Int:
     """The end of the digits that begin there."""
     var bytes = text.as_bytes()
     var at = start
+    # The scan stops at the byte count before reading.
     while at < len(bytes) and isdigit(bytes.unsafe_get(at)):
         at += 1
     return at
@@ -134,6 +141,7 @@ def digitsfrom(text: String, start: Int) -> Int:
 def signedfrom(text: String, start: Int) -> Int:
     """The place behind a sign, if there is one."""
     var bytes = text.as_bytes()
+    # The sign test first excludes the end position.
     var signed = start < len(bytes) and (bytes.unsafe_get(start) == 0x2D or bytes.unsafe_get(start) == 0x2B)
     return start + 1 if signed else start
 
@@ -151,6 +159,7 @@ def parsewhole[D: DType](text: String) -> Optional[Scalar[D]]:
     var start = signedfrom(text, 0)
     if start == len(bytes) or digitsfrom(text, start) != len(bytes):
         return None
+    # The accepted integer grammar guarantees digits after the optional sign.
     var negative = bytes.unsafe_get(0) == 0x2D
     # The largest size with this sign.
     var limit = UInt64(Scalar[D].max)
@@ -171,6 +180,7 @@ def parsefloat[D: DType](text: String) -> Optional[Scalar[D]]:
     var at = digitsfrom(text, start)
     if at == start:
         return None
+    # The decimal cursor tests the end before inspecting punctuation.
     if at < len(bytes) and bytes.unsafe_get(at) == 0x2E:
         var fraction = digitsfrom(text, at + 1)
         if fraction == at + 1:

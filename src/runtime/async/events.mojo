@@ -36,10 +36,12 @@ struct Events(Movable):
 
 
 def notify[H: Ending](at: Address, mut loop: Loop, before: Bool, code: Int32) raises Failure:
+    # Registration pairs this address with the notifier for H.
     at.unsafe_bitcast[H]()[].call(loop, before, code)
 
 
 def offer[H: Uncaught](at: Address, mut loop: Loop, failure: Failure, task: Bool) raises Failure -> Bool:
+    # The failure hook retains its registered H through the call.
     return at.unsafe_bitcast[H]()[].call(loop, failure, task)
 
 

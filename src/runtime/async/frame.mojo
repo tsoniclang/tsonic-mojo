@@ -29,12 +29,14 @@ struct Keep[T: Movable](Movable):
         self.there = move.there
         self.value = MaybeUninit[Self.T]()
         if self.there:
+            # Only a live slot transfers its payload and the source shell is then empty.
             self.value.unsafe_write(move.value.unsafe_ptr().unsafe_take_pointee())
         move.value^.unsafe_forget()
 
     @always_inline
     def __deinit__(deinit self):
         self.empty()
+        # empty has already handled the live payload.
         self.value^.unsafe_forget()
 
     @always_inline
@@ -42,21 +44,25 @@ struct Keep[T: Movable](Movable):
         comptime if conforms_to(Self.T, Movable & Deinitable):
             if self.there:
                 self.there = False
+                # Clearing the flag gives this path the sole destruction right.
                 self.value.unsafe_ptr().unsafe_deinit_pointee()
 
     @always_inline
     def at(ref self) -> ref[Around[origin_of(self).mut]] Self.T:
+        # The current resume state requires this slot to be live.
         return Pointer(to=self.value.unsafe_assume_init()).unsafe_origin_cast[Around[origin_of(self).mut]]()[]
 
     @always_inline
     def fill(mut self, var value: Self.T):
         self.empty()
+        # empty leaves storage ready for one initialization.
         self.value.unsafe_write(value^)
         self.there = True
 
     @always_inline
     def take(mut self) -> Self.T:
         self.there = False
+        # The flag is cleared before handing off the live payload.
         return self.value.unsafe_ptr().unsafe_take_pointee()
 
 
@@ -138,6 +144,7 @@ def headat(at: Address) -> ref[Around[True]] Head:
 @always_inline
 def makeframe[F: Deinitable & Movable](var frame: F, number: UInt32) -> Address:
     """The frame in a block of its own, where it stays."""
+    # Suspension needs a stable address until the typed frame release.
     var at = unsafe_alloc[F](1)
     at.unsafe_write(frame^)
     var result = at.unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
@@ -147,6 +154,7 @@ def makeframe[F: Deinitable & Movable](var frame: F, number: UInt32) -> Address:
 
 @always_inline
 def freeframe[F: Deinitable & Movable](at: Address):
+    # The last frame owner runs the destructor for the original F.
     var frame = at.unsafe_bitcast[F]()
     frame.unsafe_deinit_pointee()
     frame.unsafe_free()
@@ -228,6 +236,7 @@ def endframe(at: Address, mut loop: Loop) raises Failure:
 @always_inline
 def waits(mut head: Head, state: UInt32) -> Bool:
     """Whether the frame has to wait for its inner one. Then it goes on at this point."""
+    # The wait transition installs the inner frame before testing readiness.
     ref inner = headat(head.inner.unsafe_value())
     if inner.answered:
         return False
@@ -272,11 +281,13 @@ def taketask[T: Movable, F: Deinitable & Movable = NoneType](at: Address, mut lo
 
 @always_inline
 def received[T: Movable, F: Deinitable & Movable = NoneType](mut head: Head, mut loop: Loop) raises Failure -> T:
+    # Completion transfers the pending task once.
     return taketask[T, F](head.inner.unsafe_take(), loop)
 
 
 def arrived(mut head: Head, mut loop: Loop) raises Failure -> Optional[Address]:
     """The sequence, if it has an item. After its end or an error it is gone."""
+    # The next transition consumes the suspended sequence head.
     var at = head.inner.unsafe_take()
     ref inner = headat(at)
     inner.answered = False

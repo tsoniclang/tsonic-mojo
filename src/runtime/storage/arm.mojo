@@ -82,17 +82,20 @@ def optionalof[T: Movable](var parts: UnionParts[_], tag: UInt32) -> Optional[T]
 @always_inline
 def unionarm[T: AnyType](ref words: Array[UInt64, _]) -> ref[Around[origin_of(words).mut]] T:
     """An arm in the words of a stored union."""
+    # The tag selects T in aligned storage large enough for that arm.
     return Pointer(to=words).unsafe_bitcast[T]()[]
 
 
 @always_inline
 def putarm[T: Movable](mut words: Array[UInt64, _], var value: T):
+    # The destination arm is vacant and sized for T.
     Pointer(to=words).unsafe_bitcast[T]().unsafe_write(value^)
 
 
 @always_inline
 def putbits[T: AnyType](mut words: Array[UInt64, _], source: Pointer[T, Read]):
     """Copy exactly one arm whose entire value is its bits. Its source can be smaller than a word."""
+    # Copy exactly one live T without reading the rest of the word.
     unsafe_memcpy(dest=Pointer(to=words).unsafe_bitcast[T](), src=source, count=1)
 
 
@@ -130,6 +133,7 @@ def partsof(loan: UnionLoan[Read]) -> UnionParts[unionwords[UInt64]()]:
 def armloan[T: ImplicitlyCopyable & Deinitable](loan: T, tag: UInt32) -> UnionLoan[Read]:
     """The loan of an arm as the loan of a union: a pointer, or a number itself."""
     var result = UnionLoan[Read](0, tag)
+    # A narrow loan fits in the single initialized word.
     Pointer(to=result.word).unsafe_bitcast[T]().unsafe_write(loan)
     return result
 
@@ -138,6 +142,7 @@ def armloan[T: ImplicitlyCopyable & Deinitable](loan: T, tag: UInt32) -> UnionLo
 def loanarm[T: ImplicitlyCopyable & Deinitable](loan: UnionLoan[Read]) -> T:
     """The loan of the arm that is there."""
     var word = loan.word
+    # The arm tag selects the original narrow loan type.
     return Pointer(to=word).unsafe_bitcast[T]()[]
 
 
@@ -178,6 +183,7 @@ struct WideLoan[r: ImmOrigin](ImplicitlyCopyable):
 def widearm[T: ImplicitlyCopyable & Deinitable](loan: T, tag: UInt32) -> WideLoan[Read]:
     """The loan of an arm as the loan of the union."""
     var result = WideLoan[Read](tag)
+    # The wide representation reserves the full loan width.
     Pointer(to=result.words).unsafe_bitcast[T]().unsafe_write(loan)
     return result
 
@@ -185,6 +191,7 @@ def widearm[T: ImplicitlyCopyable & Deinitable](loan: T, tag: UInt32) -> WideLoa
 @always_inline
 def loanwide[T: ImplicitlyCopyable & Deinitable](loan: WideLoan[Read]) -> T:
     """The loan of the arm that is there."""
+    # The active arm determines the original wide loan type.
     return Pointer(to=loan.words).unsafe_bitcast[T]()[]
 
 
