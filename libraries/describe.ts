@@ -2,7 +2,7 @@
 // Not here: the calls of the shared command (`command/describe`), what one overload is in Tsonic (`overloads`).
 // Design: LLD 06 sections 4 to 6.
 import { DocFunction, DocModule, documentOf } from "./document";
-import { find, versionOf } from "./find";
+import { find, Installation } from "./find";
 import { Omission } from "./forms";
 import { freeName, functionId } from "./homes";
 import { Before, NativeLink } from "./links";
@@ -161,7 +161,7 @@ export class Reader {
         const found = find(specifier, folders);
         if (found === null) return new NotFound(folders.count === 0 ? "There is no environment of pixi here." : `No package in ${folders.join(", ")} has this name.`);
         if (!this.libraries.has(found.path)) {
-            const own = found.name === "std" ? pinned : versionOf(folder, found.name);
+            const own = found.name === "std" ? pinned : new Installation(folder).version(found.name);
             try {
                 const identity = new PackageIdentity(found.name, own, contentOf(found.path));
                 this.libraries.set(found.path, new Library(identity, documentOf(folder, found.path, "")));

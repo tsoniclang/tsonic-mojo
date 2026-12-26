@@ -10,6 +10,7 @@ import { Answer } from "@command/project/answer";
 import { Entry, Plan } from "@command/project/plan";
 import { Question } from "@command/project/question";
 import { Fields } from "@command/settings/fields";
+import { installed } from "@command/package/npm";
 import { Installed, NewFile, Target } from "@command/target";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +19,6 @@ import { MojoProject } from "../src/project/emission";
 import { MojoOptions } from "../src/selection/options";
 import { PackageIdentity, Reader } from "../libraries/describe";
 import { input } from "../libraries/bytes";
-import { dependencies } from "../libraries/find";
 import { pinned } from "../libraries/standard";
 import { program, runtime } from "../libraries/tool";
 import { buildLine } from "./build";
@@ -40,10 +40,7 @@ export class Mojo implements Target {
     configure(this: mut<Mojo>, own: mut<Fields>, plan: mut<Plan>): void { readExports(own, plan); }
 
     installed(folder: string, application: boolean): Installed[] {
-        const rows = dependencies(folder, application);
-        let result: Installed[] = [];
-        for (let position: uint32 = 0; position < rows.count; position += 2) result.add(new Installed(rows[position], rows[position + 1]));
-        return move(result);
+        return installed(folder, application);
     }
 
     describe(this: mut<Mojo>, question: Question, answer: mut<Answer>): void { describe(this.reader, question, answer); }

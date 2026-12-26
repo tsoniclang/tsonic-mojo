@@ -3,7 +3,7 @@
 // Design: LLD 06 section 3.
 import { documentation } from "./tool";
 import { modulePath } from "./homes";
-import { ObjectValue, Value, jsonOf } from "./json";
+import { ObjectValue, Value, jsonOf } from "@command/package/metadata";
 
 // `convention` is `imm`, `mut`, `var`, `deinit` or `ref`. `passing` is `pos`, `pos_or_kw`, `kw` or `implicit`.
 export class DocInput {

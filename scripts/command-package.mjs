@@ -92,7 +92,6 @@ async function forJavaScript(javascript) {
         sources.set(path, { text: placed(path, await readFile(file, "utf8")), rules });
     };
     await source("backend/command/reader.ts", reader + ".ts", JSON.parse(await readFile(reader + ".rules.json", "utf8")));
-    await source("backend/libraries/json.ts", join(root, "libraries/json.ts"));
     await source("backend/libraries/bytes.ts", join(root, "libraries/bytes.ts"));
     return sources;
 }
