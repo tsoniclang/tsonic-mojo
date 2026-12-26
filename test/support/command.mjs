@@ -1,4 +1,5 @@
 // The command and the readers as one package that `tsonic-js` builds, once for each test file, and packages that it builds.
+import assert from "node:assert/strict";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,4 +59,53 @@ export function runBuilt(at, out, options = []) {
     const built = limited(...buildLine(at, out, options), { cwd: at });
     if (built.code !== 0) throw new Error(built.errors);
     return limited(join(at, "app"), [], {}, options);
+}
+
+export function exporting(name, selection) {
+    const at = placed(name, "test/command/hello", []);
+    writeFileSync(join(at, "tsonic.json"), JSON.stringify({ targets: { mojo: { exports: selection } } }));
+    return at;
+}
+
+export function echo(keyword = "") {
+    return [
+        'attr(inline, cname("tsonic_echo"));',
+        keyword + "function echo(x:int32):int32 { return x; }",
+    ].join("\n");
+}
+
+export function echoApplication() {
+    const at = placed("exported-symbol", "test/command/hello", [], "src/main.ts", () =>
+        echo() + '\nexport function main():void { if (echo(42) !== 42) throw new Error("echo"); }');
+    // The Darwin linker can discard an unreferenced definition in an executable.
+    // Call the symbol from a separate translation unit so inlining cannot hide a broken export.
+    if (process.platform === "darwin") {
+        writeFileSync(join(at, "caller.c"), [
+            "#include <stdint.h>",
+            "#include <stdio.h>",
+            "extern int32_t tsonic_echo(int32_t);",
+            "__attribute__((constructor)) static void check(void) {",
+            '    printf("%d\\n", (int)tsonic_echo(-123));',
+            "}",
+        ].join("\n"));
+        const caller = limited("cc", ["-c", "caller.c", "-o", "caller.o"], { cwd: at });
+        assert.equal(caller.code, 0, caller.errors);
+        return builtBy(at, ["-Xlinker", join(at, "caller.o")]);
+    }
+    const app = builtBy(at);
+    assert.equal(app.code, 0, app.errors);
+    return limited("nm", ["-g", "--defined-only", join(at, "app")]);
+}
+
+export function sharedSymbols(at) {
+    const made = run(at, "build");
+    assert.equal(made.code, 0, made.errors);
+    const root = join(at, "out/mojo");
+    const { exports: [entry] } = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
+    const file = join(root, ...entry.module.split(".")) + ".mojo";
+    const library = process.platform === "darwin" ? "libecho.dylib" : "libecho.so";
+    const built = limited(join(at, ".pixi/envs/default/bin/mojo"),
+        ["build", "--emit", "shared-lib", "-I", root, file, "-o", library], { cwd: at });
+    assert.equal(built.code, 0, built.errors);
+    return limited("nm", ["-g", "--defined-only", library], { cwd: at });
 }

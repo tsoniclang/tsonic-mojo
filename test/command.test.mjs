@@ -6,7 +6,7 @@ import test from "node:test";
 import { limited, limitedAsync, memoryCheck } from "./support/build.mjs";
 import { environment } from "./support/environment.mjs";
 import { runClient } from "./support/client.mjs";
-import { builtBy, folder, placed, run, runBuilt } from "./support/command.mjs";
+import { builtBy, echo, echoApplication, exporting, folder, placed, run, runBuilt, sharedSymbols } from "./support/command.mjs";
 
 console.log("Command memory check", memoryCheck().name);
 const greeter = { name: "greeter", version: "0.3.0", tsonic: "test/command/greeter" };
@@ -428,12 +428,6 @@ test("a native generic function reads a loan of planned elements with only a Mov
     assert.equal(code, 0, errors);
 });
 
-function exporting(name, selection) {
-    const at = placed(name, "test/command/hello", []);
-    writeFileSync(join(at, "tsonic.json"), JSON.stringify({ targets: { mojo: { exports: selection } } }));
-    return at;
-}
-
 test("a library selects the named entries and has no launcher", () => {
     const at = exporting("exports", { "src/twice.ts": ["twice"], "src/jobs.ts": ["ready", "fail"] });
     writeFileSync(join(at, "src/jobs.ts"), [
@@ -583,14 +577,16 @@ test("an acknowledged invalid store fails before its right side under --test", (
 });
 
 test("a source C name survives compilation of the application", () => {
-    const at = placed("exported-symbol", "test/command/hello", [], "src/main.ts", () => [
-        'attr(inline, cname("tsonic_echo"));',
-        "function echo(x:int32):int32 { return x; }",
-        'export function main():void { if (echo(42) !== 42) throw new Error("echo"); }',
-    ].join("\n"));
-    const built = builtBy(at);
-    assert.equal(built.code, 0, built.errors);
-    const symbols = limited("nm", ["-g", "--defined-only", join(at, "app")]);
+    const result = echoApplication();
+    assert.equal(result.code, 0, result.errors);
+    if (process.platform === "darwin") assert.equal(result.out, "-123\n");
+    else assert.match(result.out, /\bT tsonic_echo$/m);
+});
+
+test("a shared library exports the source C name", () => {
+    const at = exporting("shared-symbol", { "src/echo.ts": ["echo"] });
+    writeFileSync(join(at, "src/echo.ts"), echo("export "));
+    const symbols = sharedSymbols(at);
     assert.equal(symbols.code, 0, symbols.errors);
-    assert.match(symbols.out, /\bT tsonic_echo$/m);
+    assert.match(symbols.out, process.platform === "darwin" ? /\bT _tsonic_echo$/m : /\bT tsonic_echo$/m);
 });
