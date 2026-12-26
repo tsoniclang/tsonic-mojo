@@ -32,7 +32,8 @@ export class Raising {
         let total: uint32 = 0;
         for (let body: uint32 = 0; body < list.count; body += 1) {
             this.bases.replace(body, total);
-            total += list.code(program, body).body.rows.operations.count();
+            const allOperations = list.code(program, body).body.rows.operations.count();
+            total += allOperations;
         }
         this.marks = zeros(total);
         let some = false;
@@ -52,9 +53,7 @@ export class Raising {
 
     // What fails by itself. A call of a body of the program has the answer of that body.
     private known(this: mut<Raising>, code: Verified, body: uint32): void {
-        for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
-            const id = new Id<OperationRow>(position);
-            if (!code.facts.operations.at(id).reached) continue;
+        for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
             if (code.facts.operations.at(id).fails && instanceOf(code.body.rows, id) === null) this.raise(body, id);
         }
     }
@@ -62,9 +61,7 @@ export class Raising {
     // Whether the body raises now, and did not before.
     private follow(this: mut<Raising>, program: Program, list: BodyList, body: uint32): boolean {
         const code = list.code(program, body);
-        for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
-            const id = new Id<OperationRow>(position);
-            if (!code.facts.operations.at(id).reached) continue;
+        for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
             const callee = instanceOf(code.body.rows, id);
             // The error of a body that waits comes with its result.
             if (callee === null || this.bodies.at(callee) === 0 || suspends(program, list, callee)) continue;
@@ -85,9 +82,7 @@ export class Raising {
         const outline = new Outline(code.body);
         const lists = new Releases(code, releasing.owners, zeros(code.facts.releases.count()));
         const exits = new Exits(code, program.types, releasing.owners, lists, outline);
-        for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
-            const id = new Id<OperationRow>(position);
-            if (!code.facts.operations.at(id).reached) continue;
+        for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
             if (exits.replacedThrows(id) || exits.shortensThrows(id)) this.raise(body, id);
         }
         for (let position: uint32 = 0; position < code.facts.exits.count(); position += 1) {

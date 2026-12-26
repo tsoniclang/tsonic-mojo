@@ -3,7 +3,6 @@ import { IdList } from "@base/identity/list";
 import type { BodyRows } from "@core/bodies/body";
 import { Advance } from "@core/operations/control";
 import type { ClosureKey } from "@core/storage/key";
-import type { OperationRow } from "@core/operations/operation";
 import type { Slot, SlotId } from "@core/storage/slot";
 import type { Verified } from "@core/bodies/verified";
 import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
@@ -111,9 +110,8 @@ function innermost(source: Source): boolean {
     const form = source.layout.bodies.form(source.program, source.body);
     if (form.waits || !form.yields) return false;
     const rows: borrow<BodyRows> = source.code.body.rows;
-    for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
-        const id = new Id<OperationRow>(position);
-        if (source.code.facts.operations.at(id).reached && is<Advance>(rows.operations.at(id).operation)) return false;
+    for (let id = source.code.nextReached(0); id !== null; id = source.code.nextReached(id.position + 1)) {
+        if (is<Advance>(rows.operations.at(id).operation)) return false;
     }
     return true;
 }

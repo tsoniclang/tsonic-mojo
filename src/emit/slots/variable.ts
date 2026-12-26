@@ -88,9 +88,7 @@ export class Variables {
     private operations(this: mut<Variables>, source: Source, outline: Outline, levels: Levels, literals: Literals): void {
         const rows: borrow<BodyRows> = source.code.body.rows;
         let inputs = new Inputs();
-        for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
-            const id = new Id<OperationRow>(position);
-            if (!source.code.facts.operations.at(id).reached) continue;
+        for (let id = source.code.nextReached(0); id !== null; id = source.code.nextReached(id.position + 1)) {
             const operation = rows.operations.at(id).operation;
             const spot = levels.operation(id);
             const part = literals.has(id);
@@ -305,9 +303,7 @@ function delayed(source: Source, outline: Outline): Uint32Vector {
         const value = source.code.facts.continuations.at(new Id<Continuation>(position)).value;
         if (value !== null) result.replace(value.position, 1);
     }
-    for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
-        const id = new Id<OperationRow>(position);
-        if (!source.code.facts.operations.at(id).reached) continue;
+    for (let id = source.code.nextReached(0); id !== null; id = source.code.nextReached(id.position + 1)) {
         const operation = rows.operations.at(id).operation;
         const other = resultOf(operation);
         if (other !== null) result.replace(other.position, 1);

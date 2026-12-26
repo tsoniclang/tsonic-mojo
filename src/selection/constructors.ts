@@ -14,7 +14,8 @@ import type { TypeId, TypeRow } from "@types/rows/type-rows";
 
 // A constructor begins the object that it gives.
 export function constructed(body: Body): SlotId | null {
-    for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
+    const allOperations = body.rows.operations.count();
+    for (let position: uint32 = 0; position < allOperations; position += 1) {
         const operation = body.rows.operations.at(new Id<OperationRow>(position)).operation;
         if (is<Begin>(operation) && isResult(body.rows.slots.at(operation.result))) return operation.result;
     }

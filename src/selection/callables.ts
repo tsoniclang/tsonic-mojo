@@ -5,7 +5,6 @@ import type { BodyRows } from "@core/bodies/body";
 import { ClosureBuild, InterfaceBuild } from "@core/operations/build";
 import { CallableConstant, type Constant, type ConstantId } from "@core/storage/constant";
 import type { ClosureId, DeliveryId, ExternalId, ExternalKey, InstanceId, InstanceKey } from "@core/storage/key";
-import type { OperationRow } from "@core/operations/operation";
 import type { Verified } from "@core/bodies/verified";
 import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
@@ -80,9 +79,7 @@ export class Callables {
 
     private body(this: mut<Callables>, program: Program, code: Verified): void {
         const rows: borrow<BodyRows> = code.body.rows;
-        for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
-            const point = new Id<OperationRow>(position);
-            if (!code.facts.operations.at(point).reached) continue;
+        for (let point = code.nextReached(0); point !== null; point = code.nextReached(point.position + 1)) {
             const operation = rows.operations.at(point).operation;
             if (is<ClosureBuild>(operation)) {
                 this.add(rows.slots.at(operation.result).type, operation.body);

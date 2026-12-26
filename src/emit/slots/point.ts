@@ -37,15 +37,15 @@ export class Points {
 
     constructor(outline: Outline, levels: Levels, code: Verified) {
         const body: borrow<Body> = code.body;
-        const operations = body.rows.operations.count();
-        this.firsts = zeros(operations);
-        this.lasts = zeros(operations);
-        this.followed = zeros(operations);
+        const allOperations = body.rows.operations.count();
+        this.firsts = zeros(allOperations);
+        this.lasts = zeros(allOperations);
+        this.followed = zeros(allOperations);
         this.count = 0;
         let count: uint32 = 0;
         for (let place: uint32 = 0; place < levels.count(); place += 1) {
             const id = levels.ordered(place);
-            if (!code.facts.operations.at(id).reached || !point(body.rows.operations.at(id).operation)) continue;
+            if (!code.reached(id) || !point(body.rows.operations.at(id).operation)) continue;
             count += 1;
             this.add(outline, id, count);
         }

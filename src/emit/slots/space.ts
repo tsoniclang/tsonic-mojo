@@ -5,7 +5,7 @@ import { Widen } from "@core/operations/build";
 import { Call } from "@core/operations/call";
 import { Test } from "@core/operations/compute";
 import type { Constant } from "@core/storage/constant";
-import type { Operation, OperationRow } from "@core/operations/operation";
+import type { Operation } from "@core/operations/operation";
 import { ArmStep, type Place, type PlaceId } from "@core/storage/place";
 import { ByFlag, Either, type ReleaseList, type ReleaseListId, type ReleaseStep } from "@core/bodies/release";
 import type { Slot, SlotId } from "@core/storage/slot";
@@ -22,10 +22,8 @@ export class Spaces {
     constructor(code: Verified, releasing: Releasing, object: SlotId | null) {
         this.marks = zeros(code.body.rows.slots.count());
         let endless = false;
-        for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
-            const id = new Id<OperationRow>(position);
+        for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
             const facts = code.facts.operations.at(id);
-            if (!facts.reached) continue;
             const operation = code.body.rows.operations.at(id).operation;
             if (is<Call>(operation) && !facts.completes) endless = true;
             if (is<Test>(operation)) this.tested(code.body.rows, releasing, operation.place);

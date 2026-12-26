@@ -63,7 +63,8 @@ class Definitions {
         this.access = new SlotAccess(body.slots.count());
         this.access.operations(body);
         this.access.facts(body, source.code.facts);
-        for (let position: uint32 = 0; position < body.operations.count(); position += 1) {
+        const allOperations = body.operations.count();
+        for (let position: uint32 = 0; position < allOperations; position += 1) {
             const op = body.operations.at(new Id<OperationRow>(position)).operation;
             const result = resultOf(op);
             if (result !== null) this.rows.replace(result.position, position + 1);
@@ -246,16 +247,16 @@ export class Appends {
     private marks: Uint32Vector;
 
     constructor(source: mut<Source>, outline: Outline, releases: Releases) {
-        const count = source.code.body.rows.operations.count();
+        const allOperations = source.code.body.rows.operations.count();
         this.marks = zeros(0);
-        for (let i: uint32 = 0; i < count; i += 1) {
+        for (let i: uint32 = 0; i < allOperations; i += 1) {
             const candidate = source.code.body.rows.operations.at(new Id<OperationRow>(i)).operation;
             if (!is<Join>(candidate) && !(is<Call>(candidate) && calls(candidate, builtAppend))) continue;
-            this.marks = zeros(count);
+            this.marks = zeros(allOperations);
             const definitions = new Definitions(source);
-            for (let p = i; p < count; p += 1) this.consider(source, outline, releases, definitions, new Id<OperationRow>(p));
+            for (let p = i; p < allOperations; p += 1) this.consider(source, outline, releases, definitions, new Id<OperationRow>(p));
             // At the write only the suffix contributes open expressions.
-            for (let p: uint32 = 0; p < count; p += 1) {
+            for (let p: uint32 = 0; p < allOperations; p += 1) {
                 if (this.marks.at(p) !== 1) continue;
                 const op = source.code.body.rows.operations.at(new Id<OperationRow>(p)).operation;
                 if (is<Copy>(op)) source.hold(op.result);

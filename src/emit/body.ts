@@ -93,7 +93,7 @@ export class Writer {
     private block(this: mut<Writer>, block: Block): void {
         for (let position: uint32 = 0; position < block.count; position += 1) {
             const id = this.source.code.body.rows.operation(block, position);
-            if (!this.source.code.facts.operations.at(id).reached) {
+            if (!this.source.code.reached(id)) {
                 while (this.frame.pending() !== 0) this.frame.pop();
                 return;
             }

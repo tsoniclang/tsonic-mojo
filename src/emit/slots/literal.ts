@@ -19,10 +19,10 @@ export class Literals {
     private order: IdList<Field>;
 
     constructor(source: Source, outline: Outline) {
-        const count = source.code.body.rows.operations.count();
-        this.starts = zeros(count);
+        const allOperations = source.code.body.rows.operations.count();
+        this.starts = zeros(allOperations);
         this.order = new IdList<Field>();
-        for (let position: uint32 = 0; position < count; position += 1) {
+        for (let position: uint32 = 0; position < allOperations; position += 1) {
             const id = new Id<OperationRow>(position);
             const operation = source.code.body.rows.operations.at(id).operation;
             if (!is<Begin>(operation)) continue;
