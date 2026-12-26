@@ -35,6 +35,7 @@ The tests run after a piece of work is written, not after each change.
 | output | the text of small bodies, one for each row of the tables in the design; codes of refusals with their places | compares texts |
 | runtime | each file of the runtime at its limits, process events with exact exit status, output and error | programs in Mojo, with `-O3`, and with `-O1` and the address checker. Those with threads also run with the thread checker. |
 | programs | shared applications with native printing, tests of the loop and the foreign interface, checks for live blocks and sanitizer errors | `mojo build`, section 4 |
+| lifetimes | holder and control path combinations, frame and worker lifetimes | section 10 |
 | cases | the results of the shared cases | section 3 |
 | libraries | package discovery, origins, declarations, omissions, calls and the list for Mojo's own library | small packages and recorded tool responses for incomplete or unsupported signatures |
 | contract | the shared command cases with the invented target, and new applications and libraries with the real command | the command built for Node |
@@ -127,3 +128,41 @@ The reference library owns the programs, data, local servers and comparison in i
 ## 9. Handbook examples
 
 The shared compiler owns the handbook, fences and outcomes in [part 10 §5](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/10-self-build.md#5-handbook). Its checker with `--target=mojo` calls `test/support/handbook.mjs` in this checkout. Use the client environment, command and printed build line of section 8. The driver supplies the Tsonic caller for a page, with each project's files unchanged in a separate folder. It checks each value of a list of calls separately, takes a task at each `await` and compares an error by its message. Run a program that prints, a project with its own commands or a check of acceptance or refusal in its own folder. The checker compares the exit status, output and diagnostic codes. The ordinary limits apply to all builds and runs.
+
+## 10. Combinations and lifetimes
+
+**Where a value is held.** Run both sets of the shared `generated/combinations`
+with the adapter of section 3. A function that borrows, one that owns, a loan,
+an owner, an interface value and a guard each occur in an `if` arm, a `switch`,
+a loop with `break` and `continue`, a `try` with `catch` and `finally`, across
+`await`, across `yield`, in a task and at a thread boundary. Check all 48 pairs.
+An owner, an owning closure or an interface can stay in the frame. For the
+other three, check the refusal to cross and use a separate value on each side.
+At the thread boundary check the `Sendable` requirement. A program in
+`test/programs` also runs the legal forms on a worker with its own loop.
+Only the input and the result cross threads. Compare the values and the
+observed releases, including a second lock after releasing a guard.
+
+**What Mojo cannot check.** Use the [rules of part 3](03-loans-and-releases.md#5-rules-for-loans)
+and [frame layout](05-tasks-and-threads.md#2-the-frame). For each rule name
+the operation, its owner and a program with a result, trace or refusal that
+distinguishes a broken implementation. Reuse existing programs. Spread the
+different storage layouts over the pairs and the lifetime tests.
+
+- Check wildcard origins through local and projected places, weakened access,
+  disjoint inputs, optional and tagged loans, a captured loan and a call
+  through an interface. A conflicting write, escape or overlapping loan must
+  fail in the shared compiler.
+- A move through a pointer leaves an empty place. Fill it, then check that
+  both owners end exactly once and in order. Exercise `placeas` on a struct
+  with origins and a frame that resumes or closes. Check both the value behind
+  the loan and the cleanup of its owner, including an unreceived result.
+- Check a loan of an unnamed input across a real wait, and a named loan
+  refused there. Observe the last use of an environment after a branch or a
+  wait. Drop a pending task or sequence only in a Mojo test. For a background
+  task check the refusal of a caller's loan, normal return from the entry
+  before completion and release of the result by the loop.
+
+Run the accepted cases as in section 3 and the programs as in section 4.
+A diagnostic, an exact release trace and the count of live blocks cover
+errors the address checker alone can miss, in particular P18 and P32.
