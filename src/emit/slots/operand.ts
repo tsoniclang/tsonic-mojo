@@ -113,9 +113,11 @@ function reads(frame: Frame, value: ExpressionId, variable: Id<Binding>): boolea
     if (is<Load>(row)) return reads(frame, loadBase(frame, row), variable);
     if (is<Subscript>(row)) return reads(frame, row.value, variable) || reads(frame, row.index, variable);
     if (!is<Invoke>(row)) return is<Reference>(row) && row.binding.same(variable);
-    if (reads(frame, row.callee, variable)) return true;
     for (let position: uint32 = 0; position < row.inputs.count; position += 1) {
-        if (reads(frame, frame.link.tree.expressions.item(row.inputs, position), variable)) return true;
+        const input = frame.link.tree.expressions.item(row.inputs, position);
+        const part = variableOf(frame, input);
+        if (part !== null && part.same(variable)) return true;
+        if (reads(frame, input, variable)) return true;
     }
     return false;
 }
@@ -125,10 +127,13 @@ function reads(frame: Frame, value: ExpressionId, variable: Id<Binding>): boolea
 function apart(frame: mut<Frame>, target: ExpressionId, value: ExpressionId, type: Id<Type>, moves: boolean): ExpressionId {
     const name = frame.link.tree.types.at(type).name;
     if (is<Intrinsic>(name) && frame.link.tree.types.at(type).inputs.count === 0 && name.name !== intrinsicString.name) return value;
-    const variable = variableOf(frame, target);
-    const inside = variable !== null && reads(frame, value, variable);
+    // An ordinary pointer has its own origin. Only a checked element retains the collection as its base.
+    const destination = frame.link.tree.expressions.at(target);
+    const pointer = is<Load>(destination) && frame.selections.lookup(destination.pointer.position, 1) === null;
+    const variable = pointer ? null : variableOf(frame, target);
+    const inside = variable !== null && is<Invoke>(frame.link.tree.expressions.at(value)) && reads(frame, value, variable);
     // A list that is written out gets its type only from a variable.
-    const list = !is<Reference>(frame.link.tree.expressions.at(target)) && is<ListLiteral>(frame.link.tree.expressions.at(value));
+    const list = !is<Reference>(destination) && is<ListLiteral>(frame.link.tree.expressions.at(value));
     if (!inside && !list && !frame.link.calls(value, runtimeJoin)) return value;
     const kept = frame.keep(value, type);
     return moves ? frame.link.tree.expressions.add(new Take(kept)) : kept;
