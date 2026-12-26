@@ -29,17 +29,14 @@ What `tsonic-mojo` adds to the command line of the shared compiler. [Part 21](ht
 
 ## 3. New packages
 
-For a fresh package the shared command writes `tsonic.json` and `src/main.ts` or `src/index.ts`. If that source already exists, it writes nothing. For an existing package, `new` adds only missing target files. Mojo supplies `pixi.toml` with its channels, pinned version and platform requirements, plus `tsconfig.json` with `"moduleSuffixes": [".mojo", ""]` so the editor resolves target files first ([part 13, section 4](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md)).
+For a fresh package the shared command writes `tsonic.json` and `src/main.ts` or `src/index.ts`. If that source already exists, it writes nothing. For an existing package, `new` adds only missing target files. Mojo supplies `package.json` for npm dependencies, `pixi.toml` with its channels, pinned version and platform requirements, plus `tsconfig.json` with `"moduleSuffixes": [".mojo", ""]` so the editor resolves target files first ([part 13, section 4](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md)).
 
 For a new application, `pixi.toml` has a `build` task. It runs `tsonic build` and only on success the line for `mojo build` of section 4. Use the same formatter as the printed line. The shared command supplies the output folder from the settings or the shared default. Use the shared `output/line` formatter to quote each shell argument including both paths. Then quote the complete task text for TOML. A library has no launcher and gets no such task. Keep an existing `pixi.toml` unchanged.
 
 Use `platforms = [{ subdir = "linux-64", glibc = "2.38" }, "osx-arm64"]`. The solver
 targets these platform requirements even on a newer host. A bare
 `linux-64` selects a baseline below the one needed for the native
-command. Check the version against the command recipe's virtual
-`__glibc` dependency and the Mojo pin against `mojo-compiler`. The
-release check compares the installed library records too. The source-only JSON
-library has no glibc dependency. Existing workspaces keep their selected platform.
+command. A library lists its native requirements in `pixi.toml`. Existing workspaces keep their selected platform.
 
 ## 4. Check and build
 
@@ -48,8 +45,8 @@ library has no glibc dependency. Existing workspaces keep their selected platfor
 | `name`, `program`, `ending` | `mojo`, `tsonic-mojo` with its version, `.mojo` |
 | `input` | transfer owned file bytes to the platform’s `InputBytes` |
 | `configure` | the fields of section 2 |
-| `installed` | the direct dependencies of the package that asks, with their versions and folders. For the package of the command these are the names below `[dependencies]` in `pixi.toml`, for an installed one those in its record in `conda-meta`. A package has its sources in Tsonic in `share/tsonic/<name>` of the environment, and one without this folder is no library of Tsonic. |
-| `describe` | runs `mojo --version` once even with no imports, then `mojo doc` once per imported Mojo package |
+| `installed` | the shared npm resolver of part 13 returns each direct dependency with its identity and real folder |
+| `describe` | runs `mojo --version` once even with no imports, checks all reached npm packages for missing or incompatible native dependencies (MOJO_DEPENDENCY), then runs `mojo doc` once per imported Mojo package |
 | `emit` | select entries, link imports and native declarations, call `emitMojo` and collect generated files, the copied runtime package and manifest |
 | `created` | the files of section 3 |
 
@@ -83,7 +80,7 @@ library has no glibc dependency. Existing workspaces keep their selected platfor
 - The [build inputs](../../../README.md#requirements) are siblings. The released compiler uses the platform declarations from `src/platform/catalog.ts` of the shared compiler. Its `core` module supplies the names the released compiler needs, and `list`, `strings` and `unicode` have the same declarations as in the JavaScript build. `scripts/target.mjs` supplies the repository root to `targetInputs` from `@tsonic/host/build` to get the format declarations with their `uint32` import. The command package uses `portable()` to obtain those modules for a compiler that knows the names of the language. The package resolves imports directly against the current file names.
 - The command tests use a JavaScript build on Node. `TSONIC_MOJO_COMMAND` can supply its absolute path to reuse one build.
 - For the native command, compile the same sources with `tsonic-mojo build` in the package that `scripts/command-package.mjs` writes, then `mojo build -O3`. `scripts/native-command.mjs` does both and puts the program and its files into a new folder, in the layout of its npm binary package: `bin/tsonic-mojo`, and `share/tsonic-mojo` with `version` and `mojo/tsonic_runtime`. The program finds them through its own path.
-- The same builder can take the sources of the JavaScript target. Both commands use `libraries/installation.mojo` for their directory and version, `libraries/json.ts` for metadata and `platform/backend/bytes.ts` for input. The builder resolves `@mojo/json` and `@mojo/bytes` to those two sources. The JavaScript command owns its reader and its files in `share/tsonic-js`, specified in part 7 of that target. Only a request that needs JavaScript analysis or Node resolution starts the reader process.
+- The same builder can take the sources of the JavaScript target. Both commands use `libraries/installation.mojo` for their directory and version, `command/package/metadata.ts` for metadata and `platform/backend/bytes.ts` for input. The builder resolves `@mojo/bytes` to the input source. The JavaScript command owns its reader and its files in `share/tsonic-js`, specified in part 7 of that target. Only a request that needs JavaScript analysis or Node resolution starts the reader process.
 - **`platform`** keeps the replacements for the shared compiler at the top level and those for the Mojo backend in `backend/`. It has for Mojo what the shared compiler and `src` declare and leave to the platform. The package has these files in the place of the declarations, with the same names. What the language can say is written in Tsonic, and only the rest has a native file.
 
 | File of `platform` | In Tsonic | Native |
@@ -140,7 +137,7 @@ The trial runs separately from `npm test` and publishes nothing.
 | --- | --- |
 | At the count and one above it, exchange and replacement fail without changing any row. Check texts and the release of each owner exactly once. | command |
 | packages that `check` and `build` accept and refuse; the files, the messages, the exit code; the printed line builds the program | command |
-| `new` in an empty folder and with an existing `pixi.toml`. The shared package scenario repeats `new` and checks both target files are reported as kept. | command, contract |
+| `new` in an empty folder and with an existing `pixi.toml`. The shared package scenario repeats `new` and checks the three supplied files are reported as kept. | command, contract |
 | an installed package imports a package that only the application depends on: refused | command |
 | `check` must report the same findings as `build` before any write. The version tests exercise both. The missing native function test runs `check`. | command |
 | one version query with and without imports, refusal for missing or wrong Mojo, none for `--version` | command |

@@ -9,7 +9,8 @@ How the target reads Mojo packages and describes them to the shared compiler, an
 | `libraries/tool` | command and Mojo versions, runtime path, package search, `mojo doc` and file digests | reading the answer |
 | `libraries/installation`, `libraries/digest` | finding the installed command and hashing files in Mojo | reading declarations |
 | `libraries/bytes` | file bytes as a compiler input | package discovery |
-| `libraries/json` | the form in which `mojo doc` answers and pixi writes its records | what the fields mean |
+| Shared `command/package/metadata` | JSON rows from `mojo doc` and Pixi | field meanings |
+| `libraries/requirements` | native version ranges and a combined `pixi add` remedy for reached Tsonic packages | npm resolution |
 | `libraries/find` | from a name to a package or a compiled package on the disk | types |
 | `libraries/document` | what `mojo doc` gives, as rows | meaning |
 | `libraries/signatures` | the text of a type as a tree | forms |
@@ -27,6 +28,29 @@ How the target reads Mojo packages and describes them to the shared compiler, an
 The bootstrap command uses `tool.mjs` and `bytes.mjs`. The native command uses `tool.mojo` and `platform/backend/bytes.ts`.
 
 ## 2. Finding
+
+The shared `command/package/npm` reader finds Tsonic packages in `node_modules`.
+The version and direct dependencies come from `package.json`. The import
+name, targets and private modules come from `tsonic.json`. A project can
+install providers for several targets. Only providers of the current
+target compete for a name.
+
+The package's `pixi.toml` lists its native needs under `[dependencies]`.
+Use one assignment per line and a quoted version. The supported values
+are `*`, an exact dotted numeric version with `==` or `=`, or a comma-separated
+list of numeric comparisons with `>=`, `>`, `<=` or `<`. Compare each component
+numerically with absent components zero. Unsupported declarations give
+a finding naming the package file and line. Never silently disregard them.
+
+After checking the Mojo version, compare the requirements of packages
+with a reached Tsonic module against the project's `conda-meta` records.
+Inspect each installed version once. Keep unsatisfied requirements in
+package and file order, merging bounds for the same name. Report one
+MOJO_DEPENDENCY at `tsonic.json`, for example
+`Run pixi add "openssl>=3.5,<4" "icu>=74,<100"`. Run no installer.
+A library without `pixi.toml` has no additional native requirements.
+
+Pixi also installs native packages imported directly from Mojo.
 
 - For `acme.text`, search the project’s `.pixi/envs/default/lib/mojo` for `acme/__init__.mojo`, then `acme.mojoc`. Apply the same rule to `std.math`.
 - Identify a package by its name, version and a digest of the names and contents of its files in sorted order. Use the checked Mojo version for `std` and the installed `conda-meta` record for another package. Without a record, the version is empty and the instance name has no `@version` suffix.
@@ -150,7 +174,7 @@ A link records the module, owner if any, name, input and result conversions, `ra
 
 `render.mojo` beside `render.ts` implements its external declarations.
 
-- **The native files of a package are a package of Mojo**, as Mojo itself wants it: the folder has an `__init__.mojo`, and so has each folder in it with native files. The output has a link to the folder, `tsonic_native/<package>`, and imports `tsonic_native.app.views.render`. So the files are compiled in place, they import each other as in every package, `from .syserror import fail`, and the editor and `mojo doc` understand them without the output.
+- **The native files of a package are a package of Mojo**, as Mojo itself wants it: the folder has an `__init__.mojo`, and so has each folder in it with native files. The output has a link to the folder in the project or in `node_modules`, `tsonic_native/<package>`, and imports `tsonic_native.app.views.render`. So the files are compiled in place, they import each other as in every package, `from .syserror import fail`, and the editor and `mojo doc` understand them without the output.
 - When passing an address to foreign code, keep the pointer typed for as long as possible. Converting it to an integer loses its origin. If the call needs an integer address, including inside an argument array, keep its owner alive through the call with an explicit use after it. A foreign call that retains an address needs a corresponding owner for the entire retention period.
 - The command looks for `fs.mojo` first and otherwise tries `fs/__init__.mojo`. Use only the second form if the folder `fs` also has native files. A name in Mojo can denote only one module or package.
 - The command runs `mojo doc` with the runtime search path once for each package with native functions or classes used by the program, and compares each declaration with the function: name, number of inputs, conventions, types, `raises`. A difference, a missing `__init__.mojo`, a missing file or a missing function is MOJO_LINK at the declaration. A name with overloads in Tsonic has overloads in Mojo, and the types find the right one. A type parameter of the native function stands for any type, but for the same one in all inputs. So `def last[T: Movable & Deinitable, //](values: List[T]) -> ref[values[0]] T` implements `last<T>(values: T[]): borrow<T>`.
@@ -230,4 +254,4 @@ gives
 | the shared compiler must accept every declaration the reader makes for `std`. Import every documented function name of every module in the installed package. Only LINK10 at the imported name is permitted. | libraries |
 | two implementations in either order with optional loop or state, a native file with a wrong convention, type or `raises`, one that is missing, and a folder without `__init__.mojo` | command |
 | native files: a failure, a result that comes later, a state between two calls, a class with a constructor and methods, `fs.ts` beside `fs/promises.ts` | command |
-| an installed package of Tsonic with its own native files | command |
+| an installed npm package of Tsonic with its own native files, missing and incompatible native versions together, and only the reached dependencies | command |
