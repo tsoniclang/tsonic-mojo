@@ -44,7 +44,7 @@ export class OutputNames {
         // A class keeps its name before a function gets it.
         const structs = new OutputStructs(program, reach, layout, names);
         const constructors = new Constructors(program, reach);
-        this.modules = new OutputModules(program, reach, structs, constructors);
+        this.modules = new OutputModules(program, reach, structs);
         for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
             const row: borrow<Instance> = program.rows.instances.at(new Id<InstanceKey>(position));
             const own = reach.instances.at(position) !== 0 && constructors.type(new Id<InstanceKey>(position)) === null;
