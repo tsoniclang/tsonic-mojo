@@ -6,7 +6,9 @@ from std.os import abort
 
 from .block import Address, addressof, placeat
 from .fault import Failure
-from .loop import Loop
+from .loop import Loop, waitsbackground
+from .events import unhandled
+from .inbox import Token
 from .place import Around
 from .task import Pending
 
@@ -65,6 +67,8 @@ struct Head(Movable):
     var number: UInt32
     # The point where the body goes on.
     var state: UInt32
+    # The slot of an independent root, or no slot. Only the loop can own a background frame.
+    var background: Int32
     # An item, the end or an error is there that nobody has taken.
     var answered: Bool
     var ended: Bool
@@ -80,6 +84,7 @@ struct Head(Movable):
     def __init__(out self):
         self.number = 0
         self.state = 0
+        self.background = -1
         self.answered = False
         self.ended = False
         self.closing = False
@@ -239,30 +244,35 @@ def asks(mut head: Head, at: Address, mut loop: Loop):
     loop.step(at, loop)
 
 
-def freeended(at: Address, mut loop: Loop):
+@always_inline
+def freeended[F: Deinitable & Movable = NoneType](at: Address, mut loop: Loop):
     """The block of a frame that has ended, and of which nothing is left to take."""
-    try:
-        loop.close(at, loop)
-    except failure:
-        abort("a defect of the compiler: the end of an empty frame has failed")
+    comptime if conforms_to(F, Suspended):
+        freeframe[F](at)
+    else:
+        try:
+            loop.close(at, loop)
+        except failure:
+            abort("a defect of the compiler: the end of an empty frame has failed")
 
 
-def taketask[T: Movable](at: Address, mut loop: Loop) raises Failure -> T:
+@always_inline
+def taketask[T: Movable, F: Deinitable & Movable = NoneType](at: Address, mut loop: Loop) raises Failure -> T:
     """The result of a task that has ended. The task is gone."""
     ref base = placeat[Base[T]](at)
     base.head.answered = False
     if base.head.failure:
         var failure = base.head.failure.unsafe_take()
-        freeended(at, loop)
+        freeended[F](at, loop)
         raise failure^
     var value = base.value.take()
-    freeended(at, loop)
+    freeended[F](at, loop)
     return value^
 
 
 @always_inline
-def received[T: Movable](mut head: Head, mut loop: Loop) raises Failure -> T:
-    return taketask[T](head.inner.unsafe_take(), loop)
+def received[T: Movable, F: Deinitable & Movable = NoneType](mut head: Head, mut loop: Loop) raises Failure -> T:
+    return taketask[T, F](head.inner.unsafe_take(), loop)
 
 
 def arrived(mut head: Head, mut loop: Loop) raises Failure -> Optional[Address]:
@@ -418,3 +428,61 @@ def finish[T: Movable](var task: Task[T], mut loop: Loop, place: StaticString) r
         endframe(at, loop)
         raise failure^
     return taketask[T](at, loop)
+
+def background(at: Address, mut loop: Loop):
+    """Keep the frame even after its caller returns. A completed call is delivered on the next turn."""
+    var token = loop.begin(waitsbackground)
+    loop.places[Int(token.slot)].waiter = at
+    headat(at).background = Int32(token.slot)
+    loop.backgrounds += 1
+    if headat(at).answered:
+        loop.queue(at)
+
+
+def detach(at: Address, mut loop: Loop):
+    var slot = UInt32(headat(at).background)
+    headat(at).background = -1
+    loop.leave(Token(slot, loop.places[Int(slot)].turn))
+    loop.backgrounds -= 1
+
+
+def resumeone(at: Address, mut loop: Loop) raises Failure:
+    """Only a background root has its answer consumed here."""
+    headat(at).spot = -1
+    if not headat(at).answered:
+        loop.step(at, loop)
+    if headat(at).background < 0 or not headat(at).answered:
+        return
+    detach(at, loop)
+    var error: Optional[Failure] = None
+    if headat(at).failure:
+        error = headat(at).failure.take()
+    if error:
+        headat(at).answered = False
+    try:
+        loop.close(at, loop)
+    except failure:
+        error = failure^
+    if error:
+        unhandled(loop, error.take())
+
+
+def drain(mut loop: Loop) raises Failure:
+    """Only the remaining background owners prolong the entry."""
+    while loop.backgrounds > 0:
+        if not loop.turn():
+            break
+
+
+def stopbackgrounds(mut loop: Loop, var previous: Optional[Failure]) -> Optional[Failure]:
+    """A close can itself start a background task. Detach each owner before calling it."""
+    while loop.backgrounds > 0:
+        for i in range(len(loop.places)):
+            if loop.places[i].kind == waitsbackground and loop.places[i].waiter:
+                var at = loop.places[i].waiter.value()
+                detach(at, loop)
+                try:
+                    endframe(at, loop)
+                except failure:
+                    previous = failure^
+    return previous^

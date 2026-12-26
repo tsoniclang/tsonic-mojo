@@ -120,3 +120,40 @@ test("a native function needs one link and callbacks on function inputs", () => 
         assert.equal(diagnostic.site.start, readFileSync(pathOf(fault, "main.ts"), "utf8").indexOf("print("));
     }
 });
+
+function background(source) {
+    const native = folder => readFileSync("test/programs/latefault/later." + folder, "utf8");
+    const folder = scratch("background");
+    for (const file of ["ts", "mojo"]) write(folder, "later." + file, native(file));
+    write(folder, "main.ts", 'import { print, sleep } from "./later.js";\n' + source);
+    return folder;
+}
+
+builds("background work outlives main and can start more work", ["address"], options => {
+    const folder = background(`
+        class Result { @drop end(this: mut<Result>): void { print("released"); } }
+        async function child(): Task<void> { await sleep(2); print("child"); }
+        async function save(): Task<Result> { print("begin"); await sleep(1); print("saved"); child(); return new Result(); }
+        export function main(): void { save(); print("end"); }
+    `);
+    assert.deepEqual(invoke(folder, [], options), {code: 0, output: "begin\nend\nsaved\nreleased\nchild\n", errors: ""});
+});
+
+builds("a background error after main is uncaught", ["address"], options => {
+    const folder = background(`
+        async function save(): Task<void> { await sleep(1); throw new Error("background failed"); }
+        export function main(): void { save(); print("end"); }
+    `);
+    const answer = invoke(folder, [], options);
+    assert.equal(answer.code, 1, answer.errors);
+    assert.equal(answer.output, "end\n");
+    assert.match(answer.errors, /^Error: background failed/);
+});
+
+builds("a loop can hand off already finished tasks", ["address"], options => {
+    const folder = background(`
+        async function ready(): Task<int32> { return 1; }
+        export function main(): void { for (let i: int32 = 0; i < 10000; i += 1) ready(); }
+    `);
+    assert.deepEqual(invoke(folder, [], options), {code: 0, output: "", errors: ""});
+});

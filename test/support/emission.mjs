@@ -1,4 +1,5 @@
 // The outputs of shared cases without Mojo.
+import { readdir } from "node:fs/promises";
 import * as api from "@tsonic/mojo";
 import { linkTurn, turn } from "./adapter.mjs";
 import { linkBoundary, boundaryFiles } from "./boundary.mjs";
@@ -6,7 +7,14 @@ import { targetFiles } from "./target.mjs";
 import { entryGroups } from "./entries.mjs";
 
 const load = name => import(new URL("../test/cases/" + name, import.meta.resolve("@tsonic/host/build")));
-const [{ build, outcomeOf }, { projectOf, readCases }] = await Promise.all(["current.mjs", "read.mjs"].map(load));
+const [{ build, outcomeOf }, { projectOf, readCases, readFileOfCases }] = await Promise.all(["current.mjs", "read.mjs"].map(load));
+
+// Cases whose answers require Mojo's immediate cleanup of a waiting task or sequence.
+export async function localCases() {
+    const folder = new URL("../cases/", import.meta.url);
+    const files = (await readdir(folder, { recursive: true })).filter(path => path.endsWith(".json")).sort();
+    return (await Promise.all(files.map(path => readFileOfCases(folder, path.slice(0, -5).replaceAll("\\", "/"))))).flat();
+}
 
 // Links with invented names for the functions and classes without a body.
 function linkAll(options, program) {
@@ -54,7 +62,7 @@ export function projectsOf(content) {
 // Every accepted case whose name begins so: { name, projects, called, linked } or { name, failed }. There are no projects for a library
 // without an entry. `called` says whether the case has calls, and `linked` whether it needs a native file.
 export async function* emittedCases(start = "") {
-    for (const { name, content } of await readCases()) {
+    for (const { name, content } of [...await readCases(), ...await localCases()]) {
         if (content.accepted === undefined || !name.startsWith(start)) continue;
         try {
             const { projects, linked } = projectsOf({ ...content, name });

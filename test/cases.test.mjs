@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emittedCases, projectsOf } from "./support/emission.mjs";
+import { emittedCases, localCases, projectsOf } from "./support/emission.mjs";
 import { engine as compiler, runAll } from "./support/adapter.mjs";
 import { immediate } from "./support/immediate.mjs";
 import { refusedByMojo } from "./support/join.mjs";
@@ -17,8 +17,17 @@ test("the output of every shared case gives the results of its calls", async con
     assert.ok(ran > 0);
 });
 
+test("tasks and sequences end with their owners on Mojo", async context => {
+    const cases = (await localCases()).filter(row => row.content.calls !== undefined);
+    const { ran, wrong } = await runCalls(compiler(), cases, { runAll });
+    context.diagnostic(ran + " cases ran");
+    assert.equal(wrong.length, 0, wrong.join("\n"));
+    assert.equal(ran, cases.length);
+    assert.ok(ran > 0);
+});
+
 test("a completed task continues in the same turn in each release context", async () => {
-    const cases = immediate(await calledCases());
+    const cases = immediate([...await calledCases(), ...await localCases()]);
     const { ran, wrong } = await runCalls(compiler(), cases, { runAll });
     assert.deepEqual(wrong, []);
     assert.equal(ran, 9);

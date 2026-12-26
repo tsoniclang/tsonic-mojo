@@ -13,12 +13,11 @@ import { operatorEqual } from "../../tree/operator.js";
 import { Routine } from "../../tree/routine.js";
 import { Evaluate, If, Return, type Statement } from "../../tree/statement.js";
 import { type Parameter, conventionEnd, Outcome, type Type } from "../../tree/type.js";
-import { frameType } from "./activation.js";
 import { applied, applied2, runtimeCall } from "../adapters/apply.js";
 import { structForm } from "../releases/ending.js";
 import { binary, type ExpressionId, integer, invoke0, member, reference } from "../frame/expression.js";
 import type { Link } from "../frame/link.js";
-import { loopParameter, typeOf1 } from "./typing.js";
+import { frameType, loopParameter, typeOf1 } from "./typing.js";
 
 const addressName = "at";
 
@@ -72,7 +71,8 @@ function branching(link: mut<Link>, type: TypeId, name: string, result: Id<Type>
     }
     const error = link.runtimeType(runtimeFailure);
     const parameters = link.tree.parameters.run(inputs);
-    return new Method(name, conventionEnd, null, new Routine(parameters, new Outcome(result, error), link.tree.block(statements), false));
+    const direct = result !== null && rowCount(rows) === 1 && !matching;
+    return new Method(name, conventionEnd, null, new Routine(parameters, new Outcome(result, error), link.tree.block(statements), direct));
 }
 
 // The struct of `Sequence<T>`: the address of a frame.

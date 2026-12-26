@@ -1,19 +1,23 @@
+import { IdList } from "@base/identity/list";
+import type { SlotId } from "@core/storage/slot";
+import { Specialize } from "../../tree/expression.js";
+import type { Type } from "../../tree/type.js";
 import { Id } from "@base/identity/id";
 import type { Constant } from "@core/storage/constant";
-import { Advance, Await, type Start, Yield } from "@core/operations/control";
+import { Advance, Await, type Background, type Start, Yield } from "@core/operations/control";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { TypeId } from "@types/rows/type-rows";
-import { runtimeAddress, runtimeArrived, runtimeAsks, runtimeClosed, type RuntimeName, runtimeReceived, runtimeStepends, runtimeStepitem,
+import { runtimeAddress, runtimeArrived, runtimeAsks, runtimeBackground, runtimeClosed, type RuntimeName, runtimeReceived, runtimeStepends, runtimeStepitem,
     runtimeStepwaits, runtimeTakeitem, runtimeWaits } from "../../runtime/catalog.js";
 import { intrinsicOptional } from "../../tree/intrinsic.js";
 import { absent } from "../../tree/literal.js";
 import { Assign, Evaluate, If, Raise, Return } from "../../tree/statement.js";
-import { applied, applied2, runtimeCall2, runtimeCall3 } from "../adapters/apply.js";
-import { type ExpressionId, integer, invoke0, invoke1, member, method0, method1, reference, typeValue } from "../frame/expression.js";
+import { applied, runtimeCall2, runtimeCall3 } from "../adapters/apply.js";
+import { type ExpressionId, integer, invoke0, invoke1, invoke2, member, method0, method1, reference, typeValue } from "../frame/expression.js";
 import { behind, type Frame, heldAs, Result } from "../frame/frame.js";
 import { give, taken, whole } from "../slots/operand.js";
 import type { Source } from "../frame/source.js";
-import { contentType, typeOf1, valueType } from "../types/typing.js";
+import { contentType, frameType, typeOf1, valueType } from "../types/typing.js";
 import type { Variables } from "../slots/variable.js";
 
 // The type of the result of a task, or of the items of a sequence.
@@ -108,22 +112,45 @@ export function leaveClosed(frame: mut<Frame>): void {
     frame.statement(new Raise(error));
 }
 
+export function background(frame: mut<Frame>, source: Source, operation: Background): void {
+    const task = taken(frame, source, operation.value);
+    const address = method0(frame.link.tree, task, "leave");
+    const loop = loopOf(frame);
+    const call = runtimeCall2(frame.link, runtimeBackground, address, loop);
+    frame.statement(new Evaluate(call, true));
+}
+
+// Only a proven producer gives the second type argument.
+function received(frame: mut<Frame>, source: Source, task: SlotId, type: Id<Type>): ExpressionId {
+    const binding = frame.link.runtime(runtimeReceived);
+    let types = new IdList<Type>();
+    types.append(type);
+    const body = source.taskBody(task);
+    if (body !== null) {
+        const form = frameType(frame.link, body);
+        types.append(form);
+    }
+    const run = frame.link.tree.types.run(types);
+    const callee = frame.link.tree.expressions.add(new Specialize(binding, run));
+    const head = basePart(frame, "head");
+    const loop = loopOf(frame);
+    return invoke2(frame.link.tree, callee, head, loop);
+}
+
 // received[String](frame.base.head, loop)
 export function receive(frame: mut<Frame>, source: Source, variables: Variables, operation: Await): void {
     const task = operation.task;
     if (is<Id<Constant>>(task)) throw new Error("Expected a task with a slot");
-    const head = basePart(frame, "head");
-    const loop = loopOf(frame);
     const result = operation.result;
     if (result === null) {
         const inside = source.program.types.argument(source.slot(task).type, 0);
         const form = valueType(frame.link, inside);
-        const call = applied2(frame.link, runtimeReceived, form, head, loop);
+        const call = received(frame, source, task, form);
         return frame.statement(new Evaluate(call, true));
     }
     const row = source.slot(result);
     const type = contentType(frame.link, row.type, row.content);
-    const value = applied2(frame.link, runtimeReceived, type, head, loop);
+    const value = received(frame, source, task, type);
     const held = heldAs(frame.link, row.type, row.content);
     const place = behind(frame.link.tree, value, held);
     give(frame, source, variables, result, new Result(place, false));

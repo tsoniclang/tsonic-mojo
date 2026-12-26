@@ -32,56 +32,7 @@ import { Plan } from "../slots/plan.js";
 import { writeStatements } from "../routine.js";
 import { Source } from "../frame/source.js";
 import { innerType } from "../control/suspend.js";
-import { changesLoans, contentType, loopParameter, origin, readsLoans, storeType, typeOf1, valueType } from "./typing.js";
-
-// Which loans the fields of a frame have. They are parameters of its struct.
-class Loans {
-    reads: boolean;
-    changes: boolean;
-
-    constructor() {
-        this.reads = false;
-        this.changes = false;
-    }
-
-    add(this: mut<Loans>, link: Link, slot: Slot): void {
-        if (readsLoans(link, slot.type) || (!slot.content.owned() && !slot.content.mutable())) this.reads = true;
-        if (changesLoans(link, slot.type) || (!slot.content.owned() && slot.content.mutable())) this.changes = true;
-    }
-}
-
-// The type of the frame of a body as everything outside of it writes it: load_frame, or load_frame[ImmUnsafeAnyOrigin].
-export function frameType(link: mut<Link>, body: uint32): Id<Type> {
-    const binding = link.frame(body);
-    const form = link.names.frames.at(body);
-    let inputs = new IdList<Type>();
-    if (loansOf(link, form.body).reads) {
-        const reads = origin(link, false);
-        inputs.append(reads);
-    }
-    if (loansOf(link, form.body).changes) {
-        const changes = origin(link, true);
-        inputs.append(changes);
-    }
-    const run = link.tree.types.run(inputs);
-    return link.tree.types.add(new Type(binding, run));
-}
-
-// A frame has the parameters for every loan of its body, also for one that is no field.
-function loansOf(link: Link, body: uint32): Loans {
-    const code: borrow<Verified> = link.layout.bodies.code(link.program, body);
-    let loans = new Loans();
-    for (let position: uint32 = 0; position < code.body.rows.slots.count(); position += 1) loans.add(link, code.body.rows.slots.at(new Id<Slot>(position)));
-    // Its first field is the result or an item.
-    const inner = link.program.types.argument(link.layout.result(link.program, body), 0);
-    loans.reads = loans.reads || readsLoans(link, inner);
-    loans.changes = loans.changes || changesLoans(link, inner);
-    if (code.body.captures.count !== 0) {
-        loans.reads = true;
-        loans.changes = true;
-    }
-    return move(loans);
-}
+import { contentType, frameType, loansOf, loopParameter, storeType, typeOf1, valueType } from "./typing.js";
 
 function arrowOf(link: Link, body: uint32): Id<ClosureKey> | null {
     const first = link.layout.bodies.instances;

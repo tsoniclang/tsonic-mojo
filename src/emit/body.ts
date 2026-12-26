@@ -4,7 +4,7 @@ import { Block } from "@core/storage/block";
 import { Build, ClosureBuild, Complete } from "@core/operations/build";
 import { Call } from "@core/operations/call";
 import { Compute } from "@core/operations/compute";
-import { Advance, Await, BreakExit, Choose, ContinueExit, type Exit, Leave, Loop, Protect, ReturnExit, Scope, Start, ThrowExit,
+import { Advance, Await, Background, BreakExit, Choose, ContinueExit, type Exit, Leave, Loop, Protect, ReturnExit, Scope, Start, ThrowExit,
     Yield } from "@core/operations/control";
 import { type EdgeWay, wayEnded, wayNo, wayYes } from "@core/bodies/edge";
 import { Inputs } from "@core/bodies/inputs";
@@ -43,7 +43,7 @@ import { Resume } from "./control/resume.js";
 import { Scopes } from "./control/scope.js";
 import type { Source } from "./frame/source.js";
 import { caught, finishObject, Declarations, house } from "./slots/store.js";
-import { answer, ask, conclude, headPart, item, leaveClosed, receive, wait } from "./control/suspend.js";
+import { answer, ask, background, conclude, headPart, item, leaveClosed, receive, wait } from "./control/suspend.js";
 import { replace, transfer } from "./operations/transfer.js";
 import type { Variables } from "./slots/variable.js";
 
@@ -188,6 +188,7 @@ export class Writer {
         } else if (is<Transfer>(operation)) transfer(this.frame, source, variables, operation);
         else if (is<Compute>(operation)) compute(this.frame, source, variables, id, operation);
         else if (is<Call>(operation)) call(this.frame, source, variables, id, operation);
+        else if (is<Background>(operation)) background(this.frame, source, operation);
         else if (is<ClosureBuild>(operation)) closure(this.frame, source, variables, operation);
         else if (is<Build>(operation)) build(this.frame, source, variables, operation);
         else if (is<Parts>(operation)) takeApart(this.frame, source, variables, id, operation);

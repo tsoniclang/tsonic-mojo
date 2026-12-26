@@ -11,11 +11,10 @@ import { Routine } from "../../tree/routine.js";
 import { Evaluate, If, Return, type Statement, Variable } from "../../tree/statement.js";
 import { Parameter, conventionRead, Outcome, type Type } from "../../tree/type.js";
 import { callbackSlot, makeCallbacks } from "./callbacks.js";
-import { frameType } from "./activation.js";
 import { applied2, runtimeCall } from "../adapters/apply.js";
 import { binary, type ExpressionId, integer, invoke0, invoke2, member, method2, reference, take } from "../frame/expression.js";
 import type { Link } from "../frame/link.js";
-import { loopParameter, typeOf1, valueType } from "./typing.js";
+import { frameType, loopParameter, typeOf1, valueType } from "./typing.js";
 
 // The name of the function that makes a loop for the frames of the program.
 export const newLoopName = "newloop";

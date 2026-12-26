@@ -388,3 +388,22 @@ test("a spare reading input keeps the original through the call, in either order
         assert.match(text, /next\.unsafe_value\(/);
     }
 });
+
+test("next is inlined only for a single generator without another branch", () => {
+    const source = [
+        "function* first(): Sequence<int32> { yield 1; }",
+        "function* second(): Sequence<int32> { yield 2; }",
+        "export function sum(b: boolean): int32 {",
+        "    let n: int32 = 0;",
+        "    for (const x of CHOICE) n += x;",
+        "    return n;",
+        "}",
+    ].join("\n");
+    for (const [choice, single] of [["first()", true], ["(b ? first() : second())", false]]) {
+        const { projects } = projectsOf({ source: source.replace("CHOICE", choice), accepted: ["sum"], library: true });
+        const text = projects[0].files.find(file => file.path === "tsonic_types.mojo").text;
+        assert.match(text, /def next\(/);
+        assert.equal(/@always_inline\s+def next\(/.test(text), single, text);
+        assert.doesNotMatch(text, /@always_inline\s+def release\(/);
+    }
+});

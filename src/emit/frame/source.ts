@@ -4,8 +4,11 @@ import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { Block } from "@core/storage/block";
 import type { Body, BodyRows } from "@core/bodies/body";
 import { Widen } from "@core/operations/build";
-import { Protect } from "@core/operations/control";
-import type { BodyForm } from "@core/bodies/function";
+import { Fillers } from "@core/bodies/fillers";
+import { Call } from "@core/operations/call";
+import { frameBody, makerOf } from "@program/targets/frames";
+import { Await, Protect } from "@core/operations/control";
+import { taskForm, type BodyForm } from "@core/bodies/function";
 import { resultOf, returnedTo } from "@core/bodies/inputs";
 import type { OperationId, OperationRow } from "@core/operations/operation";
 import { FieldStep, type Place, type PlaceId, SharedStep, TargetStep } from "@core/storage/place";
@@ -50,6 +53,7 @@ export class Source {
     readonly body: uint32;
     readonly looped: boolean;
     readonly form: BodyForm;
+    private readonly tasks: Uint32Vector;
     // The object that a constructor makes, or null.
     readonly object: SlotId | null;
     private readonly nesting: Nesting;
@@ -76,6 +80,7 @@ export class Source {
         this.body = body;
         this.looped = layout.looped(body);
         this.form = layout.bodies.form(program, body);
+        this.tasks = this.form.waits ? producers(program, layout, code) : zeros(0);
         this.object = constructed(code.body);
         this.nesting = lateNesting(layout.contents, code);
         this.names = zeros(count);
@@ -195,6 +200,12 @@ export class Source {
     }
 
     holds(slot: SlotId): boolean { return this.kept.at(slot.position) !== 0; }
+    // A synchronous forwarder has no frame of its own.
+    taskBody(task: SlotId): uint32 | null {
+        const number = this.tasks.at(task.position);
+        return number === 0 ? null : number - 1;
+    }
+
     // Whether the body has a frame.
     suspends(): boolean { return this.form.waits || this.form.yields; }
 
@@ -242,4 +253,24 @@ function resultCounts(body: Body): Uint32Vector {
         counts.replace(result.position, count);
     }
     return move(counts);
+}
+
+// Only a call with a known frame type can deliver and free its frame directly.
+function producers(program: Program, layout: Layout, code: Verified): Uint32Vector {
+    const rows: borrow<BodyRows> = code.body.rows;
+    const fillers = new Fillers(rows);
+    let tasks = zeros(rows.slots.count());
+    for (let i: uint32 = 0; i < rows.operations.count(); i += 1) {
+        const op = rows.operations.at(new Id<OperationRow>(i)).operation;
+        if (!is<Await>(op)) continue;
+        const task = op.task;
+        if (!is<Id<Slot>>(task)) continue;
+        const made = makerOf(rows, fillers, task);
+        if (made === null) continue;
+        const call = rows.operations.at(made).operation;
+        if (!is<Call>(call)) continue;
+        const body = frameBody(program, layout.bodies, call);
+        if (body !== null && layout.bodies.form(program, body).same(taskForm)) tasks.replace(task.position, body + 1);
+    }
+    return move(tasks);
 }

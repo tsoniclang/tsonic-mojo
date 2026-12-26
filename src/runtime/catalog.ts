@@ -255,6 +255,7 @@ export const runtimeRunframe = new RuntimeName(frameFile, "runframe", false);
 export const runtimeCloseframe = new RuntimeName(frameFile, "closeframe", false);
 export const runtimeWaits = new RuntimeName(frameFile, "waits", false);
 export const runtimeAsks = new RuntimeName(frameFile, "asks", false);
+export const runtimeBackground = new RuntimeName(frameFile, "background", false);
 export const runtimeReceived = new RuntimeName(frameFile, "received", false);
 export const runtimeArrived = new RuntimeName(frameFile, "arrived", false);
 export const runtimeTakeitem = new RuntimeName(frameFile, "takeitem", false);

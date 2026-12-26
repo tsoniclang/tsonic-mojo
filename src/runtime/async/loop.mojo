@@ -8,12 +8,11 @@ from .block import Address, Block
 from .callback import Callback, Called
 from .events import Events, ending, releasehooks, unhandled
 from .fault import Failure, report
-from .frame import headat
+from .frame import drain, headat, resumeone, stopbackgrounds
 from .inbox import InboxShare, Letter, Token
 from .poller import Poller
 from .pool import PoolShare
 from .task import Pending, Work
-
 
 trait Handler(Callback):
     """Something that the loop calls after a time."""
@@ -21,7 +20,6 @@ trait Handler(Callback):
     def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
         """Gives the nanoseconds until the next call, or nothing if there is none."""
         ...
-
 
 struct Timer(ImplicitlyCopyable, Movable):
     """A handler that the loop has. After its last call it names nothing."""
@@ -31,26 +29,20 @@ struct Timer(ImplicitlyCopyable, Movable):
     def __init__(out self, token: Token):
         self.token = token
 
-
 comptime StepFrame = def(Address, mut Loop) thin -> None
 comptime CloseFrame = def(Address, mut Loop) raises Failure thin -> None
-
 
 def noframe(at: Address, mut loop: Loop):
     """For a program without frames."""
     abort("a defect of the compiler: a frame that the loop does not know")
 
-
 def noend(at: Address, mut loop: Loop) raises Failure:
     noframe(at, loop)
 
-
 comptime Scheduled = Called[def(Address, mut Loop) raises Failure thin -> Optional[UInt64]]
-
 
 def called[H: Handler](at: Address, mut loop: Loop) raises Failure -> Optional[UInt64]:
     return at.unsafe_bitcast[H]()[].call(loop)
-
 
 struct Kind(ImplicitlyCopyable, Movable):
     """What a wait waits for."""
@@ -63,19 +55,17 @@ struct Kind(ImplicitlyCopyable, Movable):
     def __eq__(self, other: Self) -> Bool:
         return self.number == other.number
 
-
 comptime waitssender = Kind(0)
 comptime waitsreading = Kind(1)
 comptime waitswriting = Kind(2)
 comptime waitstime = Kind(3)
 comptime waitssignal = Kind(4)
 comptime waitsrefresh = Kind(5)
-
+comptime waitsbackground = Kind(6)
 
 def counted(kind: Kind) -> Bool:
     """A signal counts when sent. A registration counts while scheduled."""
-    return not (kind == waitssignal or kind == waitsrefresh)
-
+    return not (kind == waitssignal or kind == waitsrefresh or kind == waitsbackground)
 
 struct Place(Movable):
     """One wait. The turn goes up when the wait is given up, so that a later answer finds another number."""
@@ -104,7 +94,6 @@ struct Place(Movable):
         self.called = None
         self.restart = None
 
-
 struct Moment(ImplicitlyCopyable, Movable):
     """A time and the place that waits for it. Of two equal times the one that was asked for first comes first."""
 
@@ -120,10 +109,8 @@ struct Moment(ImplicitlyCopyable, Movable):
     def before(self, other: Self) -> Bool:
         return self.at < other.at or (self.at == other.at and self.order < other.order)
 
-
 def now() -> UInt64:
     return UInt64(perf_counter_ns())
-
 
 struct Outside(Movable):
     """What is needed as soon as something outside of the program is waited for."""
@@ -134,7 +121,6 @@ struct Outside(Movable):
     def __init__(out self):
         self.inbox = InboxShare()
         self.poller = Poller(self.inbox.at[].bell)
-
 
 struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
     # Only the first thread supplies the status at the normal end of the program.
@@ -152,6 +138,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
     var free: List[UInt32]
     # How many waits have no answer yet.
     var waiting: Int
+    var backgrounds: Int
     # Answers that nobody has handled, the first one last.
     var answers: List[Letter]
     # Waits that ended on this thread, in their order. They are handled with the next answers.
@@ -177,6 +164,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
         self.detached = {}
         self.free = {}
         self.waiting = 0
+        self.backgrounds = 0
         self.answers = {}
         self.woken = {}
         self.times = {}
@@ -187,9 +175,14 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
         self.states = {}
         self.made = {}
 
-    def end(deinit self) raises Failure:
-        """Finish all cleanup on this thread before returning its failure."""
-        var error = self.endhandlers()
+    def end(deinit self, normal: Bool = True) raises Failure:
+        var error: Optional[Failure] = None
+        if normal and self.backgrounds:
+            try:
+                drain(self)
+            except failure:
+                error = failure^
+        error = self.endhandlers(error^)
         # First nothing new can arrive. A state can still use a constant, so the constants go last.
         if self.pool:
             self.pool.value().close()
@@ -319,10 +312,11 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
                 self.detached.append(place.called.take())
             self.leave(timer.token)
 
-    def endhandlers(mut self) -> Optional[Failure]:
+    def endhandlers(mut self, var error: Optional[Failure] = None) -> Optional[Failure]:
         """Only release. An end can register another handler or cancel one."""
-        var error: Optional[Failure] = None
         while True:
+            if self.backgrounds:
+                error = stopbackgrounds(self, error^)
             for i in range(len(self.places)):
                 if self.places[i].called:
                     self.cancel(Timer(Token(UInt32(i), self.places[i].turn)))
@@ -399,7 +393,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
         if spot >= 0:
             self.ready[spot] = None
 
-    def resume(mut self) -> Bool:
+    def resume(mut self) raises Failure -> Bool:
         """One step of the next frame that can go on. False if there is none."""
         while self.resumed < len(self.ready):
             var next = self.ready[self.resumed]
@@ -408,8 +402,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
                 self.ready.clear()
                 self.resumed = 0
             if next:
-                headat(next.value()).spot = -1
-                self.step(next.value(), self)
+                resumeone(next.value(), self)
                 return True
         return False
 
@@ -566,14 +559,12 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
         self.times[spot] = moment
         self.places[Int(moment.slot)].spot = spot
 
-
 @always_inline
 def callbacks[T: AnyType](loop: Loop, number: Int) -> Pointer[T, ImmUnsafeAnyOrigin]:
     """Only newloop knows the addresses of the program's callback methods."""
     if not loop.has(number):
         abort("a native callback needs a loop made by newloop")
     return loop.at[T](number).unsafe_mut_cast[False]()
-
 
 @always_inline
 def state[T: Defaultable & Deinitable & Movable](mut loop: Loop, number: Int) -> Pointer[T, MutUnsafeAnyOrigin]:
@@ -582,14 +573,18 @@ def state[T: Defaultable & Deinitable & Movable](mut loop: Loop, number: Int) ->
         loop.first[T](number)
     return loop.at[T](number)
 
-
 def endprogram(var loop: Loop, var previous: Optional[Failure] = None):
     """Release the first thread's loop before applying its status."""
+    if not previous and loop.backgrounds:
+        try:
+            drain(loop)
+        except failure:
+            previous = failure^
     if loop.events:
         previous = ending(loop, previous^)
     var status = loop.status
     try:
-        loop^.end()
+        loop^.end(False)
     except failure:
         return report(failure)
     if previous:
