@@ -243,6 +243,10 @@ test("text writes keep the checks and only reuse matching selections", () => {
 
 test("only a disjoint spread can extend the original list", () => {
     const source = [
+        "class Held {",
+        "    data: borrow<Slice<uint8>>;",
+        "    constructor(data: Slice<uint8>) { this.data = data; }",
+        "}",
         "class Buffer {",
         "    data: uint8[];",
         "    constructor() { this.data = []; }",
@@ -254,6 +258,9 @@ test("only a disjoint spread can extend the original list", () => {
         "    xs = [...xs, ...ys];",
         "    const view = xs.slice(1);",
         "    xs = [...xs, ...view]; xs = [...xs, ...xs]; xs = [...xs, ...xs.slice(1)];",
+        "    let local: uint8[] = [1, 2];",
+        "    const held = new Held(local);",
+        "    local = [...local, ...held.data.slice(1)];",
         "    let b = new Buffer(); b.receive(ys, 0, ys.count);",
         "}",
     ];
@@ -261,7 +268,8 @@ test("only a disjoint spread can extend the original list", () => {
     const text = projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
     assert.match(text, /xs\.extend\(/);
     assert.match(text, /this\.data\.extend\(/);
-    assert.equal(text.match(/appendcopied\(/g)?.length, 6, text);
+    assert.doesNotMatch(text, /local\.extend\(/);
+    assert.equal(text.match(/appendcopied\(/g)?.length, 8, text);
 });
 
 test("the suffix can be a different owned field of the same receiver", () => {
