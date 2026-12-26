@@ -1,13 +1,16 @@
 // Release trial on Linux x64, separate from npm test.
 // node scripts/pixi.mjs INSTALL GLOBALS_MOJO NODE_MOJO JSON
-// INSTALL is the directory made by scripts/native-command.mjs. The other inputs are library checkouts.
+// INSTALL is a staged bin, share and lib tree with notices. The other inputs are library checkouts.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
+const launcher = new URL("../launcher/", import.meta.resolve("@tsonic/host/build"));
+const { pack, stageBackend, stageBinary } = await import(new URL("release.mjs", launcher));
+const { machine, suffix } = await import(new URL("program.mjs", launcher));
 const inputs = process.argv.slice(2).map(path => resolve(path));
 assert.equal(inputs.length, 4, "Expected command installation, globals-mojo, node-mojo and JSON directories");
 const [installation, globals, node, json] = inputs;
@@ -20,7 +23,7 @@ const read = file => readFileSync(file, "utf8");
 const metadata = folder => JSON.parse(read(join(folder, "package.json")));
 const name = library => metadata(library).name.split("/").at(-1);
 const environment = folder => join(folder, ".pixi/envs/default");
-const env = { ...process.env, LC_ALL: "C", TSONIC_MOJO_INSTALL: installation };
+const env = { ...process.env, LC_ALL: "C" };
 delete env.TSONIC_MOJO;
 delete env.LD_LIBRARY_PATH;
 delete env.LD_PRELOAD;
@@ -50,7 +53,7 @@ platforms = ["linux-64"]
 rattler-build = "*"
 `);
     console.log(run(builder, "pixi", ["run", "rattler-build", "--version"]).trim());
-    for (const folder of [root, globals, node, json]) {
+    for (const folder of [globals, node, json]) {
         run(builder, "pixi", [
             "run", "rattler-build", "build", "--experimental", "--no-include-recipe",
             "--recipe", join(folder, "recipe.yaml"), "--output-dir", output,
@@ -82,22 +85,35 @@ function record(prefix, id, manifest) {
 }
 
 function installCommand() {
-    const source = join(trial, "example");
-    mkdirSync(source);
-    run(source, join(installation, "bin", executable), ["new"]);
-    const manifest = addChannel(read(join(source, "pixi.toml")));
-    const requirements = manifest.split("[dependencies]")[0] + `[dependencies]\n${executable} = "*"\n`;
-    const tool = workspace("tool", requirements);
-    const prefix = environment(tool);
+    const host = machine();
+    assert.equal(suffix(host), "linux-x64");
+    const { name, version } = metadata(root);
+    const backend = join(trial, "backend"), binary = join(trial, "binary");
+    assert.equal(read(join(installation, "share", executable, "version")).trim(), version);
+    cpSync(installation, binary, { recursive: true, verbatimSymlinks: true });
+    cpSync(join(root, "LICENSE"), join(binary, "LICENSE"));
+    stageBackend(backend, "mojo", version);
+    stageBinary(binary, "mojo", version, host);
+    const packages = [fileURLToPath(launcher), backend, binary].map(path => pack(path, trial));
+    writeFileSync(join(trial, "package.json"), '{"private":true}');
+    run(trial, "npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", ...packages]);
+    const modules = join(trial, "node_modules");
+    const prefix = join(modules, name + "-" + suffix(host));
     const command = join(prefix, "bin", executable);
-    const row = record(prefix, executable, manifest);
-    assert.equal(row.version, metadata(root).version);
-    assert.equal(run(tool, command, ["--version"]).trim(), executable + " " + row.version);
-    const dynamic = run(tool, "readelf", ["-d", command]);
+    assert.equal(metadata(prefix).version, version);
+    assert.equal(run(trial, command, ["--version"]).trim(), executable + " " + version);
+    verifyRuntime(prefix, command);
+    const bin = join(modules, ".bin");
+    env.PATH = bin + ":" + env.PATH;
+    return join(bin, "tsonic");
+}
+
+function verifyRuntime(prefix, command) {
+    const dynamic = run(trial, "readelf", ["-d", command]);
     const paths = dynamic.split("\n").filter(line => /\((?:RPATH|RUNPATH)\)/.test(line));
     assert.equal(paths.length, 1);
     assert.ok(paths[0].endsWith("[$ORIGIN/../lib]"), paths[0]);
-    const linked = run(tool, "ldd", [command]);
+    const linked = run(trial, "ldd", [command]);
     assert.ok(!linked.includes("not found"), linked);
     for (const lib of ["KGENCompilerRTShared", "AsyncRTRuntimeGlobals", "MSupportGlobals", "LLVMSupport"]) {
         const runtime = "lib" + lib + ".so";
@@ -107,7 +123,6 @@ function installCommand() {
         assert.equal(realpathSync(path), realpathSync(join(prefix, "lib", runtime)));
         console.log("Loaded", path);
     }
-    return command;
 }
 
 function tree(folder, file) {
@@ -136,16 +151,14 @@ function verifyLibrary(prefix, library, manifest) {
 function client(command, label, libraries, source, wanted) {
     const folder = join(trial, label);
     mkdirSync(folder);
-    run(folder, command, ["new"]);
+    run(folder, command, ["new", "mojo"]);
     const path = join(folder, "pixi.toml");
-    const packages = [executable, ...libraries.map(name)].map(id => `${id} = "*"`).join("\n");
+    const packages = libraries.map(name).map(id => `${id} = "*"`).join("\n");
     const manifest = addChannel(read(path)).replace("[dependencies]", "[dependencies]\n" + packages);
     writeFileSync(path, manifest);
     writeFileSync(join(folder, "src/main.ts"), source);
     run(folder, "pixi", ["install"]);
     for (const library of libraries) verifyLibrary(environment(folder), library, manifest);
-    const compiler = record(environment(folder), executable, manifest);
-    assert.equal(compiler.version, metadata(root).version);
     run(folder, "pixi", ["run", "build"]);
     assert.equal(run(folder, join(folder, "app"), []), wanted);
     console.log(label, "passed");

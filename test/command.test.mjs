@@ -31,9 +31,8 @@ test("a new workspace meets the command's glibc and Mojo requirements", () => {
     mkdirSync(at);
     const { code, errors } = run(at, "new");
     assert.equal(code, 0, errors);
-    const recipe = readFileSync("recipe.yaml", "utf8").split("\n  run:\n")[1].split("\n\n")[0];
-    const glibc = recipe.match(/- __glibc >=([0-9.]+)$/m)[1];
-    const compiler = recipe.match(/- mojo-compiler ==([0-9.]+)$/m)[1];
+    const glibc = "2.38";
+    const compiler = readFileSync("libraries/standard.ts", "utf8").match(/^export const pinned = "([0-9.]+)";$/m)[1];
     const manifest = readFileSync(join(at, "pixi.toml"), "utf8").split("\n");
     assert.ok(manifest.includes(`platforms = [{ subdir = "linux-64", glibc = "${glibc}" }, "osx-arm64"]`));
     assert.ok(manifest.includes(`mojo = "==${compiler}"`));
