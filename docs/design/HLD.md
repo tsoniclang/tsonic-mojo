@@ -70,7 +70,7 @@ When a file changes its owner, one representative operation is followed through 
 | classes, records, arrays, unions, function and interface values | in place. A value can refer to a separate block, for example a recursive arm, an owned interface object or an escaping environment. | the same as by hand | [2](lld/02-values.md) |
 | releases that a program can see | a struct with `not Deinitable` and the printed plan of `Program` | Mojo releases after the last use and not at the end of the scope, which would be too early (P1) | [3](lld/03-loans-and-releases.md#7-releases) |
 | all other values | released by Mojo | nobody can see when | [3](lld/03-loans-and-releases.md#7-releases) |
-| the release of a type that can contain itself | a loop with a list of pending work, never nested calls | A chain of any length can be released: calls would end the native stack at some depth, and those of Mojo's own destructors too. 23 to 26 ns for each node, against 24 ns with calls (P19). | [3](lld/03-loans-and-releases.md#9-deep-structures) |
+| the release of a type that can contain itself | a loop with a list of pending work, never nested calls | The work list avoids growing the native stack with the depth of the tree. P19 measures the cost per node and compares the order and last error. | [3](lld/03-loans-and-releases.md#9-deep-structures) |
 | an input lent by address | `x: T`, `ref` for a fixed address, or `mut x: T` | native | [3](lld/03-loans-and-releases.md#3-which-form-a-loan-gets) |
 | a loan for reading of a number or truth value | the value | nobody can change the place meanwhile, and a number has no address that a program can see | [3](lld/03-loans-and-releases.md#3-which-form-a-loan-gets) |
 | a loan for reading of a function or an interface value | a dispatch number and an object pointer, plus a count for a view | A class can be lent as an interface where no interface value is stored (P26). | [4](lld/04-functions.md#7-interface-values) |
@@ -88,14 +88,14 @@ When a file changes its owner, one representative operation is followed through 
 
 | Own form | Native type not used | Reason |
 | --- | --- | --- |
-| `Failure` | `Error` | It has the place in the source, which an uncaught error has to print. It is also faster: 1.6 against 4.4 ns (P10). |
+| `Failure` | `Error` | It keeps the source location that an uncaught error must print. P10 compares the cost of raising both types. |
 | floats as text | `String(x)` | Part 18 of the specification, section 1, fixes the notation. Mojo writes `1e-07` and `100.0` (P4). |
 | `trim`, `upper`, `lower` | the methods of `String` | Part 18 of the specification, section 1: Unicode 17.0 and White_Space. Mojo gives `ασ` for `ΑΣ` and leaves U+00A0 (P4). |
 | division, conversion of floats, `%` of floats | `//`, `Int32(x)`, `%` | VALUES.md fixes them. Mojo rounds down and gives arbitrary numbers for NaN (P4). |
 | `OrderedMap` | `Dict` | Part 18, section 3: gaps are closed. |
 | unions with a tag | `Variant`, `union` | `Variant` has no test for several arms, and its tag changes when a union gets wider. An arm that cannot be copied cannot be moved out of a `union` (P9), whose layout Mojo calls unstable. |
 | `Box` | `OwnedPointer` | `Optional` of it takes 16 bytes and not 8 (P9) |
-| `Shared`, `Weak` | `ArcPointer` | It cannot release a value whose release can fail, and always counts atomically: 3.3 ns for each step up and down (P10). |
+| `Shared`, `Weak` | `ArcPointer` | It cannot release a value whose release can fail. It always counts atomically (P10). |
 | function and interface values | closures and traits of Mojo | A closure has a type of its own, so two cannot be stored in one field. A trait has no value that hides its type. |
 | tasks, sequences, the loop | coroutines of Mojo | A task must release its inputs even if nobody awaits it. Mojo 1.3.0 offers no such close for an unawaited coroutine and fails to compile some nested awaits (P34). The loop of each thread owns delivery. |
 | engine for patterns | none exists | Part 19 of the specification fixes what matches. The library of Mojo has no engine. |
@@ -145,7 +145,7 @@ A refusal has a code, a message and, where a source caused it, a site. The comma
 | no `goto` and no labels | a body that waits goes back to its place by skipping ([part 5](lld/05-tasks-and-threads.md#2-the-frame)), and a jump over several loops sets a truth value that is tested behind each loop between ([part 4](lld/04-functions.md#8-control-flow)) |
 | a field cannot have a wildcard origin | a struct with loans has a parameter for each access ([part 3](lld/03-loans-and-releases.md#2-the-forms-of-a-loan)) |
 | expressions can be nested 1000 deep | name a part before the next step would exceed depth 100 |
-| the native stack ends at some depth | The program ends. Recursion 100,000 deep ran (P14). Releases do not use it ([part 3](lld/03-loans-and-releases.md#9-deep-structures)), except for the close of a chain of tasks ([part 5](lld/05-tasks-and-threads.md#6-closing)). |
+| the native stack ends at some depth | Stack exhaustion ends the program. P14 measures one recursive function and gives no general depth guarantee. Releases do not recurse ([part 3](lld/03-loans-and-releases.md#9-deep-structures)), except for the close of a chain of tasks ([part 5](lld/05-tasks-and-threads.md#6-closing)). |
 | asynchronous functions of Mojo cannot be called | they are left out of descriptions, and native code uses `Pending` |
 | a library function does not say whether it is safe | the program acknowledges the call, except for written rules and our list ([part 6](lld/06-libraries.md#6-facts)) |
 | four shared libraries of Mojo, together 6.2 MB, are needed to run a program | they come with the package `mojo` |
