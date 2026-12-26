@@ -98,6 +98,16 @@ When a file changes its owner, one representative operation is followed through 
 | tasks, sequences, the loop | coroutines of Mojo | A task must release its inputs even if nobody awaits it. Mojo 1.3.0 offers no such close for an unawaited coroutine and fails to compile some nested awaits (P34). The loop of each thread owns delivery. |
 | engine for patterns | none exists | Part 19 of the specification fixes what matches. The library of Mojo has no engine. |
 
+### When to use Mojo's native async
+
+At every Mojo upgrade rerun the [nested await and unawaited release probes](measurements.md) (P34). Switch when async is stable, a nested chain in a loop compiles at both `-O0` and `-O3`, releasing a suspended task runs cleanup immediately in the right order, and the native form is at least as fast as our frames. Until then use one frame representation. No cache or alternate path for the first step.
+
+The affected code is `selection/frames`, `emit/types/{activation,frames,sequence}`, `emit/control/{suspend,resume,finalizer}`, `emit/slots/{field,home,point}`, `emit/frame`, `project/start` and `runtime/async`. The shared compiler gives suspension points, live places, background transfers and call identities. It has no Mojo frame layout.
+
+A stand-alone call returning an owned task transfers it to the thread. On normal entry completion the loop runs for its background tasks. Ending an ordinary owner still closes its task immediately. The tests of immediate close live here. Every shared test has one outcome for all targets.
+
+Use native operations wherever available. Refuse a known incompatible use or describe an unavoidable runtime difference. Never emulate another target solely to hide a difference. Keep native numeric results, with common rounding in compatibility libraries and language-defined text in interpolation.
+
 ## 4. What the platform does not give
 
 A wildcard origin is allowed only where the shared compiler, the emitter and the runtime together establish the property that Mojo stops checking. [Part 3, section 5](lld/03-loans-and-releases.md#5-rules-for-loans) names the check and test for each property. A missing guarantee blocks a release. Native code must uphold the contract of its declaration.

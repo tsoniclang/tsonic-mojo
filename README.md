@@ -3,6 +3,10 @@
 Compile a [Tsonic](https://github.com/tsoniclang/tsonic) program to a native
 executable with Mojo. The resulting program runs without Node.js.
 
+## Tasks
+
+A stand-alone task call runs in the background on its thread. On normal return the loop continues until those tasks complete. A task kept in a variable closes immediately when its owner releases it. See [tasks and threads](docs/design/lld/05-tasks-and-threads.md).
+
 ## Install and run a program
 
 Create `pixi.toml` in an empty directory. Replace `file:///path/to/channel`

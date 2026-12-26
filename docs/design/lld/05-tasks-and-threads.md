@@ -4,6 +4,8 @@ How a body that waits becomes a frame with a step, and what runs it. The rules o
 
 Each body has a struct with a state. It can close at every point, including when nobody awaits its task. Mojo 1.3.0 has no way to release an unawaited coroutine with its captured owners. Nested awaits also fail to compile for some return types and optimization levels ([P34](../measurements.md)).
 
+Immediate close of an owned task is a Mojo guarantee. The common checker proves the safety of closing on every target. The [upgrade criteria](../HLD.md#when-to-use-mojos-native-async) require stable async, nested chains at both optimization levels, ordered immediate release and speed at least equal to these frames. Run both P34 probes on each upgrade.
+
 ## 1. Files
 
 | File | Owns | Excludes |
@@ -120,7 +122,17 @@ A program with native callback inputs also has `newloop`, even without frames. I
 
 **An external function that gives a task** returns a `Pending[T]` ([section 9](#9-results-from-other-threads)). The call makes a task of it: `answers(number, sleep(loop, ms), loop, place)`. Its frame `Answer[T]` is written in the runtime and has a number of its own for each function.
 
+### Background calls
+
+`Background` consumes the task after its call returns. The loop of the calling thread owns the frame. It can outlive the caller, so the caller cannot store the frame inline. No loan of the caller survives the transfer. A named task still closes at its ordinary release. Moving one into a statement alone does not transfer it to the loop.
+
+Use the loop's existing places and ready queue. A background place owns the frame until completion or shutdown. Its registration never counts as an external source of wakeups. A count of occupied background places controls draining. Queue an already answered task for delivery in a subsequent turn. A suspended root queues its delivery on completion. Delivery removes its registration exactly once, releases the result through the frame's own drop, frees the frame and offers a failure to `unhandled` as a task error. An unaccepted error ends the program with status 1. The caller's handler has no claim on that failure.
+
+On normal entry return, including on a worker, run turns while the count is positive. A turn can start other tasks. A timer, descriptor or listener alone does not prolong an otherwise finished entry. If no frame is ready and no external operation can wake the loop, end the remaining registrations. A failed entry closes outstanding background frames before ending the loop. Explicit exit does not drain. Remove each registration before cleanup so reentrant work cannot release it twice. Do not leave queued addresses to released frames.
+
 ## 4. Await
+
+**End of a known frame.** The common `makerOf` and `frameBody` queries identify a unique task producer across single assignments and whole moves. After taking the answer or failure from a finished frame, free it directly with its concrete frame type. Use the existing dispatch when the call is indirect, a forwarding function, a parameter, a capture or one of several producers. This changes neither how the frame starts nor how an unfinished task is closed. Keep one allocation per task. An owned temporary without a release needs a field only where the common live facts say it crosses a wait.
 
     frame.base.head.inner = task^.leave()
     resume = 2
@@ -207,7 +219,7 @@ At a point, a frame that is closing writes the releases of the way `closed` and 
       rows = Sequence_2(found.unsafe_value())
       var row = takeitem[String](found.unsafe_value())
 
-- **The step of a generator is written in place of each request** (`@always_inline`), so Mojo keeps the state in registers inside a loop. An item then costs 1.3 ns and not 5.1 ns. A generator that asks another sequence is left out, because it could come back to itself, and Mojo refuses such a function in a circle.
+- **The step of a generator** has `@always_inline` when the generator asks no other sequence for items. Otherwise its calls could form a cycle. For a single generator without a second source of matches, inline the forwarding `next` method too. Its step keeps its own rule. Mojo can then keep the state in registers inside the loop (P35).
 - After the end or an error the frame is gone. The common call graph treats advancement and release of a sequence as calls with an unknown effect. Both `next` and `release` take the loop. Within the dispatch, each generator gets the loop only when its body needs it.
 - **`yield*`** is a loop over the inner sequence in the generator that passes each item on by a move.
 - The loop that asks for the items is in [part 4](04-functions.md#9-loops-over-values).
@@ -377,6 +389,8 @@ The loop keeps at most one `Called` for each of two hooks in `tsonic_runtime.eve
 - A library as output has no start file.
 
 ## 12. Tests
+
+Run all immediate-close cases in `test/cases` with the original calls and trace order. [The case table](https://github.com/tsoniclang/tsonic-js/blob/main/docs/design/async-cases.md) distinguishes the named-owner variants from shared background calls. Exercise already completed, suspended and failing tasks, worker and entry drain, release after the last turn, explicit exit and failure shutdown. Compare known and indirect producers with the same results and cleanup. Keep the reference's one block per task and the existing cost limit.
 
 Separate processes check normal end, handled and unhandled failures, a handler failure followed by another turn, library rejection, a listener failure, immediate and nested exit, status changes, release and worker loop isolation.
 

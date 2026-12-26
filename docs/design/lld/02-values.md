@@ -185,7 +185,7 @@ A suspension between the write and this read keeps the optional in a field of th
 
 The specification allows a backend to leave out the check, or to store the offset alone, where the compiler knows the text. `Program` gives no such answer (part 24, section 10), and the check always stands.
 
-**Numbers as text.** Integers are those of Mojo. A float has the shortest digits that give the same number again, in the notation of [part 18 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/18-text-and-maps.md): `1e+21`, `100000000000000000000`, `1e-7`, `100`. Mojo finds the same digits and writes them as `1e+21`, `1e+20`, `1e-07`, `100.0` (P4). `number_text` takes the digits and writes the notation itself.
+**Numbers as text.** The language fixes the text of an interpolated number so that constants are independent of the compiler host. This contract does not change a native library's own formatting. Integers are those of Mojo. A float has the shortest digits that give the same number again, in the notation of [part 18 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/18-text-and-maps.md): `1e+21`, `100000000000000000000`, `1e-7`, `100`. Mojo finds the same digits and writes them as `1e+21`, `1e+20`, `1e-07`, `100.0` (P4). `number_text` takes the digits and writes the notation itself.
 
 ## 8. Maps and sets
 
