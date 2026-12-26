@@ -108,6 +108,8 @@ There is one struct or function for each closed instance, and no parameters of M
 
 ## 5. Fixed arrays
 
+Use the closed extent in the program as the integer parameter of `Array`. No call remains to obtain the size. Check the generated source for this property. The shared cases cover evaluation, fitting and diagnostics.
+
 `T[N]` is `Array[T, N]` in place, as the language says. A very large array in a local variable can exhaust the stack. The form does not change for that, because the language promises the place, and the handbook says that a list is the form for large data.
 
 - `ArrayBuild` is a list of its elements in brackets. `ArrayFill` is `Array[T, N]()`: the default value of Mojo is the zero value of the language for numbers, truth values, `Optional` and arrays of them, and it needs no copy of an element.

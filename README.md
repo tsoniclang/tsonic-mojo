@@ -3,6 +3,10 @@
 Compile a [Tsonic](https://github.com/tsoniclang/tsonic) program to a native
 executable with Mojo. The resulting program runs without Node.js.
 
+## Fixed sizes
+
+The compiler works out [array sizes and static arguments](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/compile-time/static.md) before emission. A construction can use an expression such as `new int32[twice(4)]()`. In a type or between angle brackets give the calculation a name.
+
 ## Tasks
 
 A stand-alone task call runs in the background on its thread. On normal return the loop continues until those tasks complete. A task kept in a variable closes immediately when its owner releases it. See [tasks and threads](docs/design/lld/05-tasks-and-threads.md).

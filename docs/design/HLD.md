@@ -4,6 +4,8 @@
 
 The backend turns a checked `Program` of the shared compiler into modules of Mojo, which `mojo build` makes into a native program. `Program` is closed: no open type, no choice of an overload, no decision about ownership is left. The backend decides how a value is represented in Mojo and how each operation is written. It never decides whether a program is right, when something is released, or whether something is copied, moved or lent.
 
+The shared compiler evaluates static arguments and fixed extents, including calculations that depend on generic arguments. The target sees closed values. It never evaluates a size expression or fits its integer type.
+
 **First condition: native first.** The backend uses the types, the memory, the scheduling, the threads, the errors and the calls of the platform. Nothing stands above native correctness and performance. It does not imitate JavaScript, Node or another target. The libraries behind `js:` and `node:` are made for compatibility: they give the results of JavaScript and Node. They are packages of their own, `globals-mojo` and `node-mojo`, and nothing of them is in the compiler, in the runtime or in the values of a program. Where the platforms differ and the specification does not fix the result, the result of this platform is right, and a program must not rely on it. A form of our own exists only where the platform cannot give what the specification fixes, or for a technical reason that section 3 names.
 
 **Second condition: the tools of the platform build.** It is that of the [specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/HLD.md#second-condition-the-tools-of-the-platform-build). For this backend the tools are `mojo` and pixi.
