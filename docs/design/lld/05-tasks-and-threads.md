@@ -113,6 +113,8 @@ The loop does not know the type of a frame. Mojo refuses the address of a functi
     def closeframes(at: Address, mut loop: Loop) raises Failure: …
     def newloop() -> Loop: return Loop(stepframes, closeframes)
 
+A program with native callback inputs also has `newloop`, even without frames. It constructs the typed table of [part 4](04-functions.md#6-function-values) in the loop's constant storage, before any program code runs. The addresses of the ordinary call and release operations come from the selected function types. No loan of the table lasts across a callback. The table lives until all handlers and library states have ended. There is no table, storage slot or extra lookup in a program without native callbacks.
+
 `start.mojo` makes the loop with `newloop`, and so does code of Mojo that calls an exported function.
 
 **An external function that gives a task** returns a `Pending[T]` ([section 9](#9-results-from-other-threads)). The call makes a task of it: `answers(number, sleep(loop, ms), loop, place)`. Its frame `Answer[T]` is written in the runtime and has a number of its own for each function.

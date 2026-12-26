@@ -568,6 +568,14 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
 
 
 @always_inline
+def callbacks[T: AnyType](loop: Loop, number: Int) -> Pointer[T, ImmUnsafeAnyOrigin]:
+    """Only newloop knows the addresses of the program's callback methods."""
+    if not loop.has(number):
+        abort("a native callback needs a loop made by newloop")
+    return loop.at[T](number).unsafe_mut_cast[False]()
+
+
+@always_inline
 def state[T: Defaultable & Deinitable & Movable](mut loop: Loop, number: Int) -> Pointer[T, MutUnsafeAnyOrigin]:
     """What a native file keeps between two calls."""
     if not loop.has(number):

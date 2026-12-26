@@ -5,7 +5,7 @@ import type { Binding } from "../tree/binding.js";
 import { Intrinsic, NumberName } from "../tree/intrinsic.js";
 import type { Run } from "../tree/run.js";
 import type { Tree } from "../tree/tree.js";
-import { ComputedName, type Convention, conventionPlace, CountName, type OriginName, TextName, TruthName,
+import { ComputedName, type Convention, conventionEnd, conventionPlace, CountName, MethodType, type OriginName, TextName, TruthName,
     type Type } from "../tree/type.js";
 import { Names } from "./names.js";
 import { identifier, quote } from "./words.js";
@@ -35,9 +35,29 @@ export class TypePrinter {
         else if (is<TruthName>(name)) this.out.text(name.value ? "True" : "False");
         else if (is<TextName>(name)) quote(this.out, name.value);
         else if (is<Intrinsic>(name)) this.intrinsic(name.name);
+        else if (is<MethodType>(name)) this.method(name);
         else this.word(name);
         if (row.inputs.count !== 0) this.types(row.inputs);
         if (is<ComputedName>(name)) this.out.text("()");
+    }
+
+    // `deinit self` takes an owner. A thin function type spells this `var`.
+    private method(this: mut<TypePrinter>, type: MethodType): void {
+        this.out.text(type.receiver.convention.same(conventionEnd) ? "def(var " : "def(");
+        this.type(type.receiver.type);
+        const inputs = type.parameters;
+        for (let i: uint32 = 0; i < inputs.count; i += 1) {
+            this.out.text(", ");
+            const input = this.tree.parameters.at(this.tree.parameters.item(inputs, i));
+            this.convention(input.convention);
+            this.type(input.type);
+        }
+        this.out.text(")");
+        this.raises(type.outcome.error);
+        this.out.text(" thin -> ");
+        const result = type.outcome.value;
+        if (result === null) this.out.text("None");
+        else this.type(result);
     }
 
     private word(this: mut<TypePrinter>, name: NumberName | OriginName): void {

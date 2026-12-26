@@ -24,7 +24,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         run.ts                a list in the pool of one row type
         statement.ts          statements
         tree.ts               one output module
-        type.ts               types of Mojo with their arguments and origins
+        type.ts               types of Mojo, parameters and thin signatures of methods
       printer/                the only place that produces text
         code.ts               expressions, statements and functions
         module.ts             imports and items
@@ -171,6 +171,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         types/                native types, function values and frames
           activation.ts         the frame of a body that waits, its step, and the function that makes it
           arrow.ts              the code of an arrow
+          callbacks.ts          thin method addresses for native callbacks, taken when a loop is made
           dispatch.ts           the structs of function types and interfaces, with their branches
           environment.ts        the struct of what an arrow has captured
           frames.ts             the module that steps and closes a frame by its number

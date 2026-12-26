@@ -280,6 +280,9 @@ export class FunctionLinks {
         return position;
     }
 
+    // The callback table follows all states of native libraries.
+    afterStates(): uint32 { return this.states.count(); }
+
     // By external function: 1 if a call gives the loop of the thread.
     looped(): Uint32Vector {
         let result = zeros(this.positions.count());

@@ -19,11 +19,12 @@ import { type Expression, receiver } from "../../tree/expression.js";
 import { intrinsicNever, intrinsicNoneType, intrinsicUInt32 } from "../../tree/intrinsic.js";
 import { copyBits, copyNever, Method, StructField, StructEnd, StructForm, StructItem } from "../../tree/item.js";
 import { operatorEqual } from "../../tree/operator.js";
-import { Parameter, Routine } from "../../tree/routine.js";
+import { Routine } from "../../tree/routine.js";
 import { Evaluate, If, Return, type Statement } from "../../tree/statement.js";
-import { type Convention, conventionEnd, conventionRead, Outcome, type Type } from "../../tree/type.js";
+import { Parameter, type Convention, conventionEnd, conventionRead, Outcome, type Type } from "../../tree/type.js";
 import { applied, applied2 } from "../adapters/apply.js";
-import { endField, ending, Endings, structForm } from "../releases/ending.js";
+import { ending, structForm } from "../releases/ending.js";
+import { callbackAction, callbackReceiver, type CallbackTable } from "./callbacks.js";
 import { endObject, environmentType, objectName } from "./environment.js";
 import { binary, type ExpressionId, integer, invoke, invoke0, invoke2, invoke3, load, member, reference, take, text,
     typeValue } from "../frame/expression.js";
@@ -136,6 +137,12 @@ class Dispatch {
         const callee = reference(this.link.tree, unreached);
         const call = invoke0(this.link.tree, callee);
         this.statements.append(this.link.tree.addStatement(new Evaluate(call, true)));
+    }
+
+    action(this: mut<Dispatch>, field: StructField): ExpressionId {
+        const loop = this.loop;
+        if (loop === null) throw new Error("Expected the loop of a native callback");
+        return callbackAction(this.link, loop, field, this.statements);
     }
 
     // The public method of a native callback delegates to its ordinary method.
@@ -313,7 +320,7 @@ function releasing(link: mut<Link>, type: TypeId): Method {
 }
 
 // The trait boundary always has the loop and the typed error. The internal call keeps its own signature.
-function callbackMethod(link: mut<Link>, type: TypeId): Method {
+function callbackMethod(link: mut<Link>, type: TypeId, field: StructField): Method {
     const access = link.program.types.resultBinding(type).access;
     const given = link.program.types.resultType(type);
     const result = givenType(link, given, access.value(), access.mutable());
@@ -326,21 +333,30 @@ function callbackMethod(link: mut<Link>, type: TypeId): Method {
         dispatch.takes(input.type, input.access);
     }
     let inputs = new IdList<Expression>();
+    const fn = dispatch.part("f");
+    inputs.append(callbackReceiver(dispatch.link, type, fn));
     giveLoop(dispatch, inputs, dispatch.link.layout.valueLooped(type));
     dispatch.passes(inputs, count);
-    const fn = dispatch.part("f");
-    const callee = member(dispatch.link.tree, fn, "call");
+    const callee = dispatch.action(field);
     const value = invoke(dispatch.link.tree, callee, inputs);
     dispatch.forward(value, gives);
     return dispatch.finish("invoke", conventionRead, result, true);
 }
 
-function callbackEnd(link: mut<Link>, type: TypeId, owns: boolean): Method {
+function callbackEnd(link: mut<Link>, type: TypeId, field: StructField | null): Method {
     let inputs = new IdList<Parameter>();
     const loop = loopParameter(link, inputs);
-    let endings = new Endings();
-    if (owns && link.layout.releasing.has(type)) endField(link, endings, "f", type, loop);
-    const statements = endings.finish(link);
+    let statements = new IdList<Statement>();
+    if (field !== null) {
+        const callee = callbackAction(link, loop, field, statements);
+        const self = link.tree.expressions.add(receiver);
+        const value = member(link.tree, self, "f");
+        let given = new IdList<Expression>();
+        given.append(callbackReceiver(link, type, value));
+        if (link.layout.releaseLooped(type)) given.append(loop);
+        const call = invoke(link.tree, callee, given);
+        statements.append(link.tree.addStatement(new Evaluate(call, true)));
+    }
     const body = link.tree.block(statements);
     const parameters = link.tree.parameters.run(inputs);
     const failure = link.runtimeType(runtimeFailure);
@@ -348,7 +364,7 @@ function callbackEnd(link: mut<Link>, type: TypeId, owns: boolean): Method {
 }
 
 // Only the argument of a native call carries the trait and the obligation to end it.
-function writeEdge(link: mut<Link>, type: TypeId, edge: Edge): void {
+function writeEdge(link: mut<Link>, type: TypeId, edge: Edge, action: StructField, release: StructField | null): void {
     const binding = link.common(edge.name);
     const trait = link.library(edge.trait.module, edge.trait.name);
     const end = edge.owned ? new StructEnd(null, null) : null;
@@ -359,9 +375,9 @@ function writeEdge(link: mut<Link>, type: TypeId, edge: Edge): void {
     link.inside = false;
     fields.append(link.tree.fields.add(new StructField("f", value)));
     let methods = new IdList<Method>();
-    const call = callbackMethod(link, type);
+    const call = callbackMethod(link, type, action);
     methods.append(link.tree.methods.add(call));
-    const finish = callbackEnd(link, type, edge.owned);
+    const finish = callbackEnd(link, type, edge.owned ? release : null);
     methods.append(link.tree.methods.add(finish));
     const all = link.tree.fields.run(fields);
     const functions = link.tree.methods.run(methods);
@@ -369,7 +385,7 @@ function writeEdge(link: mut<Link>, type: TypeId, edge: Edge): void {
 }
 
 // The struct of a function type or of an interface: a number that says which function or class it is, and its object.
-export function writeDispatch(link: mut<Link>, type: TypeId): void {
+export function writeDispatch(link: mut<Link>, type: TypeId, table: mut<CallbackTable>): void {
     const seen = link.program.rows.interfaceLayout(type);
     const binding = link.struct(type);
     let fields = new IdList<StructField>();
@@ -400,9 +416,17 @@ export function writeDispatch(link: mut<Link>, type: TypeId): void {
     const all = link.tree.fields.run(fields);
     const functions = link.tree.methods.run(methods);
     link.item(new StructItem(binding, form, all, functions));
+    // All wrappers of this function type share the call and, for owners, its release.
+    let action: StructField | null = null;
+    let release: StructField | null = null;
     for (let i: uint32 = 0; i < rowCount(link.names.functions.edges); i += 1) {
         const edge = link.names.functions.edge(i);
-        if (edge.type === type.position) writeEdge(link, type, edge);
+        if (edge.type !== type.position) continue;
+        if (action === null) action = table.add(link, type, methods.at(0));
+        if (edge.owned && release === null && link.layout.releasing.has(type)) {
+            release = table.add(link, type, methods.at(1));
+        }
+        writeEdge(link, type, edge, action, release);
     }
 }
 

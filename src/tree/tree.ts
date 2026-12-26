@@ -5,11 +5,10 @@ import type { Binding } from "./binding.js";
 import { Block } from "./block.js";
 import type { Expression } from "./expression.js";
 import type { Item, Method, StructField } from "./item.js";
-import type { Parameter } from "./routine.js";
 import { Rows } from "./rows.js";
 import { Run } from "./run.js";
 import type { Statement } from "./statement.js";
-import type { Type } from "./type.js";
+import type { Parameter, Type } from "./type.js";
 
 // One output module. Its items are printed in the order in which they were added.
 export class Tree {

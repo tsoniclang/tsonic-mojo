@@ -15,9 +15,9 @@ import { runtimeAddress, runtimeBase, runtimeBeginsequence, runtimeFailure, runt
 import { Binding } from "../../tree/binding.js";
 import { type Expression, receiver } from "../../tree/expression.js";
 import { copyNever, FunctionItem, Method, StructField, StructForm, StructItem } from "../../tree/item.js";
-import { Parameter, Routine } from "../../tree/routine.js";
+import { Routine } from "../../tree/routine.js";
 import { Evaluate, If, Return, type Statement, Variable } from "../../tree/statement.js";
-import { conventionChange, Outcome, Type } from "../../tree/type.js";
+import { Parameter, conventionChange, Outcome, Type } from "../../tree/type.js";
 import { applied, applied2, runtimeCall2 } from "../adapters/apply.js";
 import { ending } from "../releases/ending.js";
 import { captureCount, capturedInput, environmentPointer, settleCaptures } from "./environment.js";

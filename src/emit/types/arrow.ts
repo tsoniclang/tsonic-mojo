@@ -1,3 +1,4 @@
+import type { Parameter } from "../../tree/type.js";
 import { IdList } from "@base/identity/list";
 import type { Closure } from "@core/bodies/function";
 import type { ClosureId } from "@core/storage/key";
@@ -6,7 +7,6 @@ import type { borrow, mut } from "@platform/core";
 import type { Program } from "@program/rows/program";
 import type { Layout } from "../../layout/layout.js";
 import { FunctionItem } from "../../tree/item.js";
-import type { Parameter } from "../../tree/routine.js";
 import { activation } from "./activation.js";
 import { captureCount, capturedInput, settleCaptures, writeEnvironment } from "./environment.js";
 import { Frame } from "../frame/frame.js";

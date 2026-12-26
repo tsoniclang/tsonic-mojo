@@ -14,8 +14,7 @@ import { runtimeAsyncSequence, runtimeBox, runtimeGuard, runtimeKeep, runtimeLoo
 import { Binding } from "../../tree/binding.js";
 import { intrinsicArray, intrinsicChange, intrinsicList, intrinsicNoneType, intrinsicOptional, intrinsicPointer, intrinsicRead, intrinsicSpan,
     intrinsicUInt8 } from "../../tree/intrinsic.js";
-import { Parameter } from "../../tree/routine.js";
-import { type Convention, conventionChange, conventionOwn, conventionPlace, conventionRead, CountName, originChange, originRead, SignatureInput,
+import { Parameter, type Convention, conventionChange, conventionOwn, conventionPlace, conventionRead, CountName, originChange, originRead, SignatureInput,
     TruthName, Type, type TypeName } from "../../tree/type.js";
 import { type ExpressionId, reference } from "../frame/expression.js";
 import type { Link } from "../frame/link.js";

@@ -79,7 +79,7 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
         const types = emitTypes(program, layout, names);
         appendRow(files, new MojoFile(filePath(typesModule), printModule(types)));
     }
-    const steps = names.frames.stepped(layout);
+    const steps = names.frames.stepped(layout) || rowCount(names.functions.edges) !== 0;
     if (steps) {
         const frames = emitFrames(program, layout, names);
         appendRow(files, new MojoFile(filePath(framesModule), printModule(frames)));

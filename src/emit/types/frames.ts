@@ -7,12 +7,13 @@ import { runtimeAddress, runtimeAnswer, runtimeCloseframe, runtimeFailure, runti
 import { Binding } from "../../tree/binding.js";
 import { FunctionItem } from "../../tree/item.js";
 import { operatorEqual } from "../../tree/operator.js";
-import { Parameter, Routine } from "../../tree/routine.js";
-import { Evaluate, If, Return, type Statement } from "../../tree/statement.js";
-import { conventionRead, Outcome, type Type } from "../../tree/type.js";
+import { Routine } from "../../tree/routine.js";
+import { Evaluate, If, Return, type Statement, Variable } from "../../tree/statement.js";
+import { Parameter, conventionRead, Outcome, type Type } from "../../tree/type.js";
+import { callbackSlot, makeCallbacks } from "./callbacks.js";
 import { frameType } from "./activation.js";
 import { applied2, runtimeCall } from "../adapters/apply.js";
-import { binary, integer, invoke2, member, reference } from "../frame/expression.js";
+import { binary, type ExpressionId, integer, invoke0, invoke2, member, method2, reference, take } from "../frame/expression.js";
 import type { Link } from "../frame/link.js";
 import { loopParameter, typeOf1, valueType } from "./typing.js";
 
@@ -70,18 +71,35 @@ function answerType(link: mut<Link>, position: uint32): Id<Type> {
     return typeOf1(link, binding, value);
 }
 
-export function writeFrames(link: mut<Link>): void {
+function makeLoop(link: mut<Link>, callee: ExpressionId): ExpressionId {
+    if (!link.names.frames.stepped(link.layout)) return invoke0(link.tree, callee);
     const step = branching(link, "stepframes", runtimeRunframe, false);
     const close = branching(link, "closeframes", runtimeCloseframe, true);
-    const loop = link.runtime(runtimeLoop);
-    const callee = reference(link.tree, loop);
     const first = reference(link.tree, step);
     const second = reference(link.tree, close);
-    const value = invoke2(link.tree, callee, first, second);
+    return invoke2(link.tree, callee, first, second);
+}
+
+export function writeFrames(link: mut<Link>): void {
+    const loop = link.runtime(runtimeLoop);
+    const callee = reference(link.tree, loop);
+    const type = link.plain(loop);
+    let value = makeLoop(link, callee);
     let statements = new IdList<Statement>();
+    if (rowCount(link.names.functions.edges) !== 0) {
+        const local = link.tree.bindings.add(new Binding("loop"));
+        statements.append(link.tree.addStatement(new Variable(local, type, value)));
+        const target = reference(link.tree, local);
+        const number = callbackSlot(link);
+        const maker = link.common(makeCallbacks);
+        const address = reference(link.tree, maker);
+        const call = method2(link.tree, target, "fill", number, address);
+        statements.append(link.tree.addStatement(new Evaluate(call, true)));
+        const result = reference(link.tree, local);
+        value = take(link.tree, result);
+    }
     statements.append(link.tree.addStatement(new Return(value)));
     const binding = link.tree.bindings.add(new Binding(newLoopName));
-    const type = link.plain(loop);
     const parameters = link.tree.parameters.run(new IdList<Parameter>());
     const taken = link.tree.block(statements);
     link.item(new FunctionItem(binding, new Routine(parameters, new Outcome(type, null), taken, false)));

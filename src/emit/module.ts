@@ -1,3 +1,4 @@
+import type { Parameter } from "../tree/type.js";
 import { IdList } from "@base/identity/list";
 import { TextConstant } from "@core/storage/constant";
 import type { InstanceId, ModuleConstantId } from "@core/storage/key";
@@ -12,11 +13,11 @@ import type { OutputModule } from "../selection/modules.js";
 import type { OutputNames } from "../selection/names.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
 import { ConstantItem, FunctionItem } from "../tree/item.js";
-import { type Parameter } from "../tree/routine.js";
 import { Tree } from "../tree/tree.js";
 import { activation } from "./types/activation.js";
 import { writeClosure } from "./types/arrow.js";
 import { constantValue, writeMaker } from "./values/constant.js";
+import { CallbackTable } from "./types/callbacks.js";
 import { writeDispatch } from "./types/dispatch.js";
 import { writeFrames } from "./types/frames.js";
 import { Link } from "./frame/link.js";
@@ -49,17 +50,19 @@ function writeConstant(link: mut<Link>, program: Program, id: ModuleConstantId):
 
 // The structs of one module, or of the module with the records and unions.
 function writeStructs(link: mut<Link>, program: Program, layout: Layout, names: OutputNames, module: ModuleId | null): void {
+    let callbacks = new CallbackTable();
     for (let position: uint32 = 0; position < names.structs.count(); position += 1) {
         const row = names.structs.row(position);
         const own = row.module;
         const here = own === null ? module === null : module !== null && own.same(module);
         const kind = link.program.types.kind(row.type);
         if (!here) continue;
-        if (dispatched(kind)) writeDispatch(link, row.type);
+        if (dispatched(kind)) writeDispatch(link, row.type, callbacks);
         else if (kind.same(kindSequence)) writeSequence(link, row.type);
         else if (kind.same(kindUnion)) writeUnion(link, row.type);
         else writeStruct(link, program, layout, row.type);
     }
+    callbacks.write(link);
 }
 
 function finished(link: owned<Link>): Tree {

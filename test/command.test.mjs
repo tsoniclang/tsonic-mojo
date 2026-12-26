@@ -226,6 +226,16 @@ test("a native failure crosses a user catch with its place and reaches a listene
     assert.equal(errors, "Error: hook\n    at library.ts:4:9\n");
 });
 
+test("a native listener can register the same type during a call and during release", () => {
+    const at = placed("recursive", "test/command/callbacks", [], "src/main.ts", () => readFileSync("test/command/recursive.ts", "utf8"));
+    const { code, out, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
+    assert.equal(code, 0, errors);
+    assert.equal(out, "2\n1\n0\n4\n1\n0\n");
+    const types = readFileSync(join(at, "out/mojo/tsonic_types.mojo"), "utf8");
+    assert.equal(types.match(/var callFunction_\d+: def\(/g)?.length, 1);
+    assert.equal(types.match(/var releaseFunction_\d+: def\(/g)?.length, 1);
+});
+
 test("native callback bounds must refine the runtime trait", () => {
     const at = placed("unrelated", "test/command/callbacks", [], "src/edge.mojo",
         text => text.replace("MapOne(Callback)", "MapOne(Movable)"));

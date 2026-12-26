@@ -1,21 +1,7 @@
-import type { Id } from "@base/identity/id";
 import type { ImplicitlyCopyable } from "@platform/core";
-import type { Binding } from "./binding.js";
 import type { Block } from "./block.js";
 import type { Run } from "./run.js";
-import type { Convention, Outcome, Type } from "./type.js";
-
-export class Parameter implements ImplicitlyCopyable {
-    readonly convention: Convention;
-    readonly binding: Id<Binding>;
-    readonly type: Id<Type>;
-
-    constructor(convention: Convention, binding: Id<Binding>, type: Id<Type>) {
-        this.convention = convention;
-        this.binding = binding;
-        this.type = type;
-    }
-}
+import type { Outcome, Parameter } from "./type.js";
 
 export class Routine implements ImplicitlyCopyable {
     readonly parameters: Run<Parameter>;

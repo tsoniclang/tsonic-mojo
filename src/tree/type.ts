@@ -71,7 +71,32 @@ export class Outcome implements ImplicitlyCopyable {
     }
 }
 
-export type TypeName = Intrinsic | NumberName | CountName | TruthName | TextName | OriginName | ComputedName | Id<Binding>;
+export class Parameter implements ImplicitlyCopyable {
+    readonly convention: Convention;
+    readonly binding: Id<Binding>;
+    readonly type: Id<Type>;
+
+    constructor(convention: Convention, binding: Id<Binding>, type: Id<Type>) {
+        this.convention = convention;
+        this.binding = binding;
+        this.type = type;
+    }
+}
+
+// The method's parameter run and outcome, with an explicit receiver for its thin function type.
+export class MethodType implements ImplicitlyCopyable {
+    readonly receiver: SignatureInput;
+    readonly parameters: Run<Parameter>;
+    readonly outcome: Outcome;
+
+    constructor(receiver: SignatureInput, parameters: Run<Parameter>, outcome: Outcome) {
+        this.receiver = receiver;
+        this.parameters = parameters;
+        this.outcome = outcome;
+    }
+}
+
+export type TypeName = MethodType | Intrinsic | NumberName | CountName | TruthName | TextName | OriginName | ComputedName | Id<Binding>;
 
 // A type of Mojo, such as `Int32` or `List[Int32]`. The inputs stand in brackets.
 export class Type implements ImplicitlyCopyable {
