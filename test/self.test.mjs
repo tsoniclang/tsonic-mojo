@@ -1,6 +1,7 @@
 // The finished command, compiled by itself. Run the two native generations with TSONIC_SELF=1.
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -12,6 +13,16 @@ import { environment } from "./support/environment.mjs";
 
 const platform = { name: "node", version: JSON.parse(readFileSync("package.json", "utf8")).version, tsonic: "test/platform" };
 const skip = process.env.TSONIC_SELF !== "1", own = join(folder, "compiler"), finished = join(folder, "finished");
+
+test("the command package finds its native files through linked script and output folders", async () => {
+    const scripts = join(folder, "scripts"), parent = join(folder, "deep", "inside"), link = join(folder, "link");
+    symlinkSync(fileURLToPath(new URL("../scripts", import.meta.url)), scripts, "dir");
+    mkdirSync(parent, { recursive: true });
+    symlinkSync(parent, link, "dir");
+    execFileSync(process.execPath, [join(scripts, "command-package.mjs"), "js", join(link, "package")], { timeout: 60_000 });
+    const bytes = await import(join(parent, "package/src/backend/libraries/bytes.mjs"));
+    assert.equal(bytes.input, (await import("../libraries/bytes.mjs")).input);
+});
 
 // Keep each generation apart so that an old file cannot supply a missing output.
 function contents(root, saved) {

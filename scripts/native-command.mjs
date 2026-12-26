@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { chmod, copyFile, cp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -54,7 +54,7 @@ async function installReader(source, share) {
     }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
     const [, , folder, output, ...command] = process.argv;
     if (command.length === 0) throw new Error("Usage: node scripts/native-command.mjs PACKAGE NEW_DIRECTORY COMMAND…");
     await nativeCommand(resolve(folder), resolve(output), command);

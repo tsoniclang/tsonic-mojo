@@ -2,7 +2,7 @@
 //   node scripts/unicode.mjs
 // A character is three bytes with seven bits each, so every table is a text of ASCII in static memory, and a search reads it in place.
 import { writeFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const { unicode, version } = await import(new URL("../scripts/unicode.mjs", import.meta.resolve("@tsonic/host/build")));
 export const file = fileURLToPath(new URL("../src/runtime/text/unicode.mojo", import.meta.url));
@@ -146,4 +146,4 @@ def propertyset(kind: Int, name: String) -> Optional[PropertySet]:
     return PropertySet(start, number)
 `;
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) writeFileSync(file, source());
+if (import.meta.main) writeFileSync(file, source());

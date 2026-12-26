@@ -3,7 +3,7 @@
 //   node scripts/command-package.mjs js NEW_DIRECTORY
 //   cd NEW_DIRECTORY && tsonic-js build && node out/js/start.mjs --version
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { portable, targetSources } from "@tsonic/host/build";
@@ -97,7 +97,10 @@ async function forJavaScript(javascript) {
     return sources;
 }
 
-export async function commandPackage(target, output, javascript = null) {
+export async function commandPackage(target, directory, javascript = null) {
+    await mkdir(directory, { recursive: true });
+    // Node resolves the native re-exports from the real location of the generated package.
+    const output = await realpath(directory);
     const write = async (path, content) => {
         await mkdir(dirname(join(output, path)), { recursive: true });
         await writeFile(join(output, path), content, { flag: "wx" });
@@ -112,7 +115,7 @@ export async function commandPackage(target, output, javascript = null) {
     await write("tsonic.json", JSON.stringify({ main: "src/backend/command/main.ts", targets: [target] }) + "\n");
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
     const [, , target, output] = process.argv;
     if (process.argv.length !== 4 || !["js", "mojo"].includes(target)) throw new Error("Usage: node scripts/command-package.mjs js|mojo NEW_DIRECTORY");
     await commandPackage(target, resolve(output));
