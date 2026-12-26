@@ -159,7 +159,7 @@ The source and the new tail are disjoint. Mojo 1.3 has no consuming `extend` for
 | `split`, `replaceAll` with a text, `toBytes`, `fromBytes`, `fromCode`, `parse` | the runtime. `fromBytes` gives `null` for bytes that are no UTF-8. An empty text to look for fails in `split` and in `replaceAll` with the same fault. |
 | `isEmpty`, `byteCount` | the count of bytes that `String` has |
 | `characterCount` | one pass that counts the bytes that begin a character |
-| `slice(p)`, `slice(p, q)` | the checks of the positions, then a new `String` of these bytes |
+| `slice(p)`, `slice(p, q)` | Check the positions, then make a new `String` of these bytes. Inline `sliceto` so that a caller that just found both positions can avoid materializing their copies of the text. Retain both text checks and the order check. |
 
 **Extending a text in its place.** In one block, `emit/slots/append` recognizes a copy of the first part of a `Join` and a write of its result back to that place. The root and the path must agree, including the values of any indices. Keep the computations and bounds checks that chose the place. The short mutable loan of `+=` already names it once. This works for a variable, a field, an element and through an exclusive reference such as a capture. Module constants are read-only.
 
