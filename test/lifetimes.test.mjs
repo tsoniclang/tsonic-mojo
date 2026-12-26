@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cpSync } from "node:fs";
 import test from "node:test";
 import { engine, runAll } from "./support/adapter.mjs";
-import { buildMojo, join, limited, scratch } from "./support/build.mjs";
+import { buildMojo, join, limited, scratch, memoryCheck } from "./support/build.mjs";
 import { functions } from "./support/natives.mjs";
 import { compileFolder, write } from "./support/program.mjs";
 
@@ -54,11 +54,11 @@ for (const [name, expected] of Object.entries(output)) {
     test(name + " on another thread", async context => {
         const root = workerSource(name), blocks = join(root, "blocks.o");
         assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
-        for (const options of [["-O0"], ["-O3", "-Xlinker", blocks], ["-O1", "--sanitize", "address"], ["-O1", "--sanitize", "thread"]]) {
-            await context.test(options[0] === "-O3" ? "-O3" : options.join(" "), () => {
-                const app = buildMojo(join(root, "use.mojo"), ["-I", root, ...options]);
+        for (const options of [["-O0"], ["-O3", "-Xlinker", blocks], memoryCheck(), ["-O1", "--sanitize", "thread"]]) {
+            await context.test(options[0] === "-O3" ? "-O3" : options.name ?? options.join(" "), () => {
+                const app = buildMojo(join(root, "use.mojo"), ["-I", root, ...(options.flags ?? options)]);
                 const counted = options[0] === "-O3";
-                const { code, out, errors } = limited(app, [], counted ? { env: { ...process.env, TSONIC_BLOCKS: "1" } } : {});
+                const { code, out, errors } = limited(app, [], counted ? { env: { ...process.env, TSONIC_BLOCKS: "1" } } : {}, options);
                 assert.equal(code, 0, errors);
                 assert.equal(out, expected);
                 assert.equal(errors, counted ? "blocks 0\n" : "");

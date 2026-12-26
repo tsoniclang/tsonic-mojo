@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildMojo, limited, said, scratch } from "./build.mjs";
+import { buildMojo, limited, memoryCheck, said, scratch } from "./build.mjs";
 import { write } from "./program.mjs";
 
 const { called } = await import(new URL("../test/cases/values.mjs", import.meta.resolve("@tsonic/host/build")));
@@ -322,10 +322,10 @@ function builtWithout(folder, rows, refused, options, outputs = []) {
 }
 
 // Runs all calls. If one ends the program, the next case goes on in a new one.
-function runEach(program, rows, refused) {
+function runEach(program, rows, refused, check) {
     const found = new Map(), used = rows.filter(row => !refused.has(row.i));
     for (let first = 0; first < used.length;) {
-        const { code, out, errors } = limited(program, [String(used[first].position)]);
+        const { code, out, errors } = limited(program, [String(used[first].position)], {}, check);
         const parts = out.split(/^call \d+\n/m).slice(1).map(part => part.split("\n").filter(Boolean));
         parts.forEach((lines, i) => {
             const row = used[first + i], last = lines.at(-1);
@@ -386,8 +386,9 @@ export async function runJoined(outputs) {
         }
     });
     const found = runEach(builtWithout(folder, rows, refused, [], outputs), rows, refused);
-    // The same with the address checker and another level of the optimizer.
-    const checked = runEach(builtWithout(folder, rows, refused, ["-O1", "--sanitize", "address"], outputs), rows, refused);
+    const check = memoryCheck();
+    console.log("Joined memory check", check.name);
+    const checked = runEach(builtWithout(folder, rows, refused, check.flags, outputs), rows, refused, check);
     for (const row of rows) {
         const first = found.get(row.position), second = checked.get(row.position);
         if (!refused.has(row.i) && first.join("\n") !== second.join("\n")) refused.set(row.i, "another result with -O1: " + second.join(" "));

@@ -29,6 +29,22 @@ function launcher() {
 
 const [launch, ...guard] = launcher();
 
+// A checked program keeps its own exit status and both streams. Darwin
+// checks leaks in a second execution, only for a successful first exit.
+export function memoryCheck(...extra) {
+    if (process.platform === "linux") {
+        return { name: "address", flags: ["-O1", ...extra, "--sanitize", "address"], leaks: false };
+    }
+    if (process.platform === "darwin") {
+        return { name: "leaks", flags: ["-O1", ...extra], leaks: true };
+    }
+    throw new Error("No memory checker for " + process.platform);
+}
+
+function requireClean(result) {
+    if (result.code !== 0) throw new Error("Darwin leak check failed\n" + result.out + result.errors);
+}
+
 // A new folder for the files of a test.
 export function scratch(name) {
     const root = fileURLToPath(new URL("../../.temp", import.meta.url));
@@ -39,18 +55,21 @@ export function scratch(name) {
 const capture = { encoding: "utf8", maxBuffer: 1 << 28 };
 
 // Keep the event loop free for a server which the program under test calls.
-export function limitedAsync(command, args, cwd) {
-    return new Promise((resolve, reject) => {
+export async function limitedAsync(command, args, cwd, check) {
+    const result = await new Promise((resolve, reject) => {
         execFile(launch, [...guard, command, ...args], { ...capture, cwd }, (error, out, errors) => {
             if (error && (typeof error.code !== "number" || error.signal || error.killed)) return reject(error);
             resolve({ code: error?.code ?? 0, out, errors });
         }).stdin.end();
     });
+    if (check?.leaks && result.code === 0) requireClean(await limitedAsync("--leaks", [command, ...args], cwd));
+    return result;
 }
 
-export function limited(command, args, options = {}) {
+export function limited(command, args, options = {}, check) {
     const child = spawnSync(launch, [...guard, command, ...args], { ...capture, ...options });
     if (child.error) throw child.error;
+    if (check?.leaks && child.status === 0) requireClean(limited("--leaks", [command, ...args], options));
     return { code: child.status, out: child.stdout, errors: child.stderr };
 }
 

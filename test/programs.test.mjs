@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join as pathOf } from "node:path";
 import test from "node:test";
-import { buildMojo, join, limited, scratch } from "./support/build.mjs";
+import { buildMojo, join, limited, scratch, memoryCheck } from "./support/build.mjs";
 import { functions } from "./support/natives.mjs";
 import { createOptions, emitMojo, externals, linkCallback, linkFunction, selectEntry } from "@tsonic/mojo";
 import { checkedProgram, compileFolder, write } from "./support/program.mjs";
@@ -25,9 +25,9 @@ const fault = withPrint({ "console.ts": printing, "main.ts": readFileSync("test/
 function invoke(folder, inputs, options, library = false) {
     const output = compileFolder(folder, { functions, library });
     const source = join(output.folder, library ? "use.mojo" : "start.mojo");
-    const program = buildMojo(source, ["-I", output.folder, ...options]);
+    const program = buildMojo(source, ["-I", output.folder, ...(options.flags ?? options)]);
     const counted = options === optimized;
-    const { code, out, errors } = limited(program, inputs, counted ? { env: { ...process.env, TSONIC_BLOCKS: "1" } } : {});
+    const { code, out, errors } = limited(program, inputs, counted ? { env: { ...process.env, TSONIC_BLOCKS: "1" } } : {}, options);
     const text = errors.split("\n").filter(line => !line.includes("Crashpad")).join("\n");
     const suffix = counted ? "blocks 0\n" : "";
     assert.ok(text.endsWith(suffix), text);
@@ -46,22 +46,23 @@ test("a lost block is still reported after the wait for workers", () => {
 });
 
 function builds(name, checkers, exercise) {
-    for (const options of [["-O0"], optimized, ...checkers.map(row => ["-O1", "--sanitize", row])]) {
-        const title = name + " " + options.filter(part => part !== blocks && part !== "-Xlinker").join(" ");
+    for (const options of [["-O0"], optimized, ...checkers]) {
+        const title = name + " " + (options.name ?? options.filter(part => part !== blocks && part !== "-Xlinker").join(" "));
         test(title, () => exercise(options));
     }
 }
 
+const memory = memoryCheck(), thread = ["-O1", "--sanitize", "thread"];
 for (const name of applications) {
-    builds(name, ["primes", "nulls"].includes(name) ? [] : ["address"], options =>
+    builds(name, ["primes", "nulls"].includes(name) ? [] : [memory], options =>
         runApplication(name, (files, inputs) => invoke(withPrint(files), inputs, options)));
 }
 
 // The platform's loop, diagnostics and a library used from a native entry.
 const programs = [
-    ["status", 3, ["address"]], ["closing", 1, ["address"]], ["early", 1, []],
-    ["fault", 1, []], ["tasks", 0, ["address", "thread"]], ["latefault", 1, ["address"]], ["stuck", 1, ["address"]],
-    ["handler", 1, ["address"]], ["cleanup", 1, ["address"]], ["loops", 0, ["address", "thread"]],
+    ["status", 3, [memory]], ["closing", 1, [memory]], ["early", 1, []],
+    ["fault", 1, []], ["tasks", 0, [memory, thread]], ["latefault", 1, [memory]], ["stuck", 1, [memory]],
+    ["handler", 1, [memory]], ["cleanup", 1, [memory]], ["loops", 0, [memory, thread]],
 ];
 
 for (const [name, code, checkers] of programs) builds(name, checkers, options => {
@@ -129,7 +130,7 @@ function background(source) {
     return folder;
 }
 
-builds("background work outlives main and can start more work", ["address"], options => {
+builds("background work outlives main and can start more work", [memory], options => {
     const folder = background(`
         class Result { @drop end(this: mut<Result>): void { print("released"); } }
         async function child(): Task<void> { await sleep(2); print("child"); }
@@ -139,7 +140,7 @@ builds("background work outlives main and can start more work", ["address"], opt
     assert.deepEqual(invoke(folder, [], options), {code: 0, output: "begin\nend\nsaved\nreleased\nchild\n", errors: ""});
 });
 
-builds("a background error after main is uncaught", ["address"], options => {
+builds("a background error after main is uncaught", [memory], options => {
     const folder = background(`
         async function save(): Task<void> { await sleep(1); throw new Error("background failed"); }
         export function main(): void { save(); print("end"); }
@@ -150,7 +151,7 @@ builds("a background error after main is uncaught", ["address"], options => {
     assert.match(answer.errors, /^Error: background failed/);
 });
 
-builds("a loop can hand off already finished tasks", ["address"], options => {
+builds("a loop can hand off already finished tasks", [memory], options => {
     const folder = background(`
         async function ready(): Task<int32> { return 1; }
         export function main(): void { for (let i: int32 = 0; i < 10000; i += 1) ready(); }

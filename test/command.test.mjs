@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { limited, limitedAsync } from "./support/build.mjs";
+import { limited, limitedAsync, memoryCheck } from "./support/build.mjs";
 import { environment } from "./support/environment.mjs";
 import { runClient } from "./support/client.mjs";
 import { builtBy, folder, placed, run, runBuilt } from "./support/command.mjs";
 
+console.log("Command memory check", memoryCheck().name);
 const greeter = { name: "greeter", version: "0.3.0", tsonic: "test/command/greeter" };
 const other = { name: "other", version: "1.0.0", tsonic: "test/command/other" };
 
@@ -56,7 +57,7 @@ test("new keeps the existing platform project", () => {
 test("native files: later results, states, failures, a class, a folder beside a file, an installed library with its own", () => {
     const forms = [
         ["direct", null, []],
-        ["inferred", "MutSpan[UInt8, _]", ["-O1", "-g1", "--sanitize", "address"]],
+        ["inferred", "MutSpan[UInt8, _]", memoryCheck("-g1")],
         ["explicit", "MutSpan[UInt8, MutUnsafeAnyOrigin]", []],
         ["named", "Span[UInt8, o]", []],
     ];
@@ -182,7 +183,7 @@ test("an installed client inside the provider distinguishes an exit from a faile
     assert.match(result.errors, /client error/);
     const checked = join(provider, ".temp/checked");
     cpSync(join(at, "src"), join(checked, "src"), { recursive: true });
-    const second = await runClient(checked, provider, ["-O1", "--sanitize", "address"]);
+    const second = await runClient(checked, provider, memoryCheck());
     assert.equal(second.ok, true, second.errors);
     assert.equal(second.code, result.code);
     assert.equal(second.output, result.output);
@@ -199,7 +200,7 @@ test("an installed client inside the provider distinguishes an exit from a faile
 
 test("native callbacks read, reenter, fail, cancel or end at shutdown", () => {
     const at = placed("callbacks", "test/command/callbacks", []);
-    const { code, out, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
+    const { code, out, errors } = builtBy(at, memoryCheck());
     assert.equal(code, 0, errors);
     assert.equal(out, "5\n6\n9\n8\n7\nstate\n");
 });
@@ -216,7 +217,7 @@ test("a native failure crosses a user catch with its place and reaches a listene
         '    }',
         '}'
     ].join("\n"));
-    const { code, out, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
+    const { code, out, errors } = builtBy(at, memoryCheck());
     assert.equal(code, 1, errors);
     assert.equal(out, "1\noffered listener\n2\n");
     assert.equal(errors, "Error: hook\n    at library.ts:4:9\n");
@@ -235,7 +236,7 @@ test("native loans, owners and optional results preserve the original error", ()
         '    }',
         '}'
     ].join("\n"));
-    const { code, out, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
+    const { code, out, errors } = builtBy(at, memoryCheck());
     assert.equal(code, 1, errors);
     assert.equal(out, "none\noffered listener\nhook library.ts:4:9 True\nhook library.ts:4:9 True\n");
     assert.equal(errors, "Error: hook\n    at library.ts:4:9\n");
@@ -243,7 +244,7 @@ test("native loans, owners and optional results preserve the original error", ()
 
 test("a native listener can register the same type during a call and during release", () => {
     const at = placed("recursive", "test/command/callbacks", [], "src/main.ts", () => readFileSync("test/command/recursive.ts", "utf8"));
-    const { code, out, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
+    const { code, out, errors } = builtBy(at, memoryCheck());
     assert.equal(code, 0, errors);
     assert.equal(out, "2\n1\n0\n4\n1\n0\n");
     const types = readFileSync(join(at, "out/mojo/tsonic_types.mojo"), "utf8");
@@ -294,14 +295,14 @@ test("a native callback cannot require a generated class in the native trait", (
 
 test("a native callback leaves class, union, list, capture and record values of the same signature unchanged", () => {
     const at = placed("containers", "test/command/callbacks", [], "src/main.ts", () => readFileSync("test/command/containers.ts", "utf8"));
-    const { code, out, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
+    const { code, out, errors } = builtBy(at, memoryCheck());
     assert.equal(code, 0, errors);
     assert.equal(out, "1\n2\n3\n4\n5\nstate\n");
 });
 
 test("a native generic class keeps its parameters across modules, method arguments, loans and handle comparisons", () => {
     const at = placed("types", "test/command/types", []);
-    const { code, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
+    const { code, errors } = builtBy(at, memoryCheck());
     assert.equal(code, 0, errors);
 });
 

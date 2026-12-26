@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, readdirSync } from "node:fs";
 import test from "node:test";
-import { buildMojo, join, limited, scratch } from "./support/build.mjs";
+import { buildMojo, join, limited, scratch, memoryCheck } from "./support/build.mjs";
 import { writePatterns } from "./support/patterns.mjs";
 
 const folder = scratch("runtime"), options = ["-I", folder];
@@ -18,25 +18,29 @@ test("the rows for patterns", context => {
 const threaded = ["loop.mojo", "shared.mojo"];
 
 // Each program tests one file and prints how much it checked. It ends with the code 1 after a wrong result.
-for (const file of readdirSync("test/runtime").sort()) for (const [level, more] of [["-O3", []], ["-O1", ["--sanitize", "address"]], ["-O1", ["--sanitize", "thread"]]]) {
-    if (more[1] === "thread" && !threaded.includes(file)) continue;
-    test(file + " " + [level, ...more].join(" "), context => {
-        const program = buildMojo(join(folder, file), [...options, level, ...more]);
-        if (file === "events.mojo") return events(program);
-        if (level === "-O3" && file === "pattern.mojo") {
+const builds = [
+    { name: "-O3", flags: ["-O3"] }, memoryCheck(),
+    { name: "thread", flags: ["-O1", "--sanitize", "thread"] }
+];
+for (const file of readdirSync("test/runtime").sort()) for (const check of builds) {
+    if (check.name === "thread" && !threaded.includes(file)) continue;
+    test(file + " " + check.name, context => {
+        const program = buildMojo(join(folder, file), [...options, ...check.flags]);
+        if (file === "events.mojo") return events(program, check);
+        if (check.name === "-O3" && file === "pattern.mojo") {
             const beyond = limited(program, ["too-long"]);
             assert.notEqual(beyond.code, 0);
             assert.match(beyond.out, /ABORT: .*2147483647 bytes/);
         }
-        const { code, out, errors } = limited(program, inputs[file] ?? []);
+        const { code, out, errors } = limited(program, inputs[file] ?? [], {}, check);
         context.diagnostic(out.trim());
         assert.equal(code, 0, out + errors.slice(0, 4000));
     });
 }
 
-function events(program) {
+function events(program, check) {
     for (const [mode, message] of [["two-endings", "a second hook for program end"], ["two-handlers", "a second hook for uncaught errors"]]) {
-        const { code, out } = limited(program, [mode]);
+        const { code, out } = limited(program, [mode], {}, check);
         assert.notEqual(code, 0, mode);
         assert.ok(out.startsWith("ABORT: ") && out.endsWith(message + "\n"), mode + "\n" + out);
     }
@@ -64,7 +68,7 @@ function events(program) {
         ["worker", 0, "worker\nbefore 0\nexit 0\nend\n"],
         ["detached", 0, "detached\n"],
     ]) {
-        const { code, out, errors } = limited(program, [mode]);
+        const { code, out, errors } = limited(program, [mode], {}, check);
         assert.deepEqual({ code, out, errors }, { code: status, out: output, errors: error }, mode + "\n" + errors);
     }
 }

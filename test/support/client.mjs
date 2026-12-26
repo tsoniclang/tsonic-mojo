@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { limitedAsync } from "./build.mjs";
 import { buildLine, command } from "./command.mjs";
+export { memoryCheck } from "./build.mjs";
 import { environment } from "./environment.mjs";
 
 export async function runClient(folder, provider, options = []) {
@@ -15,6 +16,6 @@ export async function runClient(folder, provider, options = []) {
     const built = emitted.code === 0 ? await limitedAsync(...buildLine(folder, emitted.out, options), folder) : emitted;
     if (built.code !== 0) return { ok: false, code: "build", buildCode: built.code, output: built.out, errors: built.errors };
     const app = join(folder, "app");
-    const { code, out, errors } = await limitedAsync(app, [], folder);
+    const { code, out, errors } = await limitedAsync(app, [], folder, options);
     return { ok: true, code, output: out, errors, command: [app] };
 }

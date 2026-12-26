@@ -44,7 +44,7 @@ export function buildLine(at, out, options = []) {
     const words = out.split("\n").find(text => text.startsWith("mojo build "));
     if (!words) throw new Error("No Mojo build line in " + out);
     const root = join(at, ".pixi/envs/default");
-    return [join(root, "bin/mojo"), ["build", "-I", join(root, "lib/mojo"), ...options, ...words.split(" ").slice(2)]];
+    return [join(root, "bin/mojo"), ["build", "-I", join(root, "lib/mojo"), ...(options.flags ?? options), ...words.split(" ").slice(2)]];
 }
 
 // Builds the package and then its program with the line that the command prints. `options` are more options of `mojo build`.
@@ -57,5 +57,5 @@ export function builtBy(at, options = []) {
 export function runBuilt(at, out, options = []) {
     const built = limited(...buildLine(at, out, options), { cwd: at });
     if (built.code !== 0) throw new Error(built.errors);
-    return limited(join(at, "app"), []);
+    return limited(join(at, "app"), [], {}, options);
 }
