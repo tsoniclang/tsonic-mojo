@@ -19,7 +19,7 @@ import type { TypeId, TypeRow } from "@types/rows/type-rows";
 import { ownStruct } from "../layout/class.js";
 import type { Layout } from "../layout/layout.js";
 import { dispatched } from "../layout/union.js";
-import { qualified } from "./modules.js";
+import { qualified } from "./qualification.js";
 import { concat } from "../platform/format.js";
 import { TakenNames } from "./taken.js";
 

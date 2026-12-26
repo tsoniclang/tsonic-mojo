@@ -1,3 +1,4 @@
+import type { TypeKind } from "@types/rows/type-names";
 import { createList, type List } from "@platform/list";
 import { type ImplicitlyCopyable, move, type owned } from "@platform/core";
 
@@ -23,13 +24,13 @@ export class MojoExport implements ImplicitlyCopyable {
 export class MojoType {
     readonly module: string;
     readonly name: string;
-    readonly kind: string;
+    readonly kind: TypeKind;
     readonly origin: string | null;
     readonly extended: boolean;
     parts: List<string>;
     aliases: List<string>;
 
-    constructor(module: string, name: string, kind: string, origin: string | null, extended: boolean) {
+    constructor(module: string, name: string, kind: TypeKind, origin: string | null, extended: boolean) {
         this.module = module;
         this.name = name;
         this.kind = kind;

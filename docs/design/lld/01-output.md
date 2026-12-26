@@ -100,6 +100,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         arguments.ts          native class arguments, release plans and bounds at the use
         links.ts              external operations and what implements them
         modules.ts            which module becomes which file
+        qualification.ts      native module paths and qualification of public names
         callables.ts          the numbers of the functions in each function type and of the classes behind each interface
         closures.ts           the names of the arrows and of their environments
         names.ts              the name of each function and constant in its module
@@ -279,6 +280,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       libraries.test.mjs
       libraries/              small Mojo packages, their descriptions; calls at the limits for `standard.ts`
       command.test.mjs        packages that the command builds
+      native-fields.test.mjs  native fields, public record aliases and the caller of a library
       kernels.test.mjs        device variants, captures, operations and queue recovery on the card
       contract.test.mjs       shared checks with the invented and actual targets
       command/
@@ -351,7 +353,7 @@ forms one package from its source folders as described in section 7.
 | `src/printer` | `module.ts` |
 | `src/project` | `emission.ts`, `manifest.ts` |
 | `src/runtime` | `catalog.ts` |
-| `src/selection` | `arguments.ts`, `attributes.ts`, `callables.ts`, `constructors.ts`, `exports.ts`, `frames.ts`, `kernels.ts`, `links.ts`, `modules.ts`, `names.ts`, `native.ts`, `options.ts`, `structs.ts`, `taken.ts` |
+| `src/selection` | `arguments.ts`, `attributes.ts`, `callables.ts`, `constructors.ts`, `exports.ts`, `frames.ts`, `kernels.ts`, `links.ts`, `modules.ts`, `names.ts`, `native.ts`, `options.ts`, `qualification.ts`, `structs.ts`, `taken.ts` |
 | `src/tree` | `binding.ts`, `block.ts`, `expression.ts`, `intrinsic.ts`, `item.ts`, `literal.ts`, `operator.ts`, `precedence.ts`, `routine.ts`, `rows.ts`, `run.ts`, `statement.ts`, `tree.ts`, `type.ts` |
 
 | Folder | Reads of the shared compiler |

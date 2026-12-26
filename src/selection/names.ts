@@ -15,7 +15,8 @@ import { ClosureNames } from "./closures.js";
 import { Constructors } from "./constructors.js";
 import { FrameNames } from "./frames.js";
 import type { FunctionLinks } from "./links.js";
-import { OutputModules, qualified } from "./modules.js";
+import { OutputModules } from "./modules.js";
+import { qualified } from "./qualification.js";
 import { OutputStructs } from "./structs.js";
 import { TakenNames } from "./taken.js";
 

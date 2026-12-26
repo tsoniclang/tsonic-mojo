@@ -18,7 +18,7 @@ import { selectExports } from "../selection/exports.js";
 import { framesModule } from "../selection/frames.js";
 import { includeDevices } from "../selection/kernels.js";
 import { selectLinks } from "../selection/links.js";
-import { filePath } from "../selection/modules.js";
+import { filePath } from "../selection/qualification.js";
 import { OutputNames } from "../selection/names.js";
 import type { MojoOptions } from "../selection/options.js";
 import { publicTypes, typesModule } from "../selection/structs.js";
