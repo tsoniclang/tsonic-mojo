@@ -30,6 +30,44 @@ export function main(): void {
     assert.equal(code, 0, errors);
 });
 
+test("a failed constructor releases each initialized field without a hook", async () => {
+    const cases = [
+        ["string", "name", "pair.data === name"],
+        ["int32[]", "[divisor, 10]", "pair.data[0] === divisor"],
+        ["Label", "new Label(name)", "pair.data.text === name"],
+    ].map(([type, initial, check]) => ({
+        name: "partial construction with " + type,
+        source: `class Label {
+    text: string;
+    constructor(text: string) { this.text = text; }
+}
+class Pair {
+    data: ${type};
+    value: int32;
+    constructor(name: string, divisor: int32) {
+        this.data = ${initial};
+        this.value = 10 / divisor;
+    }
+}
+export function run(divisor: int32): int32 {
+    let count: int32 = 0;
+    for (let i: int32 = 0; i < 1024; i += 1) {
+        const name = \`A constructor copies this long name into storage outside the string object \${i}\`;
+        try {
+            const pair = new Pair(name, divisor);
+            if (${check}) count += pair.value;
+        } catch (error) {
+            if (error.message === "Division by zero") count += 1;
+        }
+    }
+    return count;
+}`,
+        calls: [{ call: "run", with: [0], gives: 1024 }, { call: "run", with: [2], gives: 5120 }],
+    }));
+    const { counts } = await runSet(engine(), cases, { runAll });
+    assert.deepEqual(counts, { programs: 3, refused: 0, calls: 6 });
+});
+
 for (const thread of [false, true]) {
     test(thread ? "the six transfer boundaries" : "holders through control flow and suspension", async context => {
         const counts = await compareCombinations(engine(), thread, { runAll });
