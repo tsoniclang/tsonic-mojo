@@ -46,7 +46,7 @@ export function limitedAsync(command, args, cwd) {
         execFile(launch, [...guard, command, ...args], { ...capture, cwd }, (error, out, errors) => {
             if (error && (typeof error.code !== "number" || error.signal || error.killed)) return reject(error);
             resolve({ code: error?.code ?? 0, out, errors });
-        });
+        }).stdin.end();
     });
 }
 

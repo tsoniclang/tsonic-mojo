@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { limited } from "./support/build.mjs";
+import { limited, limitedAsync } from "./support/build.mjs";
 import { environment } from "./support/environment.mjs";
 import { runClient } from "./support/client.mjs";
 import { builtBy, folder, placed, run } from "./support/command.mjs";
@@ -164,6 +164,13 @@ test("the version check also supplies the version of std", () => {
     const { code, errors } = run(at, "check");
     assert.equal(code, 0, errors);
     assert.equal(readFileSync(join(at, "queries"), "utf8"), "--version\ndoc\n");
+});
+
+test("a client with no input reads EOF", async () => {
+    const source = 'process.stdin.resume().on("end", () => console.log("finished"));';
+    const result = await limitedAsync(process.execPath, ["-e", source], folder);
+    assert.equal(result.code, 0, result.errors);
+    assert.equal(result.out, "finished\n");
 });
 
 test("an installed client inside the provider distinguishes an exit from a failed build", async () => {
