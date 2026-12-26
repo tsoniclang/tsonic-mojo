@@ -4,22 +4,45 @@ import type { BodyRows } from "@core/bodies/body";
 import { Widen } from "@core/operations/build";
 import { Call } from "@core/operations/call";
 import { Test } from "@core/operations/compute";
+import { BreakExit, ContinueExit, Leave, Loop } from "@core/operations/control";
+import { wayLeft } from "@core/bodies/edge";
+import type { Outline } from "@program/rows/outline";
 import type { Constant } from "@core/storage/constant";
-import type { Operation } from "@core/operations/operation";
+import type { Operation, OperationRow } from "@core/operations/operation";
 import { ArmStep, type Place, type PlaceId } from "@core/storage/place";
-import { ByFlag, Either, type ReleaseList, type ReleaseListId, type ReleaseStep } from "@core/bodies/release";
+import { ByFlag, Either, type ReleaseList, type ReleaseListId, type ReleaseStep, type ScopeExit } from "@core/bodies/release";
 import type { Slot, SlotId } from "@core/storage/slot";
 import { Move, Write } from "@core/operations/transfer";
 import type { Verified } from "@core/bodies/verified";
 import { is, move, type mut, type uint32 } from "@platform/core";
 import type { Releasing } from "../../layout/release.js";
 
+// A jump to an outer loop tests a flag after the inner loop. Mojo cannot tie
+// that flag to the moves performed inside the loop on the way out.
+function crossesLoop(rows: BodyRows, outline: Outline, exit: ScopeExit): boolean {
+    if (!exit.edge.way.same(wayLeft) || exit.releases === null) return false;
+    const leave = rows.operations.at(exit.edge.operation).operation;
+    if (!is<Leave>(leave)) return false;
+    const jump = leave.exit;
+    const target = is<BreakExit>(jump) ? jump.loop : is<ContinueExit>(jump) ? jump.loop : null;
+    if (target === null) return false;
+    const scope = outline.scope(exit.scope);
+    let block = outline.spot(exit.edge.operation).block;
+    while (block !== 0 && block !== scope) {
+        const owner = new Id<OperationRow>(outline.owner(block) - 1);
+        const operation = rows.operations.at(owner).operation;
+        if (is<Loop>(operation)) return !operation.mark.same(target);
+        block = outline.spot(owner).block;
+    }
+    return false;
+}
+
 // The slots in a `Space`: Mojo cannot follow whether the owner in them is there. The releases of the plan apply to all that they
 // contain, also to values that Mojo releases by itself elsewhere.
 export class Spaces {
     private marks: Uint32Vector;
 
-    constructor(code: Verified, releasing: Releasing, object: SlotId | null) {
+    constructor(code: Verified, releasing: Releasing, object: SlotId | null, outline: Outline) {
         this.marks = zeros(code.body.rows.slots.count());
         let endless = false;
         for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
@@ -31,6 +54,10 @@ export class Spaces {
             this.absence(code.body.rows, releasing, operation);
         }
         if (endless) this.planned(code, releasing);
+        for (let position: uint32 = 0; position < code.facts.exits.count(); position += 1) {
+            const exit = code.facts.exits.at(new Id<ScopeExit>(position));
+            if (crossesLoop(code.body.rows, outline, exit)) this.list(code, exit.releases);
+        }
         // Mojo follows the fields of out self except when a release depends on a flag or an order of arrival.
         if (object !== null) this.marks.replace(object.position, 0);
         for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) {

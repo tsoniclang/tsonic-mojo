@@ -30,7 +30,7 @@ function behind(source: Source, outline: Outline, exit: ScopeExit): OperationId 
     let block = outline.spot(result).block;
     while (block !== 0) {
         const owner = new Id<OperationRow>(outline.owner(block) - 1);
-        if (source.guards(owner) && !outline.last(block) && !guarded(outline, owner, exit.scope)) result = owner;
+        if (source.defers(owner, exit.edge.way) && !outline.last(block) && !guarded(outline, owner, exit.scope)) result = owner;
         block = outline.spot(owner).block;
     }
     return result;

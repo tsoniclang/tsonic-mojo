@@ -3,6 +3,7 @@ import { IdList } from "@base/identity/list";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { Block } from "@core/storage/block";
 import type { Body, BodyRows } from "@core/bodies/body";
+import { type EdgeWay, wayClosed } from "@core/bodies/edge";
 import { Widen } from "@core/operations/build";
 import { Fillers } from "@core/bodies/fillers";
 import { Call } from "@core/operations/call";
@@ -196,6 +197,11 @@ export class Source {
     guards(id: OperationId): boolean {
         const operation = this.code.body.rows.operations.at(id).operation;
         return is<Protect>(operation) && (operation.finalizer !== null || this.crossed(id));
+    }
+
+    // An ordinary jump can wait at a handler. A close passes it without resuming.
+    defers(id: OperationId, way: EdgeWay): boolean {
+        return this.guards(id) && (!way.same(wayClosed) || !this.crossed(id));
     }
 
     holds(slot: SlotId): boolean { return this.kept.at(slot.position) !== 0; }

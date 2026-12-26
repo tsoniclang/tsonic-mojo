@@ -49,22 +49,22 @@ export class Scopes {
     private exit(id: ExitId): ScopeExit { return this.source.code.facts.exits.at(id); }
 
     // Whether the way ends in this scope before the next finalizer runs.
-    private within(scope: ScopeId): boolean {
-        const guard = this.finalizers.around();
+    private within(scope: ScopeId, guard: Guard | null): boolean {
         return guard === null || guarded(this.plan.outline, guard.protect, scope);
     }
 
     // The lists on this way out of the operation up to the next finalizer: from the operation on, or behind the finalizer of `after`.
-    private segment(operation: OperationId, way: EdgeWay, after: OperationId | null): Uint32Vector {
+    private segment(operation: OperationId, way: EdgeWay, after: OperationId | null, guard: Guard | null, resuming: boolean): Uint32Vector {
         let lists = new Uint32Vector(0xffff_ffff);
         let next = this.plan.exits.first(operation);
         while (next !== null) {
             const id: ExitId = next;
             next = this.plan.exits.after(id);
             const exit = this.exit(id);
-            if (!this.within(exit.scope) || !this.plan.exits.happens(id)) continue;
-            if (after === null) this.add(lists, exit, way);
-            else if (!guarded(this.plan.outline, after, exit.scope)) this.behind(lists, operation, way, id);
+            if (!this.within(exit.scope, guard) || !this.plan.exits.happens(id)) continue;
+            if (after !== null && guarded(this.plan.outline, after, exit.scope)) continue;
+            if (resuming) this.behind(lists, operation, way, id);
+            else this.add(lists, exit, way);
         }
         return move(lists);
     }
@@ -79,7 +79,11 @@ export class Scopes {
     private behind(lists: mut<Uint32Vector>, operation: OperationId, way: EdgeWay, id: ExitId): void {
         const exit = this.exit(id);
         if (!way.same(wayReleased) || !is<Leave>(this.source.code.body.rows.operations.at(operation).operation)) return this.add(lists, exit, way);
-        if (!exit.edge.way.same(wayLeft)) return;
+        if (!exit.edge.way.same(wayLeft)) {
+            // A failed jump leaves scopes outside its original destination too.
+            if (!this.plan.exits.abandons(this.source.code.facts, id)) this.add(lists, exit, wayReleased);
+            return;
+        }
         this.add(lists, exit, wayLeft);
         const late = this.plan.exits.late(this.source.code.facts, id);
         const list = this.plan.releases.of(late);
@@ -148,26 +152,23 @@ export class Scopes {
     }
 
     // The number of an error for the finalizer around it, or zero if it needs none.
-    private mark(this: mut<Scopes>, operation: OperationId, way: EdgeWay): uint32 {
-        const guard = this.finalizers.around();
+    private mark(this: mut<Scopes>, operation: OperationId, way: EdgeWay, guard: Guard | null): uint32 {
         if (guard === null || guard.kinds < 2 || guard.way === null) return 0;
         const key = this.rest(operation, way, guard.protect);
         return key === 0 ? 0 : this.finalizers.number(this.source.code.body, guard, new Edge(operation, way), key, true);
     }
 
     // way = 2
-    private marked(frame: mut<Frame>, number: uint32): Statement | null {
-        const guard = this.finalizers.around();
+    private marked(frame: mut<Frame>, number: uint32, guard: Guard | null): Statement | null {
         if (guard === null) throw new Error("A numbered exit needs an enclosing finalizer");
         const way = guard.way;
         return way === null ? null : new Assign(way, integer(frame.link.tree, number));
     }
 
-    private store(this: mut<Scopes>, frame: mut<Frame>, operation: OperationId, way: EdgeWay): void {
-        const guard = this.finalizers.around();
+    private store(this: mut<Scopes>, frame: mut<Frame>, operation: OperationId, way: EdgeWay, guard: Guard | null): void {
         if (guard === null || guard.kinds < 2) return;
-        const number = this.mark(operation, way);
-        const statement = this.marked(frame, number);
+        const number = this.mark(operation, way, guard);
+        const statement = this.marked(frame, number, guard);
         if (statement !== null) frame.statement(statement);
     }
 
@@ -177,7 +178,7 @@ export class Scopes {
         const left = this.rest(operation, wayLeft, guard.protect);
         const key = this.signatures.before(left + 1, released);
         const number = this.finalizers.number(this.source.code.body, guard, new Edge(operation, wayLeft), key, false);
-        const statement = this.marked(frame, number);
+        const statement = this.marked(frame, number, guard);
         if (statement !== null) frame.statement(statement);
     }
 
@@ -188,8 +189,7 @@ export class Scopes {
             const row = this.finalizers.row(position);
             if (way === null || !row.protect.same(guard.protect) || !row.fails) continue;
             frame.enter();
-            this.store(frame, row.edge.operation, row.edge.way);
-            this.releaseAll(frame, this.segment(row.edge.operation, row.edge.way, guard.protect));
+            this.propagate(frame, row.edge, guard.protect);
             const inside = frame.leave();
             if (row.number === 0) include(frame, inside);
             else if (inside.count() !== 0) {
@@ -204,11 +204,14 @@ export class Scopes {
     // The body was closed at this point.
     closed(this: mut<Scopes>, frame: mut<Frame>, operation: OperationId): void {
         this.flags.on(frame, operation, wayClosed);
-        this.store(frame, operation, wayClosed);
-        this.releaseAll(frame, this.segment(operation, wayClosed, null));
+        this.propagate(frame, new Edge(operation, wayClosed), null);
     }
 
-    private releaseAll(frame: mut<Frame>, lists: Uint32Vector): void {
+    // The same finalizer must receive the pending way and resume its remaining releases.
+    private propagate(this: mut<Scopes>, frame: mut<Frame>, edge: Edge, after: OperationId | null): void {
+        const guard = this.finalizers.continuing(this.source, edge.way);
+        this.store(frame, edge.operation, edge.way, guard);
+        const lists = this.segment(edge.operation, edge.way, after, guard, after !== null);
         if (lists.count() === 0) return;
         const steps = releaseLists(frame, this.source, new Lists(this.plan.releases, this.flags), lists, null);
         const statements = steps.finish(frame.link);
@@ -223,7 +226,7 @@ export class Scopes {
             const id: ExitId = next;
             next = this.plan.exits.after(id);
             const exit = this.exit(id);
-            if (!exit.edge.way.same(way) || !this.plan.exits.matters(id) || !this.within(exit.scope)) continue;
+            if (!exit.edge.way.same(way) || !this.plan.exits.matters(id) || !this.within(exit.scope, this.finalizers.around())) continue;
             if (except === null || !exit.scope.same(except)) lists.append(this.plan.releases.of(exit.releases));
         }
         return this.numbered(lists);
@@ -241,7 +244,7 @@ export class Scopes {
         if (!this.attempts.open) return;
         frame.flush();
         const number = this.attempts.mark;
-        const mark = number === 0 ? null : this.marked(frame, number);
+        const mark = number === 0 ? null : this.marked(frame, number, this.finalizers.around());
         const lists = this.signatures.all(this.attempts.signature);
         const releases = releaseLists(frame, this.source, new Lists(this.plan.releases, this.flags), lists, mark);
         this.attempts.end(frame, releases);
@@ -254,7 +257,8 @@ export class Scopes {
         if (!this.source.fails(operation) && !releases) return;
         const way = releases ? wayReleased : wayFailed;
         const signature = this.signature(operation, way, null);
-        const mark = this.mark(operation, way);
+        const guard = this.finalizers.around();
+        const mark = this.mark(operation, way, guard);
         this.inside(frame, signature, mark);
     }
 
@@ -285,7 +289,8 @@ export class Scopes {
         this.close(frame);
         if (this.plan.releases.throws(list)) {
             const signature = this.signature(last, wayReleased, scope);
-            const mark = this.mark(last, wayReleased);
+            const guard = this.finalizers.around();
+            const mark = this.mark(last, wayReleased, guard);
             this.inside(frame, signature, mark);
         }
         const steps = releaseList(frame, this.source, new Lists(this.plan.releases, this.flags), list);
@@ -301,20 +306,23 @@ export class Scopes {
 
     // The same behind the finalizer of `after`.
     further(this: mut<Scopes>, frame: mut<Frame>, operation: OperationId, after: OperationId | null): void {
-        const throws = this.throws(operation);
-        const lists = this.segment(operation, wayLeft, after);
+        const around = this.finalizers.around();
+        const lists = this.segment(operation, wayLeft, after, around, false);
         if (lists.count() === 0) return this.thrown(frame, operation);
-        const late = this.late(operation, after);
+        const throws = this.throws(lists);
         frame.settled();
         this.close(frame);
-        if (throws) this.store(frame, operation, wayReleased);
+        if (throws) this.store(frame, operation, wayReleased, around);
         const steps = releaseLists(frame, this.source, new Lists(this.plan.releases, this.flags), lists, null);
         const statements = steps.finish(frame.link);
-        if (late === 0) include(frame, statements);
+        if (!throws) include(frame, statements);
         else {
-            // The result that nobody gets.
-            const releases = releaseList(frame, this.source, new Lists(this.plan.releases, this.flags), late);
-            guard(frame, statements, releases);
+            const failed = this.segment(operation, wayReleased, after, around, false);
+            if (failed.count() === 0) include(frame, statements);
+            else {
+                const releases = releaseLists(frame, this.source, new Lists(this.plan.releases, this.flags), failed, null);
+                guard(frame, statements, releases);
+            }
         }
         this.thrown(frame, operation);
     }
@@ -325,27 +333,13 @@ export class Scopes {
         const around = this.finalizers.around();
         if (around === null || around.kinds < 2) return;
         this.close(frame);
-        this.store(frame, operation, wayLeft);
+        this.store(frame, operation, wayLeft, around);
     }
 
-    // Whether a release on the way out can fail.
-    private throws(operation: OperationId): boolean { return this.plan.exits.endThrows(operation); }
-
-    // The list for the result if one of these releases fails, or zero.
-    private late(operation: OperationId, after: OperationId | null): uint32 {
-        if (failure(this.source.code, new Edge(operation, wayLeft))) return 0;
-        let result: uint32 = 0;
-        let next = this.plan.exits.first(operation);
-        while (next !== null) {
-            const id: ExitId = next;
-            next = this.plan.exits.after(id);
-            const exit = this.exit(id);
-            if (!exit.edge.way.same(wayLeft) || !this.within(exit.scope)) continue;
-            if (after !== null && guarded(this.plan.outline, after, exit.scope)) continue;
-            const list = this.plan.exits.late(this.source.code.facts, id);
-            if (list !== null) result = this.plan.releases.of(list);
-        }
-        return result;
+    // Only this segment can fail before the next finalizer.
+    private throws(lists: Uint32Vector): boolean {
+        for (let i: uint32 = 0; i < lists.count(); i += 1) if (this.plan.releases.throws(lists.at(i))) return true;
+        return false;
     }
 }
 

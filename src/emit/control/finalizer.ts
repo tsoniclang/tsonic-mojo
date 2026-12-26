@@ -1,7 +1,7 @@
 import { Id } from "@base/identity/id";
 import type { Body } from "@core/bodies/body";
 import { BreakExit, ContinueExit, type Exit, Leave, ReturnExit } from "@core/operations/control";
-import type { Edge } from "@core/bodies/edge";
+import { type Edge, type EdgeWay } from "@core/bodies/edge";
 import type { LoopId, LoopMark, ScopeId } from "@core/storage/marks";
 import type { OperationId, OperationRow } from "@core/operations/operation";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
@@ -70,6 +70,15 @@ export class Finalizers {
     around(): Guard | null {
         const count = rowCount(this.guards);
         return count === 0 ? null : rowAt(this.guards, count - 1);
+    }
+
+    // A handler can defer an ordinary exit, but only a source finalizer resumes a close.
+    continuing(source: Source, way: EdgeWay): Guard | null {
+        for (let i = rowCount(this.guards); i > 0; i -= 1) {
+            const guard = rowAt(this.guards, i - 1);
+            if (source.defers(guard.protect, way)) return guard;
+        }
+        return null;
     }
 
     count(): uint32 { return rowCount(this.passages); }
