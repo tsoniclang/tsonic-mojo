@@ -75,10 +75,10 @@ export class While implements ImplicitlyCopyable {
 
 // What gets an error, under the name of `error`.
 export class Handler implements ImplicitlyCopyable {
-    readonly error: Id<Binding>;
+    readonly error: Id<Binding> | null;
     readonly body: Block;
 
-    constructor(error: Id<Binding>, body: Block) {
+    constructor(error: Id<Binding> | null, body: Block) {
         this.error = error;
         this.body = body;
     }

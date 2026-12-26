@@ -68,7 +68,7 @@ Every operation of core has a row. An operation without a rule here is an intern
 | `Scope` | nothing; its slots are declared inside | control | 8 |
 | `Choose` | `if`, `elif`, `else`, or a choice | control | 8 |
 | `Loop` | `while` | control | 8 |
-| `Protect` | `try`, `except`, and the finalizer behind it | body, finalizer | 11 |
+| `Protect` | `try`, `except`, and the finalizer behind it. Bind the error only for a read, storage or propagation during close. | body, finalizer | 11 |
 | `Leave` | `return`, `break`, `continue`, `raise` | body, scope | 8 |
 
 An operation that `spares` names has no output.

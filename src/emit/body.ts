@@ -26,6 +26,7 @@ import { build, complete, extend, fieldValue } from "./operations/build.js";
 import { deviceChoice } from "./adapters/device.js";
 import { call } from "./operations/call.js";
 import { closure } from "./operations/closure.js";
+import { following } from "./operations/element.js";
 import { compute } from "./operations/compute.js";
 import { branch, repeat } from "./control/control.js";
 import { binary, type ExpressionId, integer, invoke0, method0, reference, take, truth } from "./frame/expression.js";
@@ -86,6 +87,7 @@ export class Writer {
 
     private arrive(this: mut<Writer>, block: Block): void { if (this.points(block).any()) this.resume.enter(this.frame); }
     private depart(this: mut<Writer>, block: Block): void { if (this.points(block).any()) this.resume.leave(); }
+
     private points(block: Block): PointRange { return this.plan.points.inside(this.source.code.body, block); }
 
     private block(this: mut<Writer>, block: Block): void {
@@ -100,10 +102,7 @@ export class Writer {
             if (this.plan.points.within(id).any() && !is<Scope>(operation)) this.suspended(id, operation);
             else {
                 this.declarations.write(this.frame, this.source, this.plan.homes, id);
-                if (is<Bound>(operation)) {
-                    const next = this.source.elements.following(this.source.code, block, position, this.frame.link.test);
-                    this.frame.following = next !== null && !this.plan.appends.skip(next) && !this.source.spared(next) ? next : null;
-                }
+                if (is<Bound>(operation)) this.frame.following = following(this.source, this.plan.appends, block, position, this.frame.link.test);
                 this.operation(id);
             }
         }
@@ -338,8 +337,9 @@ export class Writer {
         const binding = this.frame.link.tree.bindings.add(new Binding(this.source.wanted(handler.error)));
         const body = this.frame.link.tree.block(inside);
         this.frame.enter();
-        // A body that is closed passes every handler.
-        if (this.points(protect.body).any()) this.pass(binding);
+        const closing = this.points(protect.body).any();
+        if (closing) this.pass(binding);
+        const used = closing || this.plan.variables.read(handler.error) || this.plan.homes.stored(handler.error);
         caught(this.frame, this.source, this.plan.homes, handler.error, binding);
         const flag = this.frame.link.tree.bindings.add(new Binding("caught"));
         if (later.any()) {
@@ -348,7 +348,7 @@ export class Writer {
             this.frame.statement(new Assign(name, yes));
         } else this.inside(handler.body);
         const rest = this.frame.leave();
-        const row = new Guarded(body, new Handler(binding, this.frame.link.tree.block(rest)), null);
+        const row = new Guarded(body, new Handler(used ? binding : null, this.frame.link.tree.block(rest)), null);
         if (!later.any()) return this.frame.statement(row);
         const type = this.frame.link.plain(intrinsicBool);
         const no = truth(this.frame.link.tree, false);

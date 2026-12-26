@@ -91,6 +91,7 @@ const said = /constant value on (left|right) side of|unreachable code after|cond
 function sourceWarning(line, source) {
     if (!line.includes(": warning: ")) return false;
     if (/assignment to '.*' was never used/.test(line)) {
+        if (/^\s*except\s+\w+:/.test(source)) return false;
         // A function passed to a call is read, even if the result of the call is discarded.
         return !/^\s*(?:var\s+)?[^\s:=]+\s*[:=]\s*Function_[a-f0-9]{8}(?:[a-f0-9]{8})?\b/.test(source);
     }

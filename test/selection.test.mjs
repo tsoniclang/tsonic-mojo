@@ -51,6 +51,17 @@ test("an embedded build selects bounds checks on the same verified program", () 
     assert.equal(guards(), 0);
 });
 
+test("a catch binds only the error it reads", () => {
+    for (const [body, form] of [["", /except:/], ["return error.message;", /except \w+:/]]) {
+        const program = checked(`export function run(xs: string[], i: uint32): string {
+            try { return xs[i]; } catch (error) { ${body} }
+            ${body ? "" : 'return "empty";'}
+        }`);
+        const text = emit(program, select(program)).files.find(file => file.path.endsWith("/entry.mojo")).text;
+        assert.match(text, form);
+    }
+});
+
 test("the resume number is reset only for a later test", () => {
     function resets(body) {
         const program = checked(`async function tick(): Task<void> {}

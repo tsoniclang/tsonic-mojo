@@ -1,3 +1,5 @@
+import type { Block } from "@core/storage/block";
+import type { Appends } from "../slots/append.js";
 import type { BodyRows } from "@core/bodies/body";
 import { Id } from "@base/identity/id";
 import type { Bound } from "@core/operations/compute";
@@ -15,6 +17,13 @@ import { behind, type Frame, heldChange, heldRead, holding } from "../frame/fram
 import type { Source } from "../frame/source.js";
 import { pointerTo, valueType } from "../types/typing.js";
 import { placeUntil } from "../values/place.js";
+
+// A read eliminated by in-place extension leaves only its possible failure.
+export function following(source: Source, appends: Appends, block: Block, position: uint32, test: boolean): OperationId | null {
+    const next = source.elements.following(source.code, block, position, test);
+    if (next === null || appends.skip(next) || source.spared(next)) return null;
+    return next;
+}
 
 // The bound owns the failure edge. Only its successful path gets the checked reference.
 export function selectElement(frame: mut<Frame>, source: Source, id: OperationId, bound: Bound, index: ExpressionId): boolean {

@@ -248,9 +248,8 @@ function run(step: mut<Step>, work: ExpressionId, forget: ExpressionId | null): 
         call(step.link, end, forget);
         return new Protect(body, null, step.link.tree.block(end));
     }
-    const failure = step.link.tree.bindings.add(new Binding("failure"));
     const nothing = new IdList<Statement>();
-    return new Protect(body, new Handler(failure, step.link.tree.block(nothing)), null);
+    return new Protect(body, new Handler(null, step.link.tree.block(nothing)), null);
 }
 
 function whenEmpty(step: mut<Step>, statements: mut<IdList<Statement>>, value: ExpressionId, end: ExpressionId | null): void {

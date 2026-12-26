@@ -403,10 +403,14 @@ export class Code {
         const handler = row.handler;
         if (handler !== null) {
             this.text.out.line();
-            this.text.out.text("except ");
+            this.text.out.text("except");
             const mark = this.text.names.enter();
-            this.declare(handler.error);
-            this.name(handler.error);
+            const error = handler.error;
+            if (error !== null) {
+                this.text.out.text(" ");
+                this.declare(error);
+                this.name(error);
+            }
             this.text.out.text(":");
             this.block(handler.body);
             this.text.names.leave(mark);
