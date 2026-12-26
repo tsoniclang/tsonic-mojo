@@ -315,8 +315,8 @@ function builtWithout(folder, rows, refused, options, outputs = []) {
         } catch (failure) {
             const before = refused.size;
             for (const [, i, text] of (failure.output ?? "").matchAll(/\/case_(\d+)(?:_(?:types|frames)\.mojo|\/).*? (?:error|warning): (.*)/g)) if (!refused.has(Number(i))) refused.set(Number(i), "Mojo refuses it: " + text);
-            if (process.env.TSONIC_ERRORS) console.log(failure.output);
             if (refused.size === before) throw failure;
+            if (process.env.TSONIC_ERRORS) console.log(failure.message);
         }
     }
 }

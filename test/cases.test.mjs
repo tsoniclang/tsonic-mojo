@@ -80,11 +80,19 @@ const closing = {
     close: "const t = start();",
     await: () => "",
 };
+// Compile the large generated programs in two batches. The comparison still
+// sees all four forms of every function in their original order.
+async function runForms(rows) {
+    const half = Math.ceil(rows.length / 2);
+    const first = await runAll(rows.slice(0, half));
+    return first.concat(await runAll(rows.slice(half)));
+}
+
 for (const [kind, fixture] of [["sequence"], ["task", closing]]) {
     test(`four forms of each generic function agree and release all values (${kind})`, async context => {
         const { compareForms } = await load("generated/forms/programs.mjs");
         const size = process.env.TSONIC_FULL === "1" ? 37 : 8;
-        const counts = await compareForms(compiler(), size, { runAll }, fixture);
+        const counts = await compareForms(compiler(), size, { runAll: runForms }, fixture);
         assert.equal(counts.programs, size * 4);
         assert.equal(counts.refused, 4);
         assert.equal(counts.calls, (size - 1) * 4);
