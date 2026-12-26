@@ -95,7 +95,7 @@ When a file changes its owner, one representative operation is followed through 
 | `Box` | `OwnedPointer` | `Optional` of it takes 16 bytes and not 8 (P9) |
 | `Shared`, `Weak` | `ArcPointer` | It cannot release a value whose release can fail, and always counts atomically: 3.3 ns for each step up and down (P10). |
 | function and interface values | closures and traits of Mojo | A closure has a type of its own, so two cannot be stored in one field. A trait has no value that hides its type. |
-| tasks, sequences, the loop | coroutines of Mojo | Their types are private since 1.1.0, and `__async` and `__await` are marked unstable since 1.2.0. Part 9 of the specification, section 6, needs a loop for each thread. |
+| tasks, sequences, the loop | coroutines of Mojo | A task must release its inputs even if nobody awaits it. Mojo 1.3.0 offers no such close for an unawaited coroutine and fails to compile some nested awaits (P34). The loop of each thread owns delivery. |
 | engine for patterns | none exists | Part 19 of the specification fixes what matches. The library of Mojo has no engine. |
 
 ## 4. What the platform does not give

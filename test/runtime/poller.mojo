@@ -3,6 +3,7 @@ from std.ffi import external_call
 
 from tsonic_runtime.fault import Failure
 from tsonic_runtime.loop import Loop, endprogram
+from tsonic_runtime.poller import measureidle, idletime
 from tsonic_runtime.task import Pending
 
 
@@ -40,10 +41,36 @@ def concurrent(mut loop: Loop, cancel: Bool) raises Failure:
         raise Failure("wait remains", "end")
 
 
+def measured(mut loop: Loop) raises Failure:
+    if idletime(loop) != 0 or loop.outside:
+        raise Failure("reading idle time started the poller", "first")
+    var off = loop.sleep(2_000_000)
+    _ = loop.finish(off^, "off")
+    if idletime(loop) != 0:
+        raise Failure("counted before the first request", "off")
+    measureidle(loop)
+    var timer = loop.sleep(20_000_000)
+    _ = loop.finish(timer^, "timer")
+    var before = idletime(loop)
+    if before < 15_000_000:
+        raise Failure("timer wait omitted", "timer")
+    measureidle(loop)
+    for _ in range(2000):
+        var active = loop.sleep(0)
+        _ = loop.finish(active^, "active")
+    if idletime(loop) != before:
+        raise Failure("count reset or nonblocking work counted", "active")
+
+
 def main() raises:
     var loop = Loop()
     loop.interrupt(0)
     var refused = False
+    try:
+        measured(loop)
+    except failure:
+        endprogram(loop^, failure^)
+        return
     try:
         loop.readable(-1).close(loop)
     except error:
@@ -53,6 +80,12 @@ def main() raises:
             raise Failure("invalid descriptor kept a wait", "negative")
         concurrent(loop, True)
         concurrent(loop, False)
+        var other = Loop()
+        measureidle(other)
+        if idletime(other) != 0:
+            endprogram(other^)
+            raise Failure("counter shared by two loops", "new")
+        endprogram(other^)
         endprogram(loop^)
     except failure:
         endprogram(loop^, failure^)

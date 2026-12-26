@@ -2,6 +2,7 @@
 
 from std.ffi import external_call, get_errno
 from .inbox import Token
+from .loop import Loop, Outside, now
 
 
 comptime readmask: UInt32 = 0x001
@@ -35,9 +36,27 @@ struct Watch(ImplicitlyCopyable, Movable):
         self.known = False
 
 
+def measureidle(mut loop: Loop):
+    """Count time in blocking polls on this loop from the first request."""
+    if not loop.outside:
+        loop.outside = Outside()
+    ref poller = loop.outside.value().poller
+    if not poller.idle:
+        poller.idle = UInt64(0)
+
+
+def idletime(loop: Loop) -> UInt64:
+    if loop.outside:
+        ref idle = loop.outside.value().poller.idle
+        if idle:
+            return idle.value()
+    return 0
+
+
 struct Poller(Movable):
     var descriptor: Int32
     var bell: Int32
+    var idle: Optional[UInt64]
     # By descriptor. The system gives the smallest free number, so the list stays short.
     var watches: List[Watch]
     # The answers of the kernel: 12 bytes each on Linux x64, first the mask, then the descriptor.
@@ -47,6 +66,7 @@ struct Poller(Movable):
         # EPOLL_CLOEXEC
         self.descriptor = external_call["epoll_create1", Int32](Int32(0o2000000))
         self.bell = bell
+        self.idle = None
         self.watches = {}
         self.events = Array[UInt32, 192](fill=0)
         _ = self.control(controladd, bell, readmask)
@@ -132,6 +152,10 @@ struct Poller(Movable):
         self.answer(descriptor, readmask | writemask, ready)
         self.remove(descriptor)
 
+    @always_inline
+    def poll(mut self, address: Int) -> Int32:
+        return external_call["epoll_pwait2", Int32](self.descriptor, Pointer(to=self.events), Int32(64), address, Int(0))
+
     def sleep(mut self, limit: Optional[UInt64], mut ready: List[Token]) -> Bool:
         """Waits for an answer, at most `limit` nanoseconds. True if the bell rang."""
         # Seconds and nanoseconds. Without a limit the kernel gets no address.
@@ -141,7 +165,13 @@ struct Poller(Movable):
             time[0] = Int64(limit.value() // 1_000_000_000)
             time[1] = Int64(limit.value() % 1_000_000_000)
             address = Int(Pointer(to=time))
-        var count = external_call["epoll_pwait2", Int32](self.descriptor, Pointer(to=self.events), Int32(64), address, Int(0))
+        var count: Int32
+        if self.idle and (not limit or limit.value() != 0):
+            var start = now()
+            count = self.poll(address)
+            self.idle = self.idle.value() + (now() - start)
+        else:
+            count = self.poll(address)
         keep(time)
         var rang = False
         for position in range(Int(count)):

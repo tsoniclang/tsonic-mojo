@@ -2,7 +2,7 @@
 
 How a body that waits becomes a frame with a step, and what runs it. The rules of the language are in [part 9](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/09-concurrency.md) and [part 15](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/15-iteration-and-async.md) of the specification.
 
-The coroutines of Mojo are not used. Their types are private since 1.1.0, and the release notes of 1.2.0 mark `__async` and `__await` as unstable. So the form is one that is written by hand in Mojo: a struct with a state.
+Each body has a struct with a state. It can close at every point, including when nobody awaits its task. Mojo 1.3.0 has no way to release an unawaited coroutine with its captured owners. Nested awaits also fail to compile for some return types and optimization levels ([P34](../measurements.md)).
 
 ## 1. Files
 
@@ -24,6 +24,7 @@ The coroutines of Mojo are not used. Their types are private since 1.1.0, and th
 | `runtime/async/callback` | the end of a callback and the owning block of a typed call | the meaning of a call |
 | `runtime/async/events` | the two hooks of the first thread, their delivery and immediate exit | lists of listeners |
 | `runtime/async/loop` | the loop of a thread: the queue of frames, tokens, the inbox, descriptors, times, what it keeps | |
+| `runtime/async/poller` | descriptor watches, the kernel wait and its optional idle time | delivery to a handler |
 | `runtime/async/pool` | the threads for `loop.work` | |
 | `runtime/async/task` | `Pending`, `Sender`, `Signal` and `Work` for native code | |
 | `project/start` | the start of the program | |
@@ -157,6 +158,7 @@ Each thread that runs async code has one `Loop`. When nothing can go on, the thr
 - **A sender on the same thread**, such as a library that calls back during a call, puts its entry into the inbox like every other. No task goes on inside a call of the program.
 - **The loop is an input.** Mojo has no variables outside of functions. A function gets the loop as a hidden first input if it can start a task, also in a release, or if it reaches a constant that the loop keeps ([part 2](02-values.md#11-constants)), both also through what it calls. `Program` says which functions these are. The function that calls a function value or an interface value has it if one of its branches needs it ([part 4](04-functions.md#6-function-values)).
 - **An exported function** that needs the loop has it as a visible first input: `def load(mut loop: Loop, name: String)`. Code of Mojo makes a loop for its thread with `newloop` and passes it. So such a function cannot be called without one.
+- **Idle time** belongs to the poller of one loop. Native files import `measureidle(mut loop: Loop)` and `idletime(loop: Loop) -> UInt64` from `tsonic_runtime.poller`. The first call of `measureidle` starts the count at zero. Repeating it keeps the count. Before that call `idletime` returns zero and the poller tests just the flag. Count monotonic nanoseconds around a kernel wait with a positive timeout or no deadline. Exclude a zero timeout, delivery, callbacks and time spent running tasks.
 - **Sleeping** is in [section 9](#9-results-from-other-threads). A sender writes to the `eventfd` after its entry is in the inbox, so a wake before the sleep is not lost. The lock of the inbox is `pthread_mutex_t`. Mojo's library has none.
 - **What several threads change** is reached only through a raw address, and never lies in a struct that a function gets as `mut`. For Mojo `mut self` says that nobody else touches these bytes: at `-O1` a call of `next(mut self)` got all 72 bytes of the pool by value and wrote them back at its end, with an owner count and a lock that other threads had changed in between. So a lock and a condition have a block of their own, and the state that a lock protects is a struct beside the counts.
 
@@ -389,5 +391,6 @@ Separate processes check normal end, handled and unhandled failures, a handler f
 | a handler that fails while tasks, a sequence and a loop over it wait, with a cleanup that works and with one that fails too | programs: `handler`, `cleanup` |
 | an exported function with the loop as an input, called from Mojo, with one loop on each of two threads; with both checkers | programs: `loops` |
 | a sender that goes away, two waits for one descriptor, a closed pipe, interruption before and after collection, both directions and one side still open, a number of a descriptor that is used again, a regular file, 200 results of threads, work that fails, work that is closed while it runs, work that runs when the loop ends, a handler that fails, also during a wait, or cancels itself, a state | runtime: `loop` |
+| idle time off until requested, unchanged on repeated requests, excluding zero-time polls and active work, including a 20 ms wait | runtime: `poller` |
 | interruption before the first wait, invalid descriptors, a reader rearmed after a writer completes or is cancelled | runtime: `poller` |
 | items of a sequence, five nested awaits | cost |
