@@ -1,0 +1,59 @@
+# The wait for writing can end while the same descriptor is still waiting for a byte.
+from std.ffi import external_call
+
+from tsonic_runtime.fault import Failure
+from tsonic_runtime.loop import Loop, endprogram
+from tsonic_runtime.task import Pending
+
+
+def wait(mut loop: Loop, fd: Int32, writing: Bool) -> Pending[NoneType]:
+    try:
+        return loop.writable(fd) if writing else loop.readable(fd)
+    except error:
+        print("cannot start wait", error)
+        return Pending[NoneType](NoneType())
+
+
+def concurrent(mut loop: Loop, cancel: Bool) raises Failure:
+    var pair = Array[Int32, 2](fill=0)
+    if external_call["socketpair", Int32](Int32(1), Int32(1), Int32(0), Pointer(to=pair)) != 0:
+        raise Failure("socketpair", "start")
+    var reader = wait(loop, pair[0], False)
+    var writer = wait(loop, pair[0], True)
+    try:
+        if cancel:
+            writer^.close(loop)
+        else:
+            _ = loop.finish(writer^, "write")
+    except failure:
+        reader^.close(loop)
+        raise failure^
+    if reader.ready(loop) or loop.waiting != 1:
+        reader^.close(loop)
+        raise Failure("read wait ended early", "read")
+    var byte: UInt8 = 7
+    _ = external_call["write", Int](pair[1], Pointer(to=byte), UInt64(1))
+    _ = loop.finish(reader^, "read")
+    _ = external_call["close", Int32](pair[1])
+    _ = external_call["close", Int32](pair[0])
+    if loop.waiting != 0:
+        raise Failure("wait remains", "end")
+
+
+def main() raises:
+    var loop = Loop()
+    loop.interrupt(0)
+    var refused = False
+    try:
+        loop.readable(-1).close(loop)
+    except error:
+        refused = String(error) == "The descriptor is not open"
+    try:
+        if not refused or loop.waiting != 0:
+            raise Failure("invalid descriptor kept a wait", "negative")
+        concurrent(loop, True)
+        concurrent(loop, False)
+        endprogram(loop^)
+    except failure:
+        endprogram(loop^, failure^)
+    print("two directions and an invalid descriptor")

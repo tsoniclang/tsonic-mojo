@@ -69,33 +69,34 @@ struct Condition(Movable):
         _ = external_call["pthread_cond_broadcast", Int32](self.at)
 
 
+@fieldwise_init
+struct Payload(Movable):
+    var body: Raw
+    var drop: Drop
+
+
 struct Letter(Movable):
     """An outcome on its way to a wait: a block with an `Outcome`, or only a sign that something has happened."""
 
     var to: Token
-    var body: Optional[Raw]
-    var drop: Drop
+    var payload: Optional[Payload]
 
     def __init__(out self, to: Token):
         self.to = to
-        self.body = None
-        self.drop = nothing
+        self.payload = None
 
     def __init__(out self, to: Token, body: Raw, drop: Drop):
         self.to = to
-        self.body = body
-        self.drop = drop
+        self.payload = Payload(body, drop)
 
     def __deinit__(deinit self):
-        if self.body:
-            self.drop(self.body.value())
+        if self.payload:
+            self.payload.value().drop(self.payload.value().body)
 
     def open(deinit self) -> Optional[Raw]:
-        return self.body
-
-
-def nothing(body: Raw):
-    pass
+        if not self.payload:
+            return None
+        return self.payload.value().body
 
 
 struct Inbox(Movable):

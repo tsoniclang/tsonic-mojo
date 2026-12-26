@@ -5,7 +5,7 @@ from tsonic_runtime.frame import (
     Answer, AsyncSequence, Base, Keep, Step, Stepped, Suspended, Task, answers, arrived, asks, closed, closeframe, endsequence, finish, makeframe, nextitem,
     received, runframe, stepends, stepitem, stepwaits, takeitem, waits,
 )
-from tsonic_runtime.loop import Loop
+from tsonic_runtime.loop import Loop, endprogram
 
 
 struct Mark(Movable, not Deinitable else "planned"):
@@ -221,6 +221,17 @@ def closeframes(at: Address, mut loop: Loop) raises Failure:
 def main() raises:
     var loop = Loop(stepframes, closeframes)
     try:
+        # Deliver the timer but close the enclosing task before its ready frame can run.
+        var queued = pause(loop, "queued")
+        var delivered: Bool
+        try:
+            delivered = loop.turn()
+        except failure:
+            queued^.release(loop)
+            raise failure^
+        queued^.release(loop)
+        if not delivered or loop.turn():
+            raise Failure("a cancelled frame remained ready", "queued")
         print(finish(pause(loop, "a"), loop, "main:1:1"))
         print(finish(all(loop, 3, 9), loop, "main:1:1"))
         print(finish(all(loop, 3, 2), loop, "main:1:1"))
@@ -237,9 +248,6 @@ def main() raises:
         _ = nextitem[Count](other)
         print(takeitem[Int](other))
         endsequence[Count](other)
+        endprogram(loop^)
     except failure:
-        print("failed", failure.text, failure.place)
-    try:
-        loop^.end()
-    except failure:
-        print("failed", failure.text, failure.place)
+        endprogram(loop^, failure^)

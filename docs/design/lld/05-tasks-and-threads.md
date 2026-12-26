@@ -313,6 +313,8 @@ On Linux the loop can also wait on a process (`pidfd_open`), a change of a folde
 - **A function that begins a wait can raise**, which is an error of the call and not of the task.
 - A function that needs neither the loop nor a state gets nothing. For all others the caller has the loop as an input, which `Callers` of `Program` finds from the external functions that the backend marks.
 
+A letter names the token of its wait. Only a letter with a result has a payload. The payload pairs the address of the result with the function that releases it. A letter with no payload needs no release function. Opening a letter transfers the result. Discarding a letter releases any result it still has.
+
 **The token.** A `Sender[T]` has a token and a share of the inbox, which is a block of its own that lives as long as the loop or a sender.
 
 | | The sender | The owner of the loop |
@@ -380,9 +382,10 @@ Separate processes check normal end, handled and unhandled failures, a handler f
 | results, errors, order and closing of tasks, generators and async generators | cases: `concurrency`, `loops`, `failure` of the shared compiler |
 | 1,000,000 awaits of ended tasks without a growing stack; 1,000 tasks inside each other; a result from a library, an error from it, and a sender that goes away | programs: `tasks` |
 | every state of the table in section 6 that a program can reach, with and without an error in the cleanup | programs: `closing` |
-| an item that nobody took, with frames written by hand | runtime: `frame` |
+| an item that nobody took and cancellation of a frame already queued, with frames written by hand | runtime: `frame` |
 | an entry that fails before it waits, fails later, fails and closes a task that fails too, waits for something that nothing can end | programs: `early`, `latefault`, `closing`, `stuck` |
 | a handler that fails while tasks, a sequence and a loop over it wait, with a cleanup that works and with one that fails too | programs: `handler`, `cleanup` |
 | an exported function with the loop as an input, called from Mojo, with one loop on each of two threads; with both checkers | programs: `loops` |
 | a sender that goes away, two waits for one descriptor, a closed pipe, interruption before and after collection, both directions and one side still open, a number of a descriptor that is used again, a regular file, 200 results of threads, work that fails, work that is closed while it runs, work that runs when the loop ends, a handler that fails, also during a wait, or cancels itself, a state | runtime: `loop` |
+| interruption before the first wait, invalid descriptors, a reader rearmed after a writer completes or is cancelled | runtime: `poller` |
 | items of a sequence, five nested awaits | cost |
