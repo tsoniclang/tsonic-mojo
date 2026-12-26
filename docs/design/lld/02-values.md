@@ -178,7 +178,7 @@ A suspension between the write and this read keeps the optional in a field of th
 | Operation | Form, all in `runtime/text/position` |
 | --- | --- |
 | `start`, `end` | the text with the offset 0 or its count of bytes |
-| `find`, `findLast` | Use `String.find` with the starting byte for a forward search. Check the starting position first when supplied. Search backward for `findLast`. Both give a position or `None`. |
+| `find`, `findLast` | Use `String.find` with the starting byte for a forward search. Inline the conversion of its result into an optional position so that a following slice can see its text. Check the starting position first when supplied. Search backward for `findLast`. Both give a position or `None`. |
 | `after(b)` | comparison of the bytes at the offset; the position behind them or `None` |
 | `next`, `previous` | the offset moves by the bytes of one character; `None` at the end or the start |
 | `code` | the character at the offset, or `None` at the end |
