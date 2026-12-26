@@ -542,7 +542,9 @@ test("only the acknowledged index loses its check, including in an instance", ()
         "function inc(xs:mut<int32[]>, ys:int32[], i:uint32):int32 {",
         "    unsafe(()=>xs[i] = ys[i]);",
         "    unsafe(()=>xs[i] += 2);",
-        "    return get<int32>(xs,i);",
+        "    const read = get<int32>(xs,i);",
+        '    if (unsafe(()=>xs[i]) !== xs[i]) throw new Error("second access");',
+        "    return read;",
         "}",
         "export function main():void {",
         "    let xs:int32[]=[0]; const ys:int32[]=[7];",
@@ -555,10 +557,11 @@ test("only the acknowledged index loses its check, including in an instance", ()
     assert.equal(existsSync(join(at, "out")), false);
     const ordinary = builtBy(at);
     assert.equal(ordinary.code, 0, ordinary.errors);
-    assert.equal(guards(), 1);
+    assert.equal(guards(), 2);
+    assert.match(readFileSync(join(at, "out/mojo/tsonic_program/project/main.mojo"), "utf8"), /checkindex\([^\n]+len\(xs\)/);
     const checked = run(at, "build", "--diagnostics", "2", "--test");
     assert.equal(checked.code, 0, checked.errors);
-    assert.equal(guards(), 4);
+    assert.equal(guards(), 6);
 });
 
 test("an acknowledged invalid store fails before its right side under --test", () => {
