@@ -97,7 +97,9 @@ export class Code {
         if (is<Load>(row)) return this.text.out.text("[]");
         if (is<Member>(row)) {
             this.text.out.text(".");
-            return identifier(this.text.out, row.name);
+            identifier(this.text.out, row.name);
+            if (row.inputs !== null) this.text.types(row.inputs);
+            return;
         }
         if (is<Choice>(row)) {
             this.text.out.text(" if ");

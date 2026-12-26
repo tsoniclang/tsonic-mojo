@@ -109,6 +109,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         routine.ts            the function of a body
         adapters/             calling the runtime and native code
           apply.ts              calls of functions of the runtime
+          combine.ts            native device function arguments
           device.ts             selected device calls and the places they check
           kernel.ts             capture projection and submission
           hidden.ts             the step of a function type or of an interface

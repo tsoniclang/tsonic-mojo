@@ -96,9 +96,12 @@ export class Member implements ImplicitlyCopyable {
     readonly value: Id<Expression>;
     readonly name: string;
 
-    constructor(value: Id<Expression>, name: string) {
+    readonly inputs: Run<Type> | null;
+
+    constructor(value: Id<Expression>, name: string, inputs: Run<Type> | null) {
         this.value = value;
         this.name = name;
+        this.inputs = inputs;
     }
 }
 

@@ -95,3 +95,24 @@ occurrences of the same function with different data. A closure built on
 the device constructs the same value directly. A call takes the fields
 of its callee once and passes them to the selected routine. Only the
 host uses a pointer to find a closure environment.
+
+## Native operations on the device
+
+A native operation which calls a function during the operation takes
+an inferred type parameter bounded by a trait of the provider. Resolve
+the trait by the path of the documented parameter. Keep the bound on
+the selected input, separate from host adapters. The generated struct
+implements the trait, sets its associated T to the closed result type,
+and holds the position and environment. Its call method passes these
+and the written parameters to the selected device routine. The tree
+represents the associated type explicitly. The printer writes it.
+
+For an operation with role shared, supply the element type, constant
+extent and unique source site as parameters to the method. A dynamic
+allocation through an ordinary input needs no such parameters.
+
+| Files | Responsibility |
+| --- | --- |
+| `libraries/document.ts`, `src/selection/links.ts` | Identify the native trait of a device input |
+| `src/emit/adapters/combine.ts` | Direct calls from native operations |
+| `src/tree/item.ts`, `src/tree/expression.ts`, `src/printer/struct.ts`, `src/emit/frame/expression.ts` | Associated type declarations and member parameters |

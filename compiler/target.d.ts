@@ -15,7 +15,7 @@ export interface ExternalSite {
     readonly result: ExternalInput;
 }
 // `imm`, `mut` or `var`, and the type as Mojo writes it. An empty type has no form there.
-export interface ExternalInput { readonly convention: string; readonly type: string; readonly callback: boolean; readonly listOfCallbacks: boolean }
+export interface ExternalInput { readonly convention: string; readonly type: string; readonly callback: boolean; readonly listOfCallbacks: boolean; readonly projected: boolean }
 export interface ExternalType {
     readonly id: string;
     readonly instance: string;

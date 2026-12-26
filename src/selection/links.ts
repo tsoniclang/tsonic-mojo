@@ -214,6 +214,7 @@ export class FunctionLinks {
     private states: TextIndex;
     edges: List<Edge>;
     private wrapped: PairIndex;
+    private devices: PairIndex;
 
     constructor(program: Program, supplied: SuppliedLinks) {
         this.rows = createList<FunctionLink>();
@@ -225,6 +226,7 @@ export class FunctionLinks {
         this.states = new TextIndex(0xffff_fff0);
         this.edges = createList<Edge>();
         this.wrapped = new PairIndex();
+        this.devices = new PairIndex();
     }
 
     add(this: mut<FunctionLinks>, id: ExternalId, link: FunctionLink): void {
@@ -241,6 +243,18 @@ export class FunctionLinks {
         }
         if (position === rowCount(this.edges)) appendRow(this.edges, edge);
         return this.wrapped.insert(id.position, input, position) === null;
+    }
+
+    deviceBound(this: mut<FunctionLinks>, id: ExternalId, input: uint32, trait: TypeLink): boolean {
+        if (this.devices.insert(id.position, input, rowCount(this.types)) !== null) return false;
+        appendRow(this.types, trait);
+        return true;
+    }
+
+    deviceTrait(id: ExternalId, input: uint32): TypeLink {
+        const position = this.devices.lookup(id.position, input);
+        if (position === null) throw new Error("A native device callback without a linked trait");
+        return rowAt(this.types, position);
     }
 
     edge(position: uint32): Edge { return rowAt(this.edges, position); }
@@ -314,6 +328,10 @@ export function selectLinks(program: Program, used: IdList<ExternalKey>, origins
             if (bound.input >= inputs.count) return new Refusal("MOJO_LINK", "Missing callback input", siteOf(program, rowAt(origins, position)));
             const input = program.rows.inputs.at(program.rows.pool.at(inputs, bound.input));
             if (!program.types.kind(input.type).same(kindCallable)) return new Refusal("MOJO_LINK", "Expected a function input", siteOf(program, rowAt(origins, position)));
+            if (program.rows.externals.at(id).rules.effects.device !== null) {
+                if (result.deviceBound(id, bound.input, bound.trait)) continue;
+                return new Refusal("MOJO_LINK", "Duplicate device callback input", siteOf(program, rowAt(origins, position)));
+            }
             const name = concat("Edge_", decimal(rowCount(result.edges) + 1));
             const edge = new Edge(input.type.position, bound.trait, input.content.owned(), name);
             if (!result.bind(id, bound.input, edge)) {

@@ -177,7 +177,7 @@ function declarationOf(row: ExternalSite, member: Member): Declaration {
     let inputs: Expected[] = [];
     for (let position: uint32 = 0; position < rowCount(row.inputs); position += 1) {
         const input = rowAt(row.inputs, position);
-        inputs.add(new Expected(input.convention, input.type, input.callback, input.listOfCallbacks));
+        inputs.add(new Expected(input.convention, input.type, input.callback, input.listOfCallbacks, input.projected));
     }
-    return new Declaration(member, row.method, row.fails, move(inputs), new Expected(row.result.convention, row.result.type, row.result.callback, false));
+    return new Declaration(member, row.method, row.fails, move(inputs), new Expected(row.result.convention, row.result.type, row.result.callback, false, false));
 }

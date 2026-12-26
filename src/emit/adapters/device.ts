@@ -7,11 +7,15 @@ import type { Origin } from "@core/storage/origin";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { appendRow, rowAt, rowCount } from "@platform/list";
 import { encodedField } from "../../selection/native.js";
-import type { Expression } from "../../tree/expression.js";
+import { kindCallable } from "@types/domains/domains";
+import { CountName, type Type } from "../../tree/type.js";
+import { type Expression, Member } from "../../tree/expression.js";
 import { type ExpressionId, integer, invoke, invoke3, member, reference, truth } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import type { Source } from "../frame/source.js";
+import { combine } from "./combine.js";
+import { valueType } from "../types/typing.js";
 import { captureName } from "../types/environment.js";
 import { fixedForm } from "../types/fixed.js";
 import { finish, input, taken } from "../slots/operand.js";
@@ -44,6 +48,20 @@ export function noted(link: mut<Link>, origin: Origin, code: uint32, message: st
     return invoke3(link.tree, callee, at, number, site);
 }
 
+function shared(frame: mut<Frame>, source: Source, target: ExternalId, object: ExpressionId, site: uint32): ExpressionId {
+    const actuals = source.program.rows.externals.at(target).application.actuals;
+    const type = source.program.rows.pool.at(actuals, 0);
+    const size = source.program.types.size(source.program.rows.pool.at(actuals, 1));
+    if (size === null) throw new Error("A shared allocation without its static extent");
+    let parameters = new IdList<Type>();
+    parameters.append(valueType(frame.link, type));
+    parameters.append(frame.link.plain(new CountName(size)));
+    parameters.append(frame.link.plain(new CountName(site)));
+    const types = frame.link.tree.types.run(parameters);
+    const name = frame.link.names.functions.at(target).name;
+    return frame.link.tree.expressions.add(new Member(object, name, types));
+}
+
 function native(frame: mut<Frame>, source: Source, id: OperationId, call: Call, target: ExternalId): ExpressionId {
     const index = frame.link.gpu.device;
     const external = source.program.rows.externals.at(target);
@@ -63,7 +81,7 @@ function native(frame: mut<Frame>, source: Source, id: OperationId, call: Call, 
     let callee: ExpressionId;
     if (external.signature.receiver) {
         const object = input(frame, source, call, 0);
-        callee = member(frame.link.tree, object, link.name);
+        callee = role === "shared" ? shared(frame, source, target, object, origin.node.position + 1) : member(frame.link.tree, object, link.name);
     } else {
         const binding = frame.link.library(link.module, link.owner ?? link.name);
         const own = reference(frame.link.tree, binding);
@@ -74,6 +92,10 @@ function native(frame: mut<Frame>, source: Source, id: OperationId, call: Call, 
     for (let i: uint32 = external.signature.receiver ? 1 : 0; i < call.inputs.count; i += 1) {
         const value = input(frame, source, call, i);
         const type = source.program.rows.inputs.at(source.program.rows.pool.at(signature, i)).type;
+        if (source.program.types.kind(type).same(kindCallable)) {
+            inputs.append(combine(frame, source, target, i, value));
+            continue;
+        }
         const field = encodedField(source.program, type);
         inputs.append(field === null ? value : member(frame.link.tree, value, field));
     }

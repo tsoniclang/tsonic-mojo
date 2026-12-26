@@ -14,8 +14,10 @@ export class Expected {
 
     readonly callback: boolean;
     readonly listOfCallbacks: boolean;
+    readonly projected: boolean;
 
-    constructor(convention: string, type: string, callback: boolean, listOfCallbacks: boolean) {
+    constructor(convention: string, type: string, callback: boolean, listOfCallbacks: boolean, projected: boolean) {
+        this.projected = projected;
         this.listOfCallbacks = listOfCallbacks;
         this.callback = callback;
         this.convention = convention;
@@ -96,10 +98,20 @@ function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], mat
         return same(found.inputs[0], wanted.inputs[0], parameters, match, [...path, 0]);
     }
     if (found.inputs.count !== wanted.inputs.count) return false;
-    // DeviceType is an associated type. Its concrete identity is checked by Mojo at the projected call.
-    if (found.name !== wanted.name && !(path.count === 0 && wanted.name === "DeviceType")) return false;
+    if (found.name !== wanted.name) return false;
     for (let position: uint32 = 0; position < found.inputs.count; position += 1) {
         if (!same(found.inputs[position], wanted.inputs[position], parameters, match, [...path, position])) return false;
+    }
+    return true;
+}
+
+// Only a projected input leaves the outer type name to the provider's associated type.
+function projected(found: string, wanted: string, parameters: DocParameter[], match: mut<Matching>): boolean {
+    const left = typeText(found);
+    const right = typeText(wanted);
+    if (left === null || right === null || left.inputs.count !== right.inputs.count) return false;
+    for (let i: uint32 = 0; i < left.inputs.count; i += 1) {
+        if (!same(left.inputs[i], right.inputs[i], parameters, match, [i])) return false;
     }
     return true;
 }
@@ -131,10 +143,13 @@ function takes(input: DocInput, wanted: Expected): boolean {
 }
 
 // The module of a documented path /package/sub/module/Trait inside the linked native package.
-function callbackOf(row: DocFunction, input: DocInput, home: string, position: uint32): CallbackLink | null {
+function callbackOf(row: DocFunction, input: DocInput, home: string, position: uint32, device: boolean): CallbackLink | null {
     for (const parameter of row.parameters) {
-        if (!parameter.inferred || input.type !== parameter.name || parameter.callback === "") continue;
-        const names = parameter.callback.split("/");
+        if (!parameter.inferred || input.type !== parameter.name) continue;
+        const path = device ? parameter.path : parameter.callback;
+        if (path === "") continue;
+        const names = path.split("/");
+        if (names.count < 3 || names[names.count - 1] !== parameter.bound) continue;
         const root = home.split(".").slice(0, 2).join(".");
         const inside = names.slice(2, names.count - 1).join(".");
         return new CallbackLink(position, inside === "" ? root : `${root}.${inside}`, parameter.bound);
@@ -176,9 +191,11 @@ function linked(row: DocFunction, declaration: Declaration, module: DocModule, h
         if (wanted.callback && wanted.type === "Kernel") {
             if (!kernelInput(row, input)) return null;
         } else if (wanted.callback) {
-            const callback = callbackOf(row, input, home, position);
+            const callback = callbackOf(row, input, home, position, wanted.type === "DeviceCallback");
             if (callback === null) return null;
             link.callbacks.add(move(callback));
+        } else if (wanted.projected) {
+            if (!projected(input.type, wanted.type, parameters, match)) return null;
         } else if (!fits(input.type, wanted.type, parameters, match)) return null;
     }
     if (declaration.name !== "__init__") {

@@ -30,12 +30,14 @@ export class DocParameter {
     readonly inferred: boolean;
     // The path of a trait from this package that refines the runtime callback, or empty.
     readonly callback: string;
+    readonly path: string;
 
     constructor(row: ObjectValue, callbacks: Set<string>) {
         this.name = row.text("name");
         this.bound = row.text("type");
         this.inferred = row.text("passingKind") === "inferred";
         const path = row.text("path");
+        this.path = path;
         this.callback = callbacks.has(path) ? path : "";
     }
 }

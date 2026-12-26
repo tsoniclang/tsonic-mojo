@@ -21,8 +21,10 @@ export class ExternalInput implements ImplicitlyCopyable {
 
     readonly callback: boolean;
     readonly listOfCallbacks: boolean;
+    readonly projected: boolean;
 
-    constructor(convention: string, type: string, callback: boolean, listOfCallbacks: boolean) {
+    constructor(convention: string, type: string, callback: boolean, listOfCallbacks: boolean, projected: boolean) {
+        this.projected = projected;
         this.listOfCallbacks = listOfCallbacks;
         this.callback = callback;
         this.convention = convention;
@@ -63,32 +65,33 @@ export class ExternalSite {
             const input = program.rows.inputs.at(program.rows.pool.at(signature.inputs, position));
             const first: uint32 = signature.receiver ? 1 : 0;
             if (position >= first && rowAt(external.rules.inputs.parameters, position - first).calls.kernel) {
-                appendRow(this.inputs, new ExternalInput("imm", "Kernel", true, false));
+                appendRow(this.inputs, new ExternalInput("imm", "Kernel", true, false, false));
                 continue;
             }
             if (device !== null && position >= first && encodedField(program, input.type) !== null) {
-                appendRow(this.inputs, new ExternalInput("imm", nativeClass(program, input.type, "DeviceType"), false, false));
+                appendRow(this.inputs, new ExternalInput("imm", nativeClass(program, input.type, "DeviceType"), false, false, true));
                 continue;
             }
             if (input.content.mutable() && program.types.kind(input.type).same(kindSlice)) {
                 const item = signatureType(program, external, program.types.argument(input.type, 0));
-                appendRow(this.inputs, new ExternalInput("imm", around("MutSpan", item), false, false));
+                appendRow(this.inputs, new ExternalInput("imm", around("MutSpan", item), false, false, false));
                 continue;
             }
             const owned = input.content.owned();
             const convention = owned ? "var" : input.content.mutable() ? "mut" : "imm";
             if (program.types.kind(input.type).same(kindCallable)) {
-                const available = nativeCallback(program, input.type);
-                appendRow(this.inputs, new ExternalInput(owned ? "var" : "imm", available ? "Callback" : "", true, false));
+                const kind = device === null ? "Callback" : "DeviceCallback";
+                const available = device !== null || nativeCallback(program, input.type);
+                appendRow(this.inputs, new ExternalInput(owned ? "var" : "imm", available ? kind : "", true, false, false));
                 continue;
             }
             const callbacks = program.types.kind(input.type).same(kindList) && program.types.kind(program.types.argument(input.type, 0)).same(kindCallable);
             const text = input.content.read() ? readType(program, external, input.type) : signatureType(program, external, input.type);
-            appendRow(this.inputs, new ExternalInput(convention, text, false, callbacks));
+            appendRow(this.inputs, new ExternalInput(convention, text, false, callbacks, false));
         }
-        if (device !== null && device.place) appendRow(this.inputs, new ExternalInput("imm", "UInt32", false, false));
+        if (device !== null && device.place) appendRow(this.inputs, new ExternalInput("imm", "UInt32", false, false, false));
         const callback = program.types.kind(signature.result).same(kindCallable);
-        this.result = new ExternalInput(signature.content.owned() ? "" : "ref", signatureType(program, external, signature.result), callback, false);
+        this.result = new ExternalInput(signature.content.owned() ? "" : "ref", signatureType(program, external, signature.result), callback, false, false);
     }
 }
 
