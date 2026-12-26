@@ -18,7 +18,9 @@ export function environment(folder, packages = [], { manifest = true } = {}) {
     for (const path of [join(root, "bin"), libraries, join(root, "conda-meta"), join(root, "share/tsonic")]) mkdirSync(path, { recursive: true });
     writeFileSync(join(root, "bin/mojo"), `#!/bin/sh\nexec "${tool}" "$@"\n`);
     chmodSync(join(root, "bin/mojo"), 0o755);
-    symlinkSync(standard(), join(libraries, "std.mojoc"));
+    const std = standard(), max = join(dirname(std), "max.mojoc");
+    symlinkSync(std, join(libraries, "std.mojoc"));
+    if (existsSync(max)) symlinkSync(max, join(libraries, "max.mojoc"));
     for (const { name, version, depends = [], mojo, tsonic } of packages) {
         writeFileSync(join(root, "conda-meta", `${name}-${version}-0.json`), JSON.stringify({ name, version, depends }));
         if (mojo !== undefined) cpSync(mojo, join(libraries, name), { recursive: true });
