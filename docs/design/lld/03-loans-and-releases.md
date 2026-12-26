@@ -169,7 +169,7 @@ The bounds of these guarantees matter. Mojo cannot validate an arbitrary unsafe 
 
 **Order in G3.** The shared compiler proves that a live loan survives each access in core order. In `let p: mut<A> = a; p = new A(5); return p.n;`, replacement through the mutable loan is valid.
 
-The shared applications `lent` and `holes` run with `-O0`, `-O3` and the address checker at `-O1`. Each run must match its expected output.
+The shared applications `lent` and `holes` run with `-O0`, `-O3` and the [host memory check](08-tests.md#memory-checks). Each run must match its expected output.
 
 ## 6. Moves, stores and exchange
 
@@ -341,7 +341,7 @@ The release of recursive data uses a list of continuations instead of a native c
 | Proof | Group |
 | --- | --- |
 | only the five files in G1 refer to `runtimeLend`, `runtimeLendmut` or `runtimeLendstate`. `tree/intrinsic` has no name for a cast or an untracked origin | structure |
-| called cases for loans in locals, results, fields and unions (sections 2 to 6), closures made in a round of a loop, the order of releases on every way out, errors of releases; each with the address checker, and without a block that is left | cases: `loans`, `closures`, `failure`, `unions` |
+| called cases for loans in locals, results, fields and unions (sections 2 to 6), closures made in a round of a loop, the order of releases on every way out, errors of releases. Apply the [host memory check](08-tests.md#memory-checks) and require zero live blocks | cases: `loans`, `closures`, `failure`, `unions` |
 | a loan of a temporary that leaves its block, and a field that gets a value after its value was moved out | programs: `lent`, `holes` |
 | owners of a library in a local, a list and a class, whose last use is before the end of their scope | command |
 | a weak owner that sees the end of the last owner, while loans of other values are in use | programs: `weak` |

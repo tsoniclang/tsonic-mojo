@@ -270,7 +270,7 @@ A truth value in an `Atomic` is a `UInt8`, because Mojo changes only numbers in 
 
 | Proof | Group |
 | --- | --- |
-| each test program under `test/runtime` at `-O3` and with the address checker at `-O1` | runtime |
+| each test program under `test/runtime` at `-O3` and with the [host memory check](08-tests.md#memory-checks) | runtime |
 | each row of section 2; classes that contain each other; copies of a union after an arm was excluded, and copies of a class with a loan | cases |
 | loans of module text and constants in a loop, and an unnamed list constant lent twice | cases `loans/choices/constant-choices` and shared application `foreign` |
 | `exchange` with equal and different positions for arrays, lists and slices | cases `lists/exchange` and runtime `values` |
