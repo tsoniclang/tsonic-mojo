@@ -18,7 +18,7 @@ What is open, in which order it is written, and how it is checked. The design do
 | `node --test test/runtime.test.mjs` | each file of the runtime, optimized and with the address checker. `--test-name-pattern=text` takes one of them. |
 | `node --test test/command.test.mjs` | type-checks and builds `command` and `libraries` with `tsonic-js`, and builds a package with the result |
 | `TSONIC_SELF=1 node --test test/self.test.mjs` | builds the finished command, lets it compile itself and compares the output |
-| `node scripts/unicode.mjs` | writes `src/runtime/unicode.mojo` |
+| `node scripts/unicode.mjs` | writes `src/runtime/text/unicode.mojo` |
 | `npm test` | the suite without the two self tests. Use `TSONIC_SELF=1 npm test` to include them. |
 
 `TSONIC_MOJO` names the program `mojo` if it is not in the path. The [README](../README.md#requirements) names the repositories that have to be beside this one, with their commits. `test/platform` has what the command itself needs of `node:` on Mojo; it is no library for programs.

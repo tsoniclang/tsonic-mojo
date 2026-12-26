@@ -98,3 +98,15 @@ test("awaiting a completed task continues in this turn", async () => {
     assert.deepEqual(wrong, []);
     assert.equal(ran, 1);
 });
+
+test("an applied array extent is a number with no runtime call", () => {
+    const source = [
+        "function twice(n: uint32): uint32 { return n * 2; }",
+        "function make<N extends comptime<uint32>>(): void { const width = twice(N); new int32[width](); }",
+        "export function run(): void { make<4>(); }",
+    ];
+    const { projects } = projectsOf({ source, library: true, accepted: ["run"] });
+    const text = projects.flatMap(project => project.files.map(file => file.text)).join("\n");
+    assert.match(text, /Array\[Int32, 8\]\(\)/);
+    assert.doesNotMatch(text, /twice/);
+});
