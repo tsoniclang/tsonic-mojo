@@ -62,8 +62,8 @@ function number(link: mut<Link>, domain: NumericDomain, high: uint32, low: uint3
 }
 
 function scalar(link: mut<Link>, value: Scalar): ExpressionId {
-    const subject = value.kind.subject;
-    if (is<NumericDomain>(subject)) return number(link, subject, value.bits.high, value.bits.low);
+    const subject = value.kind.domain();
+    if (subject !== null) return number(link, subject, value.bits.high, value.bits.low);
     if (value.kind.same(kindBoolean)) return truth(link.tree, value.bits.low !== 0);
     throw new Error("Expected a number or a truth value");
 }
