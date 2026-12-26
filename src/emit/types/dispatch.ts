@@ -6,6 +6,7 @@ import type { CallSignature } from "@core/storage/signature";
 import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
+import { requirementAt } from "@program/targets/callers";
 import { kindNever, kindSlice, kindVoid } from "@types/domains/domains";
 import type { PassingMode, TypeId } from "@types/rows/type-rows";
 import { plainType } from "../../layout/shape.js";
@@ -37,14 +38,9 @@ export const codeName = "code";
 // Beside the first element of a slice.
 const countName = "count";
 
-// The signature of a function that an interface asks for: the one of the first class behind it, or null if there is none.
-export function requirement(link: Link, type: TypeId, position: uint32): CallSignature | null {
-    const rows = link.names.callables.of(type);
-    if (rowCount(rows) === 0) return null;
-    const target = rowAt(rows, 0).target;
-    if (!is<Id<DeliveryKey>>(target)) throw new Error("Expected a class behind an interface");
-    const functions = link.program.rows.deliveries.at(target).functions;
-    return link.program.rows.instances.at(link.program.rows.pool.at(functions, position)).signature;
+// A slot has a contract even when the output has no dispatch destination.
+export function requirement(link: Link, type: TypeId, position: uint32): CallSignature {
+    return link.program.rows.requirements.at(requirementAt(link.program, type, position)).signature;
 }
 
 // What a call gives: a value, nothing, or it never comes back.
@@ -401,12 +397,12 @@ export function writeDispatch(link: mut<Link>, type: TypeId, table: mut<Callback
     if (seen === null) {
         const method = calling(link, type);
         methods.append(link.tree.methods.add(method));
-    }
-    for (let position: uint32 = 0; seen !== null && position < seen.requirements.count; position += 1) {
-        const signature = requirement(link, type, position);
-        if (signature === null) break;
-        const method = requiring(link, type, position, signature);
-        methods.append(link.tree.methods.add(method));
+    } else if (rowCount(link.names.callables.of(type)) !== 0) {
+        for (let position: uint32 = 0; position < seen.requirements.count; position += 1) {
+            const signature = requirement(link, type, position);
+            const method = requiring(link, type, position, signature);
+            methods.append(link.tree.methods.add(method));
+        }
     }
     if (link.layout.releasing.has(type)) {
         const method = releasing(link, type);

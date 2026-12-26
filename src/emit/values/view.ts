@@ -5,6 +5,7 @@ import { type Call, SlotTarget } from "@core/operations/call";
 import type { Constant } from "@core/storage/constant";
 import type { OperationId } from "@core/operations/operation";
 import { Error, is, type mut, type uint32 } from "@platform/core";
+import { rowCount } from "@platform/list";
 import { kindSlice } from "@types/domains/domains";
 import { readPassing, type TypeId } from "@types/rows/type-rows";
 import { plainType } from "../../layout/shape.js";
@@ -85,11 +86,11 @@ export function viewCall(frame: mut<Frame>, source: Source, variables: Variables
     const target = operation.target;
     if (!is<SlotTarget>(target)) throw new Error("Expected a call through an interface");
     const type = inputType(source, operation, 0);
-    const signature = requirement(frame.link, type, target.position);
-    if (signature === null) {
+    if (rowCount(frame.link.names.callables.of(type)) === 0) {
         const never = nobody(frame, source, id, operation);
         return finish(frame, source, variables, id, never);
     }
+    const signature = requirement(frame.link, type, target.position);
     const value = input(frame, source, operation, 0);
     let inputs = new IdList<Expression>();
     giveLoop(frame, inputs, source.layout.requirementLooped(source.program, type, target.position));
