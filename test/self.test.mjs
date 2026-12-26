@@ -1,12 +1,12 @@
 // The finished command, compiled by itself. Run the two native generations with TSONIC_SELF=1.
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { commandPackage } from "../scripts/command-package.mjs";
 import { nativeCommand } from "../scripts/native-command.mjs";
-import { limited } from "./support/build.mjs";
+import { limited, runMojo } from "./support/build.mjs";
 import { command, folder, placed } from "./support/command.mjs";
 import { environment } from "./support/environment.mjs";
 
@@ -40,6 +40,13 @@ function same(first, second) {
     assert.deepEqual([...second.files.keys()].sort(), [...first.files.keys()].sort());
     for (const [path, bytes] of first.files) assert.ok(second.files.get(path).equals(bytes), path);
 }
+
+test("the native compiler platform preserves words, float bits and character boundaries", () => {
+    const source = join(folder, "platform.mojo");
+    copyFileSync("test/command/platform.mojo", source);
+    const result = runMojo(source, ["-I", "platform", "-I", "platform/backend", "-I", "dist/mojo", "-O3"]);
+    assert.equal(result.code, 0, result.errors);
+});
 
 test("the compiler that Mojo built gives the same output as Node over two generations", { skip }, async context => {
     await commandPackage("mojo", own);

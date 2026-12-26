@@ -165,12 +165,10 @@ def giveback(mut rest: List[UInt32], by: List[UInt32], at: Int):
 # Knuth, volume 2, 4.3.1, algorithm D. `by` has at least two words, and its highest one is not zero.
 def dividedbywords(value: List[UInt32], by: List[UInt32]) -> Divided:
     var shift = UInt32(count_leading_zeros(by[len(by) - 1]))
+    # The shift is below one word. Keep the extra carry of the dividend, drop the zero carry of the divisor.
     var divisor = shiftedleft(by, shift)
-    while divisor[len(divisor) - 1] == 0:
-        _ = divisor.pop()
+    _ = divisor.pop()
     var rest = shiftedleft(value, shift)
-    while len(rest) <= len(value):
-        rest.append(0)
     var count = len(divisor)
     var first = UInt64(divisor[count - 1])
     var second = UInt64(divisor[count - 2])
