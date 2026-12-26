@@ -71,6 +71,11 @@ export const runtimeMaybewide = new RuntimeName(armFile, "maybewide", false);
 export const runtimeWidemaybe = new RuntimeName(armFile, "widemaybe", false);
 export const runtimeNarrowloan = new RuntimeName(armFile, "narrowloan", false);
 
+export const runtimeHalfBits = new RuntimeName(numberFile, "halfBits", false);
+export const runtimeBfloatBits = new RuntimeName(numberFile, "bfloatBits", false);
+export const runtimeToHalf = new RuntimeName(numberFile, "toHalf", false);
+export const runtimeToBfloat = new RuntimeName(numberFile, "toBfloat", false);
+export const runtimeRemainder16 = new RuntimeName(numberFile, "remainder16", false);
 export const runtimeNan32 = new RuntimeName(numberFile, "nan32", false);
 export const runtimeNan64 = new RuntimeName(numberFile, "nan64", false);
 export const runtimeInfinity32 = new RuntimeName(numberFile, "infinity32", false);
@@ -94,6 +99,7 @@ export const runtimeLeftChecked = new RuntimeName(numberFile, "leftchecked", tru
 export const runtimeNarrow = new RuntimeName(numberFile, "narrow", true);
 export const runtimeWhole = new RuntimeName(numberFile, "whole", true);
 
+export const runtimeTextof16 = new RuntimeName(numberTextFile, "textof16", false);
 export const runtimeTextof32 = new RuntimeName(numberTextFile, "textof32", false);
 export const runtimeTextof64 = new RuntimeName(numberTextFile, "textof64", false);
 export const runtimeParsenumber = new RuntimeName(numberTextFile, "parsenumber", false);

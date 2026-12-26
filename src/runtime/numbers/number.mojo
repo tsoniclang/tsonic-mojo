@@ -1,8 +1,11 @@
 # Arithmetic whose result or failure differs from the operators of Mojo. Without a failure, `+ - *` and the operators on bits
 # need nothing from here: they wrap in Mojo as well.
 
+from std.bit import count_leading_zeros
+from std.memory import bitcast
 from std.ffi import external_call
 from std.math import trunc
+from std.sys import is_gpu
 from std.sys.info import bit_width_of
 from std.utils.numerics import inf, nan
 
@@ -67,14 +70,48 @@ def modulo[D: DType](left: Scalar[D], right: Scalar[D], place: StaticString) rai
     return remainder(left, right)
 
 
+def _device_remainder[U: DType, fraction: Int, exponent: Int, D: DType](left: Scalar[D], right: Scalar[D]) -> Scalar[D]:
+    # Modulo with truncation keeps the dividend sign. Work on integers so a device
+    # that flushes subnormals still sees the divisor and can return a tiny remainder.
+    comptime sign = Scalar[U](1) << Scalar[U](fraction + exponent)
+    comptime hidden = Scalar[U](1) << Scalar[U](fraction)
+    comptime infinity = sign - hidden
+    var bits = bitcast[U](left)
+    var x = bits & (sign - 1)
+    var y = bitcast[U](right) & (sign - 1)
+    if x >= infinity or y > infinity or y == 0:
+        return bitcast[D](infinity | (hidden >> 1))
+    if x < y:
+        return left
+    var power = max(Int(y >> Scalar[U](fraction)), 1)
+    var steps = max(Int(x >> Scalar[U](fraction)), 1) - power
+    var divisor = (y & (hidden - 1)) | min(y & ~(hidden - 1), hidden)
+    var rest = ((x & (hidden - 1)) | min(x & ~(hidden - 1), hidden)) % divisor
+    while steps > 0:
+        var shift = min(steps, bit_width_of[U]() - fraction - 1)
+        rest = (rest << Scalar[U](shift)) % divisor
+        steps -= shift
+    if rest == 0:
+        return bitcast[D](bits & sign)
+    var normalize = min(power - 1, Int(count_leading_zeros(rest)) - exponent)
+    var encoded = (Scalar[U](power - normalize - 1) << Scalar[U](fraction)) + (rest << Scalar[U](normalize))
+    return bitcast[D]((bits & sign) | encoded)
+
+
 @always_inline
 def remainder32(left: Float32, right: Float32) -> Float32:
-    return external_call["fmodf", Float32](left, right)
+    comptime if is_gpu():
+        return _device_remainder[.uint32, 23, 8](left, right)
+    else:
+        return external_call["fmodf", Float32](left, right)
 
 
 @always_inline
 def remainder64(left: Float64, right: Float64) -> Float64:
-    return external_call["fmod", Float64](left, right)
+    comptime if is_gpu():
+        return _device_remainder[.uint64, 52, 11](left, right)
+    else:
+        return external_call["fmod", Float64](left, right)
 
 
 # With `checked(...)`: the exact result, or a failure.
@@ -181,7 +218,77 @@ def leftchecked[D: DType](value: Scalar[D], count: UInt32, place: StaticString) 
     return result
 
 
-# Conversions. Those that always have a result are `Int32(x)` and the like in the output.
+# Small floating-point formats. Keep the original precision up to the final rounding step.
+
+
+def halfBits(bits: UInt16) -> Float16:
+    return bitcast[.float16](bits)
+
+
+def bfloatBits(bits: UInt16) -> BFloat16:
+    return bitcast[.bfloat16](bits)
+
+
+def _rounded(value: UInt64, shift: UInt64) -> UInt64:
+    """Right shift by 1 to 56, with a single round to nearest, ties to even."""
+    var half = UInt64(1) << (shift - 1)
+    var rest = value & (2 * half - 1)
+    var base = value >> shift
+    return base + UInt64(rest > half or (rest == half and base & 1 != 0))
+
+
+def _small64[fraction: Int, bias: Int](value: Float64) -> UInt16:
+    var bits = bitcast[.uint64](value)
+    var sign = UInt16(bits >> 48) & 0x8000
+    var power = Int((bits >> 52) & 2047) - 1023 + bias
+    var top = bits & 0xF_FFFF_FFFF_FFFF
+    comptime infinity = UInt16((2 * bias + 1) << fraction)
+    if power > 2 * bias:
+        if power == 1024 + bias and top != 0:
+            return sign | infinity | UInt16(1 << (fraction - 1))
+        return sign | infinity
+    if power < -fraction:
+        return sign
+    var shift = 52 - fraction + max(1 - power, 0)
+    var digits = _rounded(top | (UInt64(1) << 52), UInt64(shift))
+    return sign | UInt16((max(power - 1, 0) << fraction) + Int(digits))
+
+
+def toHalf[D: DType](value: Scalar[D]) -> Float16:
+    comptime if D == DType.float64:
+        return halfBits(_small64[10, 15](Float64(value)))
+    else:
+        # Every integer in range and every bfloat16 are exact at this width.
+        return Float16(Float32(value))
+
+
+def toBfloat[D: DType](value: Scalar[D]) -> BFloat16:
+    comptime if D == DType.float64:
+        return bfloatBits(_small64[7, 127](Float64(value)))
+    elif D.is_floating_point():
+        var bits = bitcast[.uint32](Float32(value))
+        if bits & 0x7FFF_FFFF > 0x7F80_0000:
+            return bfloatBits(UInt16(bits >> 16) | 0x40)
+        return bfloatBits(UInt16((bits + 0x7FFF + ((bits >> 16) & 1)) >> 16))
+    else:
+        var size = UInt64(magnitude(value))
+        if size <= 255:
+            return BFloat16(Float32(value))
+        var shift = 56 - count_leading_zeros(size)
+        var sign = UInt16(0x8000) if value < 0 else UInt16(0)
+        var rounded = ((shift + 133) << 7) + _rounded(size, shift)
+        return bfloatBits(sign | UInt16(rounded))
+
+
+def remainder16[D: DType](left: Scalar[D], right: Scalar[D]) -> Scalar[D]:
+    comptime if is_gpu():
+        comptime if D == DType.float16:
+            return _device_remainder[.uint16, 10, 5](left, right)
+        else:
+            return _device_remainder[.uint16, 7, 8](left, right)
+    else:
+        return remainder32(Float32(left), Float32(right)).cast[D]()
+
 
 
 @always_inline
@@ -195,10 +302,13 @@ def narrow[To: DType, From: DType](value: Scalar[From], place: StaticString) rai
 @always_inline
 def whole[To: DType, From: DType](value: Scalar[From], place: StaticString) raises Failure -> Scalar[To]:
     """The integer without the fraction. NaN fails both comparisons."""
-    comptime half = Scalar[From](UInt64(1) << UInt64(bit_width_of[To]() - 1))
-    comptime above = half * 2 if To.is_unsigned() else half
-    comptime below = Scalar[From](0) if To.is_unsigned() else -half
-    var result = trunc(value)
-    if not (result >= below and result < above):
-        raise conversion(place)
-    return result.cast[To]()
+    comptime if From == DType.float16 or From == DType.bfloat16:
+        return whole[To](Float32(value), place)
+    else:
+        comptime half = Scalar[From](UInt64(1) << UInt64(bit_width_of[To]() - 1))
+        comptime above = half * 2 if To.is_unsigned() else half
+        comptime below = Scalar[From](0) if To.is_unsigned() else -half
+        var result = trunc(value)
+        if not (result >= below and result < above):
+            raise conversion(place)
+        return result.cast[To]()

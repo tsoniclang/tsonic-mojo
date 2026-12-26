@@ -71,6 +71,9 @@ def unknownnumber[D: DType](value: Unknown) -> Optional[Scalar[D]]:
 
 
 def exactly[D: DType](value: Int128) -> Optional[Scalar[D]]:
+    comptime if D == DType.float16:
+        if value < -65504 or value > 65504:
+            return None
     var result = value.cast[D]()
     if result.cast[DType.int128]() != value:
         return None
