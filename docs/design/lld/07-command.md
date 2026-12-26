@@ -107,8 +107,10 @@ runtime files and the required notices. A local installation check uses
 a prepared tree with those files. Check the version, the executable's
 relative library path and the resolution of `libKGENCompilerRTShared.so`,
 `libAsyncRTRuntimeGlobals.so`, `libMSupportGlobals.so` and `libLLVMSupport.so`
-in the installed package. The build machine's absolute paths must not
-occur in the library path. Distribution rights for the runtime files
+in the installed package. The builder passes the canonical project directory with a trailing
+slash as `-strip-file-prefix` to Mojo. The build machine's absolute
+paths must not occur in diagnostics embedded in the executable or in the
+library search path. Distribution rights for the runtime files
 must be resolved before release.
 
 The Tsonic libraries also come from npm. Install each archive as

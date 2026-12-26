@@ -2,7 +2,7 @@
 //   node scripts/native-command.mjs PACKAGE NEW_DIRECTORY COMMAND…
 // PACKAGE is what `command-package.mjs mojo` has written, with its environment from pixi. COMMAND is a `tsonic-mojo` that compiles it.
 import { spawnSync } from "node:child_process";
-import { chmod, copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, copyFile, cp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -19,7 +19,10 @@ const threads = "4";
 
 export async function nativeCommand(folder, output, [command, ...words], javascript = null) {
     const line = ran(folder, command, [...words, "build"]).split("\n").find(text => text.startsWith("mojo build "));
-    ran(folder, join(folder, ".pixi/envs/default/bin/mojo"), ["build", "-O3", "--num-threads", threads, ...line.split(" ").slice(2)]);
+    const prefix = await realpath(folder) + "/";
+    ran(folder, join(folder, ".pixi/envs/default/bin/mojo"), [
+        "build", "-O3", "--num-threads", threads, "-strip-file-prefix", prefix, ...line.split(" ").slice(2),
+    ]);
     await installCommand(join(folder, "app"), output, javascript);
 }
 
