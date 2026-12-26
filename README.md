@@ -80,9 +80,9 @@ The repository build and tests use the following tools.
 
 Start in an empty folder.
 
-    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout 3a94890d33624fb0407ac02d1ae1f688fd3ae44a
-    git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout 4d2b231f3d1c2d2c99d671be4088aeb9ab7b66c5
-    git clone https://github.com/tsoniclang/node-js && git -C node-js checkout 32cd32e48d6edaa8f99238ca4bf50990e290c518
+    git clone https://github.com/tsoniclang/tsonic && git -C tsonic checkout f7b831b2eb6148515f61e49ceabfcee1bd98af31
+    git clone https://github.com/tsoniclang/tsonic-js && git -C tsonic-js checkout fe5d6e442cce6d54d7a3657a0388b98c74615784
+    git clone https://github.com/tsoniclang/node-js && git -C node-js checkout 245eb5ce70285f685961a0cc22002376f298de7f
     git clone https://github.com/tsoniclang/tsonic-mojo
     for name in tsonic tsonic-js node-js; do (cd $name && npm ci --ignore-scripts && npm run build --if-present); done
     cd tsonic-mojo
@@ -96,6 +96,8 @@ following from this checkout after `scripts/native-command.mjs` has made
 a new installation directory. Replace `INSTALL` with that directory.
 
     node scripts/pixi.mjs INSTALL ../globals-mojo ../node-mojo ../libs/json
+
+The installation was checked with [globals-mojo `253342a170`](https://github.com/tsoniclang/globals-mojo/tree/253342a1700e0fafd2d5df8b0b2dd944dbbf3fd5), [node-mojo `1b87215b16`](https://github.com/tsoniclang/node-mojo/tree/1b87215b166569d748f2b5855527c24c980e4207) and [libs `99e965fbc9`](https://github.com/tsoniclang/libs/tree/99e965fbc987b9bce9fe6f34da787cf39dead07d).
 
 The test uses conda-forge to install rattler-build in a separate
 workspace. It builds four packages into one local channel under `.temp`,
