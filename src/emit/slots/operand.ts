@@ -15,7 +15,7 @@ import { Assign, Evaluate, Variable } from "../../tree/statement.js";
 import type { Tree } from "../../tree/tree.js";
 import type { Type } from "../../tree/type.js";
 import { requireLoanType, requirePlace, runtimeCall } from "../adapters/apply.js";
-import { constantLoan, constantValue } from "../values/constant.js";
+import { constantLoan, constantOperand } from "../values/constant.js";
 import { type ExpressionId, invoke, load, method0, method1, reference } from "../frame/expression.js";
 import { behind, type Frame, heldAs, heldValue, holding, Open, Result } from "../frame/frame.js";
 import { movedOut, onward, still } from "./moved.js";
@@ -26,7 +26,7 @@ import type { Variables } from "./variable.js";
 
 // What an operation reads.
 export function operand(frame: mut<Frame>, source: Source, value: Operand): ExpressionId {
-    return is<Id<Constant>>(value) ? constantValue(frame.link, source.program, value) : placeValue(frame, source, value);
+    return is<Id<Constant>>(value) ? constantOperand(frame.link, source.program, value) : placeValue(frame, source, value);
 }
 
 // The owner in a slot, which is empty afterwards. A loan can be used again.
@@ -51,7 +51,7 @@ export function seen(frame: mut<Frame>, source: Source, value: Taken): Expressio
 
 // What an operation takes over, or a loan that it gets.
 export function taken(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
-    return is<Id<Constant>>(value) ? constantValue(frame.link, source.program, value) : whole(frame, source, value);
+    return is<Id<Constant>>(value) ? constantOperand(frame.link, source.program, value) : whole(frame, source, value);
 }
 
 // The value or place to store, before the destination takes its address.
@@ -71,7 +71,7 @@ export function stored(frame: mut<Frame>, source: Source, value: Taken, type: Ty
 
 // The input of a call: the place itself for a loan that is a pointer everywhere else.
 export function passed(frame: mut<Frame>, source: Source, value: Taken, type: TypeId, content: PassingMode): ExpressionId {
-    if (is<Id<Constant>>(value)) return content.owned() ? constantValue(frame.link, source.program, value) : constantLoan(frame, source.program, value, type);
+    if (is<Id<Constant>>(value)) return content.owned() ? constantOperand(frame.link, source.program, value) : constantLoan(frame, source.program, value, type);
     const given = content.owned() ? whole(frame, source, value) : slotValue(frame, source, value);
     if (heldAs(frame.link, type, content).same(heldValue)) return given;
     requireLoanType(frame.link, source.slot(value).type, type);

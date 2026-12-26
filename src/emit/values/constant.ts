@@ -27,7 +27,7 @@ import { type Parameter, Outcome, TextName, type Type } from "../../tree/type.js
 import { newObject, requireLoanType, runtimeCalls, whichConstructor } from "../adapters/apply.js";
 import { widenValue } from "./arm.js";
 import { plainFunction } from "../types/dispatch.js";
-import { type ExpressionId, integer, invoke0, list, load, method2, named, reference, text, truth, typeValue, unary } from "../frame/expression.js";
+import { type ExpressionId, integer, invoke0, list, load, method0, method2, named, reference, text, truth, typeValue, unary } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import { valueType } from "../types/typing.js";
@@ -79,7 +79,16 @@ function literalPattern(link: mut<Link>, pattern: PatternConstant): ExpressionId
     return invoke0(link.tree, special);
 }
 
-// A constant where it is used, as a new value.
+// A static operand has one spelling in the module. Taking its value still gives the reader its own copy.
+export function constantOperand(link: mut<Link>, program: Program, id: ConstantId): ExpressionId {
+    const row = program.rows.constants.at(id);
+    const type = is<AggregateConstant>(row) ? row.type : is<FilledConstant>(row) ? row.type : null;
+    if (type === null || !link.layout.bits.has(type)) return constantValue(link, program, id);
+    const value = shared(link, program, id, type);
+    return method0(link.tree, value, "copy");
+}
+
+// The initializer itself, including the components of an aggregate.
 export function constantValue(link: mut<Link>, program: Program, id: ConstantId): ExpressionId {
     const constant = program.rows.constants.at(id);
     if (is<ScalarConstant>(constant)) return scalar(link, constant.value);
@@ -126,7 +135,7 @@ export function textPlace(frame: mut<Frame>, id: ConstantId, type: TypeId, value
 
 // A constant as a place. The caller takes its address only for a loan that is stored as a pointer.
 export function constantLoan(frame: mut<Frame>, program: Program, id: ConstantId, type: TypeId): ExpressionId {
-    if (loanForm(program, type, false).whole) return constantValue(frame.link, program, id);
+    if (loanForm(program, type, false).whole) return constantOperand(frame.link, program, id);
     const row = program.rows.constants.at(id);
     if (is<AggregateConstant>(row)) requireLoanType(frame.link, row.type, type);
     else if (is<FilledConstant>(row)) requireLoanType(frame.link, row.type, type);
@@ -157,7 +166,7 @@ export function inMemory(link: mut<Link>, name: Id<Binding>): ExpressionId {
     return invoke0(link.tree, special);
 }
 
-// A constant without a name in the source gets one in the module that lends it.
+// An unnamed static constant gets a name in the module that reads it.
 function shared(link: mut<Link>, program: Program, id: ConstantId, type: TypeId): ExpressionId {
     const known = link.knownValue(id);
     if (known !== null) return inMemory(link, known);
