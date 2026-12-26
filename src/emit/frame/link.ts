@@ -1,4 +1,6 @@
 import { Id } from "@base/identity/id";
+import { KernelOutput } from "./kernel.js";
+import { homeOf } from "../../selection/kernels.js";
 import { IdList } from "@base/identity/list";
 import { TextIndex } from "@base/text/text-index";
 import { Uint32Vector, zeros } from "@base/identity/uint32-vector";
@@ -38,6 +40,7 @@ export function placeText(program: Program, origin: Origin): string {
 // One output module while it is written: its tree, and a binding for everything that a body refers to.
 export class Link {
     tree: Tree;
+    gpu: KernelOutput;
     readonly program: borrow<Program, program>;
     readonly layout: borrow<Layout, layout>;
     readonly names: borrow<OutputNames, names>;
@@ -72,6 +75,7 @@ export class Link {
 
     constructor(program: Program, layout: Layout, names: OutputNames, module: ModuleId | null, shared: boolean) {
         this.tree = new Tree();
+        this.gpu = new KernelOutput(program);
         this.program = program;
         this.layout = layout;
         this.inside = false;
@@ -88,8 +92,8 @@ export class Link {
         this.values = zeros(program.rows.constants.count());
         this.closures = zeros(program.rows.closures.count());
         this.environments = zeros(program.rows.closures.count());
-        this.frames = zeros(layout.bodies.count);
-        this.steps = zeros(layout.bodies.count);
+        this.frames = zeros(names.frames.count());
+        this.steps = zeros(names.frames.count());
         this.types = zeros(program.types.count() * typeForms);
         this.structs = zeros(program.types.count());
         this.libraryNames = new TextIndex(0xffff_fff0);
@@ -139,6 +143,25 @@ export class Link {
         return this.use(path, name, name);
     }
 
+    deviceRoutine(this: mut<Link>, index: uint32): Id<Binding> {
+        const known = this.gpu.routines.lookup(index, 0);
+        if (known !== null) return new Id<Binding>(known);
+        const binding = this.tree.bindings.add(new Binding("device"));
+        this.gpu.routines.insert(index, 0, binding.position);
+        return binding;
+    }
+
+    host(this: mut<Link>, index: uint32): Id<Binding> {
+        const known = this.gpu.hosts.at(index);
+        if (known !== 0) return new Id<Binding>(known - 1);
+        const body = rowAt(this.program.kernels.hosts, index).body;
+        const module = homeOf(this.program, body);
+        const name = this.names.host(index);
+        const binding = this.own(module, name);
+        this.gpu.hosts.replace(index, binding.position + 1);
+        return binding;
+    }
+
     instance(this: mut<Link>, id: InstanceId): Id<Binding> {
         const known = this.instances.at(id.position);
         if (known !== 0) return new Id<Binding>(known - 1);
@@ -170,20 +193,26 @@ export class Link {
 
     // The struct of the frame of a body that waits, and the function with its code.
     frame(this: mut<Link>, body: uint32): Id<Binding> {
-        const known = this.frames.at(body);
+        const number = this.names.frames.number(body, this.gpu.host);
+        return this.frameAt(number - 1);
+    }
+
+    frameAt(this: mut<Link>, position: uint32): Id<Binding> {
+        const known = this.frames.at(position);
         if (known !== 0) return new Id<Binding>(known - 1);
-        const row = this.names.frames.at(body);
+        const row = this.names.frames.row(position);
         const binding = this.own(row.module, row.name);
-        this.frames.replace(body, binding.position + 1);
+        this.frames.replace(position, binding.position + 1);
         return binding;
     }
 
     step(this: mut<Link>, body: uint32): Id<Binding> {
-        const known = this.steps.at(body);
+        const position = this.names.frames.number(body, this.gpu.host) - 1;
+        const known = this.steps.at(position);
         if (known !== 0) return new Id<Binding>(known - 1);
-        const row = this.names.frames.at(body);
+        const row = this.names.frames.row(position);
         const binding = this.own(row.module, row.step);
-        this.steps.replace(body, binding.position + 1);
+        this.steps.replace(position, binding.position + 1);
         return binding;
     }
 

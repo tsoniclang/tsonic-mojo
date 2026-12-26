@@ -8,7 +8,7 @@ import { shown } from "@command/package/sources";
 import { Plan } from "@command/project/plan";
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
-import { externalClasses, externals, linkBound, linkCallback, linkClass, linkFunction, linkNeeds, linkParameter, linkTrait, linkValue } from "../src/index";
+import { externalClasses, externals, linkBound, linkCallback, linkClass, linkExplicit, linkFunction, linkNeeds, linkParameter, linkTrait, linkValue } from "../src/index";
 import { ExternalSite, ExternalType } from "../src/selection/native";
 import { MojoOptions } from "../src/selection/options";
 import { Reader } from "../libraries/describe";
@@ -34,7 +34,9 @@ export function link(program: Program, plan: Plan, options: mut<MojoOptions>, re
     for (let position: uint32 = 0; position < rowCount(classes); position += 1) files.type(rowAt(classes, position), plan, options, output);
     const sites = externals(program);
     for (let position: uint32 = 0; position < rowCount(sites); position += 1) {
-        const found = files.site(rowAt(sites, position), plan, output);
+        const site = rowAt(sites, position);
+        if (site.intrinsic) continue;
+        const found = files.site(site, plan, output);
         if (found !== null) files.supply(found, position, options);
     }
 }
@@ -167,6 +169,7 @@ class Natives {
             let path = createList<uint32>();
             for (const index of requirement.path) appendRow(path, index);
             for (const trait of requirement.bound.split(" & ")) linkParameter(options, position, requirement.input, path, trait);
+            if (requirement.explicit !== null) linkExplicit(options, position, requirement.explicit);
         }
     }
 }
@@ -175,7 +178,7 @@ function declarationOf(row: ExternalSite, member: Member): Declaration {
     let inputs: Expected[] = [];
     for (let position: uint32 = 0; position < rowCount(row.inputs); position += 1) {
         const input = rowAt(row.inputs, position);
-        inputs.add(new Expected(input.convention, input.type, input.callback, input.listOfCallbacks));
+        inputs.add(new Expected(input.convention, input.type, input.callback, input.listOfCallbacks, input.projected));
     }
-    return new Declaration(member, row.method, row.fails, move(inputs), new Expected(row.result.convention, row.result.type, row.result.callback, false));
+    return new Declaration(member, row.method, row.fails, move(inputs), new Expected(row.result.convention, row.result.type, row.result.callback, false, false));
 }

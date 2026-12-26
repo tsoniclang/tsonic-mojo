@@ -9,6 +9,7 @@ import { builtError, builtRegExp, builtUnknown, familyList, familyMap, familyPla
 import { runtimeExchangeplace, runtimeFailure, runtimeLendmut } from "../../runtime/catalog.js";
 import { type Expression, Reference } from "../../tree/expression.js";
 import { runtimeCall, runtimeCall2, whichConstructor } from "../adapters/apply.js";
+import { deviceCall } from "../adapters/device.js";
 import { valueCall } from "./closure.js";
 import { type ExpressionId, invoke, load, reference, typeValue } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
@@ -59,10 +60,16 @@ function apart(link: mut<Link>, inputs: IdList<Expression>, changes: Uint32Vecto
     return move(result);
 }
 
+function specialized(link: mut<Link>, index: uint32): ExpressionId {
+    const binding = link.host(index);
+    return reference(link.tree, binding);
+}
+
 // f(a, b), or f(loop, a, b) if the function can start a task or call something that does.
 function direct(frame: mut<Frame>, source: Source, operation: Call, id: Id<InstanceKey>): ExpressionId {
     const object = frame.link.names.constructors.type(id);
-    const callee = calledInstance(frame.link, id);
+    const selected = frame.link.gpu.selected(source.program, source.body, frame.current);
+    const callee = selected === null ? calledInstance(frame.link, id) : specialized(frame.link, selected);
     let inputs = new IdList<Expression>();
     const number: uint32 = object === null ? 0 : frame.link.names.constructors.number(id);
     if (number !== 0) inputs.append(whichConstructor(frame.link, number));
@@ -119,6 +126,7 @@ export function call(frame: mut<Frame>, source: Source, variables: Variables, id
         if (value !== null) finish(frame, source, variables, id, value);
         return;
     }
+    if (frame.link.gpu.device !== null) return deviceCall(frame, source, variables, id, operation);
     if (is<SlotTarget>(target)) return viewCall(frame, source, variables, id, operation);
     if (is<ValueTarget>(target)) return valueCall(frame, source, variables, id, operation);
     if (is<Id<InstanceKey>>(target)) {

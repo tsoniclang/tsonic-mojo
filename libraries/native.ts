@@ -14,8 +14,10 @@ export class Expected {
 
     readonly callback: boolean;
     readonly listOfCallbacks: boolean;
+    readonly projected: boolean;
 
-    constructor(convention: string, type: string, callback: boolean, listOfCallbacks: boolean) {
+    constructor(convention: string, type: string, callback: boolean, listOfCallbacks: boolean, projected: boolean) {
+        this.projected = projected;
         this.listOfCallbacks = listOfCallbacks;
         this.callback = callback;
         this.convention = convention;
@@ -81,12 +83,16 @@ class Matching {
 
 // Whether both are the same type, where a type parameter of the native function stands for any type, but always for the same one.
 function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], match: mut<Matching>, path: uint32[]): boolean {
+    let ordinal: uint32 = 0;
     for (const parameter of parameters) {
-        if (parameter.name !== found.name || found.inputs.count > 0) continue;
+        if (parameter.name !== found.name || found.inputs.count > 0) {
+            if (!parameter.inferred) ordinal += 1;
+            continue;
+        }
         const text = wanted.text();
         if (match.chosen.has(parameter.name)) return match.chosen[parameter.name] === text;
         match.chosen.set(parameter.name, text);
-        match.required.add(new Requirement(match.input, [...path], parameter.bound));
+        match.required.add(new Requirement(match.input, [...path], parameter.bound, parameter.inferred ? null : ordinal));
         return true;
     }
     if (match.chosen.has(found.name) && found.inputs.count === 0) return match.chosen[found.name] === wanted.text();
@@ -95,9 +101,21 @@ function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], mat
         if (!acceptsSpan(found, parameters, wanted.name === "MutSpan")) return false;
         return same(found.inputs[0], wanted.inputs[0], parameters, match, [...path, 0]);
     }
-    if (found.name !== wanted.name || found.inputs.count !== wanted.inputs.count) return false;
+    if (found.inputs.count !== wanted.inputs.count) return false;
+    if (found.name !== wanted.name) return false;
     for (let position: uint32 = 0; position < found.inputs.count; position += 1) {
         if (!same(found.inputs[position], wanted.inputs[position], parameters, match, [...path, position])) return false;
+    }
+    return true;
+}
+
+// Only a projected input leaves the outer type name to the provider's associated type.
+function projected(found: string, wanted: string, parameters: DocParameter[], match: mut<Matching>): boolean {
+    const left = typeText(found);
+    const right = typeText(wanted);
+    if (left === null || right === null || left.inputs.count !== right.inputs.count) return false;
+    for (let i: uint32 = 0; i < left.inputs.count; i += 1) {
+        if (!same(left.inputs[i], right.inputs[i], parameters, match, [i])) return false;
     }
     return true;
 }
@@ -129,15 +147,25 @@ function takes(input: DocInput, wanted: Expected): boolean {
 }
 
 // The module of a documented path /package/sub/module/Trait inside the linked native package.
-function callbackOf(row: DocFunction, input: DocInput, home: string, position: uint32): CallbackLink | null {
+function callbackOf(row: DocFunction, input: DocInput, home: string, position: uint32, device: boolean): CallbackLink | null {
     for (const parameter of row.parameters) {
-        if (!parameter.inferred || input.type !== parameter.name || parameter.callback === "") continue;
-        const names = parameter.callback.split("/");
+        if (!parameter.inferred || input.type !== parameter.name) continue;
+        const path = device ? parameter.path : parameter.callback;
+        if (path === "") continue;
+        const names = path.split("/");
+        if (names.count < 3 || names[names.count - 1] !== parameter.bound) continue;
         const root = home.split(".").slice(0, 2).join(".");
         const inside = names.slice(2, names.count - 1).join(".");
         return new CallbackLink(position, inside === "" ? root : `${root}.${inside}`, parameter.bound);
     }
     return null;
+}
+
+function kernelInput(row: DocFunction, input: DocInput): boolean {
+    for (const parameter of row.parameters) {
+        if (parameter.inferred && input.type === parameter.name && parameter.bound === "Kernel") return true;
+    }
+    return false;
 }
 
 // The link if the function implements the declaration.
@@ -164,10 +192,14 @@ function linked(row: DocFunction, declaration: Declaration, module: DocModule, h
         const wanted: borrow<Expected> = declaration.inputs[position];
         if (!takes(input, wanted)) return null;
         match.input = position;
-        if (wanted.callback) {
-            const callback = callbackOf(row, input, home, position);
+        if (wanted.callback && wanted.type === "Kernel") {
+            if (!kernelInput(row, input)) return null;
+        } else if (wanted.callback) {
+            const callback = callbackOf(row, input, home, position, wanted.type === "DeviceCallback");
             if (callback === null) return null;
             link.callbacks.add(move(callback));
+        } else if (wanted.projected) {
+            if (!projected(input.type, wanted.type, parameters, match)) return null;
         } else if (!fits(input.type, wanted.type, parameters, match)) return null;
     }
     if (declaration.name !== "__init__") {

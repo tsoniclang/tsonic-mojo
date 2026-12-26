@@ -9,12 +9,13 @@ export interface ExternalSite {
     readonly start: number;
     readonly name: string;
     readonly method: boolean;
+    readonly intrinsic: boolean;
     readonly fails: boolean;
     readonly inputs: readonly ExternalInput[];
     readonly result: ExternalInput;
 }
 // `imm`, `mut` or `var`, and the type as Mojo writes it. An empty type has no form there.
-export interface ExternalInput { readonly convention: string; readonly type: string; readonly callback: boolean; readonly listOfCallbacks: boolean }
+export interface ExternalInput { readonly convention: string; readonly type: string; readonly callback: boolean; readonly listOfCallbacks: boolean; readonly projected: boolean }
 export interface ExternalType {
     readonly id: string;
     readonly instance: string;
@@ -60,6 +61,7 @@ export function linkCallback(options: MojoOptions, input: number, module: string
 export function linkNeeds(options: MojoOptions, raises: boolean, looped: boolean, state: string): void;
 export function linkTrait(options: MojoOptions, id: string, trait: string): void;
 export function linkBound(options: MojoOptions, id: string, position: number, trait: string): void;
+export function linkExplicit(options: MojoOptions, site: number, ordinal: number): void;
 export function linkParameter(options: MojoOptions, site: number, input: number, path: readonly number[], trait: string): void;
 export function linkClass(options: MojoOptions, id: string, module: string, name: string): void;
 export function emitMojo(program: Program, options: MojoOptions): MojoEmission;

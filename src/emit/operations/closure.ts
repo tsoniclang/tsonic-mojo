@@ -14,10 +14,11 @@ import { Evaluate } from "../../tree/statement.js";
 import { applied, runtimeCall } from "../adapters/apply.js";
 import { plainFunction, valueOf } from "../types/dispatch.js";
 import { objectName, captureCount, captureName, captureSlot, environmentType } from "../types/environment.js";
-import { type ExpressionId, invoke, invoke0, member, method0, method1, named, reference, typeValue } from "../frame/expression.js";
+import { type ExpressionId, invoke, invoke0, member, method0, method1, named, reference, truth, typeValue } from "../frame/expression.js";
 import { type Frame, Result } from "../frame/frame.js";
 import { finish, give, passed, stored, taken } from "../slots/operand.js";
 import type { Source } from "../frame/source.js";
+import { fixedSlot } from "../types/fixed.js";
 import { storeType } from "../types/typing.js";
 import type { Variables } from "../slots/variable.js";
 
@@ -56,8 +57,25 @@ function inlineEnvironment(frame: mut<Frame>, id: ClosureId, value: ExpressionId
     return method0(frame.link.tree, space, "at");
 }
 
+function deviceClosure(frame: mut<Frame>, source: Source, operation: ClosureBuild): ExpressionId {
+    if (operation.captures.count === 0) return truth(frame.link.tree, false);
+    const type = fixedSlot(frame.link, operation.result);
+    if (type === null) throw new Error("A device closure without a fixed function");
+    let inputs = new IdList<Expression>();
+    for (let i: uint32 = 0; i < operation.captures.count; i += 1) {
+        const value = source.code.body.rows.captures.at(source.code.body.rows.pool.at(operation.captures, i)).value;
+        inputs.append(taken(frame, source, value));
+    }
+    const callee = typeValue(frame.link.tree, type);
+    return invoke(frame.link.tree, callee, inputs);
+}
+
 // Function_3(1, objectof(environment)) with the environment in the frame, or Function_3(1, newobject(add_captures(…))).
 export function closure(frame: mut<Frame>, source: Source, variables: Variables, operation: ClosureBuild): void {
+    if (frame.link.gpu.device !== null) {
+        const value = deviceClosure(frame, source, operation);
+        return give(frame, source, variables, operation.result, new Result(value, false));
+    }
     const type = source.slot(operation.result).type;
     const number = frame.link.names.callables.closure(operation.body);
     if (operation.captures.count === 0) {
@@ -82,9 +100,10 @@ export function giveLoop(frame: Frame, inputs: mut<IdList<Expression>>, looped: 
 
 // The function behind a value that the compiler has followed. Its environment and the loop are its first inputs.
 function knownFunction(frame: mut<Frame>, source: Source, body: BodyId, value: ExpressionId, inputs: mut<IdList<Expression>>): ExpressionId {
+    const selected = frame.link.gpu.selected(source.program, source.body, frame.current);
     if (is<Id<InstanceKey>>(body)) {
         giveLoop(frame, inputs, source.layout.looped(source.layout.bodies.instance(body)));
-        const binding = frame.link.instance(body);
+        const binding = selected === null ? frame.link.instance(body) : frame.link.host(selected);
         return reference(frame.link.tree, binding);
     }
     if (captureCount(source.program, body) !== 0) {
@@ -93,7 +112,7 @@ function knownFunction(frame: mut<Frame>, source: Source, body: BodyId, value: E
         inputs.append(applied(frame.link, runtimeKnown, type, object));
     }
     giveLoop(frame, inputs, source.layout.looped(source.layout.bodies.closure(body)));
-    const binding = frame.link.closure(body);
+    const binding = selected === null ? frame.link.closure(body) : frame.link.host(selected);
     return reference(frame.link.tree, binding);
 }
 

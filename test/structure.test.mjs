@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import test from "node:test";
 import { checkMojo } from "./architecture/functions.mjs";
 import { listing, rules } from "./architecture/rules.ts";
 
 // The rules are those of the frontend. The installed `@tsonic/host` is a link to its checkout.
 const shared = name => import(new URL("../test/architecture/" + name, import.meta.resolve("@tsonic/host/build")));
-const [{ checkStructure, checkFunctions, inspect }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
+const [{ checkStructure, checkFunctions, directUnits, inspect, relativeImports }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
 
 const folders = ["src", "libraries", "compiler", "platform", "scripts", "command", "test"];
 
@@ -43,6 +43,39 @@ test("the rules refuse a later folder and a stage of the frontend that a program
     }
 });
 
+function checkImports(file, source, entries) {
+    const folder = posix.dirname(file);
+    for (const name of relativeImports(file, source)) {
+        const path = posix.join(folder, name);
+        if (posix.dirname(path) === folder || path === "src/platform/format.js") continue;
+        const paths = [path, path.replace(/\.js$/, ".ts"), path + ".ts"];
+        assert.ok(paths.some(p => entries.has(p)), file + " imports private or missing " + name);
+    }
+}
+
+test("each source folder names its public entries and other folders use only those files", async () => {
+    const page = await readFile("docs/design/lld/01-output.md", "utf8");
+    const table = page.split("| Module folder | Public files |\n")[1].split("\n\n")[0];
+    const files = (await Promise.all(folders.filter(f => f !== "test").map(filesOf))).flat();
+    const sources = new Set(files.filter(file => /\.(ts|js|mjs)$/.test(file)));
+    const entries = new Set(), modules = new Set();
+    for (const row of table.split("\n").slice(1)) {
+        const [folder, ...names] = [...row.matchAll(/`([^`]+)`/g)].map(m => m[1]);
+        assert.ok(!modules.has(folder), row);
+        modules.add(folder);
+        for (const name of names) {
+            const path = folder + "/" + name;
+            assert.ok(!name.includes("/") && sources.has(path) && !entries.has(path), row);
+            entries.add(path);
+        }
+    }
+    assert.deepEqual(modules, new Set([...sources].map(posix.dirname)));
+    for (const file of sources) checkImports(file, await readFile(file, "utf8"), entries);
+    const sample = 'export type { T } from "../b/value.js";';
+    checkImports("a/main.ts", sample, new Set(["b/value.ts"]));
+    assert.throws(() => checkImports("a/main.ts", sample, new Set()), /private/);
+});
+
 test("the files are the ones in the design", async () => {
     const { written, planned, open } = listing(await readFile("docs/design/lld/01-output.md", "utf8"));
     const files = (await Promise.all(folders.map(filesOf))).flat();
@@ -66,15 +99,16 @@ test("every link of the designs leads somewhere", async () => {
     for (const page of pages) assert.ok(countLines(await readFile(page, "utf8")) <= 600, page);
 });
 
-test("at most twenty files per folder and five inputs and sixty lines per function", async () => {
-    const counts = new Map();
-    for (const file of (await Promise.all(folders.map(filesOf))).flat()) {
-        const folder = dirname(file);
-        counts.set(folder, (counts.get(folder) ?? 0) + 1);
+test("at most twenty direct units per folder and five inputs and sixty lines per function", async () => {
+    const files = (await Promise.all(folders.map(filesOf))).flat();
+    directUnits(files);
+    const limit = Array.from({ length: 20 }, (_, i) => "src/f" + i + ".ts");
+    directUnits([...limit, "src/f1.mojo", "src/f1.rules.json", "src/f1.test.mjs", "src/a/f20.ts"]);
+    assert.throws(() => directUnits([...limit, "src/f20.ts"]), /21 units/);
+    for (const file of files) {
         if (/\.(mjs|ts|js)$/.test(file)) checkFunctions(file, await readFile(file, "utf8"));
         if (file.endsWith(".mojo")) checkMojo(file, await readFile(file, "utf8"));
     }
-    for (const [folder, count] of counts) assert.ok(count <= 20, folder + " has " + count + " files");
     const args = "mut self, a: Tuple[Int, Int], b: Int, c: Int, d: Int, e: Int";
     checkMojo("a", "def f[T: Movable, //](\n    " + args + "\n): pass");
     assert.throws(() => checkMojo("a", "def f(" + args + ", g: Int): pass"), /6 inputs/);

@@ -1,4 +1,4 @@
-import { invalidRange, isUint32, move, type mut, type uint32 } from "@platform/core";
+import { invalidRange, is, isUint32, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import { emitProject, type MojoEmission } from "./project/emission.js";
@@ -63,6 +63,15 @@ export function linkParameter(options: mut<MojoOptions>, site: uint32, input: ui
         appendRow(steps, index);
     }
     appendRow(options.links.required, new TypeBound(site, input, trait, move(steps)));
+}
+
+// The last parameter bound also identifies the value to write at this position on the call.
+export function linkExplicit(options: mut<MojoOptions>, site: uint32, ordinal: uint32): void {
+    const count = rowCount(options.links.required);
+    if (!isUint32(site) || !isUint32(ordinal) || count === 0) invalidRange("Invalid explicit parameter");
+    const id = rowAt(options.links.required, count - 1).id;
+    if (!is<uint32>(id) || id !== site) invalidRange("Expected a parameter of the same site");
+    if (options.links.explicit.insert(site, ordinal, count - 1) !== null) invalidRange("Repeated explicit parameter");
 }
 
 // The struct of Mojo behind the class with this id.

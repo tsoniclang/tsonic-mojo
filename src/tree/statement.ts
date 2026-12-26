@@ -110,4 +110,26 @@ export type { Jump };
 export const jumpBreak = new Jump("break");
 export const jumpContinue = new Jump("continue");
 
-export type Statement = Evaluate | Variable | Assign | Return | Raise | If | While | Protect | Jump;
+// A nested nullary function capturing the values it uses.
+export class Capturing implements ImplicitlyCopyable {
+    readonly binding: Id<Binding>;
+    readonly body: Block;
+
+    constructor(binding: Id<Binding>, body: Block) {
+        this.binding = binding;
+        this.body = body;
+    }
+}
+
+// A variable whose type is the type of its initializer.
+export class Inferred implements ImplicitlyCopyable {
+    readonly binding: Id<Binding>;
+    readonly value: Id<Expression>;
+
+    constructor(binding: Id<Binding>, value: Id<Expression>) {
+        this.binding = binding;
+        this.value = value;
+    }
+}
+
+export type Statement = Capturing | Inferred | Evaluate | Variable | Assign | Return | Raise | If | While | Protect | Jump;

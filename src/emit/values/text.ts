@@ -6,7 +6,7 @@ import type { BuiltInTarget, Call } from "@core/operations/call";
 import { type Constant, ScalarConstant } from "@core/storage/constant";
 import type { OperationId } from "@core/operations/operation";
 import type { PlaceId, Taken } from "@core/storage/place";
-import { domainFloat32 } from "@names/declarations/standard";
+import { domainBFloat16, domainFloat16, domainFloat32 } from "@names/declarations/standard";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import { floating, kindBoolean, kindString, numeric } from "@types/domains/domains";
 import { builtAfter, builtAt16, builtByteCount, builtCharacterCount, builtCode, builtCodeAt, builtCompare, builtContains, builtEnd,
@@ -19,7 +19,7 @@ import { runtimeAfterpart, runtimeCharacterat, runtimeCharacterwidth, runtimeCod
     runtimeCountbytes, runtimeCountcharacters, runtimeDigits, runtimeEndstext, runtimeFindlastplace, runtimeFindplace, runtimeFindplacefrom,
     runtimeJoin, runtimeJointexts, runtimeLowertext, type RuntimeName, runtimeNextplace, runtimeOffset16, runtimeParsenumber, runtimePiece,
     runtimePlace16, runtimePreviousplace, runtimeReplaceevery, runtimeSlicefrom, runtimeSliceto, runtimeSplittext, runtimeStartstext,
-    runtimeTextbytes, runtimeTextend, runtimeTextfrombytes, runtimeTextfromcode, runtimeTextof32, runtimeTextof64, runtimeTextstart,
+    runtimeTextbytes, runtimeTextend, runtimeTextfrombytes, runtimeTextfromcode, runtimeTextof16, runtimeTextof32, runtimeTextof64, runtimeTextstart,
     runtimeTrimtext, runtimeTruth, runtimeUppertext } from "../../runtime/catalog.js";
 import { type Expression, Reference } from "../../tree/expression.js";
 import { intrinsicString } from "../../tree/intrinsic.js";
@@ -30,7 +30,7 @@ import { operatorAdd, operatorEqual } from "../../tree/operator.js";
 import { applied, runtimeCall, runtimeCall2 } from "../adapters/apply.js";
 import { binary, type ExpressionId, integer, invoke, invoke1, reference } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
-import { viewed } from "../operations/list.js";
+import { viewed } from "../adapters/view.js";
 import { numberKind, typed } from "./number.js";
 import { input, inputType, plainCall, seen } from "../slots/operand.js";
 import type { Source } from "../frame/source.js";
@@ -50,8 +50,10 @@ function part(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
     const given = seen(frame, source, value);
     let shown = domain === null ? given : typed(frame.link, domain, given);
     let name = kind.same(kindBoolean) ? runtimeTruth : runtimePiece;
-    if (domain !== null && floating(domain)) shown = runtimeCall(frame.link, domain.same(domainFloat32) ? runtimeTextof32 : runtimeTextof64, shown);
-    else if (domain !== null) name = runtimeDigits;
+    if (domain !== null && floating(domain)) {
+        const small = domain.same(domainFloat16) || domain.same(domainBFloat16);
+        shown = runtimeCall(frame.link, small ? runtimeTextof16 : domain.same(domainFloat32) ? runtimeTextof32 : runtimeTextof64, shown);
+    } else if (domain !== null) name = runtimeDigits;
     const binding = frame.link.runtime(name);
     const callee = reference(frame.link.tree, binding);
     return invoke1(frame.link.tree, callee, shown);

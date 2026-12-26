@@ -3,7 +3,7 @@ import { IdList } from "@base/identity/list";
 import type { Closure } from "@core/bodies/function";
 import type { ClosureId } from "@core/storage/key";
 import type { Verified } from "@core/bodies/verified";
-import type { borrow, mut } from "@platform/core";
+import type { borrow, mut, uint32 } from "@platform/core";
 import type { Program } from "@program/rows/program";
 import type { Layout } from "../../layout/layout.js";
 import { FunctionItem } from "../../tree/item.js";
@@ -18,7 +18,8 @@ import { Source } from "../frame/source.js";
 function writeCode(link: mut<Link>, program: Program, layout: Layout, id: ClosureId): void {
     const closure: borrow<Closure> = program.rows.closures.at(id);
     const code: borrow<Verified> = closure.code;
-    const callee = link.closure(id);
+    const host = link.gpu.host;
+    const callee = host === null ? link.closure(id) : link.host(host);
     const body = layout.bodies.closure(id);
     if (link.names.frames.has(body)) {
         const waiting = activation(link, program, layout, body);
@@ -38,5 +39,14 @@ function writeCode(link: mut<Link>, program: Program, layout: Layout, id: Closur
 // An arrow of the program: what it captures, and its code.
 export function writeClosure(link: mut<Link>, program: Program, layout: Layout, id: ClosureId): void {
     if (captureCount(program, id) !== 0) writeEnvironment(link, id);
-    writeCode(link, program, layout, id);
+    const body = layout.bodies.closure(id);
+    if (program.kernels.deviceOnly(body)) return;
+    for (let i: uint32 = 0; ; i += 1) {
+        const host = link.names.variants.at(body, i);
+        if (host === null && i !== 0) break;
+        link.gpu.host = host;
+        writeCode(link, program, layout, id);
+        if (host === null) break;
+    }
+    link.gpu.host = null;
 }

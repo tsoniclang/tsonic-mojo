@@ -2,12 +2,12 @@
 import { NewFile } from "@command/target";
 import { buildLine } from "./build";
 import { pinned } from "../libraries/standard";
-import { quoted } from "./manifest";
+import { quoted } from "@command/output/json";
 
 const packageText = `[workspace]
 name = "app"
 channels = ["https://conda.modular.com/max", "conda-forge"]
-platforms = [{ subdir = "linux-64", glibc = "2.38" }]
+platforms = [{ subdir = "linux-64", glibc = "2.38" }, "osx-arm64"]
 
 [dependencies]
 mojo = "==${pinned}"
@@ -30,7 +30,7 @@ export function created(library: boolean, output: string): NewFile[] {
     let task = "";
     if (!library) {
         const line = buildLine(output);
-        task = `\n[tasks]\nbuild = ${quoted("tsonic-mojo build && " + line)}\n`;
+        task = `\n[tasks]\nbuild = ${quoted("tsonic build && " + line)}\n`;
     }
     files.add(new NewFile("pixi.toml", packageText + task));
     files.add(new NewFile("tsconfig.json", editorText));

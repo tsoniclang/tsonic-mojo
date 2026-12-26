@@ -193,7 +193,7 @@ function calling(link: mut<Link>, type: TypeId): Method {
     const result = givenType(link, given, owned, change);
     const gives = resultOf(link, given);
     const inputs = link.program.types.parameterCount(type);
-    const rows = link.names.callables.of(type);
+    const rows = link.names.callables.called(link.program, type, link.names.variants);
     let dispatch = new Dispatch(link);
     if (dispatch.link.layout.valueLooped(type)) dispatch.takesLoop();
     for (let position: uint32 = 0; position < inputs; position += 1) {

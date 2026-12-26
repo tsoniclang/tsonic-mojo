@@ -41,6 +41,9 @@ function numbers(): void {
     same("named", unsafe(() => named(4, "ada")), "ada4");
     same("named", unsafe(() => named(null, null)), "nobody0");
     same("flip", `${unsafe(() => flip(true))}`, "false");
+    const small: float16 = 0;
+    const wideExponent: bfloat16 = 0;
+    same("small exponentials", `${unsafe(() => exp(small))} ${unsafe(() => exp(wideExponent))}`, "1 1");
     same("exp", `${unsafe(() => exp(0.0))}`, "1");
 }
 

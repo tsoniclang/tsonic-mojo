@@ -87,6 +87,10 @@ def show(value: String):
 def show[D: DType](value: Scalar[D]):
     comptime if D == DType.float64:
         print("float64", bitcast[DType.uint64](value), flush=True)
+    elif D == DType.float16:
+        print("float16", bitcast[DType.uint16](value), flush=True)
+    elif D == DType.bfloat16:
+        print("bfloat16", bitcast[DType.uint16](value), flush=True)
     elif D == DType.float32:
         print("float32", bitcast[DType.uint32](value), flush=True)
     else:
@@ -146,6 +150,12 @@ function literal(value, type) {
     if (typeof value === "number") return type + "(" + value + ")";
     if (value?.integer !== undefined) return type + "(" + value.integer + ")";
     if (value?.float in floats) {
+        if (type === "Float16" || type === "BFloat16") {
+            const raw = type === "Float16"
+                ? { NaN: 0x7e00, Infinity: 0x7c00, "-Infinity": 0xfc00, "-0": 0x8000 }[value.float]
+                : Number(floats[value.float][0]) >>> 16;
+            return "bitcast[DType." + type.toLowerCase() + "](UInt16(" + raw + "))";
+        }
         const single = type === "Float32", bits = floats[value.float][single ? 0 : 1];
         return "bitcast[DType.float" + (single ? "32](UInt32(" : "64](UInt64(") + bits + "))";
     }
@@ -242,6 +252,10 @@ function number(kind, digits) {
     if (/^u?int(?:8|16|32)$/.test(kind)) return Number(digits);
     if (/^u?int64$/.test(kind)) return BigInt(digits);
     const view = new DataView(new ArrayBuffer(8));
+    if (kind === "float16" || kind === "bfloat16") {
+        view.setUint16(0, Number(digits));
+        return kind === "float16" ? view.getFloat16(0) : view.getFloat32(0);
+    }
     if (kind === "float32") {
         view.setUint32(0, Number(digits));
         return view.getFloat32(0);

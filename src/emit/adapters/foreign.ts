@@ -7,12 +7,13 @@ import type { TypeId } from "@types/rows/type-rows";
 import { runtimeAnswers, runtimeFromnative, runtimeState } from "../../runtime/catalog.js";
 import { convertInt, convertNothing, convertUInt, type FunctionLink } from "../../selection/links.js";
 import { Binding } from "../../tree/binding.js";
-import { type Expression, Invoke, Specialize } from "../../tree/expression.js";
+import { type Expression, Invoke, Member, Specialize } from "../../tree/expression.js";
 import { intrinsicInt, intrinsicStringSpan, intrinsicUInt } from "../../tree/intrinsic.js";
 import { Handler, Protect, Raise, type Statement } from "../../tree/statement.js";
-import type { Type } from "../../tree/type.js";
+import { nativeCount } from "../../layout/shape.js";
+import { CountName, type Type } from "../../tree/type.js";
 import { runtimeCall2, runtimeCalls } from "./apply.js";
-import { type ExpressionId, integer, invoke, invoke1, invoke2, load, member, reference, take, typeValue } from "../frame/expression.js";
+import { type ExpressionId, integer, invoke, invoke1, invoke2, load, reference, take, typeValue } from "../frame/expression.js";
 import { literal } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import { valueType } from "../types/typing.js";
@@ -50,12 +51,27 @@ function stateOf(link: mut<Link>, loop: ExpressionId, row: FunctionLink, name: s
 }
 
 // What is called: a function, a struct that is made, a method of an object, or a function of a struct.
-function called(link: mut<Link>, row: FunctionLink, object: ExpressionId | null): ExpressionId {
+export function nativeCallee(link: mut<Link>, id: ExternalId, object: ExpressionId | null): ExpressionId {
+    const row = link.names.functions.at(id);
+    if (row.name === "__init__" && row.owner !== null) {
+        const result = link.program.rows.externals.at(id).signature.result;
+        const type = valueType(link, result);
+        return typeValue(link.tree, type);
+    }
     const owner = row.owner;
-    if (object !== null) return member(link.tree, object, row.name);
+    let parameters = new IdList<Type>();
+    for (let i: uint32 = 0; ; i += 1) {
+        const type = link.names.functions.parameter(id, i);
+        if (type === null) break;
+        const count = nativeCount(link.program, type);
+        parameters.append(count === null ? valueType(link, type) : link.plain(new CountName(count)));
+    }
+    const types = parameters.count() === 0 ? null : link.tree.types.run(parameters);
+    if (object !== null) return link.tree.expressions.add(new Member(object, row.name, types));
     const binding = link.library(row.module, owner ?? row.name);
+    if (owner === null && types !== null) return link.tree.expressions.add(new Specialize(binding, types));
     const callee = reference(link.tree, binding);
-    return owner === null ? callee : member(link.tree, callee, row.name);
+    return owner === null ? callee : link.tree.expressions.add(new Member(callee, row.name, types));
 }
 
 // sin(Float64(x)): the call with its conversions, the loop and the state.
@@ -84,11 +100,7 @@ function calling(link: mut<Link>, loop: ExpressionId | null, id: ExternalId, giv
         }
     }
     const signature = link.program.rows.externals.at(id).signature;
-    let callee: ExpressionId;
-    if (row.name === "__init__" && row.owner !== null) {
-        const type = valueType(link, signature.result);
-        callee = typeValue(link.tree, type);
-    } else callee = called(link, row, object);
+    const callee = nativeCallee(link, id, object);
     if (signature.content.owned()) return invoke(link.tree, callee, inputs);
     const run = link.tree.expressions.run(inputs);
     return link.tree.expressions.add(new Invoke(callee, run, true));

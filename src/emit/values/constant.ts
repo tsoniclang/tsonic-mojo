@@ -3,7 +3,7 @@ import { IdList } from "@base/identity/list";
 import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, FilledConstant, PatternConstant, ScalarConstant,
     TextConstant } from "@core/storage/constant";
 import type { Run } from "@core/storage/run";
-import { domainFloat32, NumericDomain } from "@names/declarations/standard";
+import { domainBFloat16, domainFloat16, domainFloat32, NumericDomain } from "@names/declarations/standard";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import type { Program } from "@program/rows/program";
 import { floating, kindArray, kindBoolean, kindList, kindString, kindUnion } from "@types/domains/domains";
@@ -14,7 +14,7 @@ import { fieldAt } from "../../layout/class.js";
 import { homeKept, homeStatic } from "../../layout/constant.js";
 import { loanForm } from "../../layout/loan.js";
 import { concat } from "../../platform/format.js";
-import { runtimeChanged, runtimeInfinity32, runtimeInfinity64, runtimeLiteralpattern, runtimeNan32,
+import { runtimeBfloatBits, runtimeHalfBits, runtimeChanged, runtimeInfinity32, runtimeInfinity64, runtimeLiteralpattern, runtimeNan32,
     runtimeNan64 } from "../../runtime/catalog.js";
 import type { Binding } from "../../tree/binding.js";
 import { type Expression, Specialize } from "../../tree/expression.js";
@@ -24,7 +24,7 @@ import { operatorNegate } from "../../tree/operator.js";
 import { Routine } from "../../tree/routine.js";
 import { Return, type Statement } from "../../tree/statement.js";
 import { type Parameter, Outcome, TextName, type Type } from "../../tree/type.js";
-import { newObject, requireLoanType, runtimeCalls, whichConstructor } from "../adapters/apply.js";
+import { newObject, requireLoanType, runtimeCall, runtimeCalls, whichConstructor } from "../adapters/apply.js";
 import { widenValue } from "./arm.js";
 import { plainFunction } from "../types/dispatch.js";
 import { type ExpressionId, integer, invoke0, list, load, method0, method2, named, reference, text, truth, typeValue, unary } from "../frame/expression.js";
@@ -52,6 +52,10 @@ function special(link: mut<Link>, single: boolean, high: uint32, low: uint32): E
 
 function number(link: mut<Link>, domain: NumericDomain, high: uint32, low: uint32): ExpressionId {
     if (!floating(domain)) return link.tree.expressions.add(new IntegerLiteral(high, low, signedInteger(domain)));
+    if (domain.same(domainFloat16) || domain.same(domainBFloat16)) {
+        const bits = integer(link.tree, low);
+        return runtimeCall(link, domain.same(domainFloat16) ? runtimeHalfBits : runtimeBfloatBits, bits);
+    }
     const single = domain.same(domainFloat32);
     const other = special(link, single, high, low);
     return other === null ? link.tree.expressions.add(new FloatLiteral(high, low, single)) : other;
@@ -97,6 +101,7 @@ export function constantValue(link: mut<Link>, program: Program, id: ConstantId)
     if (is<AggregateConstant>(constant)) return aggregate(link, program, constant);
     if (is<FilledConstant>(constant)) return filled(link, program, constant);
     if (is<CallableConstant>(constant)) {
+        if (link.gpu.device !== null) return truth(link.tree, false);
         const number = link.names.callables.constant(id);
         return plainFunction(link, constant.type, number);
     }

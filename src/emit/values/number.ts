@@ -1,7 +1,7 @@
 import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { Convert } from "@core/operations/compute";
-import { domainFloat32, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8,
+import { domainBFloat16, domainFloat16, domainFloat32, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8,
     type NumericDomain } from "@names/declarations/standard";
 import { Error, is, type mut } from "@platform/core";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opDivide, opMultiply, opNegate, opPositive, opPower, opRemainder,
@@ -13,9 +13,9 @@ import { modeChecked, NumericOperation, type Relation, relationEqual, relationGr
 import { numberType } from "../../layout/shape.js";
 import { runtimeDivide, runtimeDivideChecked, runtimeLeft, runtimeLeftChecked, runtimeMinus, runtimeModulo, type RuntimeName, runtimeNarrow,
     runtimeNegative, runtimePlus, runtimePower, runtimePowerchecked, runtimeQuotient, runtimeRemainder, runtimeRemainder32, runtimeRemainder64,
-    runtimeRight, runtimeTimes, runtimeWhole } from "../../runtime/catalog.js";
+    runtimeRemainder16, runtimeRight, runtimeTimes, runtimeToBfloat, runtimeToHalf, runtimeWhole } from "../../runtime/catalog.js";
 import { type Expression, Specialize } from "../../tree/expression.js";
-import { Intrinsic, numberFloat32, numberFloat64, numberInt16, numberInt32, numberInt64, numberInt8, type NumberName, numberUInt16,
+import { Intrinsic, numberBFloat16, numberFloat16, numberFloat32, numberFloat64, numberInt16, numberInt32, numberInt64, numberInt8, type NumberName, numberUInt16,
     numberUInt32, numberUInt64, numberUInt8 } from "../../tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral } from "../../tree/literal.js";
 import { type BinaryOperator, operatorAdd, operatorBitAnd, operatorBitOr, operatorBitXor, operatorComplement, operatorDivide, operatorEqual,
@@ -35,6 +35,8 @@ export function numberKind(domain: NumericDomain): NumberName {
     if (domain.same(domainUInt16)) return numberUInt16;
     if (domain.same(domainUInt32)) return numberUInt32;
     if (domain.same(domainUInt64)) return numberUInt64;
+    if (domain.same(domainFloat16)) return numberFloat16;
+    if (domain.same(domainBFloat16)) return numberBFloat16;
     return domain.same(domainFloat32) ? numberFloat32 : numberFloat64;
 }
 
@@ -95,6 +97,7 @@ function symbol(operator: NumericOperator): BinaryOperator {
 function decimalNumber(link: mut<Link>, operation: NumericOperation, left: ExpressionId, right: ExpressionId): ExpressionId {
     const domain = operation.domain;
     if (operation.operator.same(opRemainder)) {
+        if (domain.same(domainFloat16) || domain.same(domainBFloat16)) return runtime(link, runtimeRemainder16, left, right, null);
         return runtime(link, domain.same(domainFloat32) ? runtimeRemainder32 : runtimeRemainder64, left, right, null);
     }
     return operands(link, domain, operation.operator.same(opDivide) ? operatorDivide : symbol(operation.operator), left, right);
@@ -169,7 +172,7 @@ export function single(link: mut<Link>, operation: NumericOperation, operand: Ex
 }
 
 // name[DType.int32](value, place)
-function checked(link: mut<Link>, name: RuntimeName, to: NumericDomain, value: ExpressionId, place: ExpressionId): ExpressionId {
+export function checked(link: mut<Link>, name: RuntimeName, to: NumericDomain, value: ExpressionId, place: ExpressionId | null): ExpressionId {
     const binding = link.runtime(name);
     let types = new IdList<Type>();
     const type: Id<Type> = link.plain(numberKind(to));
@@ -178,7 +181,7 @@ function checked(link: mut<Link>, name: RuntimeName, to: NumericDomain, value: E
     const callee = link.tree.expressions.add(new Specialize(binding, run));
     let inputs = new IdList<Expression>();
     inputs.append(value);
-    inputs.append(place);
+    if (place !== null) inputs.append(place);
     return invoke(link.tree, callee, inputs);
 }
 
@@ -187,6 +190,8 @@ export function convert(link: mut<Link>, conversion: Convert, operand: Expressio
     const to = conversion.to;
     if (from.same(to)) return operand;
     const value = typed(link, from, operand);
+    if (to.same(domainFloat16)) return runtime(link, runtimeToHalf, value, null, null);
+    if (to.same(domainBFloat16)) return runtime(link, runtimeToBfloat, value, null, null);
     if (place === null) return converted(link, to, value);
     return checked(link, floating(from) ? runtimeWhole : runtimeNarrow, to, value, place);
 }

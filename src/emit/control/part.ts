@@ -34,7 +34,7 @@ export function ended(frame: mut<Frame>): Part {
     return new Part(move(statements), value, height);
 }
 
-function goOn(frame: mut<Frame>, part: owned<Part>): void {
+export function goOn(frame: mut<Frame>, part: owned<Part>): void {
     for (let position: uint32 = 0; position < part.statements.count(); position += 1) frame.include(part.statements.at(position));
     const value = part.value;
     if (value !== null) frame.push(value);

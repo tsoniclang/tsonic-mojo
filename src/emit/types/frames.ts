@@ -14,7 +14,7 @@ import { callbackSlot, makeCallbacks } from "./callbacks.js";
 import { applied2, runtimeCall } from "../adapters/apply.js";
 import { binary, type ExpressionId, integer, invoke0, invoke2, member, method2, reference, take } from "../frame/expression.js";
 import type { Link } from "../frame/link.js";
-import { frameType, loopParameter, typeOf1, valueType } from "./typing.js";
+import { frameTypeAt, loopParameter, typeOf1, valueType } from "./typing.js";
 
 // The name of the function that makes a loop for the frames of the program.
 export const newLoopName = "newloop";
@@ -23,8 +23,7 @@ export const newLoopName = "newloop";
 function formAt(link: mut<Link>, position: uint32): Id<Type> {
     const count = link.names.frames.count();
     if (position >= count) return answerType(link, position - count);
-    const body = link.names.frames.row(position).body;
-    return frameType(link, body);
+    return frameTypeAt(link, position);
 }
 
 // def stepframes(at: Address, mut loop: Loop): a branch for each frame that needs the loop.

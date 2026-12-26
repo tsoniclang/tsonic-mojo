@@ -28,29 +28,56 @@ def checkindex(at: UInt32, count: UInt32, place: StaticString) raises Failure:
         raise bounds(place)
 
 
+struct PartBounds(ImplicitlyCopyable):
+    var start: UInt32
+    var end: UInt32
+    var failed: Bool
+
+    @always_inline
+    def __init__(out self, start: UInt32, end: UInt32, count: UInt32):
+        self.failed = start > end or end > count
+        self.start = 0 if self.failed else start
+        self.end = 0 if self.failed else end
+
+
+@always_inline
+def partbounds(start: UInt32, end: UInt32, count: UInt32) -> PartBounds:
+    return PartBounds(start, end, count)
+
+
+@always_inline
+def safepart[
+    T: AnyType, mutable: Bool, //, O: Origin[mut=mutable]
+](view: Span[T, O], limits: PartBounds) -> Span[T, O]:
+    return view.unsafe_subspan(offset=Int(limits.start), length=Int(limits.end - limits.start))
+
+
 @always_inline
 def partof[
     T: AnyType, mutable: Bool, //, O: Origin[mut=mutable]
 ](view: Span[T, O], start: UInt32, end: UInt32, place: StaticString) raises Failure -> Span[T, O]:
-    if start > end:
-        raise wrongorder(place)
-    if Int(end) > len(view):
+    var limits = partbounds(start, end, UInt32(len(view)))
+    if limits.failed:
+        if start > end:
+            raise wrongorder(place)
         raise bounds(place)
-    return view.unsafe_subspan(offset=Int(start), length=Int(end - start))
+    return safepart(view, limits)
 
 
 @always_inline
 def partfrom[
     T: AnyType, mutable: Bool, //, O: Origin[mut=mutable]
 ](view: Span[T, O], start: UInt32, place: StaticString) raises Failure -> Span[T, O]:
-    if Int(start) > len(view):
+    var count = UInt32(len(view))
+    var limits = partbounds(start, count, count)
+    if limits.failed:
         raise bounds(place)
-    return view.unsafe_subspan(offset=Int(start), length=len(view) - Int(start))
+    return safepart(view, limits)
 
 
 @always_inline
 def splitcheck(at: UInt32, count: UInt32, place: StaticString) raises Failure:
-    if at > count:
+    if partbounds(at, count, count).failed:
         raise bounds(place)
 
 

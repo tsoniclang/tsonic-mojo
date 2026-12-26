@@ -15,6 +15,7 @@ import { intrinsicStaticString } from "../tree/intrinsic.js";
 import { ConstantItem, FunctionItem } from "../tree/item.js";
 import { Tree } from "../tree/tree.js";
 import { activation } from "./types/activation.js";
+import { writeSubmissions } from "./adapters/kernel.js";
 import { writeClosure } from "./types/arrow.js";
 import { constantValue, writeMaker } from "./values/constant.js";
 import { CallbackTable } from "./types/callbacks.js";
@@ -29,10 +30,18 @@ import { valueType } from "./types/typing.js";
 import { writeUnion } from "./types/variant.js";
 
 function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: InstanceId): void {
-    const binding = link.instance(id);
-    const waits = link.names.frames.has(layout.bodies.instance(id));
-    const routine = waits ? activation(link, program, layout, layout.bodies.instance(id)) : instanceBody(link, program, layout, id, new IdList<Parameter>());
-    link.item(new FunctionItem(binding, routine));
+    const body = layout.bodies.instance(id);
+    const waits = link.names.frames.has(body);
+    for (let i: uint32 = 0; ; i += 1) {
+        const host = link.names.variants.at(body, i);
+        if (host === null && i !== 0) break;
+        link.gpu.host = host;
+        const name = host === null ? link.instance(id) : link.host(host);
+        const code = waits ? activation(link, program, layout, body) : instanceBody(link, program, layout, id, new IdList<Parameter>());
+        link.item(new FunctionItem(name, code));
+        if (host === null) break;
+    }
+    link.gpu.host = null;
 }
 
 function writeConstant(link: mut<Link>, program: Program, id: ModuleConstantId): void {
@@ -78,15 +87,17 @@ export function emitModule(program: Program, layout: Layout, names: OutputNames,
     const module: borrow<OutputModule> = names.modules.at(file);
     let link = new Link(program, layout, names, module.module, false);
     writeStructs(link, program, layout, names, module.module);
-    for (let position: uint32 = 0; position < module.constants.count(); position += 1) {
-        writeConstant(link, program, module.constants.at(position));
+    for (let position: uint32 = 0; position < module.members.constants.count(); position += 1) {
+        writeConstant(link, program, module.members.constants.at(position));
     }
-    for (let position: uint32 = 0; position < module.functions.count(); position += 1) {
-        writeFunction(link, program, layout, module.functions.at(position));
+    for (let position: uint32 = 0; position < module.members.functions.count(); position += 1) {
+        const id = module.members.functions.at(position);
+        if (names.constructors.type(id) === null) writeFunction(link, program, layout, id);
     }
     for (let position: uint32 = 0; position < module.closures.count(); position += 1) {
         writeClosure(link, program, layout, module.closures.at(position));
     }
+    writeSubmissions(link, program, layout);
     return finished(move(link));
 }
 

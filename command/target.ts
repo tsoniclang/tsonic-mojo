@@ -26,7 +26,7 @@ import { created } from "./create";
 import { describe } from "./describe";
 import { link } from "./links";
 import { manifestText } from "./manifest";
-import { configure } from "./settings";
+import { readExports } from "@command/settings/exports";
 
 export class Mojo implements Target {
     private reader: Reader;
@@ -37,7 +37,7 @@ export class Mojo implements Target {
     program(): string { return program(); }
     ending(): string { return ".mojo"; }
     input(content: owned<uint8[]>): InputBytes { return input(move(content)); }
-    configure(this: mut<Mojo>, own: mut<Fields>, plan: mut<Plan>): void { configure(own, plan); }
+    configure(this: mut<Mojo>, own: mut<Fields>, plan: mut<Plan>): void { readExports(own, plan); }
 
     installed(folder: string, application: boolean): Installed[] {
         const rows = dependencies(folder, application);

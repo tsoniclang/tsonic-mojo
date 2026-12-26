@@ -5,11 +5,14 @@ import type { Constant } from "@core/storage/constant";
 import type { SlotId } from "@core/storage/slot";
 import { NumericDomain } from "@names/declarations/standard";
 import { Error, is, type mut } from "@platform/core";
+import { opDivide, opRemainder } from "@syntax/tokens/operators";
 import { compareIdentity, compareText, NumericOperation, PlainSubject, positions } from "@types/domains/operators";
 import { runtimeCompareplaces, runtimeSameobject, runtimeSameplace } from "../../runtime/catalog.js";
 import type { Expression } from "../../tree/expression.js";
 import { intrinsicStaticString } from "../../tree/intrinsic.js";
 import { type BinaryOperator, operatorEqual, operatorIs, operatorIsNot, operatorNotEqual } from "../../tree/operator.js";
+import { deviceNumber } from "../adapters/numeric.js";
+import { division } from "../adapters/checks.js";
 import { runtimeCall2, runtimeCall3 } from "../adapters/apply.js";
 import { negated } from "../control/control.js";
 import { binary, type ExpressionId, integer, invoke1 } from "../frame/expression.js";
@@ -104,17 +107,23 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId, operation: 
         const value = operand(frame, source, operation.operand);
         return negated(frame.link.tree, value);
     }
+    const device = frame.link.gpu.device !== null;
     if (is<Arithmetic>(operation)) {
+        const divide = operation.operator.same(opDivide) || operation.operator.same(opRemainder);
+        if (device && operation.fails && !divide) return deviceNumber(frame, source, id, operation);
         const left = operand(frame, source, operation.left);
         const right = operand(frame, source, operation.right);
+        if (device && operation.fails) return division(frame, source, operation, left, right);
         const place = placeOf(frame, source, id, operation.fails);
         return arithmetic(frame.link, new NumericOperation(operation.operator, operation.domain, operation.policy), left, right, place);
     }
     if (is<Convert>(operation)) {
+        if (device && operation.fails) return deviceNumber(frame, source, id, operation);
         const value = operand(frame, source, operation.operand);
         const place = placeOf(frame, source, id, operation.fails);
         return convert(frame.link, operation, value, place);
     }
+    if (device && operation.fails) return deviceNumber(frame, source, id, operation);
     const value = operand(frame, source, operation.operand);
     const place = placeOf(frame, source, id, operation.fails);
     return single(frame.link, new NumericOperation(operation.operator, operation.domain, operation.policy), value, place);

@@ -4,12 +4,13 @@ import { Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { BodyRows } from "@core/bodies/body";
 import { ClosureBuild, InterfaceBuild } from "@core/operations/build";
 import { CallableConstant, type Constant, type ConstantId } from "@core/storage/constant";
-import type { ClosureId, DeliveryId, ExternalId, ExternalKey, InstanceId, InstanceKey } from "@core/storage/key";
+import type { ClosureId, ClosureKey, DeliveryId, ExternalId, ExternalKey, InstanceId, InstanceKey } from "@core/storage/key";
 import type { Verified } from "@core/bodies/verified";
 import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { BodyList } from "@program/rows/body-list";
 import type { Program } from "@program/rows/program";
+import type { HostInstances } from "./kernels.js";
 import type { Reach } from "@program/targets/reach";
 import type { TypeId } from "@types/rows/type-rows";
 
@@ -70,7 +71,7 @@ export class Callables {
             const constant = program.rows.constants.at(new Id<Constant>(position));
             if (!is<CallableConstant>(constant)) continue;
             const target = constant.target;
-            if (is<Id<InstanceKey>>(target) && reach.instances.at(target.position) === 0) continue;
+            if (is<Id<InstanceKey>>(target) && reach.instances.at(target.position) === 0 && !program.kernels.deviceOnly(target.position)) continue;
             if (is<Id<ExternalKey>>(target) && !externals.has(target)) continue;
             this.add(constant.type, target);
             this.constants.replace(position, rowCount(this.rows));
@@ -115,6 +116,20 @@ export class Callables {
     constant(id: ConstantId): uint32 { return this.number(this.constants.at(id.position)); }
     delivery(id: DeliveryId): uint32 { return this.number(this.deliveries.at(id.position)); }
     owns(id: DeliveryId): boolean { return this.owners.at(id.position) !== 0; }
+
+    // Dispatch omits device-only code. Release still needs the environments at their original numbers.
+    called(program: Program, type: TypeId, hosts: HostInstances): List<Callable> {
+        let result = createList<Callable>();
+        for (let link = this.heads.at(type.position); link !== 0; link = this.rest.at(link - 1)) {
+            const row = rowAt(this.rows, link - 1);
+            const target = row.target;
+            const body = is<Id<ClosureKey>>(target) ? program.rows.instances.count() + target.position
+                : is<Id<InstanceKey>>(target) ? target.position : null;
+            if (body !== null && (program.kernels.deviceOnly(body) || hosts.at(body, 0) !== null)) continue;
+            appendRow(result, row);
+        }
+        return move(result);
+    }
 
     // The functions of a type, in the order of their numbers.
     of(type: TypeId): List<Callable> {

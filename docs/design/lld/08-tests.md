@@ -102,7 +102,7 @@ The self-build test also builds the JavaScript target with this host. The execut
 ## 5. Structure
 
 - Check the list of part 1 against the disk in both directions. A folder listed without contents admits files without individual entries. Reject duplicate entries and check the installed runtime imports, Unicode tables and owners of loan creation.
-- Check TypeScript source dependencies and unused declarations under `src`. Allow imports within one layer or into an earlier layer. Reject file cycles. Count at most 20 files per folder. Check JavaScript, TypeScript and Mojo functions for 60 lines and five inputs. The whole-tree pass uses the full name `src/index.ts`, so the shared checker’s exception for the exact name `index.ts` does not apply. Prefer fewer than 40 lines.
+- Check TypeScript source dependencies and unused declarations under `src`. Allow imports within one layer or into an earlier layer. Reject file cycles. Check cross-folder imports against the public entries in [part 1 §2](01-output.md#2-imports). Require a row for each source module and an existing file for each named entry. Count at most 20 direct units per folder with the same helper as JavaScript, including every same-stem companion in its unit. Check JavaScript, TypeScript and Mojo functions for 60 lines and five inputs. The whole-tree pass uses the full name `src/index.ts`, so the shared checker’s exception for the exact name `index.ts` does not apply. Prefer fewer than 40 lines.
 - No authored file has more than 600 lines: TypeScript, JavaScript, Mojo and C, also in `test`. A last line without a line break counts once. The number replaces no review of what a file owns.
 - Check the local Markdown links and anchors in `README.md` and `docs`. Limit each page to 600 lines.
 
@@ -136,6 +136,15 @@ The reference package owns the clients, data, servers and comparisons in `test/s
 ## 9. Handbook examples
 
 The shared compiler owns the handbook, fences and outcomes in [part 10 §5](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/10-self-build.md#5-handbook). Its checker with `--target=mojo` calls `test/support/handbook.mjs` in this checkout. Use the client environment, command and printed build line of section 8. The driver supplies the Tsonic caller for a page, with each project's files unchanged in a separate folder. It checks each value of a list of calls separately, takes a task at each `await` and compares an error by its message. Run a program that prints, a project with its own commands or a check of acceptance or refusal in its own folder. The checker compares the exit status, output and diagnostic codes. The driver runs the printed build with `-j 1 -O1`. It implements the supported Pixi command sequences in the prepared environment. The real solver and channel trial is separate ([part 7](07-command.md#packages-for-pixi)).
+
+Use the GPU package's `test/support/install.mjs` with the Mojo target
+for examples importing `gpu:`. It installs the Mojo manifest and records
+that dependency in the prepared environment. Other packages follow the
+ordinary client path. In the test environment, link
+`std.mojoc` from the selected compiler and `max.mojoc` from the same
+folder when present. A compiler installation without MAX can still run
+the ordinary handbook projects. The GPU examples use the installation
+with MAX and share the card lock with the kernel tests.
 
 ## 10. Combinations and lifetimes
 

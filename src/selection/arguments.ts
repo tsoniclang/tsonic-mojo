@@ -7,14 +7,14 @@ import type { External } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
 import type { Reach } from "@program/targets/reach";
 import { Refusal, siteOf } from "@program/targets/refusal";
-import { kindCallable, kindList, kindString, kindUnion, produces } from "@types/domains/domains";
+import { kindCallable, kindList, kindStaticValue, kindString, kindUnion, produces } from "@types/domains/domains";
 import type { TypeId } from "@types/rows/type-rows";
 import type { Layout } from "../layout/layout.js";
-import { typeName } from "../layout/shape.js";
-import { onlyArm, scalar, scalarUnion } from "../layout/union.js";
+import { nativeCount, typeName } from "../layout/shape.js";
+import { scalar, scalarUnion } from "../layout/union.js";
 import { concat } from "../platform/format.js";
 import { RuntimeName } from "../runtime/catalog.js";
-import type { SuppliedLinks, TypeBound } from "./links.js";
+import { argument, type SuppliedLinks, type TypeBound } from "./links.js";
 
 // A declaration can be used at a number of types. Report the call that selected this instance.
 function useOf(program: Program, reach: Reach, row: ClassLayout): Origin {
@@ -42,6 +42,7 @@ function shown(program: Program, type: TypeId): string {
 
 // Traits of the representation that crosses the native boundary. A loan of a value does not give it a destructor.
 function satisfies(program: Program, layout: Layout, type: TypeId, trait: string, links: SuppliedLinks): boolean {
+    if (program.types.kind(type).same(kindStaticValue)) return trait === "Int" && nativeCount(program, type) !== null;
     if (trait === "Movable" || trait === "AnyType") return true;
     if (trait === "Deinitable") return !layout.releasing.requiresPlan(type);
     const kind = program.types.kind(type);
@@ -75,22 +76,6 @@ function missing(program: Program, layout: Layout, row: ClassLayout, id: string,
         }
     }
     return null;
-}
-
-// Follow the occurrence chosen by signature matching. Optional[T] has one payload, in either source order.
-function argument(program: Program, site: External, bound: TypeBound): TypeId | null {
-    const signature = site.signature;
-    const inputs = signature.inputs;
-    if (bound.position > inputs.count) return null;
-    let type = bound.position === inputs.count ? signature.result : program.rows.inputs.at(program.rows.pool.at(inputs, bound.position)).type;
-    for (let i: uint32 = 0; i < rowCount(bound.path); i += 1) {
-        const index = rowAt(bound.path, i);
-        const arm = onlyArm(program, type);
-        if (arm !== null && index === 0) type = arm;
-        else if (program.types.applied(type) && index < program.types.argumentCount(type)) type = program.types.argument(type, index);
-        else return null;
-    }
-    return type;
 }
 
 function functionProblem(program: Program, layout: Layout, position: uint32, site: External, links: SuppliedLinks): string | null {

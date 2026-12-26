@@ -1,4 +1,5 @@
-import { Parameter } from "../../tree/type.js";
+import { fixedSlot } from "../types/fixed.js";
+import { conventionRead, Parameter, SignatureInput } from "../../tree/type.js";
 import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { Slot, SlotId } from "@core/storage/slot";
@@ -32,12 +33,13 @@ export class Incoming {
         this.parameters = new IdList<Parameter>();
         this.bindings = new IdList<Binding>();
         for (let position: uint32 = 0; position < extra.count(); position += 1) this.parameters.append(extra.at(position));
-        this.loop = source.looped ? loopParameter(link, this.parameters) : null;
+        this.loop = link.gpu.device === null && source.looped ? loopParameter(link, this.parameters) : null;
         for (let position: uint32 = 0; position < source.code.body.inputs.count; position += 1) {
             const id = inputSlot(source, position);
             const slot = source.slot(id);
             const binding: Id<Binding> = link.tree.bindings.add(new Binding(inputName(source.wanted(id))));
-            const form = inputForm(link, slot.type, slot.content);
+            const fixed = fixedSlot(link, id);
+            const form = fixed === null ? inputForm(link, slot.type, slot.content) : new SignatureInput(conventionRead, fixed);
             this.bindings.append(binding);
             this.parameters.append(link.tree.parameters.add(new Parameter(form.convention, binding, form.type)));
         }

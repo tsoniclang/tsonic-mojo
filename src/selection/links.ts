@@ -6,12 +6,15 @@ import { Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { ExternalId, ExternalKey } from "@core/storage/key";
 import type { ClassLayout } from "@core/storage/layout";
 import type { Origin } from "@core/storage/origin";
-import { Error, type ImplicitlyCopyable, move, type mut, type owned, type uint32 } from "@platform/core";
+import { type borrow, Error, type ImplicitlyCopyable, move, type mut, type owned, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, replaceRow, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import { Refusal, siteOf } from "@program/targets/refusal";
 import { Supply } from "@program/targets/supply";
 import { kindCallable } from "@types/domains/domains";
+import type { External } from "@program/rows/boundary";
+import type { TypeId, TypeRow } from "@types/rows/type-rows";
+import { onlyArm } from "../layout/union.js";
 import { concat, decimal } from "../platform/format.js";
 
 // What a value becomes for a library. The types of both sides differ only for these.
@@ -115,10 +118,27 @@ class Conformance implements ImplicitlyCopyable {
     }
 }
 
+// Follow the occurrence chosen by signature matching. Optional[T] has one payload, in either source order.
+export function argument(program: Program, site: External, bound: TypeBound): TypeId | null {
+    const signature = site.signature;
+    const inputs = signature.inputs;
+    if (bound.position > inputs.count) return null;
+    let type = bound.position === inputs.count ? signature.result : program.rows.inputs.at(program.rows.pool.at(inputs, bound.position)).type;
+    for (let i: uint32 = 0; i < rowCount(bound.path); i += 1) {
+        const index = rowAt(bound.path, i);
+        const arm = onlyArm(program, type);
+        if (arm !== null && index === 0) type = arm;
+        else if (program.types.applied(type) && index < program.types.argumentCount(type)) type = program.types.argument(type, index);
+        else return null;
+    }
+    return type;
+}
+
 // The links that the caller gives, each with the id of its function or class.
 export class SuppliedLinks {
     bounds: List<Bound>;
     required: List<TypeBound>;
+    explicit: PairIndex;
     private traits: List<Conformance>;
     ids: List<string>;
     rows: List<FunctionLink>;
@@ -129,6 +149,7 @@ export class SuppliedLinks {
     constructor() {
         this.bounds = createList<Bound>();
         this.required = createList<TypeBound>();
+        this.explicit = new PairIndex();
         this.traits = createList<Conformance>();
         this.ids = createList<string>();
         this.rows = createList<FunctionLink>();
@@ -214,6 +235,8 @@ export class FunctionLinks {
     private states: TextIndex;
     edges: List<Edge>;
     private wrapped: PairIndex;
+    private devices: PairIndex;
+    private written: PairIndex;
 
     constructor(program: Program, supplied: SuppliedLinks) {
         this.rows = createList<FunctionLink>();
@@ -225,6 +248,8 @@ export class FunctionLinks {
         this.states = new TextIndex(0xffff_fff0);
         this.edges = createList<Edge>();
         this.wrapped = new PairIndex();
+        this.devices = new PairIndex();
+        this.written = new PairIndex();
     }
 
     add(this: mut<FunctionLinks>, id: ExternalId, link: FunctionLink): void {
@@ -241,6 +266,34 @@ export class FunctionLinks {
         }
         if (position === rowCount(this.edges)) appendRow(this.edges, edge);
         return this.wrapped.insert(id.position, input, position) === null;
+    }
+
+    parameters(this: mut<FunctionLinks>, program: Program, id: ExternalId, supplied: SuppliedLinks): boolean {
+        for (let i: uint32 = 0; ; i += 1) {
+            const at = supplied.explicit.lookup(id.position, i);
+            if (at === null) return true;
+            const bound: borrow<TypeBound> = rowAt(supplied.required, at);
+            const type = argument(program, program.rows.externals.at(id), bound);
+            if (type === null) return false;
+            this.written.insert(id.position, i, type.position);
+        }
+    }
+
+    parameter(id: ExternalId, position: uint32): TypeId | null {
+        const type = this.written.lookup(id.position, position);
+        return type === null ? null : new Id<TypeRow>(type);
+    }
+
+    deviceBound(this: mut<FunctionLinks>, id: ExternalId, input: uint32, trait: TypeLink): boolean {
+        if (this.devices.insert(id.position, input, rowCount(this.types)) !== null) return false;
+        appendRow(this.types, trait);
+        return true;
+    }
+
+    deviceTrait(id: ExternalId, input: uint32): TypeLink {
+        const position = this.devices.lookup(id.position, input);
+        if (position === null) throw new Error("A native device callback without a linked trait");
+        return rowAt(this.types, position);
     }
 
     edge(position: uint32): Edge { return rowAt(this.edges, position); }
@@ -307,6 +360,9 @@ export function selectLinks(program: Program, used: IdList<ExternalKey>, origins
         if (found === null) return new Refusal("MOJO_LINK", concat("No link for ", rules), siteOf(program, rowAt(origins, position)));
         if (supply.repeated(position)) return new Refusal("MOJO_LINK", concat("Two links for ", rules), siteOf(program, rowAt(origins, position)));
         result.add(id, rowAt(supplied.rows, found));
+        if (!result.parameters(program, id, supplied)) {
+            return new Refusal("MOJO_LINK", "Missing explicit native parameter", siteOf(program, rowAt(origins, position)));
+        }
         const inputs = program.rows.externals.at(id).signature.inputs;
         for (let i: uint32 = 0; i < rowCount(supplied.bounds); i += 1) {
             const bound = rowAt(supplied.bounds, i);
@@ -314,6 +370,10 @@ export function selectLinks(program: Program, used: IdList<ExternalKey>, origins
             if (bound.input >= inputs.count) return new Refusal("MOJO_LINK", "Missing callback input", siteOf(program, rowAt(origins, position)));
             const input = program.rows.inputs.at(program.rows.pool.at(inputs, bound.input));
             if (!program.types.kind(input.type).same(kindCallable)) return new Refusal("MOJO_LINK", "Expected a function input", siteOf(program, rowAt(origins, position)));
+            if (program.rows.externals.at(id).rules.effects.device !== null) {
+                if (result.deviceBound(id, bound.input, bound.trait)) continue;
+                return new Refusal("MOJO_LINK", "Duplicate device callback input", siteOf(program, rowAt(origins, position)));
+            }
             const name = concat("Edge_", decimal(rowCount(result.edges) + 1));
             const edge = new Edge(input.type.position, bound.trait, input.content.owned(), name);
             if (!result.bind(id, bound.input, edge)) {

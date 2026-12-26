@@ -21,6 +21,7 @@ import { behind, type Frame, heldAs, heldValue, holding, Open, Result } from "..
 import { movedOut, onward, still } from "./moved.js";
 import { placeValue, slotValue } from "../values/place.js";
 import type { Source } from "../frame/source.js";
+import { fixedSlot } from "../types/fixed.js";
 import { contentType } from "../types/typing.js";
 import type { Variables } from "./variable.js";
 
@@ -129,7 +130,7 @@ export function assign(frame: mut<Frame>, target: ExpressionId, value: Expressio
 // Declares the variable of a slot with its first value, or without one.
 export function declare(frame: mut<Frame>, source: Source, slot: SlotId, value: ExpressionId | null): void {
     const row = source.slot(slot);
-    const type = contentType(frame.link, row.type, row.content);
+    const type = fixedSlot(frame.link, slot) ?? contentType(frame.link, row.type, row.content);
     const held = heldAs(frame.link, row.type, row.content);
     const binding = frame.link.tree.bindings.add(new Binding(source.wanted(slot)));
     const first = value === null ? null : holding(frame.link, value, held);
@@ -145,7 +146,7 @@ export function give(frame: mut<Frame>, source: Source, variables: Variables, sl
         return;
     }
     const row = source.slot(slot);
-    const type = contentType(frame.link, row.type, row.content);
+    const type = fixedSlot(frame.link, slot) ?? contentType(frame.link, row.type, row.content);
     const held = heldAs(frame.link, row.type, row.content);
     if (source.nested(slot) || variables.returned(slot)) {
         const moves = held.same(heldValue) && !still(frame.link.program, row.type);

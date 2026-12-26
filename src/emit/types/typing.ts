@@ -9,7 +9,7 @@ import type { PassingMode, TypeId } from "@types/rows/type-rows";
 import { ownStruct } from "../../layout/class.js";
 import { loanForm, loanMaybe, loanUnion, loanValue, loanView, loanWide } from "../../layout/loan.js";
 import { foreignClass } from "../../layout/release.js";
-import { typeName } from "../../layout/shape.js";
+import { nativeCount, typeName } from "../../layout/shape.js";
 import { onlyArm } from "../../layout/union.js";
 import { runtimeAsyncSequence, runtimeBox, runtimeGuard, runtimeKeep, runtimeLoop, runtimeMutex, RuntimeName, runtimeOrderedMap, runtimePresent,
     runtimeShared, runtimeSpace, runtimeTask, runtimeUnionLoan, runtimeWeak, runtimeWhich, runtimeWideLoan } from "../../runtime/catalog.js";
@@ -89,6 +89,10 @@ function structType(link: mut<Link>, type: TypeId): Id<Type> {
 
 // The type of a value of the program where it is stored.
 export function valueType(link: mut<Link>, type: TypeId): Id<Type> {
+    if (link.gpu.device !== null) {
+        const projected = link.gpu.forms.lookup(type.position, 0);
+        if (projected !== null) return new Id<Type>(projected);
+    }
     const known = link.knownType(type, formValue);
     if (known !== null) return known;
     const result = made(link, type);
@@ -118,7 +122,8 @@ function made(link: mut<Link>, type: TypeId): Id<Type> {
         const count = link.program.types.argumentCount(type);
         for (let position: uint32 = 0; position < count; position += 1) {
             const argument = link.program.types.argument(type, position);
-            inputs.append(valueType(link, argument));
+            const size = nativeCount(link.program, argument);
+            inputs.append(size === null ? valueType(link, argument) : link.plain(new CountName(size)));
         }
         const run = link.tree.types.run(inputs);
         return link.tree.types.add(new Type(binding, run));
@@ -192,6 +197,8 @@ function dispatchType(link: mut<Link>, type: TypeId): Id<Type> {
 
 // The type of a loan everywhere except in an input.
 export function loanType(link: mut<Link>, type: TypeId, change: boolean): Id<Type> {
+    // A device pointer targets the projected value. Do not share its type with a loan from the host.
+    if (link.gpu.device !== null && link.gpu.forms.lookup(type.position, 0) !== null) return lent(link, type, change);
     const known = link.knownType(type, change ? formChange : formRead);
     if (known !== null) return known;
     const result = lent(link, type, change);
@@ -274,8 +281,13 @@ export class Loans {
 
 // The type of the frame of a body as everything outside of it writes it: load_frame, or load_frame[ImmUnsafeAnyOrigin].
 export function frameType(link: mut<Link>, body: uint32): Id<Type> {
-    const binding = link.frame(body);
-    const form = link.names.frames.at(body);
+    const position = link.names.frames.number(body, link.gpu.host) - 1;
+    return frameTypeAt(link, position);
+}
+
+export function frameTypeAt(link: mut<Link>, position: uint32): Id<Type> {
+    const binding = link.frameAt(position);
+    const form = link.names.frames.row(position);
     let inputs = new IdList<Type>();
     const loans = loansOf(link, form.body);
     if (loans.reads) {

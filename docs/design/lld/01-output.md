@@ -4,7 +4,7 @@ From `Program` to the files that `mojo build` reads: `src/tree`, `src/printer`, 
 
 ## 1. Directory structure
 
-Each source folder holds at most 20 files. The same limit applies to tests, scripts and the native platform. Files have at most 600 lines. Functions have at most five explicit inputs and span at most 60 lines.
+Each folder holds at most 20 direct units. Files sharing a stem, including `.rules.json` and `.test.mjs` companions, count once. Subfolders have their own counts. The same limit applies to tests, scripts and the native platform. Files have at most 600 lines. Functions have at most five explicit inputs and span at most 60 lines.
 
 This is the complete list. `test/structure.test.mjs` compares it with the disk in both directions. A planned file has the mark at the end of its line, and the commit that adds the file takes the mark away. A folder without files in this list can contain any.
 
@@ -98,6 +98,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         callables.ts          the numbers of the functions in each function type and of the classes behind each interface
         closures.ts           the names of the arrows and of their environments
         names.ts              the name of each function and constant in its module
+        kernels.ts            device uses and host specializations
         native.ts             native files and how the output names them
         options.ts            what the caller selects
         structs.ts            which classes, records and unions the output has, and in which file
@@ -108,6 +109,13 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         routine.ts            the function of a body
         adapters/             calling the runtime and native code
           apply.ts              calls of functions of the runtime
+          checks.ts             device bounds, places and integer division
+          combine.ts            native device function arguments
+          device.ts             selected device calls and the places they check
+          kernel.ts             capture projection and submission
+          numeric.ts            device checks of numeric operations
+          slice.ts              checked parts and split on the device
+          view.ts               forming and counting spans
           hidden.ts             the step of a function type or of an interface
           foreign.ts            the call of a function of a library, with its conversions
           library.ts          arguments, result and handler of a native call
@@ -120,6 +128,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
           scope.ts              which releases belong to each way out
           suspend.ts            waits, items, and requests of a sequence
         frame/                the state of the writer for one body
+          kernel.ts             selected host and device bindings
           expression.ts         short names for making rows of the tree
           frame.ts              the state of one body: names, open expressions, statements
           link.ts               names from other modules, and the imports they need
@@ -173,6 +182,8 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
           arrow.ts              the code of an arrow
           callbacks.ts          thin method addresses for native callbacks, taken when a loop is made
           dispatch.ts           the structs of function types and interfaces, with their branches
+          device.ts             device representations and encoding
+          fixed.ts              concrete environments of device functions
           environment.ts        the struct of what an arrow has captured
           frames.ts             the module that steps and closes a frame by its number
           sequence.ts           the struct of `Sequence<T>` with its branches
@@ -236,7 +247,6 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       pattern-reader.mjs      `pattern_reader.mojo` from `src/patterns` of the shared compiler
       command-package.mjs     the command, `libraries`, `src` and the shared compiler as one package of Tsonic
       pixi.mjs                release check of packages in new pixi environments
-      target-sources.mjs      the modules of `src`, and the four functions on text that have no body
       target.mjs              what the build of the shared compiler has to know about this package
       unicode.mjs             writes `unicode.mojo` from the tables of the shared compiler
     command/
@@ -246,7 +256,6 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       links.ts                the links of the reader as calls of the backend
       main.ts                 `tsonic-mojo`: makes the target and runs the shared command
       manifest.ts             the text of `manifest.json`
-      settings.ts             the fields of `mojo` in `tsonic.json`
       target.ts               the class that implements `Target`
     test/
       architecture/
@@ -267,6 +276,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       libraries.test.mjs
       libraries/              small Mojo packages, their descriptions; calls at the limits for `standard.ts`
       command.test.mjs        packages that the command builds
+      kernels.test.mjs        device variants, captures, operations and queue recovery on the card
       contract.test.mjs       shared checks with the invented and actual targets
       command/
       cost.test.mjs           ours against Mojo written by hand
@@ -307,6 +317,38 @@ No authored file is longer than 600 lines, and 500 is preferred. A file is split
 ## 2. Imports
 
 The target folders are ordered `tree`, `runtime`, `printer`, `layout`, `selection`, `emit`, `project`. TypeScript files under `src` import from the same or an earlier folder without cycles. Section 7 gives the dependencies between native runtime modules.
+
+The following list specifies the public files of each TypeScript or
+JavaScript module. A relative import, including a type import or
+re-export from another folder, uses one of these entries. Names in
+the second column are relative to their folder. The generated
+`src/platform/format.ts` has no file in the checkout. The native runtime
+forms one package from its source folders as described in section 7.
+
+| Module folder | Public files |
+| --- | --- |
+| `command` | `main.ts` |
+| `compiler` | `target.d.ts` |
+| `libraries` | `bytes.ts`, `describe.ts`, `document.ts`, `find.ts`, `homes.ts`, `links.ts`, `native.ts`, `standard.ts`, `tool.ts` |
+| `platform` | `core.ts` |
+| `platform/backend` | — |
+| `scripts` | `command-package.mjs`, `native-command.mjs`, `target.mjs` |
+| `src` | `index.ts` |
+| `src/emit` | `module.ts`, `routine.ts` |
+| `src/emit/adapters` | `apply.ts`, `checks.ts`, `device.ts`, `foreign.ts`, `hidden.ts`, `kernel.ts`, `library.ts`, `numeric.ts`, `slice.ts`, `view.ts` |
+| `src/emit/control` | `control.ts`, `finalizer.ts`, `jump.ts`, `part.ts`, `resume.ts`, `scope.ts`, `suspend.ts` |
+| `src/emit/frame` | `expression.ts`, `frame.ts`, `link.ts`, `source.ts` |
+| `src/emit/operations` | `build.ts`, `call.ts`, `closure.ts`, `compute.ts`, `parts.ts`, `transfer.ts` |
+| `src/emit/releases` | `ending.ts`, `flags.ts`, `handler.ts`, `release.ts`, `step.ts`, `stepped.ts` |
+| `src/emit/slots` | `field.ts`, `incoming.ts`, `literal.ts`, `moved.ts`, `operand.ts`, `plan.ts`, `point.ts`, `store.ts`, `variable.ts` |
+| `src/emit/types` | `activation.ts`, `arrow.ts`, `callbacks.ts`, `device.ts`, `dispatch.ts`, `environment.ts`, `fixed.ts`, `frames.ts`, `sequence.ts`, `struct.ts`, `typing.ts`, `variant.ts` |
+| `src/emit/values` | `arm.ts`, `array.ts`, `constant.ts`, `guard.ts`, `number.ts`, `pattern.ts`, `place.ts`, `shared.ts`, `text.ts`, `union.ts`, `unknown.ts`, `view.ts` |
+| `src/layout` | `class.ts`, `constant.ts`, `layout.ts`, `loan.ts`, `release.ts`, `shape.ts`, `step.ts`, `union.ts`, `view.ts` |
+| `src/printer` | `module.ts` |
+| `src/project` | `emission.ts`, `manifest.ts` |
+| `src/runtime` | `catalog.ts` |
+| `src/selection` | `arguments.ts`, `callables.ts`, `constructors.ts`, `exports.ts`, `frames.ts`, `kernels.ts`, `links.ts`, `modules.ts`, `names.ts`, `native.ts`, `options.ts`, `structs.ts`, `taken.ts` |
+| `src/tree` | `binding.ts`, `block.ts`, `expression.ts`, `intrinsic.ts`, `item.ts`, `literal.ts`, `operator.ts`, `precedence.ts`, `routine.ts`, `rows.ts`, `run.ts`, `statement.ts`, `tree.ts`, `type.ts` |
 
 | Folder | Reads of the shared compiler |
 | --- | --- |
@@ -399,6 +441,7 @@ A function value uses its named dispatch struct as described in [part 4](04-func
 - **A constant of a class** is a constant of the module with the name of both: `Math.PI` is `Math_PI`. So two classes can have a constant with the same name, and a caller in Mojo recognises it. `Program` gives the class beside the name. If a name is taken, it gets a number like every other.
 - **Arrows.** `selection/closures` uses the enclosing function's name with `_closure` for the function and `_captures` for its environment. A collision adds a number.
 - **Records and unions** have no name in the source. They are structs of `tsonic_types.mojo` ([section 9](#9-files-of-a-build)): `Record_1`, `Union_1`, numbered in the order of `types()`.
+- `selection/modules` takes the functions and constants of each module from the shared `ReachedModules`. It adds modules required by structs and assigns closures to their homes. The module writer leaves constructors to their structs.
 - `selection/modules` uses `tsonic_program/library.mojo` for the empty module path of the language. If a file would collide with another file or folder, it appends a number.
 
 ## 7. Runtime

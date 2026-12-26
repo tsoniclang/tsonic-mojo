@@ -13,27 +13,14 @@ A stand-alone task call runs in the background on its thread. On normal return t
 
 ## Install and run a program
 
-Create `pixi.toml` in an empty directory. Replace `file:///path/to/channel`
-with the absolute URL of a channel containing the packages. This example
-uses Linux x64 with glibc 2.38 or later.
-
-```toml
-[workspace]
-name = "app"
-channels = ["file:///path/to/channel", "https://conda.modular.com/max", "conda-forge"]
-platforms = [{ subdir = "linux-64", glibc = "2.38" }]
-
-[dependencies]
-tsonic-mojo = "*"
-mojo = "==1.3.0"
-
-[tasks]
-build = "tsonic-mojo build && mojo build -I out/mojo out/mojo/start.mojo -o app"
-```
+The next release uses npm to install the compiler and Pixi to install
+the platform tools and libraries. For Linux x64 with glibc 2.38 or later,
+run these commands in an empty project after installing Node and Pixi.
 
 ```sh
+npm install --save-dev tsonic @tsonic/mojo
+npx tsonic new mojo
 pixi install
-pixi run tsonic-mojo new
 ```
 
 Replace `src/main.ts` with this program.
@@ -51,8 +38,8 @@ export function main(): void {
 Build the program and run it.
 
 ```sh
-pixi run tsonic-mojo check
-pixi run build
+npx tsonic check
+npm exec --offline --call="pixi run build"
 ./app
 ```
 
@@ -89,22 +76,22 @@ Start in an empty folder.
     npm ci --ignore-scripts
     npm test
 
-## Test installation with Pixi
+## Test the local packages
 
-Use Pixi 0.87.0 on Linux x64 with `readelf` and `ldd` available. Run the
-following from this checkout after `scripts/native-command.mjs` has made
-a new installation directory. Replace `INSTALL` with that directory.
+Use Linux x64, Pixi 0.87.0, `readelf` and `ldd`. Prepare an installation
+tree from `scripts/native-command.mjs` with the four shared libraries
+and notices listed in the [command design](docs/design/lld/07-command.md#packages-for-pixi).
+Its executable must use the relative library path `$ORIGIN/../lib`.
+Replace `INSTALL` with the path to this tree.
 
     node scripts/pixi.mjs INSTALL ../globals-mojo ../node-mojo ../libs/json
 
-The installation was checked with [globals-mojo `253342a170`](https://github.com/tsoniclang/globals-mojo/tree/253342a1700e0fafd2d5df8b0b2dd944dbbf3fd5), [node-mojo `1b87215b16`](https://github.com/tsoniclang/node-mojo/tree/1b87215b166569d748f2b5855527c24c980e4207) and [libs `99e965fbc9`](https://github.com/tsoniclang/libs/tree/99e965fbc987b9bce9fe6f34da787cf39dead07d).
-
-The test uses conda-forge to install rattler-build in a separate
-workspace. It builds four packages into one local channel under `.temp`,
-installs the command in an empty environment and uses it to create two
-projects. It compiles and runs the JSON example and a program that uses
-both providers. The test prints the working directory and keeps the
-channel and projects there. It does not upload packages.
+The test packs the compiler and launcher locally and installs them
+offline with npm scripts disabled. It builds three library packages
+into one local Pixi channel under `.temp` and uses them in two projects.
+It compiles and runs the JSON example and a program that uses both
+providers. The test prints the working directory and keeps the channel
+and projects there. It does not upload packages.
 
 To use the local packages in another project, put the channel first in
 the channels of `pixi.toml`. Use its absolute `file://` URL, ending in
