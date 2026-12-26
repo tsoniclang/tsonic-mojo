@@ -152,7 +152,7 @@ The source and the new tail are disjoint. Mojo 1.3 has no consuming `extend` for
 
 ## 7. Text and positions
 
-**Text** is `String` of Mojo. It is passed by reference, and the last use moves it. Copying a long text costs 3.2 ns for its count, a constant text nothing (P10). The unit is the byte of UTF-8. `Program` counts units only through the operations `units`, `codeAt` and `width`, which here are the number of bytes, the character at a byte, and the number of bytes that it has.
+**Text** is `String` of Mojo. It is passed by reference, and the last use moves it. P10 compares copying and dropping a long text with a literal. The unit is the byte of UTF-8. `Program` counts units only through the operations `units`, `codeAt` and `width`, which here are the number of bytes, the character at a byte, and the number of bytes that it has.
 
 | Operation | Form |
 | --- | --- |
@@ -219,7 +219,7 @@ The specification allows a backend to leave out the check, or to store the offse
 
 **Recursive payloads.** A field can name `Shared[Mutex[Optional[Node]], False]` while Mojo is still defining `Node`. The shared and weak handles move a pointer. Naming either handle does not require a proof that the payload can move. `Counted`, `Mutex` and `OrderedMap` are movable when their payload is. Each operation that moves the payload requires that proof, including construction and taking the value from a lock. The destructor of a shared handle that takes the payload also requires that Mojo can release it. The rule is the same through several classes, lists and maps.
 
-`ArcPointer` of Mojo is not used, for two reasons. `ArcPointer.deinit_with(f)` releases a value that Mojo does not release by itself, but `f` cannot raise, and a release of the language can fail. And its counts are always atomic, which costs 3.3 ns for each step up and down (P10). Our counts are atomic unless `Program` proves for the whole program that no owner of this block leaves its thread. That a type is not `Sendable` is no such proof.
+`ArcPointer` of Mojo is not used, for two reasons. `ArcPointer.deinit_with(f)` releases a value that Mojo does not release by itself, but `f` cannot raise, and a release of the language can fail. Its counts are always atomic (P10). Our counts are atomic unless `Program` proves for the whole program that no owner of this block leaves its thread. That a type is not `Sendable` is no such proof.
 
 **`Atomic`** is `Atomic[T]`. `load` and `store` are sequentially consistent, which is the default of Mojo. Only the counts of `Shared` use weaker orders. `Atomic` of Mojo asks for access for change in `store`, and in the language `a.store(v)` only reads `a`. The function `lendstate` of `runtime/storage/place` gives this access, and it takes only an `Atomic` or a `Mutex` ([part 3](03-loans-and-releases.md#5-rules-for-loans), G2; P29).
 
