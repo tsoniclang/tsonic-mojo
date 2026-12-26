@@ -181,7 +181,7 @@ function signature(files, module, symbol) {
 // The arms of each union of an output, with their numbers.
 function unionsOf(files, position) {
     const text = files.find(row => row.path === "tsonic_types.mojo")?.text ?? "";
-    return [...text.matchAll(/^struct (Union_\d+)[^]*?(?=^struct |^def |(?![^]))/gm)].map(([body, name]) => ({
+    return [...text.matchAll(/^struct (Union_[a-f0-9]{8}(?:[a-f0-9]{8})?)[^]*?(?=^struct |^def |(?![^]))/gm)].map(([body, name]) => ({
         name, alias: name + "_of_" + position, arms: [...body.matchAll(/\b(?:if|elif) self\.tag == (\d+):\n\s+return armloan.*unionarm\[(\w+)\]/g)].map(([, tag, type]) => ({ tag, type })),
     }));
 }

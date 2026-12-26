@@ -2,12 +2,9 @@
 
 What is open, in which order it is written, and how it is checked. The design does not depend on this page, which goes away when the work ends.
 
-## 1. How to go on
+## 1. Checks and historical plan
 
-1. Take the first row of [section 2](#2-open-files).
-2. If the design needs a change, change it first.
-3. Write the code. The backend refuses nothing that the shared compiler accepts, so a part that is missing is a defect and not a message.
-4. Test after a large piece of work, not after each change.
+The original implementation plan is complete. Follow the [current design](design/HLD.md) for target-specific checks and refusals. For example, an attribute accepted by the shared compiler can require a Mojo refusal at its declaration.
 
 | Command | What it does |
 | --- | --- |

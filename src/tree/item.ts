@@ -29,6 +29,16 @@ export class FunctionItem implements ImplicitlyCopyable {
     }
 }
 
+export class AliasItem implements ImplicitlyCopyable {
+    readonly binding: Id<Binding>;
+    readonly target: Id<Binding>;
+
+    constructor(binding: Id<Binding>, target: Id<Binding>) {
+        this.binding = binding;
+        this.target = target;
+    }
+}
+
 export class ConstantItem implements ImplicitlyCopyable {
     readonly binding: Id<Binding>;
     readonly type: Id<Type>;
@@ -160,4 +170,4 @@ export class StructItem implements ImplicitlyCopyable {
     }
 }
 
-export type Item = Import | Deprecation | FunctionItem | ConstantItem | StructItem;
+export type Item = Import | Deprecation | FunctionItem | ConstantItem | AliasItem | StructItem;

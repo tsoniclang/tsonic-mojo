@@ -70,7 +70,7 @@ function deviceClosure(frame: mut<Frame>, source: Source, operation: ClosureBuil
     return invoke(frame.link.tree, callee, inputs);
 }
 
-// Function_3(1, objectof(environment)) with the environment in the frame, or Function_3(1, newobject(add_captures(…))).
+// Function_a1b2c3d4(1, objectof(environment)) with the environment in the frame, or Function_a1b2c3d4(1, newobject(add_captures(…))).
 export function closure(frame: mut<Frame>, source: Source, variables: Variables, operation: ClosureBuild): void {
     if (frame.link.gpu.device !== null) {
         const value = deviceClosure(frame, source, operation);

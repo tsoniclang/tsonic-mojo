@@ -80,7 +80,7 @@ function sourceWarning(line, source) {
     if (!line.includes(": warning: ")) return false;
     if (/assignment to '.*' was never used/.test(line)) {
         // A function passed to a call is read, even if the result of the call is discarded.
-        return !/^\s*(?:var\s+)?[^\s:=]+\s*[:=]\s*Function_\d+\b/.test(source);
+        return !/^\s*(?:var\s+)?[^\s:=]+\s*[:=]\s*Function_[a-f0-9]{8}(?:[a-f0-9]{8})?\b/.test(source);
     }
     return said.test(line);
 }

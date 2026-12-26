@@ -53,6 +53,13 @@ function exchanged(text: string, old: string, other: string): string {
 
 // `src/a.b.ts` of the package `@x/y` is `tsonic_program.@x.y.src.a_b`. A point can only separate names, and the names are
 // written in backticks, which they cannot contain.
+// The defining path disambiguates public spellings, including two roots that export different types by one name.
+export function qualified(program: Program, module: ModuleId, name: string): string {
+    const home = program.rows.modules.at(module);
+    const path = pathOf(home.packageInstance, home.name);
+    return concat(concat(exchanged(path, ".", "_"), "_"), name);
+}
+
 function pathOf(packageInstance: string, module: string): string {
     // The declarations of the language itself.
     if (module === "") return concat(folder, ".library");

@@ -105,20 +105,20 @@ struct B(ImplicitlyCopyable, Movable):
 `;
 
 // The release programs have one synchronous sequence of Int32.
-const started = `
+const started = sequence => `
 from std.os import abort
 from tsonic_runtime.frame import takeitem
 from tsonic_runtime.loop import Loop
-from tsonic_types import Sequence_1
+from tsonic_types import ${sequence}
 
 
-def started(mut loop: Loop, var items: Sequence_1) -> Sequence_1:
+def started(mut loop: Loop, var items: ${sequence}) -> ${sequence}:
     try:
         var found = items^.next(loop)
         if found is not None:
             var at = found.unsafe_value()
             _ = takeitem[Int32](at)
-            return Sequence_1(at)
+            return ${sequence}(at)
     except failure:
         abort("The release sequence failed before its first yield")
     abort("Expected a yield before release")
@@ -197,7 +197,11 @@ def callKept(mut loop: Loop, mut saved: Saved) raises Failure -> Int32:
 export function boundaryFiles(files, used) {
     if (used.size === 0) return files;
     let text = ordinary;
-    if (used.has("boundary#started")) text += started;
+    if (used.has("boundary#started")) {
+        const types = files.find(file => file.path === "tsonic_types.mojo");
+        const [sequence] = types.text.matchAll(/^struct (Sequence_[0-9a-f]+)\b/gm);
+        text += started(sequence[1]);
+    }
     if (used.has("boundary#reset")) text += reset;
     const retained = used.has("boundary#keep") || used.has("boundary#callKept");
     if ([...used].some(id => operations.get(id.slice("boundary#".length))?.trait) || retained) text += invoke + "\n" + callbacks;

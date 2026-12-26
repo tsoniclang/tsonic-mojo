@@ -1,10 +1,13 @@
-import { is, move, type owned, type uint32 } from "@platform/core";
+import { is, move, type mut, type owned, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Entry } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
 import { Reach } from "@program/targets/reach";
 import { Refusal } from "@program/targets/refusal";
-import { kindTask } from "@types/domains/domains";
+import { textOfType } from "@program/types/type-text";
+import type { TypeId } from "@types/rows/type-rows";
+import { concat } from "../platform/format.js";
+import { kindCallable, kindTask, kindUnion, labelOf } from "@types/domains/domains";
 import { placeText } from "../emit/frame/link.js";
 import { emitFrames, emitModule, emitTypes } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";
@@ -18,9 +21,9 @@ import { selectLinks } from "../selection/links.js";
 import { filePath } from "../selection/modules.js";
 import { OutputNames } from "../selection/names.js";
 import type { MojoOptions } from "../selection/options.js";
-import { typesModule } from "../selection/structs.js";
+import { publicTypes, typesModule } from "../selection/structs.js";
 import { MojoFile } from "./files.js";
-import { MojoExport, MojoManifest } from "./manifest.js";
+import { MojoExport, MojoManifest, MojoType } from "./manifest.js";
 import { Entrance, startModule } from "./start.js";
 
 export class MojoProject {
@@ -61,6 +64,61 @@ function describe(program: Program, layout: Layout, names: OutputNames, entries:
     return move(result);
 }
 
+function parts(program: Program, type: TypeId, row: mut<MojoType>): void {
+    const fields = program.rows.fieldsOf(type);
+    if (fields !== null) {
+        for (let i: uint32 = 0; i < fields.count; i += 1) {
+            const field = program.rows.fields.at(program.rows.pool.at(fields, i));
+            if (!field.restricted) appendRow(row.parts, concat(concat(field.name, ": "), textOfType(program, field.type)));
+        }
+    }
+    const kind = program.types.kind(type);
+    if (kind.same(kindCallable)) {
+        for (let i: uint32 = 0; i < program.types.parameterCount(type); i += 1) {
+            appendRow(row.parts, textOfType(program, program.types.parameterType(type, i)));
+        }
+        appendRow(row.parts, concat("=> ", textOfType(program, program.types.resultType(type))));
+    } else if (kind.same(kindUnion)) {
+        for (let i: uint32 = 0; i < program.types.alternativeCount(type); i += 1) {
+            appendRow(row.parts, textOfType(program, program.types.alternative(type, i)));
+        }
+    } else if (fields === null && program.types.applied(type)) {
+        for (let i: uint32 = 0; i < program.types.argumentCount(type); i += 1) {
+            appendRow(row.parts, textOfType(program, program.types.argument(type, i)));
+        }
+    }
+    const seen = program.rows.interfaceLayout(type);
+    if (seen === null) return;
+    for (let i: uint32 = 0; i < seen.requirements.count; i += 1) {
+        const signature = program.rows.requirements.at(program.rows.requirementAt(type, i)).signature;
+        let text = "(";
+        for (let j: uint32 = 0; j < signature.inputs.count; j += 1) {
+            const input = program.rows.inputs.at(program.rows.pool.at(signature.inputs, j));
+            text = concat(j === 0 ? text : concat(text, ", "), textOfType(program, input.type));
+        }
+        appendRow(row.parts, concat(concat(text, ") => "), textOfType(program, signature.result)));
+    }
+}
+
+function definitions(program: Program, names: OutputNames, entries: List<Entry>): List<MojoType> {
+    let result = createList<MojoType>();
+    if (program.main !== null) return move(result);
+    const visible = publicTypes(program, entries);
+    for (let i: uint32 = 0; i < names.structs.count(); i += 1) {
+        const source = names.structs.row(i);
+        if (visible.at(source.type.position) === 0) continue;
+        const home = source.module;
+        const module = home === null ? typesModule : names.modules.path(home);
+        const origin = source.origin;
+        const site = origin === null ? null : placeText(program, origin);
+        let row = new MojoType(module, source.name, labelOf(program.types.kind(source.type)), site, source.extended);
+        for (let j: uint32 = 0; j < rowCount(source.aliases); j += 1) appendRow(row.aliases, rowAt(source.aliases, j));
+        parts(program, source.type, row);
+        appendRow(result, move(row));
+    }
+    return move(result);
+}
+
 export function emitProject(program: Program, options: MojoOptions): MojoEmission {
     const entries = selectExports(program, options);
     if (is<Refusal>(entries)) return refused(entries);
@@ -71,7 +129,7 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
     const layout = new Layout(program, functions.looped());
     const invalid = checkArguments(program, layout, reach, options.links);
     if (invalid !== null) return refused(invalid);
-    const names = new OutputNames(program, reach, layout, move(functions));
+    const names = new OutputNames(program, reach, layout, move(functions), entries);
     const problem = checkAttributes(program, layout, names);
     if (problem !== null) return refused(problem);
     let files = createList<MojoFile>();
@@ -98,6 +156,6 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
     }
     let paths = createList<string>();
     for (let position: uint32 = 0; position < rowCount(files); position += 1) appendRow(paths, rowAt(files, position).path);
-    const manifest = new MojoManifest(program.main !== null, move(paths), move(exports));
+    const manifest = new MojoManifest(program.main !== null, move(paths), move(exports), definitions(program, names, entries));
     return new MojoEmission(new MojoProject(move(files), move(manifest)), null);
 }

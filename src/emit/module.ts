@@ -14,7 +14,8 @@ import { framesModule } from "../selection/frames.js";
 import { typesModule } from "../selection/structs.js";
 import type { OutputNames } from "../selection/names.js";
 import { intrinsicStaticString } from "../tree/intrinsic.js";
-import { ConstantItem, FunctionItem } from "../tree/item.js";
+import { rowAt, rowCount } from "@platform/list";
+import { AliasItem, ConstantItem, FunctionItem } from "../tree/item.js";
 import { Deprecation } from "../tree/routine.js";
 import { concat } from "../platform/format.js";
 import { Tree } from "../tree/tree.js";
@@ -74,6 +75,11 @@ function writeStructs(link: mut<Link>, program: Program, layout: Layout, names: 
         else if (kind.same(kindSequence)) writeSequence(link, row.type);
         else if (kind.same(kindUnion)) writeUnion(link, row.type);
         else writeStruct(link, program, layout, row.type);
+        for (let i: uint32 = 0; i < rowCount(row.aliases); i += 1) {
+            const alias = link.common(rowAt(row.aliases, i));
+            const target = link.struct(row.type);
+            link.item(new AliasItem(alias, target));
+        }
     }
     callbacks.write(link);
 }

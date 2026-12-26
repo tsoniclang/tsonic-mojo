@@ -1,9 +1,10 @@
+import { zeros } from "@base/identity/uint32-vector";
 import { Id } from "@base/identity/id";
 import type { Instance } from "@core/bodies/function";
 import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/storage/key";
 import { type borrow, Error, move, type owned, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import type { ModuleConstant } from "@program/rows/boundary";
+import type { Entry, ModuleConstant } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
 import type { Reach } from "@program/targets/reach";
 import type { Layout } from "../layout/layout.js";
@@ -14,12 +15,12 @@ import { ClosureNames } from "./closures.js";
 import { Constructors } from "./constructors.js";
 import { FrameNames } from "./frames.js";
 import type { FunctionLinks } from "./links.js";
-import { OutputModules } from "./modules.js";
+import { OutputModules, qualified } from "./modules.js";
 import { OutputStructs } from "./structs.js";
 import { TakenNames } from "./taken.js";
 
 // The name of each function and constant in its module. They are fixed before the first module is written, because a module
-// imports the others by them. The first of several functions with one name keeps it.
+// imports the others by them. A library function keeps its name ahead of any private method.
 export class OutputNames {
     readonly modules: OutputModules;
     readonly functions: FunctionLinks;
@@ -34,21 +35,31 @@ export class OutputNames {
     private hosts: List<string>;
     private constants: List<string | null>;
 
-    constructor(program: Program, reach: Reach, layout: Layout, functions: owned<FunctionLinks>) {
+    constructor(program: Program, reach: Reach, layout: Layout, functions: owned<FunctionLinks>, entries: List<Entry>) {
         this.functions = move(functions);
         this.instances = createList<string | null>();
         this.constants = createList<string | null>();
         let names = new TakenNames();
         // In every module of Mojo `main` is the start of a program, and it cannot raise an error of our type.
         for (let position: uint32 = 0; position < program.rows.modules.count(); position += 1) names.take(position, "main");
-        // A class keeps its name before a function gets it.
-        const structs = new OutputStructs(program, reach, layout, names);
+        let selected = zeros(program.rows.instances.count());
+        if (program.main === null) {
+            for (let i: uint32 = 0; i < rowCount(entries); i += 1) {
+                const id = rowAt(entries, i).instance;
+                if (selected.at(id.position) !== 0) continue;
+                const item = program.rows.instances.at(id);
+                names.take(item.module.position, publicName(program, item));
+                selected.replace(id.position, 1);
+            }
+        }
+        const structs = new OutputStructs(program, reach, layout, names, entries);
         const constructors = new Constructors(program, reach);
         this.modules = new OutputModules(program, reach, structs);
         for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
             const row: borrow<Instance> = program.rows.instances.at(new Id<InstanceKey>(position));
             const own = reach.instances.at(position) !== 0 && constructors.type(new Id<InstanceKey>(position)) === null;
-            appendRow<string | null>(this.instances, own ? names.free(row.module.position, row.name) : null);
+            if (selected.at(position) !== 0) appendRow<string | null>(this.instances, publicName(program, row));
+            else appendRow<string | null>(this.instances, own ? names.free(row.module.position, row.name) : null);
         }
         for (let position: uint32 = 0; position < program.rows.moduleConstants.count(); position += 1) {
             const row = program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position));
@@ -73,6 +84,10 @@ export class OutputNames {
     instance(id: InstanceId): string { return known(rowAt(this.instances, id.position)); }
     host(index: uint32): string { return rowAt(this.hosts, index); }
     constant(id: ModuleConstantId): string { return known(rowAt(this.constants, id.position)); }
+}
+
+function publicName(program: Program, row: Instance): string {
+    return row.name === "main" ? qualified(program, row.module, row.name) : row.name;
 }
 
 // `Math.PI` is `Math_PI`.

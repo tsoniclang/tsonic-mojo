@@ -305,3 +305,35 @@ export function run(): int32 { const b = new Box(); return Box.make().size(); }`
         ["Box", true, false], ["Box", false, false], ["Box", false, true],
     ]);
 });
+
+test("structural names survive adding an earlier entry and selecting a subset", () => {
+    const text = [
+        "export type Row = { grams: uint32 };",
+        "export type Second = Row;",
+        "export function weigh(): Row { return { grams: 3 }; }",
+        "export function pair(): { cost: uint32, item: Row } { return { cost: 4, item: weigh() }; }",
+        "export function maybe(): Row | boolean { return false; }",
+    ].join("\n");
+    const projects = [text, "export function extra(): { x: boolean } { return { x: true }; }\n" + text].map(source => {
+        const program = checked(source);
+        const options = api.createOptions();
+        api.programEntries(program).forEach((_, i) => api.selectEntry(options, i));
+        const { manifest } = emit(program, options);
+        const only = emit(program, select(program, "pair")).manifest.types;
+        assert.equal(only.length, 2);
+        const row = only.find(type => type.name === "Row");
+        assert.equal(row.module, "tsonic_types");
+        assert.deepEqual(row.aliases, ["Second"]);
+        assert.deepEqual(row.parts, ["grams: uint32"]);
+        assert.match(row.origin, /entry.ts:/);
+        assert.equal(row.extended, false);
+        const pair = only.find(type => type !== row);
+        assert.match(pair.name, /^Record_[0-9a-f]{8}$/);
+        assert.equal(pair.origin, null);
+        const union = manifest.types.find(type => type.kind === "Union");
+        assert.match(union.name, /^Union_[0-9a-f]{8}$/);
+        assert.ok(manifest.types.some(type => type.name === pair.name));
+        return [pair.name, union.name];
+    });
+    assert.deepEqual(projects[0], projects[1]);
+});

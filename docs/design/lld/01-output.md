@@ -15,7 +15,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         block.ts              the statements of a block
         expression.ts         expressions
         intrinsic.ts          names of Mojo and its library that generated code uses
-        item.ts               items of a module: import, struct, function, constant
+        item.ts               items of a module: import, struct, function, constant, type alias
         literal.ts            numbers, texts, truth values
         operator.ts           operators
         precedence.ts         binding strength
@@ -412,7 +412,7 @@ Each output module has one `Tree`. Rows refer to each other by position. Lists o
 | expression | reference, receiver, intrinsic, literal including `None`, member, load (`p[]`), call, named argument, specialization, type as a function, unary, binary, choice (`a if c else b`), move (`x^`), list |
 | statement | evaluate or discard a result, declare a variable with or without a value, assign, return, raise, if, while, break, continue, try with an `except`, a `finally` or both |
 | type | name with arguments, a computed count, a number, truth value or text as an argument, origin parameter, wildcard, thin method signature |
-| item | import, struct with parameters, traits, fields and functions, function, `comptime` constant |
+| item | import, struct with parameters, traits, fields and functions, function, `comptime` constant or type alias |
 
 A function value uses its named dispatch struct as described in [part 4](04-functions.md#6-function-values). A computed count such as `unionwords[A, B]()` uses a named binding and a list of type arguments.
 
@@ -439,13 +439,14 @@ A function value uses its named dispatch struct as described in [part 4](04-func
 ## 6. Names
 
 - The spelling of the program stays. A reserved word is written in backticks. Only an input with the name of a convention (`read`, `imm`, `mut`, `out`, `deinit`) gets a `_` at its end, because Mojo refuses these words there also in backticks. In a constructor `self` is the object, also in backticks, so an input or a variable with this name gets a number there. `union`, `enum` and `guard` are reserved since 1.3.0.
-- A name that is taken gets a number: `value_1`. An overloaded function gets one after the first, because Mojo would otherwise choose again between them. A closed instance of a generic function is a function of its own: `first`, `first_1`.
+- Reserve a selected library function's source name in its defining module before naming private methods and helpers. The module path distinguishes different definitions of the same name. Mojo reserves `main` for the launcher. Qualify a conflicting library symbol by its source path.
+- A private name that is taken gets a number: `value_1`. An overloaded function gets one after the first, because Mojo would otherwise choose again between them. A closed instance of a generic function is a function of its own: `first`, `first_1`.
 - `main` is taken in every module except the start file. Mojo sees the start of a program in it wherever it stands, and does not let it raise a `Failure`.
 - A name of the program can hide a name of Mojo's prelude, such as `List`. Then the printer imports the hidden name under a free one, only in this module.
 - **Between modules.** Mojo has no name for an export that differs from the name of the function. So `selection/names` gives every function and constant of a module its name before any module is written. The printer gives the definition exactly this name and moves everything else out of its way.
 - **A constant of a class** is a constant of the module with the name of both: `Math.PI` is `Math_PI`. So two classes can have a constant with the same name, and a caller in Mojo recognises it. `Program` gives the class beside the name. If a name is taken, it gets a number like every other.
 - **Arrows.** `selection/closures` uses the enclosing function's name with `_closure` for the function and `_captures` for its environment. A collision adds a number.
-- **Records and unions** have no name in the source. They are structs of `tsonic_types.mojo` ([section 9](#9-files-of-a-build)): `Record_1`, `Union_1`, numbered in the order of `types()`.
+- **Generated types.** Use [shared part 24](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md#15-public-type-names). Classes and interfaces keep their names in the defining module. Qualify collisions by module and use a structural code for distinct applications. Records, unions, callables and sequences in `tsonic_types.mojo` keep the first selected exported alias when one exists. Otherwise use their kind prefix and the shared code. Write additional aliases for the same type. The name of a public type never depends on a free number.
 - `selection/modules` takes the functions and constants of each module from the shared `ReachedModules`. It adds modules required by structs and assigns closures to their homes. The module writer leaves constructors to their structs.
 - `selection/modules` uses `tsonic_program/library.mojo` for the empty module path of the language. If a file would collide with another file or folder, it appends a number.
 

@@ -12,7 +12,7 @@ import { bare, type Frame } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import { armType, valueType } from "../types/typing.js";
 
-// Union_1(parts)
+// Union_a1b2c3d4(parts)
 export function inUnion(link: mut<Link>, union: TypeId, parts: ExpressionId): ExpressionId {
     const type = valueType(link, union);
     const callee = typeValue(link.tree, type);

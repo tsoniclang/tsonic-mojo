@@ -20,6 +20,11 @@ export class TakenNames {
         return this.taken.insert(place, word, 0) === null;
     }
 
+    has(place: uint32, name: string): boolean {
+        const word = this.words.lookup(name);
+        return word !== null && this.taken.lookup(place, word) !== null;
+    }
+
     // The wanted name, or the first one with a number that is free there.
     free(this: mut<TakenNames>, place: uint32, wanted: string): string {
         if (this.take(place, wanted)) return wanted;

@@ -37,10 +37,20 @@ export interface MojoExport {
     readonly fails: boolean;
     readonly waits: boolean;
 }
+export interface MojoType {
+    readonly module: string;
+    readonly name: string;
+    readonly kind: string;
+    readonly origin: string | null;
+    readonly extended: boolean;
+    readonly parts: readonly string[];
+    readonly aliases: readonly string[];
+}
 export interface MojoManifest {
     readonly start: boolean;
     readonly files: readonly string[];
     readonly exports: readonly MojoExport[];
+    readonly types: readonly MojoType[];
 }
 export interface MojoProject {
     readonly files: readonly MojoFile[];

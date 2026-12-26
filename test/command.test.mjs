@@ -248,8 +248,8 @@ test("a native listener can register the same type during a call and during rele
     assert.equal(code, 0, errors);
     assert.equal(out, "2\n1\n0\n4\n1\n0\n");
     const types = readFileSync(join(at, "out/mojo/tsonic_types.mojo"), "utf8");
-    assert.equal(types.match(/var callFunction_\d+: def\(/g)?.length, 1);
-    assert.equal(types.match(/var releaseFunction_\d+: def\(/g)?.length, 1);
+    assert.equal(types.match(/var callFunction_[a-f0-9]{8}(?:[a-f0-9]{8})?: def\(/g)?.length, 1);
+    assert.equal(types.match(/var releaseFunction_[a-f0-9]{8}(?:[a-f0-9]{8})?: def\(/g)?.length, 1);
 });
 
 test("native callback bounds must refine the runtime trait", () => {

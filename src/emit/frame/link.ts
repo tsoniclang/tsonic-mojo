@@ -17,7 +17,7 @@ import type { Layout } from "../../layout/layout.js";
 import { concat, decimal } from "../../platform/format.js";
 import type { RuntimeName } from "../../runtime/catalog.js";
 import type { OutputNames } from "../../selection/names.js";
-import { type StructName, typesModule } from "../../selection/structs.js";
+import { typesModule } from "../../selection/structs.js";
 import { Binding } from "../../tree/binding.js";
 import { type Expression, Invoke, Reference, Specialize } from "../../tree/expression.js";
 import { Import, type Item } from "../../tree/item.js";
@@ -274,8 +274,10 @@ export class Link {
     struct(this: mut<Link>, type: TypeId): Id<Binding> {
         const known = this.structs.at(type.position);
         if (known !== 0) return new Id<Binding>(known - 1);
-        const row: StructName = this.names.structs.at(type);
-        const binding = this.where(row.module, row.name);
+        const row = this.names.structs.at(type);
+        const module: ModuleId | null = row.module;
+        const name: string = row.name;
+        const binding = this.where(module, name);
         this.structs.replace(type.position, binding.position + 1);
         return binding;
     }

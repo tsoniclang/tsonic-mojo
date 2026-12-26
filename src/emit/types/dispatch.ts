@@ -427,7 +427,7 @@ export function writeDispatch(link: mut<Link>, type: TypeId, table: mut<Callback
     }
 }
 
-// Function_3(1, object): the value of a function type or of an interface. If a slice can be behind it, a count follows.
+// Function_a1b2c3d4(1, object): the value of a function type or of an interface. If a slice can be behind it, a count follows.
 export function valueOf(link: mut<Link>, type: TypeId, number: uint32, object: ExpressionId, count: ExpressionId | null): ExpressionId {
     const form = valueType(link, type);
     const callee = typeValue(link.tree, form);

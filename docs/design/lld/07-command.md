@@ -77,6 +77,7 @@ manifest or task and invokes no platform command.
 | `start` | `start.mojo` for an application and `null` for a library |
 | `files` | paths of generated Mojo modules. The command adds the runtime, native links and manifest separately. |
 | `exports` | one or more selected functions, each with its module, name in Tsonic, name in Mojo and two flags. `fails` says the call can fail and `waits` says it returns a task. The task keeps its own error. |
+| `types` | generated types visible to a caller of the selected functions. Give the native module, name, kind, constituent parts, origin, additional aliases and whether a structural code was extended. |
 | `packages` | name, version and content of each Mojo package that was described, once in the order the reader first read the packages |
 
 `command/manifest` writes the fields in order with the package identities the reader already holds. It uses the shared `output/json` functions `quoted`, `texts` and `listed` for strings, lists of strings and lists of written objects.

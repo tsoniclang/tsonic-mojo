@@ -1,7 +1,7 @@
 import { appendText, createText, finishText } from "@platform/unicode";
 import { findUnits, sliceUnits, unitLength } from "@platform/strings";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import { ConstantItem, FunctionItem, Import, StructItem, type Item } from "../tree/item.js";
+import { AliasItem, ConstantItem, FunctionItem, Import, StructItem, type Item } from "../tree/item.js";
 import { Deprecation } from "../tree/routine.js";
 import { choiceStrength } from "../tree/precedence.js";
 import type { Tree } from "../tree/tree.js";
@@ -47,6 +47,11 @@ function printItem(code: mut<Code>, item: Item): void {
         code.text.out.text("def ");
         code.name(item.binding);
         code.routine(item.routine, null);
+    } else if (is<AliasItem>(item)) {
+        code.text.out.text("comptime ");
+        code.name(item.binding);
+        code.text.out.text(" = ");
+        code.name(item.target);
     } else {
         code.text.out.text("comptime ");
         code.name(item.binding);
@@ -74,6 +79,7 @@ function declare(code: mut<Code>, tree: Tree): void {
     for (let position: uint32 = 0; position < count; position += 1) {
         const item = tree.items.row(position);
         if (is<FunctionItem>(item)) code.declare(item.binding);
+        else if (is<AliasItem>(item)) code.declare(item.binding);
         else if (is<ConstantItem>(item)) code.declare(item.binding);
         else if (is<StructItem>(item)) code.declare(item.binding);
     }
