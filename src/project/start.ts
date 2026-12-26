@@ -11,12 +11,11 @@ import { type Expression, Invoke, Reference, Take } from "../tree/expression.js"
 import { FunctionItem, Import } from "../tree/item.js";
 import { TextLiteral } from "../tree/literal.js";
 import { Routine } from "../tree/routine.js";
-import { Evaluate, Handler, Protect, Requirement, type Statement, Variable } from "../tree/statement.js";
+import { Evaluate, Handler, Protect, type Statement, Variable } from "../tree/statement.js";
 import { Tree } from "../tree/tree.js";
 import { type Parameter, Outcome, Type } from "../tree/type.js";
 import { MojoFile } from "./files.js";
 import type { MojoExport } from "./manifest.js";
-import { buildFlag } from "./options.js";
 
 const startPath = "start.mojo";
 
@@ -108,11 +107,9 @@ function run(tree: mut<Tree>, entrance: Entrance, program: Id<Binding>, loop: Id
 // The module that `mojo build` gets. It calls the program, and reports an error that nobody caught.
 export function startModule(entrance: Entrance): MojoFile {
     let tree = new Tree();
-    const defined = link(tree, "std.sys.defines", "is_defined", "is_defined");
     // The entry can have any name, but `main` has to be the function of this module.
     const program = link(tree, entrance.main.module, entrance.main.symbol, "program");
     let statements = new IdList<Statement>();
-    statements.append(tree.addStatement(new Requirement(defined, buildFlag, "Build with the command that `tsonic-mojo build` prints")));
     let loop: Id<Binding> | null = null;
     if (entrance.looped || entrance.main.waits) {
         loop = tree.bindings.add(new Binding("loop"));

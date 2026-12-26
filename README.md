@@ -20,7 +20,7 @@ tsonic-mojo = "*"
 mojo = "==1.3.0"
 
 [tasks]
-build = "tsonic-mojo build && mojo build -I out/mojo --fp-mode contract=off -D TSONIC_BUILD out/mojo/start.mojo -o app"
+build = "tsonic-mojo build && mojo build -I out/mojo out/mojo/start.mojo -o app"
 ```
 
 ```sh

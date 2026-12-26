@@ -36,7 +36,6 @@ export interface MojoManifest {
     readonly start: boolean;
     readonly files: readonly string[];
     readonly exports: readonly MojoExport[];
-    readonly options: readonly string[];
 }
 export interface MojoProject {
     readonly files: readonly MojoFile[];

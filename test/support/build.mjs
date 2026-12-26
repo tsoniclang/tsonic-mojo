@@ -28,9 +28,6 @@ function launcher() {
 
 const [launch, ...guard] = launcher();
 
-// The options of a build for a user. `programs.test.mjs` compares them with those of an output.
-export const production = ["--fp-mode", "contract=off", "-D", "TSONIC_BUILD"];
-
 // A new folder for the files of a test.
 export function scratch(name) {
     const root = fileURLToPath(new URL("../../.temp", import.meta.url));

@@ -183,7 +183,6 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         emission.ts           the order of the steps, and the result
         files.ts              a generated file, a link to a folder
         manifest.ts           the data of `manifest.json`
-        options.ts            the options that `mojo build` has to get
         start.ts              `start.mojo`
     libraries/                reading Mojo packages, beside src
       bytes.ts                an input of the compiler. `platform/backend/bytes.ts` has the code for Mojo.
@@ -241,6 +240,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       target.mjs              what the build of the shared compiler has to know about this package
       unicode.mjs             writes `unicode.mojo` from the tables of the shared compiler
     command/
+      build.ts                the build line for an application
       create.ts               the files of `new`
       describe.ts             the answers of the reader as calls of the shared command
       links.ts                the links of the reader as calls of the backend
@@ -468,7 +468,7 @@ Every step before `emit` is finished for the whole program first. If one of them
     out/mojo/
       .tsonic                         the marker of the shared command
       start.mojo                      the loop, main, the text of an error that nobody caught, exit code
-      manifest.json                   versions, options, files, exports and package identities
+      manifest.json                   versions, files, exports and package identities
       tsonic_types.mojo               records and unions, only if there are any
       tsonic_program/<package>/<path>.mojo     one file for each module of the program
       tsonic_runtime/<file>.mojo      the whole runtime package
@@ -479,17 +479,11 @@ Every step before `emit` is finished for the whole program first. If one of them
 - **Native files** are compiled in place and not copied (rule B2 in [part 13 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md#8-building)). The import is `from tsonic_native.app.views.render import paint` ([part 6](06-libraries.md#8-native-files)). With `-I src` alone, the folders `views` of two packages would be the same module. A name that is no identifier, such as `my-views`, is written in backticks (P7).
 - The names begin with `tsonic_` so that they cannot hide a library.
 
-**Options.** `mojo build` needs three options from us, and one of them decides about correct results:
+**Building an application.** The import folder contains the generated modules and runtime.
 
-    mojo build -I out/mojo --fp-mode contract=off -D TSONIC_BUILD out/mojo/start.mojo -o app
+    mojo build -I out/mojo out/mojo/start.mojo -o app
 
-| Option | Reason |
-| --- | --- |
-| `-I out/mojo` | the folder of the modules |
-| `--fp-mode contract=off` | [VALUES.md](https://github.com/tsoniclang/tsonic/blob/main/spec/current/VALUES.md) says that each operation of floats rounds once and that nothing is contracted. By default Mojo rounds `a * b + c` once (P5). |
-| `-D TSONIC_BUILD` | `main` of `start.mojo` begins with `comptime assert is_defined["TSONIC_BUILD"](), "…"`. So a build without our options ends with a message (P5). |
-
-The command prints this whole line after a build ([part 7](07-command.md#4-check-and-build)), and `manifest.json` has the options. Everything else, such as the level of optimization, belongs to the user. Mojo finds the libraries of the program as in every other project, through pixi.
+The command prints the entire line after a build ([part 7](07-command.md#4-check-and-build)). The target uses Mojo’s native floating-point arithmetic (P5). A build needs no rounding option or marker in `start.mojo`. The user can select an optimization level. Mojo finds the libraries through Pixi.
 
 ## 10. Tests
 
@@ -499,6 +493,6 @@ The command prints this whole line after a build ([part 7](07-command.md#4-check
 | the text of each row of the tree; a struct with a reserved word as a field, beside functions called `Movable` and `fieldwise_init`; two runs of fields in one module; a type before its definition; an empty run is refused; what Mojo computes from every pair of operators | output |
 | a folder beside a file of its name with a native file each, and a helper | command |
 | modules in a circle; a record and a union that several modules use | cases |
-| a build without our options is refused | programs |
+| the printed build line and the task in a new project both use only the output folder, entry and executable | command, contract |
 
 [Part 8](08-tests.md) describes the groups.

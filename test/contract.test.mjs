@@ -12,7 +12,7 @@ const { checkPackages } = await shared("packages.mjs");
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 checkPackages(folder, {
     name: "mojo", version, platform: "pixi.toml",
-    next: "mojo build -I out/mojo --fp-mode contract=off -D TSONIC_BUILD out/mojo/start.mojo -o app",
+    next: "mojo build -I out/mojo out/mojo/start.mojo -o app",
     prepare: cwd => environment(cwd, [], { manifest: false }),
     command: (cwd, words) => launch(command[0], command.slice(1), cwd, words),
     start(cwd, output) {

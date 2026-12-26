@@ -19,7 +19,6 @@ import type { MojoOptions } from "../selection/options.js";
 import { typesModule } from "../selection/structs.js";
 import { MojoFile } from "./files.js";
 import { MojoExport, MojoManifest } from "./manifest.js";
-import { buildOptions } from "./options.js";
 import { Entrance, startModule } from "./start.js";
 
 export class MojoProject {
@@ -94,6 +93,6 @@ export function emitProject(program: Program, options: MojoOptions): MojoEmissio
     }
     let paths = createList<string>();
     for (let position: uint32 = 0; position < rowCount(files); position += 1) appendRow(paths, rowAt(files, position).path);
-    const manifest = new MojoManifest(program.main !== null, move(paths), move(exports), buildOptions());
+    const manifest = new MojoManifest(program.main !== null, move(paths), move(exports));
     return new MojoEmission(new MojoProject(move(files), move(manifest)), null);
 }

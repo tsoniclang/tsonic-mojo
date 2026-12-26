@@ -21,7 +21,8 @@ import { input } from "../libraries/bytes";
 import { dependencies } from "../libraries/find";
 import { pinned } from "../libraries/standard";
 import { program, runtime } from "../libraries/tool";
-import { buildLine, created } from "./create";
+import { buildLine } from "./build";
+import { created } from "./create";
 import { describe } from "./describe";
 import { link } from "./links";
 import { manifestText } from "./manifest";
@@ -77,7 +78,7 @@ function write(project: MojoProject, output: mut<Output>, folder: string, packag
     }
     output.text("manifest.json", manifestText(project.manifest, program(), pinned, packages));
     if (!project.manifest.start) return;
-    output.next(buildLine(shown(folder), project.manifest.options));
+    output.next(buildLine(shown(folder)));
 }
 
 // The function of the package itself that a caller of the output can use.

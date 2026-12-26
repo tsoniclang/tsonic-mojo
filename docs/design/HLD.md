@@ -38,7 +38,7 @@ The language is described in the [specification](https://github.com/tsoniclang/t
 | operations to statements, in a form that keeps the rules for loans | `src/emit` | a tree for each module | [3](lld/03-loans-and-releases.md), [4](lld/04-functions.md), [5](lld/05-tasks-and-threads.md) |
 | Mojo as data | `src/tree` | | [1](lld/01-output.md#4-tree) |
 | text | `src/printer` | the text of each module | [1](lld/01-output.md#5-printer) |
-| the order of the steps, start file, options, manifest | `src/project` | the files | [1](lld/01-output.md#9-files-of-a-build) |
+| the order of the steps, start file, manifest | `src/project` | the files | [1](lld/01-output.md#9-files-of-a-build) |
 | runtime package copied into every output | `src/runtime` | | [1](lld/01-output.md#7-runtime) |
 | reading Mojo packages | `libraries` | descriptions and links | [6](lld/06-libraries.md) |
 | the command line | `command` | | [7](lld/07-command.md) |
@@ -107,7 +107,7 @@ These differences are not reported by Mojo. Each has one owner here and tests of
 | Difference | What we do | Owner |
 | --- | --- | --- |
 | **Operands are read late.** In `a + bump(a)` the variable `a` is read after the call (P3). | An operand is written at its use only if `lateNesting` says that nothing changes it before. Otherwise it gets a name first. | `emit/frame/source`, `emit/slots/operand` |
-| **`a * b + c` is rounded once** by default (P5). VALUES.md says that each operation rounds. | `--fp-mode contract=off`, and the output does not compile without our options | `project/options`, `project/start` |
+| **Mojo can round a product and a sum together** (P5). | Use native arithmetic as [VALUES.md](https://github.com/tsoniclang/tsonic/blob/main/spec/current/VALUES.md) allows. Keep operand order, IEEE special values and exact conversions. | `emit/values/number` |
 | **Memory can be freed while a loan is alive**, if its origin is untracked (P2). | Loans have the wildcard origin, which keeps every value alive while the loan is used. Untracked origins are allowed only inside the runtime and in closures for a library. | `layout/loan` |
 | **Loans with a wildcard are not checked**: neither overlap nor a move of the owner (P18). | the rules G1 to G7, each with one owner | [part 3](lld/03-loans-and-releases.md#5-rules-for-loans) |
 | **Small types are passed by value**, also where a pointer to the input is returned (P18). | A loan of a number is its value, and one of a union is a value too. An input of a type of a library is declared with `ref`. | `layout/loan` |

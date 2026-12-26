@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join as pathOf } from "node:path";
 import test from "node:test";
-import { buildMojo, join, limited, production, scratch } from "./support/build.mjs";
+import { buildMojo, join, limited, scratch } from "./support/build.mjs";
 import { compileFolder, write } from "./support/program.mjs";
 import { emittedCases, projectsOf } from "./support/emission.mjs";
 
@@ -74,7 +74,7 @@ for (const [group, functions] of Object.entries(groups)) test("the cost of " + g
         assert.doesNotMatch(source, /\bjoin\(/);
     }
     write(output.folder, "measure.mojo", measurement(functions));
-    const program = buildMojo(join(output.folder, "measure.mojo"), ["-I", output.folder, ...production, "-Xlinker", blocks]);
+    const program = buildMojo(join(output.folder, "measure.mojo"), ["-I", output.folder, "-Xlinker", blocks]);
     const { code, out, errors } = limited(program, []);
     assert.equal(code, 0, out + errors);
     const found = new Map(out.trim().split("\n").map(line => line.split(" ")).map(([name, whose, time, made, result]) => [name + " " + whose, { time: Number(time), made: Number(made), result }]));
@@ -177,7 +177,7 @@ export function main(): void {
     const routine = name => source.split(/\n(?=def )/).find(part => part.startsWith("def " + name + "("));
     assert.doesNotMatch(routine("stable"), /\.copy\(\)/);
     assert.match(routine("changed"), /\.copy\(\)/);
-    const program = buildMojo(join(output.folder, "start.mojo"), ["-I", output.folder, ...production]);
+    const program = buildMojo(join(output.folder, "start.mojo"), ["-I", output.folder]);
     const { code, errors } = limited(program, []);
     assert.equal(code, 0, errors);
 });
@@ -185,7 +185,7 @@ export function main(): void {
 test("spreading 100 MB costs at most twice an allocation and memcpy", context => {
     const output = compileFolder("test/cost/lists", { library: true }), blocks = join(output.folder, "blocks.o");
     assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
-    const program = buildMojo(join(output.folder, "spread.mojo"), ["-I", output.folder, ...production, "-O3", "-Xlinker", blocks]);
+    const program = buildMojo(join(output.folder, "spread.mojo"), ["-I", output.folder, "-O3", "-Xlinker", blocks]);
     const { code, out, errors } = limited(program, []);
     assert.equal(code, 0, out + errors);
     const [generated, native] = out.trim().split(" ").map(Number);

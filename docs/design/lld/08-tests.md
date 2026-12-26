@@ -51,7 +51,7 @@ The tests run after a piece of work is written, not after each change.
 - The cases of the shared compiler that have calls are compiled, and their results compared. All of them run twice: as a user builds them, and with `-O1` and the address checker. No call may leave a block of the heap behind.
 - A case that Mojo refuses is taken out of the program with its first error, and the others are built again. So one run shows every failure.
 - Many cases are joined into one program, because each build takes 3 s before it compiles anything (P13). Each case has its own folder of modules in it. The caller resolves aliases of the prelude in input and result types back to their names in the prelude. An alias is local to the module that imports it. Records and unions of each case are in a module of that folder. Rename only the module in an import and the type at its use in the driver. Write each argument character once, escaping control characters, quotes and backslashes. Neither naming nor escaping can change program text or argument values.
-- Both programs are built with the options of [part 1](01-output.md#9-files-of-a-build), which `support/build` has for every test.
+- Build both programs as in [part 1](01-output.md#9-files-of-a-build). Choose common floating-point examples whose results are independent of contraction.
 - **No list of exceptions.** A refusal, a failure of `mojo build` and a wrong result always fail.
 - **Native callback isolation.** Use one function type inside a class, a union, a list, a record and a capture beside a native call with that signature. The aggregate representation remains the same. A retained native owner must be consumed even on failure.
 - **The boundary module.** Select its target file before the ordinary check of a project. Keep the public names, callers, calls and expectations of the shared suite. The Tsonic bodies in `boundary.mojo.ts` implement the operations whose declared shapes only the program can name. They link the same native operations for observed effects. The remaining operations use native links directly, including operations on handles, methods, state, generic classes and callback inputs.
@@ -84,7 +84,7 @@ The self-build test also builds the JavaScript target with this host. The execut
 
 | Programs | Built with |
 | --- | --- |
-| all of `programs` | `-O0` and `-O3`, with the options of part 1. Results and traces must be equal. |
+| all of `programs` | `-O0` and `-O3`, with native arithmetic. Results and traces must be equal. |
 | those with loans or releases | also `-O1` with `--sanitize address` |
 | those with threads | also `--sanitize thread` |
 

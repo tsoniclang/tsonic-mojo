@@ -13,7 +13,7 @@ import { AbsentLiteral, FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral 
 import { accessStrength, choiceStrength, orStrength } from "../tree/precedence.js";
 import { Routine } from "../tree/routine.js";
 import type { Run } from "../tree/run.js";
-import { Assign, Evaluate, If, Protect, Raise, Requirement, Return, Variable, While, type Statement } from "../tree/statement.js";
+import { Assign, Evaluate, If, Protect, Raise, Return, Variable, While, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import { floatText, integerText } from "./numbers.js";
 import { leftStrength, rightStrength, strength } from "./strength.js";
@@ -266,7 +266,6 @@ export class Code {
         if (is<Return>(row)) return this.simple("return", row.value);
         if (is<Raise>(row)) return this.simple("raise", row.value);
         if (is<Protect>(row)) return this.protect(row);
-        if (is<Requirement>(row)) return this.requirement(row);
         this.text.out.text(row.text);
     }
 
@@ -350,15 +349,6 @@ export class Code {
         this.text.out.line();
         this.text.out.text("finally:");
         this.block(finalizer);
-    }
-
-    private requirement(this: mut<Code>, row: Requirement): void {
-        this.text.out.text("comptime assert ");
-        this.name(row.defined);
-        this.text.out.text("[");
-        quote(this.text.out, row.name);
-        this.text.out.text("](), ");
-        quote(this.text.out, row.message);
     }
 
     private repeat(this: mut<Code>, row: While): void {

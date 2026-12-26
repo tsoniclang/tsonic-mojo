@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join as pathOf } from "node:path";
 import test from "node:test";
-import { buildMojo, join, limited, production, scratch } from "./support/build.mjs";
+import { buildMojo, join, limited, scratch } from "./support/build.mjs";
 import { functions } from "./support/natives.mjs";
 import { createOptions, emitMojo, externals, linkCallback, linkFunction, selectEntry } from "@tsonic/mojo";
 import { checkedProgram, compileFolder, write } from "./support/program.mjs";
@@ -25,7 +25,7 @@ const fault = withPrint({ "console.ts": printing, "main.ts": readFileSync("test/
 function invoke(folder, inputs, options, library = false) {
     const output = compileFolder(folder, { functions, library });
     const source = join(output.folder, library ? "use.mojo" : "start.mojo");
-    const program = buildMojo(source, ["-I", output.folder, ...production, ...options]);
+    const program = buildMojo(source, ["-I", output.folder, ...options]);
     const counted = options === optimized;
     const { code, out, errors } = limited(program, inputs, counted ? { env: { ...process.env, TSONIC_BLOCKS: "1" } } : {});
     const text = errors.split("\n").filter(line => !line.includes("Crashpad")).join("\n");
@@ -69,12 +69,6 @@ for (const [name, code, checkers] of programs) builds(name, checkers, options =>
     const errors = existsSync(join(folder, "error.txt")) ? readFileSync(join(folder, "error.txt"), "utf8") : "";
     const output = readFileSync(join(folder, "expected.txt"), "utf8");
     assert.deepEqual(invoke(name === "fault" ? fault : folder, [], options, name === "loops"), { code, output, errors });
-});
-
-test("an output without the options of the build is refused", () => {
-    const output = compileFolder(fault, { functions });
-    assert.deepEqual([...output.manifest.options], production);
-    assert.throws(() => buildMojo(join(output.folder, "start.mojo"), ["-I", output.folder]), /Build with the command/);
 });
 
 test("a function without a link is refused at its first use", () => {

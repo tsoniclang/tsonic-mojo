@@ -2,10 +2,8 @@ import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { rowAt, rowCount } from "@platform/list";
 import { MojoFile } from "../../src/project/files.js";
 import { MojoExport } from "../../src/project/manifest.js";
-import { buildOptions } from "../../src/project/options.js";
 import { Entrance, startModule } from "../../src/project/start.js";
 import { printModule } from "../../src/printer/module.js";
 import { Binding } from "../../src/tree/binding.js";
@@ -226,5 +224,3 @@ export function start(module: string, name: string, fails: boolean): Start {
 }
 export function startPath(made: Start): string { return made.file.path; }
 export function startText(made: Start): string { return made.file.text; }
-export function optionCount(): uint32 { return rowCount(buildOptions()); }
-export function optionAt(position: uint32): string { return rowAt(buildOptions(), position); }

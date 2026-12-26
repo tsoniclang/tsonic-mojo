@@ -19,6 +19,7 @@ test("a package is checked, built, and the printed line builds its program", () 
     assert.equal(code, 0, errors);
     const manifest = JSON.parse(readFileSync(join(at, "out/mojo/manifest.json"), "utf8"));
     assert.equal(manifest.start, "start.mojo");
+    assert.equal(Object.hasOwn(manifest, "options"), false);
     assert.ok(manifest.files.includes("start.mojo"));
     const source = "dist/mojo/tsonic_runtime", output = join(at, "out/mojo/tsonic_runtime");
     assert.deepEqual(readdirSync(output).sort(), readdirSync(source).sort());
@@ -51,7 +52,7 @@ test("the build task of a new application uses the printed line and a library ha
     const { code, errors, out } = run(at, "build");
     assert.equal(code, 0, errors);
     const line = out.split("\n").find(row => row.startsWith("mojo build "));
-    assert.ok(line);
+    assert.equal(line, "mojo build -I out/mojo out/mojo/start.mojo -o app");
     assert.equal(task, 'build = "tsonic-mojo build && ' + line + '"\n');
 });
 

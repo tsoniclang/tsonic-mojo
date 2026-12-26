@@ -97,19 +97,6 @@ export class Protect implements ImplicitlyCopyable {
     }
 }
 
-// The build ends with the message if the user did not define the name with `-D`. `defined` is the function of Mojo that tells.
-export class Requirement implements ImplicitlyCopyable {
-    readonly defined: Id<Binding>;
-    readonly name: string;
-    readonly message: string;
-
-    constructor(defined: Id<Binding>, name: string, message: string) {
-        this.defined = defined;
-        this.name = name;
-        this.message = message;
-    }
-}
-
 class Jump implements ImplicitlyCopyable {
     readonly text: string;
 
@@ -123,5 +110,4 @@ export type { Jump };
 export const jumpBreak = new Jump("break");
 export const jumpContinue = new Jump("continue");
 
-export type Statement = Evaluate | Variable | Assign | Return | Raise | If | While | Protect | Requirement
-    | Jump;
+export type Statement = Evaluate | Variable | Assign | Return | Raise | If | While | Protect | Jump;

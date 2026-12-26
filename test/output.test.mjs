@@ -6,7 +6,7 @@ import { target } from "../scripts/target.mjs";
 import { binary, generate, random } from "./output/generate.mjs";
 import { print } from "./output/lower.mjs";
 import { expected, floatValue, integerValue, parsed } from "./output/shape.mjs";
-import { buildMojo, join, runMojo, scratch } from "./support/build.mjs";
+import { join, runMojo, scratch } from "./support/build.mjs";
 
 const api = await compileClient("test/output/client.ts", { contracts: target.contracts });
 const integer = low => ({ kind: "integer", high: 0, low, signed: false });
@@ -130,8 +130,8 @@ test("Mojo reads names, texts and numbers as they are meant", () => {
     assert.deepEqual(out.split("\n").slice(0, -1), wanted, errors);
 });
 
-test("the start module calls the program and needs the options", () => {
-    const folder = scratch("start"), options = ["-I", folder, ...Array.from({ length: api.optionCount() }, (_, index) => api.optionAt(index))];
+test("the start module calls the program with only the import folder", () => {
+    const folder = scratch("start"), options = ["-I", folder];
     mkdirSync(join(folder, "app"));
     writeFileSync(join(folder, "app", "__init__.mojo"), "");
     const start = (fails, body) => {
@@ -144,7 +144,6 @@ test("the start module calls the program and needs the options", () => {
     cpSync("dist/mojo/tsonic_runtime", join(folder, "tsonic_runtime"), { recursive: true });
     assert.doesNotMatch(api.startText(api.start("app.main", "run", false)), /tsonic_runtime/);
     assert.deepEqual(runMojo(good, options), { code: 0, out: "good\n", errors: "" });
-    assert.throws(() => buildMojo(good, ["-I", folder]), /Build with the command/);
     const bad = start(true, "from tsonic_runtime.fault import Failure\n\n\ndef run() raises Failure:\n    raise Failure(\"broken\", \"main.ts:3:9\")\n");
     assert.match(api.startText(api.start("app.main", "run", true)), /from tsonic_runtime.fault import report/);
     assert.deepEqual(runMojo(bad, options), { code: 1, out: "", errors: "Error: broken\n    at main.ts:3:9\n" });

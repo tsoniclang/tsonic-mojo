@@ -357,7 +357,7 @@ The instruction can be reached only through `__mlir_op`, which Mojo calls unstab
 
 **Integers from floats.** `Int32(3e10)` gives 0 and `Int32(nan)` an arbitrary number (P4), so the check comes first: the value is compared with the two limits of the type, and NaN fails both comparisons.
 
-**Rounding.** Each operation of floats rounds once, which needs the option of [part 1](01-output.md#9-files-of-a-build).
+**Rounding.** Use native floating-point arithmetic. Mojo can round a product and a sum or difference together. Preserve grouping, subnormals, signed zero, infinities and NaN. Keep conversions explicit. Programs cannot rely on agreement in the last digits across targets.
 
 ## 13. Regular expressions
 

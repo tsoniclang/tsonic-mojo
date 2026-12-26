@@ -42,7 +42,6 @@ export function manifestText(manifest: MojoManifest, program: string, mojo: stri
   "target": "mojo",
   "program": ${quoted(program)},
   "mojo": ${quoted(mojo)},
-  "options": ${texts(manifest.options)},
   "start": ${start},
   "files": ${texts(manifest.files)},
   "exports": ${listed(entries)},

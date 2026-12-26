@@ -25,13 +25,10 @@ export class MojoManifest {
     readonly start: boolean;
     readonly files: List<string>;
     readonly exports: List<MojoExport>;
-    // The options of `mojo build`, without the folder.
-    readonly options: List<string>;
 
-    constructor(start: boolean, files: owned<List<string>>, exports: owned<List<MojoExport>>, options: owned<List<string>>) {
+    constructor(start: boolean, files: owned<List<string>>, exports: owned<List<MojoExport>>) {
         this.start = start;
         this.files = move(files);
         this.exports = move(exports);
-        this.options = move(options);
     }
 }
