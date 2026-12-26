@@ -13,7 +13,7 @@ import { type ExpressionId, invoke, member, reference, truth } from "../frame/ex
 import type { Frame } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import type { Source } from "../frame/source.js";
-import { nativeCallee } from "./foreign.js";
+import { converted, nativeCallee } from "./foreign.js";
 import { combine } from "./combine.js";
 import { valueType } from "../types/typing.js";
 import { captureName } from "../types/environment.js";
@@ -70,7 +70,9 @@ function native(frame: mut<Frame>, source: Source, id: OperationId, call: Call, 
             continue;
         }
         const field = encodedField(source.program, type);
-        inputs.append(field === null ? value : member(frame.link.tree, value, field));
+        const row = frame.link.names.functions.at(target);
+        const conversion = frame.link.names.functions.conversion(row, i);
+        inputs.append(field === null ? converted(frame.link, conversion, value, type) : member(frame.link.tree, value, field));
     }
     if (effect.place) inputs.append(devicePlace(frame.link, origin, ""));
     return invoke(frame.link.tree, callee, inputs);

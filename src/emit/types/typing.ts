@@ -228,12 +228,14 @@ function lent(link: mut<Link>, type: TypeId, change: boolean): Id<Type> {
 
 // The type of what is in a slot, a field, a capture or a result.
 export function contentType(link: mut<Link>, type: TypeId, content: PassingMode): Id<Type> {
-    return content.owned() ? valueType(link, type) : loanType(link, type, content.mutable());
+    if (content.owned() || link.gpu.registerRead(type, content)) return valueType(link, type);
+    return loanType(link, type, content.mutable());
 }
 
 // How an input is passed.
 export function inputForm(link: mut<Link>, type: TypeId, content: PassingMode): SignatureInput {
     if (content.owned()) return new SignatureInput(conventionOwn, valueType(link, type));
+    if (link.gpu.registerRead(type, content)) return new SignatureInput(conventionRead, valueType(link, type));
     const change = content.mutable();
     if (loanForm(link.program, type, change).whole) return new SignatureInput(conventionRead, loanType(link, type, change));
     let convention: Convention = change ? conventionChange : conventionRead;

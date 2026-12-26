@@ -104,6 +104,8 @@ export async function main(): Task<void> {
 }
 `, core => {
     assert.match(core, /empty_\d+\[UInt32\]/);
+    assert.match(core, /\.unsafe_get\(Int\(\w+\)\) if \w+ else UInt32\(0\)/);
+    assert.doesNotMatch(core, /MaybeUninit\[UInt32\]/);
     assert.match(core, /plan\.place\(\d+, "src\/main\.ts:9:/);
     assert.match(core, /plan\.place\(\d+, "src\/main\.ts:15:/);
 });
@@ -221,4 +223,62 @@ export async function main(): Task<void> {
 }
 `, core => {
     assert.match(core, /copymaybe\(placeas\[main_captures/);
+});
+
+kernel("choice", "a thread selects the value of a buffer capture and of a helper argument", `import { Gpu, type At, type Buffer } from "gpu:core";
+
+const feature = "tiles";
+const element: uint32 = 0;
+
+function choose(at: At, left: Buffer<uint32>, right: Buffer<uint32>): uint32 {
+    return at.read(at.index === 0 ? left : right)[at.index];
+}
+
+export async function main(): Task<void> {
+    const gpu = await Gpu.first();
+    if (gpu === null) throw new Error("No device");
+    const a = gpu.buffer<uint32>([1, 2]);
+    const b = gpu.buffer<uint32>([5, 7]);
+    const out = gpu.empty<uint32>(2);
+    gpu.each(2, at => at.set(out, at.read(at.index === 0 ? a : b)[at.index]));
+    const direct = await out.read();
+    if (direct[0] !== 1 || direct[1] !== 7) throw new Error("Direct selection");
+    gpu.each(2, at => {
+        if (at.has(feature)) at.set(out, choose(at, b, a) + element);
+        else at.set(out, choose(at, b, a));
+    });
+    const indirect = await out.read();
+    if (indirect[0] !== 5 || indirect[1] !== 2) throw new Error("Helper selection");
+}
+`, core => {
+    assert.doesNotMatch(core, /lend\(\w+\) if [^\n]+ else lend\(/);
+    assert.match(core, /left: DeviceValue, right: DeviceValue/);
+});
+
+kernel("numeric", "device constructors have a result and inferred native arguments have their checked widths", `import { Gpu, Int4x2 } from "gpu:core";
+
+export async function main(): Task<void> {
+    const gpu = await Gpu.first();
+    if (gpu === null) throw new Error("No device");
+    const out = gpu.empty<uint32>(4);
+    gpu.each(4, at => {
+        const bits = new Int4x2(uint8(at.index));
+        const count = at.sum<uint32>(1);
+        const low = at.min<float32>(1.25);
+        const high = at.max<float32>(2.5);
+        const prefix = at.scan<uint32>(1);
+        const first = at.from<float32>(1.5, 0);
+        if (low !== 1.25 || high !== 2.5 || first !== 1.5 || prefix > 4) at.fail("Collective");
+        at.set(out, count + uint32(bits.bits));
+    });
+    const values = await out.read();
+    if (values[0] !== 4 || values[3] !== 7) throw new Error("Constructor or sum");
+}
+`, core => {
+    assert.match(core, /def device_\d+\([^\n]+\) -> Int4x2:/);
+    assert.match(core, /\.sum\(UInt32\(1\)\)/);
+    assert.match(core, /\.scan\(UInt32\(1\)\)/);
+    assert.match(core, /\.min\(Float32\(/);
+    assert.match(core, /\.max\(Float32\(/);
+    assert.match(core, /from.\(Float32\(/);
 });

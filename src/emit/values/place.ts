@@ -5,7 +5,7 @@ import type { ModuleConstantId } from "@core/storage/key";
 import { ArmStep, ElementStep, EntryStep, FieldStep, type PlaceId, SharedStep, type Step, TargetStep } from "@core/storage/place";
 import { CaptureSlot, type Slot, type SlotId } from "@core/storage/slot";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import { kindArray, kindGuard, kindShared } from "@types/domains/domains";
+import { kindArray, kindGuard, kindShared, kindString } from "@types/domains/domains";
 import { ownedPassing, type PassingMode, readPassing, type TypeId } from "@types/rows/type-rows";
 import { fieldAt } from "../../layout/class.js";
 import { homeKept, homeStatic } from "../../layout/constant.js";
@@ -19,7 +19,7 @@ import { absent } from "../../tree/literal.js";
 import { operatorEqual } from "../../tree/operator.js";
 import { applied, runtimeCall } from "../adapters/apply.js";
 import { deviceElement } from "../adapters/checks.js";
-import { constantValue, inMemory, kept, textPlace } from "./constant.js";
+import { constantLoan, constantValue, inMemory, kept, textPlace } from "./constant.js";
 import { binary, type ExpressionId, integer, invoke1, load, member, method0, method1, reference } from "../frame/expression.js";
 import { behind, type Frame, heldChange, heldRead, holding, literal } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
@@ -75,6 +75,12 @@ export function placeValue(frame: mut<Frame>, source: Source, id: PlaceId): Expr
 
 function constantSpot(frame: mut<Frame>, source: Source, root: ModuleConstantId): Spot {
     const row = source.program.rows.moduleConstants.at(root);
+    // A device-only reference has no host binding. Feature and failure texts belong to the checked operation.
+    if (frame.link.gpu.device !== null) {
+        const value = source.program.types.kind(row.type).same(kindString)
+            ? constantValue(frame.link, source.program, row.value) : constantLoan(frame, source.program, row.value, row.type);
+        return new Spot(value, row.type, ownedPassing);
+    }
     const home = frame.link.layout.bits.home(source.program, row.value);
     const binding = frame.link.constant(root);
     if (home.same(homeKept)) return new Spot(kept(frame, binding, row.value), row.type, ownedPassing);
@@ -180,6 +186,7 @@ function common(frame: mut<Frame>, source: Source, spot: Spot, step: SharedStep)
 
 // The loan of what is in a place.
 export function lentSpot(link: mut<Link>, spot: Spot, access: PassingMode): ExpressionId {
+    if (link.gpu.registerRead(spot.type, access)) return method0(link.tree, spot.value, "copy");
     const form = loanForm(link.program, spot.type, access.mutable());
     if (!spot.content.owned() && !spot.content.mutable()) return spot.value;
     if (form.same(loanView)) return access.mutable() ? spot.value : runtimeCall(link, runtimeReadview, spot.value);

@@ -31,7 +31,7 @@ function given(frame: mut<Frame>, source: Source, output: TypeId): Id<Type> | nu
 export function writeStatements(frame: mut<Frame>, source: Source, plan: Plan): void {
     let writer = new Writer(frame, source, plan);
     const object = source.object;
-    if (object !== null && !plan.homes.stored(object)) {
+    if (object !== null && writer.frame.link.gpu.device === null && !plan.homes.stored(object)) {
         const self = writer.frame.link.tree.expressions.add(receiver);
         writer.frame.settle(object, self);
     }
@@ -57,7 +57,9 @@ export function writeBody(frame: mut<Frame>, source: mut<Source>, output: TypeId
     }
     writeStatements(frame, source, plan);
     const body = frame.finish();
-    const type = source.code.body.result === null || source.object === null ? given(frame, source, output) : null;
+    const object = source.object;
+    const type = object === null ? given(frame, source, output)
+        : frame.link.gpu.device === null ? null : contentType(frame.link, source.slot(object).type, ownedPassing);
     const parameters = frame.link.tree.parameters.run(incoming.parameters);
     const error = frame.link.gpu.device === null && source.layout.raising.body(source.body) ? frame.link.runtimeType(runtimeFailure) : null;
     return new Routine(parameters, new Outcome(type, error), body, false);

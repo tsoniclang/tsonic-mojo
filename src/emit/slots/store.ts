@@ -5,7 +5,7 @@ import type { Slot, SlotId } from "@core/storage/slot";
 import { type borrow, Error, type mut, type uint32 } from "@platform/core";
 import { Binding } from "../../tree/binding.js";
 import { receiver } from "../../tree/expression.js";
-import { Assign, Evaluate, Variable } from "../../tree/statement.js";
+import { Assign, Evaluate, Return, Variable } from "../../tree/statement.js";
 import { type ExpressionId, invoke0, method1, reference, take, typeValue } from "../frame/expression.js";
 import { type Frame, heldAs, heldValue, holding } from "../frame/frame.js";
 import type { Homes } from "./home.js";
@@ -72,7 +72,8 @@ function fill(frame: mut<Frame>, slot: SlotId, given: ExpressionId): void {
 // An input that Mojo cannot follow goes into a `Space` or a `Keep`.
 export function house(frame: mut<Frame>, source: Source, homes: Homes): void {
     const object = source.object;
-    if (object !== null && homes.stored(object)) store(frame, source, homes, object);
+    // A device routine is a free function. Its constructor fills the result in its own storage.
+    if (object !== null && (frame.link.gpu.device !== null || homes.stored(object))) store(frame, source, homes, object);
     for (let position: uint32 = 0; position < source.code.body.inputs.count; position += 1) {
         const slot = inputSlot(source, position);
         if (!homes.stored(slot)) continue;
@@ -95,10 +96,15 @@ export function caught(frame: mut<Frame>, source: Source, homes: Homes, slot: Sl
 }
 
 // Transfer the completed object once, after the releases on the successful exit.
-export function finishObject(frame: mut<Frame>, source: Source): void {
+export function finishObject(frame: mut<Frame>, source: Source): boolean {
     const object = source.object;
-    if (object === null || frame.space(object) === null) return;
-    const self = frame.link.tree.expressions.add(receiver);
+    if (object === null || frame.space(object) === null) return false;
     const finished = whole(frame, source, object);
+    if (frame.link.gpu.device !== null) {
+        frame.statement(new Return(finished));
+        return true;
+    }
+    const self = frame.link.tree.expressions.add(receiver);
     frame.statement(new Assign(self, finished));
+    return false;
 }

@@ -19,7 +19,7 @@ import type { Link } from "../frame/link.js";
 import { valueType } from "../types/typing.js";
 
 // `Int(value)`, or the value itself.
-function converted(link: mut<Link>, conversion: uint32, value: ExpressionId, type: TypeId): ExpressionId {
+export function converted(link: mut<Link>, conversion: uint32, value: ExpressionId, type: TypeId): ExpressionId {
     if (conversion === convertNothing) {
         // A literal has a type of its own in Mojo, with which another overload could fit.
         if (!literal(link.tree, value) || numeric(link.program.types.kind(type)) === null) return value;

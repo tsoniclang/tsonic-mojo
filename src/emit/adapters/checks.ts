@@ -7,19 +7,20 @@ import type { Origin } from "@core/storage/origin";
 import { appendRow, rowCount } from "@platform/list";
 import { Error, type mut, type uint32 } from "@platform/core";
 import { opDivide } from "@syntax/tokens/operators";
+import { kindBoolean } from "@types/domains/domains";
 import { signedInteger } from "@types/domains/numbers";
 import { modeChecked, NumericOperation } from "@types/domains/operators";
 import type { TypeId } from "@types/rows/type-rows";
 import type { Block } from "../../tree/block.js";
-import type { Expression } from "../../tree/expression.js";
+import { Choice, type Expression } from "../../tree/expression.js";
 import { intrinsicBool } from "../../tree/intrinsic.js";
 import { operatorAnd, operatorEqual, operatorLess, operatorNegate, operatorNot } from "../../tree/operator.js";
 import { Assign, Evaluate, If, type Statement } from "../../tree/statement.js";
-import { binary, type ExpressionId, integer, invoke3, load, member, reference, method0, typeValue, unary } from "../frame/expression.js";
+import { binary, type ExpressionId, integer, invoke0, invoke1, invoke3, load, member, method0, method1, reference, truth, typeValue, unary } from "../frame/expression.js";
 import { type Frame, heldChange, heldRead, holding } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import type { Source } from "../frame/source.js";
-import { pointerTo, typeOf1, valueType } from "../types/typing.js";
+import { storeType, typeOf1, valueType } from "../types/typing.js";
 import { arithmetic } from "../values/number.js";
 
 // A source node has one number throughout the program, including across modules and queue submissions.
@@ -61,15 +62,23 @@ export function deviceBound(frame: mut<Frame>, source: Source, id: OperationId, 
     frame.statement(new If(invalid, failure, null));
 }
 
-// A failed loan points at thread-local storage for its whole lifetime. Never form an invalid address.
-function scratch(frame: mut<Frame>, type: TypeId): ExpressionId {
+// Storage for a real loan or write. Only the failed path initializes it and uses its address.
+function scratch(frame: mut<Frame>, type: TypeId, test: ExpressionId): ExpressionId {
     const form = valueType(frame.link, type);
     const binding = frame.link.library("std.memory", "MaybeUninit");
     const box = typeOf1(frame.link, binding, form);
     const constructor = typeValue(frame.link.tree, box);
+    const space = storeType(frame.link, form, false);
+    const home = typeValue(frame.link.tree, space);
+    const empty = invoke0(frame.link.tree, home);
+    const storage = frame.keep(empty, space);
     const zeros = method0(frame.link.tree, constructor, "zeroed");
     const value = method0(frame.link.tree, zeros, "unsafe_assume_init");
-    return frame.keep(value, form);
+    const fill = method1(frame.link.tree, storage, "fill", value);
+    const invalid = unary(frame.link.tree, operatorNot, test);
+    const failure = block(frame.link, new Evaluate(fill, true));
+    frame.statement(new If(invalid, failure, null));
+    return method0(frame.link.tree, storage, "at");
 }
 
 export function deviceElement(frame: mut<Frame>, step: ElementStep, element: ExpressionId, change: boolean): ExpressionId {
@@ -78,15 +87,21 @@ export function deviceElement(frame: mut<Frame>, step: ElementStep, element: Exp
     const saved = frame.link.gpu.bounds.lookup(device, step.bound);
     if (saved === null) return element;
     const test = new Id<Expression>(saved);
-    const empty = scratch(frame, step.type);
+    const kind = frame.link.program.types.kind(step.type);
+    // A scalar read is its own loan. Do not take either address, even transiently.
+    if (!change && (kind.numeric() || kind.same(kindBoolean))) {
+        const form = valueType(frame.link, step.type);
+        const constructor = typeValue(frame.link.tree, form);
+        const zero = kind.same(kindBoolean) ? truth(frame.link.tree, false) : integer(frame.link.tree, 0);
+        const empty = invoke1(frame.link.tree, constructor, zero);
+        const value = frame.link.tree.expressions.add(new Choice(test, element, empty));
+        return frame.keep(value, form);
+    }
+    const empty = scratch(frame, step.type, test);
     const held = change ? heldChange : heldRead;
-    const initial = holding(frame.link, empty, held);
-    const type = valueType(frame.link, step.type);
-    const form = pointerTo(frame.link, type, change);
-    const pointer = frame.keep(initial, form);
     const address = holding(frame.link, element, held);
-    const yes = block(frame.link, new Assign(pointer, address));
-    frame.statement(new If(test, yes, null));
+    const fallback = holding(frame.link, empty, held);
+    const pointer = frame.link.tree.expressions.add(new Choice(test, address, fallback));
     return load(frame.link.tree, pointer, change);
 }
 

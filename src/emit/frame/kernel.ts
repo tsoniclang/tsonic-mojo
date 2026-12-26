@@ -5,6 +5,7 @@ import type { Origin } from "@core/storage/origin";
 import type { OperationId } from "@core/operations/operation";
 import { Error, type mut, type uint32 } from "@platform/core";
 import { createList, type List, rowAt, rowCount } from "@platform/list";
+import type { PassingMode, TypeId } from "@types/rows/type-rows";
 import type { Program } from "@program/rows/program";
 import type { Expression } from "../../tree/expression.js";
 
@@ -55,6 +56,13 @@ export class KernelOutput {
 
     markPacked(this: mut<KernelOutput>, type: uint32): void { this.packed.insert(type, 0, 1); }
     needsPacking(type: uint32): boolean { return this.packed.lookup(type, 0) !== null; }
+
+    // A projected register value already contains the device address. Its read loan needs no address of a register.
+    registerRead(type: TypeId, content: PassingMode): boolean {
+        if (this.device === null || !content.read()) return false;
+        const form = this.forms.lookup(type.position, 0);
+        return form !== null && !this.needsPacking(form);
+    }
 
     variant(this: mut<KernelOutput>): void {
         this.routines = new PairIndex();

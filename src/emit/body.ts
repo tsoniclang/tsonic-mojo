@@ -572,7 +572,7 @@ export class Writer {
             return;
         }
         if (result === null || this.source.object !== null) {
-            finishObject(this.frame, this.source);
+            if (finishObject(this.frame, this.source)) return;
             // At the end of the function nothing has to be written.
             const root = this.source.code.body.root;
             const end = this.source.code.body.rows.operation(root, root.count - 1).same(id);

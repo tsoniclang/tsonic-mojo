@@ -93,7 +93,7 @@ function staticText(link: Link, row: Expression): boolean {
 
 // How a slot or a field holds something of this type.
 export function heldAs(link: Link, type: TypeId, content: PassingMode): Held {
-    if (content.owned() || loanForm(link.program, type, content.mutable()).whole) return heldValue;
+    if (content.owned() || link.gpu.registerRead(type, content) || loanForm(link.program, type, content.mutable()).whole) return heldValue;
     return content.mutable() ? heldChange : heldRead;
 }
 
