@@ -44,7 +44,8 @@ async function forNode(write, output, sources) {
         const names = [...new Set(Object.keys(rules).map(name => name.split(".")[0]))], from = slashed(relative(dirname(join(output, "src", path)), native));
         await write("src/" + path.replace(/ts$/, "mjs"), `export { ${names.join(", ")} } from "${from}";\n`);
     }
-    await write("package.json", JSON.stringify({ name: "tsonic-mojo", private: true, type: "module", dependencies: { "@tsonic/node-js": "0.1.0" } }, null, 4) + "\n");
+    const { name, version } = JSON.parse(await readFile(join(root, "node_modules/@tsonic/node-js/package.json"), "utf8"));
+    await write("package.json", JSON.stringify({ name: "tsonic-mojo", private: true, type: "module", dependencies: { [name]: version } }, null, 4) + "\n");
     await symlink(join(root, "node_modules"), join(output, "node_modules"));
 }
 
