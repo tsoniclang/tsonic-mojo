@@ -8,7 +8,7 @@ import { environment } from "./environment.mjs";
 export async function runClient(folder, provider, options = []) {
     if (!isAbsolute(folder) || !isAbsolute(provider)) throw new Error("Expected absolute paths for the client and its library");
     const { name, version } = JSON.parse(readFileSync(join(provider, "package.json"), "utf8"));
-    environment(folder, [{ name: name.split("/").at(-1), version, tsonic: provider }]);
+    environment(folder, [{ name, version, tsonic: provider, fixture: true }]);
     writeFileSync(join(folder, "tsonic.json"), JSON.stringify({ main: "src/main.ts", targets: ["mojo"] }));
     const [start, ...args] = command;
     const emitted = await limitedAsync(start, [...args, "build"], folder);

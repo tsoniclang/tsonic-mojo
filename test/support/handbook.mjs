@@ -1,7 +1,5 @@
 // Target-specific operations for the shared handbook runner.
-import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { limitedAsync } from "./build.mjs";
 import { buildLine, command } from "./command.mjs";
 import { environment } from "./environment.mjs";
@@ -77,16 +75,8 @@ export function application(projects) {
     return { files, entry };
 }
 
-async function install(place, packages) {
-    const gpu = packages.find(row => row.name === "@tsonic/gpu");
-    const others = packages.filter(row => row !== gpu);
-    environment(place, others.map(({ name, source, version }) => ({ name: name.split("/").at(-1), version, tsonic: source })));
-    if (gpu) {
-        const helper = pathToFileURL(join(gpu.source, "test/support/install.mjs"));
-        const { install } = await import(helper);
-        await install(place, ["mojo"]);
-        await appendFile(join(place, "pixi.toml"), 'gpu = "*"\n');
-    }
+function install(place, packages) {
+    environment(place, packages.map(({ name, source, version }) => ({ name, version, tsonic: source, fixture: true })));
 }
 
 async function run(place, [program, ...args]) {
@@ -95,7 +85,7 @@ async function run(place, [program, ...args]) {
 }
 
 export async function compile(place, libraries, build) {
-    await install(place, libraries);
+    install(place, libraries);
     return run(place, [...command, build ? "build" : "check"]);
 }
 
@@ -116,7 +106,7 @@ export async function execute(place, output) {
 }
 
 export async function commands(place, lines, libraries) {
-    await install(place, libraries);
+    install(place, libraries);
     let printed;
     for (const line of lines) {
         if (line === "pixi run build") {
