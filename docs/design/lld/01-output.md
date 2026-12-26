@@ -4,7 +4,7 @@ From `Program` to the files that `mojo build` reads: `src/tree`, `src/printer`, 
 
 ## 1. Directory structure
 
-Each source folder holds at most 20 files. The same limit applies to tests, scripts and the native platform. Files have at most 600 lines. Functions have at most five explicit inputs and span at most 60 lines.
+Each folder holds at most 20 direct units. Files sharing a stem, including `.rules.json` and `.test.mjs` companions, count once. Subfolders have their own counts. The same limit applies to tests, scripts and the native platform. Files have at most 600 lines. Functions have at most five explicit inputs and span at most 60 lines.
 
 This is the complete list. `test/structure.test.mjs` compares it with the disk in both directions. A planned file has the mark at the end of its line, and the commit that adds the file takes the mark away. A folder without files in this list can contain any.
 
@@ -318,6 +318,38 @@ No authored file is longer than 600 lines, and 500 is preferred. A file is split
 ## 2. Imports
 
 The target folders are ordered `tree`, `runtime`, `printer`, `layout`, `selection`, `emit`, `project`. TypeScript files under `src` import from the same or an earlier folder without cycles. Section 7 gives the dependencies between native runtime modules.
+
+The following list specifies the public files of each TypeScript or
+JavaScript module. A relative import, including a type import or
+re-export from another folder, uses one of these entries. Names in
+the second column are relative to their folder. The generated
+`src/platform/format.ts` has no file in the checkout. The native runtime
+forms one package from its source folders as described in section 7.
+
+| Module folder | Public files |
+| --- | --- |
+| `command` | `main.ts` |
+| `compiler` | `target.d.ts` |
+| `libraries` | `bytes.ts`, `describe.ts`, `document.ts`, `find.ts`, `homes.ts`, `links.ts`, `native.ts`, `standard.ts`, `tool.ts` |
+| `platform` | `core.ts` |
+| `platform/backend` | — |
+| `scripts` | `command-package.mjs`, `native-command.mjs`, `target.mjs` |
+| `src` | `index.ts` |
+| `src/emit` | `module.ts`, `routine.ts` |
+| `src/emit/adapters` | `apply.ts`, `checks.ts`, `device.ts`, `foreign.ts`, `hidden.ts`, `kernel.ts`, `library.ts`, `numeric.ts`, `slice.ts`, `view.ts` |
+| `src/emit/control` | `control.ts`, `finalizer.ts`, `jump.ts`, `part.ts`, `resume.ts`, `scope.ts`, `suspend.ts` |
+| `src/emit/frame` | `expression.ts`, `frame.ts`, `link.ts`, `source.ts` |
+| `src/emit/operations` | `build.ts`, `call.ts`, `closure.ts`, `compute.ts`, `parts.ts`, `transfer.ts` |
+| `src/emit/releases` | `ending.ts`, `flags.ts`, `handler.ts`, `release.ts`, `step.ts`, `stepped.ts` |
+| `src/emit/slots` | `field.ts`, `incoming.ts`, `literal.ts`, `moved.ts`, `operand.ts`, `plan.ts`, `point.ts`, `store.ts`, `variable.ts` |
+| `src/emit/types` | `activation.ts`, `arrow.ts`, `callbacks.ts`, `device.ts`, `dispatch.ts`, `environment.ts`, `fixed.ts`, `frames.ts`, `sequence.ts`, `struct.ts`, `typing.ts`, `variant.ts` |
+| `src/emit/values` | `arm.ts`, `array.ts`, `constant.ts`, `guard.ts`, `number.ts`, `pattern.ts`, `place.ts`, `shared.ts`, `text.ts`, `union.ts`, `unknown.ts`, `view.ts` |
+| `src/layout` | `class.ts`, `constant.ts`, `layout.ts`, `loan.ts`, `release.ts`, `shape.ts`, `step.ts`, `union.ts`, `view.ts` |
+| `src/printer` | `module.ts` |
+| `src/project` | `emission.ts`, `manifest.ts` |
+| `src/runtime` | `catalog.ts` |
+| `src/selection` | `arguments.ts`, `callables.ts`, `constructors.ts`, `exports.ts`, `frames.ts`, `kernels.ts`, `links.ts`, `modules.ts`, `names.ts`, `native.ts`, `options.ts`, `structs.ts`, `taken.ts` |
+| `src/tree` | `binding.ts`, `block.ts`, `expression.ts`, `intrinsic.ts`, `item.ts`, `literal.ts`, `operator.ts`, `precedence.ts`, `routine.ts`, `rows.ts`, `run.ts`, `statement.ts`, `tree.ts`, `type.ts` |
 
 | Folder | Reads of the shared compiler |
 | --- | --- |
