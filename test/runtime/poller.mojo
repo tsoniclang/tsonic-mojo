@@ -4,7 +4,7 @@ from std.sys import CompilationTarget
 from tsonic_runtime.kqueue import Event, queue, change, events
 
 from tsonic_runtime.fault import Failure
-from tsonic_runtime.loop import Loop, endprogram
+from tsonic_runtime.loop import Handler, Loop, endprogram
 from tsonic_runtime.poller import measureidle, idletime
 from tsonic_runtime.task import Pending
 
@@ -83,7 +83,64 @@ def measured(mut loop: Loop) raises Failure:
         raise Failure("count reset or nonblocking work counted", "active")
 
 
+@fieldwise_init
+struct Receipt(Handler, not Deinitable):
+    var trace: Pointer[List[Int], MutUntrackedOrigin]
+    var value: Int
+
+    def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
+        self.trace[].append(self.value)
+        return UInt64(1)
+
+    def end(deinit self, mut loop: Loop) raises Failure:
+        self.trace[].append(-self.value)
+
+
+def receipts() raises:
+    var trace = List[Int]()
+    var at = Pointer(to=trace).unsafe_origin_cast[MutUntrackedOrigin]()
+    var pair = Array[Int32, 2](fill=-1)
+    if external_call["pipe", Int32](pair.unsafe_ptr()) != 0:
+        raise Error("pipe")
+    var loop = Loop()
+    try:
+        loop.when_readable(pair[0], Receipt(at, 1))
+        try:
+            loop.when_readable(pair[0], Receipt(at, 2))
+            raise Error("duplicate watch accepted")
+        except error:
+            if String(error) != "The descriptor has a wait of this kind already" or trace != [-2] or loop.waiting != 1:
+                raise Error("duplicate watch did not end its handler")
+        loop.interrupt(pair[0])
+        try:
+            _ = loop.turn()
+        except failure:
+            raise Error(failure.text)
+        if trace != [-2, 1, -1] or loop.waiting:
+            raise Error("interrupted handler repeated")
+        loop.when_readable(pair[0], Receipt(at, 3))
+        _ = external_call["close", Int32](pair[1])
+        pair[1] = -1
+        try:
+            _ = loop.turn()
+        except failure:
+            raise Error(failure.text)
+        if trace != [-2, 1, -1, 3, -3] or loop.waiting:
+            raise Error("readable handler did not end at EOF")
+        loop.when_readable(pair[0], Receipt(at, 4))
+        if loop.backgrounds:
+            raise Error("readable handler started a background task")
+    finally:
+        endprogram(loop^)
+        _ = external_call["close", Int32](pair[0])
+        if pair[1] >= 0:
+            _ = external_call["close", Int32](pair[1])
+    if trace != [-2, 1, -1, 3, -3, -4]:
+        raise Error("pending handler ran at shutdown")
+
+
 def main() raises:
+    receipts()
     var loop = Loop()
     loop.interrupt(0)
     var refused = False

@@ -255,6 +255,7 @@ The loop waits on descriptors, deadlines and senders. Native libraries use the f
 | | What it does |
 | --- | --- |
 | `loop.readable(descriptor: Int32) raises -> Pending[NoneType]` | ends when `read` or `accept` would not wait, and also when the other side has closed or there is an error, which the next call then reports. A regular file is always ready. |
+| `loop.when_readable(descriptor: Int32, handler: H) raises` | takes a native handler in the same read slot. Call it once on readiness or interruption, ignoring its interval. End it once after the call, on registration failure or on shutdown. This wait owns no background task. |
 | `loop.writable(descriptor: Int32) raises -> Pending[NoneType]` | the same for `write` and for the end of `connect` |
 | `loop.interrupt(descriptor: Int32)` | removes both waits immediately and queues their answers. It does nothing if neither is pending. As for readiness, each waiter must check its state again. |
 | `loop.sleep(nanoseconds: UInt64) -> Pending[NoneType]` | ends after this time |

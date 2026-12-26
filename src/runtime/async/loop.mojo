@@ -15,19 +15,17 @@ from .pool import PoolShare
 from .task import Pending, Work
 
 trait Handler(Callback):
-    """Something that the loop calls after a time."""
+    """A native callback for a deadline or a readable descriptor."""
 
     def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
         """Gives the nanoseconds until the next call, or nothing if there is none."""
         ...
 
+@fieldwise_init
 struct Timer(ImplicitlyCopyable, Movable):
     """A handler that the loop has. After its last call it names nothing."""
 
     var token: Token
-
-    def __init__(out self, token: Token):
-        self.token = token
 
 comptime StepFrame = def(Address, mut Loop) thin -> None
 comptime CloseFrame = def(Address, mut Loop) raises Failure thin -> None
@@ -44,13 +42,11 @@ comptime Scheduled = Called[def(Address, mut Loop) raises Failure thin -> Option
 def called[H: Handler](at: Address, mut loop: Loop) raises Failure -> Optional[UInt64]:
     return at.unsafe_bitcast[H]()[].call(loop)
 
+@fieldwise_init
 struct Kind(ImplicitlyCopyable, Movable):
     """What a wait waits for."""
 
     var number: UInt8
-
-    def __init__(out self, number: UInt8):
-        self.number = number
 
     def __eq__(self, other: Self) -> Bool:
         return self.number == other.number
@@ -233,14 +229,24 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
             self.made.append(None)
         self.made[number] = at
 
-    # The waits of a library.
-
     def readable(mut self, descriptor: Int32) raises -> Pending[NoneType]:
         """Ends when reading would not wait, also at the end or after an error, which the next call reports."""
-        return self.watch(descriptor, waitsreading)
+        return Pending[NoneType](NoneType(), self.watch(descriptor, waitsreading))
+
+    def when_readable[H: Handler](mut self, descriptor: Int32, var handler: H) raises:
+        var token: Token
+        try:
+            token = self.watch(descriptor, waitsreading)
+        except error:
+            try:
+                handler^.end(self)
+            except failure:
+                raise Error(failure.text)
+            raise error^
+        self.places[Int(token.slot)].called = Scheduled(handler^, called[H])
 
     def writable(mut self, descriptor: Int32) raises -> Pending[NoneType]:
-        return self.watch(descriptor, waitswriting)
+        return Pending[NoneType](NoneType(), self.watch(descriptor, waitswriting))
 
     def interrupt(mut self, descriptor: Int32):
         """Detach both waits before closing. Waiters recheck the stream on a later turn."""
@@ -251,7 +257,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
         for i in range(start, len(self.woken)):
             self.places[Int(self.woken[i].slot)].descriptor = -1
 
-    def watch(mut self, descriptor: Int32, kind: Kind) raises -> Pending[NoneType]:
+    def watch(mut self, descriptor: Int32, kind: Kind) raises -> Token:
         var token = self.begin(kind)
         var waits: Bool
         try:
@@ -263,7 +269,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
             self.places[Int(token.slot)].descriptor = descriptor
         else:
             self.woken.append(token)
-        return Pending[NoneType](NoneType(), token)
+        return token
 
     def sleep(mut self, nanoseconds: UInt64) -> Pending[NoneType]:
         var token = self.begin(waitstime)
@@ -481,7 +487,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
             raise failure^
         if self.valid(token):
             ref place = self.places[Int(token.slot)]
-            if place.restart or next:
+            if not place.kind == waitsreading and (place.restart or next):
                 var deadline = place.restart.take() if place.restart else now() + next.value()
                 place.called = called^
                 self.scheduleat(token, deadline)
