@@ -71,6 +71,12 @@ Every operation of core has a row. An operation without a rule here is an intern
 
 An operation that `spares` names has no output.
 
+A place starts with a slot or a module constant. Pass that root directly
+to its reader. A branch joins two values only when both arms continue
+with a value. If only one does, continue with that arm. A union test
+with a known answer still evaluates the operand. Otherwise, after the
+optional case, start the tag comparison with the first selected arm.
+
 ## 3. Instances
 
 - Each closed instance is a function of its own, and each closure is one whose first input is its environment.
@@ -155,6 +161,12 @@ else:
 - A function that can start a task, or that reaches a constant which the loop keeps, gets the loop as its first input ([part 5](05-tasks-and-threads.md#5-the-loop-of-a-thread)).
 - Mojo decides about inlining. No attribute is written.
 - **A known target.** If `ValueTarget.known` names the function behind a value, the call is written directly with the environment as its first input.
+
+`operations/call` selects the built-in target once. Each family receives
+that target or its operation and returns the expression to place at the
+call. Map insertion with release by steps writes the replacement and
+release directly, so it returns no expression. A library call uses its
+own result slot. A loan returned by a library already names its place.
 
 ## 6. Function values
 
