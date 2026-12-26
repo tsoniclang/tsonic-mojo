@@ -169,7 +169,7 @@ export async function main(): Task<void> {
     const out = gpu.empty<uint32>(2);
     const pair = { first: a, second: out };
     const bank: Buffer<uint32>[2] = [a, b];
-    const group = { items: bank };
+    const group: {items: Buffer<uint32>[2]} = { items: [a, b] };
     const choose = (i: uint32): Buffer<uint32> => bank[i];
     const maybe = optional(a, true);
     const other = variant(b, true);
@@ -198,4 +198,6 @@ export async function main(): Task<void> {
     assert.match(core, /\.second\.native, 0\)/);
     assert.match(core, /DeviceCapture\[Array\[DeviceValue, 2\]\]/);
     assert.match(core, /struct DeviceUnion/);
+    assert.match(core, /DeviceCapture\[DeviceValue_\d+\]/);
+    assert.match(core, /DeviceCapture\[DeviceEnvironment\]/);
 });
