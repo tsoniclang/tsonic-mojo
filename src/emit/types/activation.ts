@@ -112,7 +112,8 @@ function innermost(source: Source): boolean {
     if (form.waits || !form.yields) return false;
     const rows: borrow<BodyRows> = source.code.body.rows;
     for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
-        if (is<Advance>(rows.operations.at(new Id<OperationRow>(position)).operation)) return false;
+        const id = new Id<OperationRow>(position);
+        if (source.code.facts.operations.at(id).reached && is<Advance>(rows.operations.at(id).operation)) return false;
     }
     return true;
 }

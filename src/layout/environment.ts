@@ -39,6 +39,7 @@ export class Environments {
             const stays = new Stays(code.body);
             for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
                 const id = new Id<OperationRow>(position);
+                if (!code.facts.operations.at(id).reached) continue;
                 const operation = code.body.rows.operations.at(id).operation;
                 // An environment without captures is a constant.
                 if (!is<ClosureBuild>(operation)) continue;

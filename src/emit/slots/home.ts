@@ -48,6 +48,7 @@ export class Homes {
         this.fields = zeros(count);
         for (let position: uint32 = 0; position < source.code.body.rows.operations.count(); position += 1) {
             const id = new Id<OperationRow>(position);
+            if (!source.code.facts.operations.at(id).reached) continue;
             this.moved(known, id);
             if (points.count !== 0) this.suspended(known, id);
         }

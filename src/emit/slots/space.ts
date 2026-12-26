@@ -23,8 +23,11 @@ export class Spaces {
         this.marks = zeros(code.body.rows.slots.count());
         let endless = false;
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
-            const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
-            if (is<Call>(operation) && !code.facts.operations.at(new Id<OperationRow>(position)).completes) endless = true;
+            const id = new Id<OperationRow>(position);
+            const facts = code.facts.operations.at(id);
+            if (!facts.reached) continue;
+            const operation = code.body.rows.operations.at(id).operation;
+            if (is<Call>(operation) && !facts.completes) endless = true;
             if (is<Test>(operation)) this.tested(code.body.rows, releasing, operation.place);
             if (is<Move>(operation)) this.part(code.body.rows, operation.place);
             this.absence(code.body.rows, releasing, operation);

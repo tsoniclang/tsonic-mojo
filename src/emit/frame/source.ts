@@ -91,9 +91,10 @@ export class Source {
         this.nulls = zeros(count);
         this.holes = new IdList<Place>();
         for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) this.end(new Id<ReleaseStep>(position));
-        const writes = resultCounts(code.body);
+        const writes = resultCounts(code);
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
             const id = new Id<OperationRow>(position);
+            if (!code.facts.operations.at(id).reached) continue;
             const operation = code.body.rows.operations.at(id).operation;
             // Mojo follows the rest of a value only in a variable.
             if (is<Move>(operation)) this.keep(operation.place);
@@ -244,10 +245,13 @@ export class Source {
     completes(id: OperationId): boolean { return this.code.facts.operations.at(id).completes; }
 }
 
-function resultCounts(body: Body): Uint32Vector {
+function resultCounts(code: Verified): Uint32Vector {
+    const body: borrow<Body> = code.body;
     let counts = zeros(body.rows.slots.count());
     for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
-        const result = resultOf(body.rows.operations.at(new Id<OperationRow>(position)).operation);
+        const id = new Id<OperationRow>(position);
+        if (!code.facts.operations.at(id).reached) continue;
+        const result = resultOf(body.rows.operations.at(id).operation);
         if (result === null) continue;
         const count = counts.at(result.position) + 1;
         counts.replace(result.position, count);
@@ -261,7 +265,9 @@ function producers(program: Program, layout: Layout, code: Verified): Uint32Vect
     const fillers = new Fillers(rows);
     let tasks = zeros(rows.slots.count());
     for (let i: uint32 = 0; i < rows.operations.count(); i += 1) {
-        const op = rows.operations.at(new Id<OperationRow>(i)).operation;
+        const id = new Id<OperationRow>(i);
+        if (!code.facts.operations.at(id).reached) continue;
+        const op = rows.operations.at(id).operation;
         if (!is<Await>(op)) continue;
         const task = op.task;
         if (!is<Id<Slot>>(task)) continue;

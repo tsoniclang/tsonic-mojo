@@ -90,6 +90,7 @@ export class Variables {
         let inputs = new Inputs();
         for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
             const id = new Id<OperationRow>(position);
+            if (!source.code.facts.operations.at(id).reached) continue;
             const operation = rows.operations.at(id).operation;
             const spot = levels.operation(id);
             const part = literals.has(id);
@@ -306,6 +307,7 @@ function delayed(source: Source, outline: Outline): Uint32Vector {
     }
     for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
         const id = new Id<OperationRow>(position);
+        if (!source.code.facts.operations.at(id).reached) continue;
         const operation = rows.operations.at(id).operation;
         const other = resultOf(operation);
         if (other !== null) result.replace(other.position, 1);

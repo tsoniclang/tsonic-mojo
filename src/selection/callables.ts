@@ -64,7 +64,7 @@ export class Callables {
         this.owners = zeros(program.rows.deliveries.count());
         for (let position: uint32 = 0; position < reach.bodies.count(); position += 1) {
             const code: borrow<Verified> = bodies.code(program, reach.bodies.at(position));
-            this.body(program, code.body.rows);
+            this.body(program, code);
         }
         const externals = new ExternalSet(program, reach.externals);
         for (let position: uint32 = 0; position < program.rows.constants.count(); position += 1) {
@@ -78,9 +78,12 @@ export class Callables {
         }
     }
 
-    private body(this: mut<Callables>, program: Program, rows: BodyRows): void {
+    private body(this: mut<Callables>, program: Program, code: Verified): void {
+        const rows: borrow<BodyRows> = code.body.rows;
         for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
-            const operation = rows.operations.at(new Id<OperationRow>(position)).operation;
+            const point = new Id<OperationRow>(position);
+            if (!code.facts.operations.at(point).reached) continue;
+            const operation = rows.operations.at(point).operation;
             if (is<ClosureBuild>(operation)) {
                 this.add(rows.slots.at(operation.result).type, operation.body);
                 this.closures.replace(operation.body.position, rowCount(this.rows));

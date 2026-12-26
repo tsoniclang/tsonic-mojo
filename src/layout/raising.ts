@@ -54,6 +54,7 @@ export class Raising {
     private known(this: mut<Raising>, code: Verified, body: uint32): void {
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
             const id = new Id<OperationRow>(position);
+            if (!code.facts.operations.at(id).reached) continue;
             if (code.facts.operations.at(id).fails && instanceOf(code.body.rows, id) === null) this.raise(body, id);
         }
     }
@@ -63,6 +64,7 @@ export class Raising {
         const code = list.code(program, body);
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
             const id = new Id<OperationRow>(position);
+            if (!code.facts.operations.at(id).reached) continue;
             const callee = instanceOf(code.body.rows, id);
             // The error of a body that waits comes with its result.
             if (callee === null || this.bodies.at(callee) === 0 || suspends(program, list, callee)) continue;
@@ -85,6 +87,7 @@ export class Raising {
         const exits = new Exits(code, program.types, releasing.owners, lists, outline);
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
             const id = new Id<OperationRow>(position);
+            if (!code.facts.operations.at(id).reached) continue;
             if (exits.replacedThrows(id) || exits.shortensThrows(id)) this.raise(body, id);
         }
         for (let position: uint32 = 0; position < code.facts.exits.count(); position += 1) {

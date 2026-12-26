@@ -1,10 +1,11 @@
 import { Id } from "@base/identity/id";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { Block } from "@core/storage/block";
+import type { Verified } from "@core/bodies/verified";
 import type { Body } from "@core/bodies/body";
 import { Advance, Await, Scope, Start, Yield } from "@core/operations/control";
 import type { Operation, OperationId, OperationRow } from "@core/operations/operation";
-import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
+import { type borrow, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import type { Outline } from "@program/rows/outline";
 import type { Levels } from "./level.js";
 
@@ -34,7 +35,8 @@ export class Points {
     // By operation: one more than the place of the next one with points in its block of the output, or zero.
     private followed: Uint32Vector;
 
-    constructor(outline: Outline, levels: Levels, body: Body) {
+    constructor(outline: Outline, levels: Levels, code: Verified) {
+        const body: borrow<Body> = code.body;
         const operations = body.rows.operations.count();
         this.firsts = zeros(operations);
         this.lasts = zeros(operations);
@@ -43,7 +45,7 @@ export class Points {
         let count: uint32 = 0;
         for (let place: uint32 = 0; place < levels.count(); place += 1) {
             const id = levels.ordered(place);
-            if (!point(body.rows.operations.at(id).operation)) continue;
+            if (!code.facts.operations.at(id).reached || !point(body.rows.operations.at(id).operation)) continue;
             count += 1;
             this.add(outline, id, count);
         }

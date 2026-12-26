@@ -92,12 +92,11 @@ export class Writer {
 
     private block(this: mut<Writer>, block: Block): void {
         for (let position: uint32 = 0; position < block.count; position += 1) {
-            // Nothing after an operation that does not end is reached, and only that would use the open expressions.
-            if (position !== 0 && !this.ends(block, position - 1)) {
+            const id = this.source.code.body.rows.operation(block, position);
+            if (!this.source.code.facts.operations.at(id).reached) {
                 while (this.frame.pending() !== 0) this.frame.pop();
                 return;
             }
-            const id = this.source.code.body.rows.operation(block, position);
             if (this.source.spared(id)) continue;
             const operation = this.source.code.body.rows.operations.at(id).operation;
             if (this.plan.points.within(id).any() && !is<Scope>(operation)) this.suspended(id, operation);
