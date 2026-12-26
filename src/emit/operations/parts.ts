@@ -13,13 +13,13 @@ import { plainType } from "../../layout/shape.js";
 import { onlyArm } from "../../layout/union.js";
 import { runtimeFirstpart, runtimeForget, runtimeSecondpart, runtimeSkippedfrom, runtimeSkippedof, runtimeSpentlist, runtimeSplitcheck,
     runtimeTailof, runtimeTakeelement, runtimeTakefrom } from "../../runtime/catalog.js";
-import { type Expression, Reference } from "../../tree/expression.js";
+import { type Expression, Reference, Subscript } from "../../tree/expression.js";
 import { intrinsicUInt32 } from "../../tree/intrinsic.js";
 import { operatorGreater } from "../../tree/operator.js";
 import { Evaluate } from "../../tree/statement.js";
 import { runtimeCall, runtimeCall2, runtimeCalls } from "../adapters/apply.js";
 import { maybeValue } from "../values/arm.js";
-import { binary, type ExpressionId, integer, list, method1 } from "../frame/expression.js";
+import { binary, type ExpressionId, integer, list } from "../frame/expression.js";
 import { type Frame, literal, Result } from "../frame/frame.js";
 import { counted, viewed } from "../adapters/view.js";
 import { deviceSplit } from "../adapters/slice.js";
@@ -85,8 +85,7 @@ class Elements implements ImplicitlyCopyable {
             const view = this.view(frame);
             return runtimeCall2(frame.link, runtimeTakeelement, view, index);
         }
-        // The verified destructuring shape covers this index.
-        const place = method1(frame.link.tree, this.object, "unsafe_get", index);
+        const place = frame.link.tree.expressions.add(new Subscript(this.object, index));
         const item = this.plain ? place : runtimeCall(frame.link, runtimeTakefrom, place);
         if (!this.grows) return item;
         const count = counted(frame.link, this.object);

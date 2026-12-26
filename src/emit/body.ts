@@ -102,7 +102,7 @@ export class Writer {
             if (this.plan.points.within(id).any() && !is<Scope>(operation)) this.suspended(id, operation);
             else {
                 this.declarations.write(this.frame, this.source, this.plan.homes, id);
-                if (is<Bound>(operation)) this.frame.following = following(this.source, this.plan.appends, block, position, this.frame.link.test);
+                if (is<Bound>(operation)) this.frame.following = following(this.source, this.plan, block, position, this.frame.link.test);
                 this.operation(id);
             }
         }

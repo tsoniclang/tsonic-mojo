@@ -1,5 +1,5 @@
 import type { Block } from "@core/storage/block";
-import type { Appends } from "../slots/append.js";
+import type { Plan } from "../slots/plan.js";
 import type { BodyRows } from "@core/bodies/body";
 import { Id } from "@base/identity/id";
 import type { Bound } from "@core/operations/compute";
@@ -19,9 +19,9 @@ import { pointerTo, valueType } from "../types/typing.js";
 import { placeUntil } from "../values/place.js";
 
 // A read eliminated by in-place extension leaves only its possible failure.
-export function following(source: Source, appends: Appends, block: Block, position: uint32, test: boolean): OperationId | null {
+export function following(source: Source, plan: Plan, block: Block, position: uint32, test: boolean): OperationId | null {
     const next = source.elements.following(source.code, block, position, test);
-    if (next === null || appends.skip(next) || source.spared(next)) return null;
+    if (next === null || plan.appends.skip(next) || source.spared(next)) return null;
     return next;
 }
 

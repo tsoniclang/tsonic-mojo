@@ -1,4 +1,3 @@
-import type { Expression } from "../../tree/expression.js";
 import { Id } from "@base/identity/id";
 import type { Constant } from "@core/storage/constant";
 import type { Field } from "@core/storage/layout";
@@ -16,7 +15,8 @@ import { runtimeLendmaybe, runtimeLendmaybebox, runtimeLoanarm, runtimeLoanwide,
     runtimeUnionarm } from "../../runtime/catalog.js";
 import { Choice } from "../../tree/expression.js";
 import { intrinsicInt } from "../../tree/intrinsic.js";
-import { absent } from "../../tree/literal.js";
+import { type Expression, Subscript } from "../../tree/expression.js";
+import { absent, IntegerLiteral } from "../../tree/literal.js";
 import { operatorEqual } from "../../tree/operator.js";
 import { applied, runtimeCall } from "../adapters/apply.js";
 import { deviceElement } from "../adapters/checks.js";
@@ -125,9 +125,22 @@ function element(frame: mut<Frame>, source: Source, spot: Spot, step: ElementSte
         const type = frame.link.tree.expressions.add(intrinsicInt);
         place = invoke1(frame.link.tree, type, place);
     }
-    // The bound or a static proof covers this step. Device faults use scratch storage.
+    // Traversal already compares this counter to the captured count.
+    if (step.bound === null || withinArray(frame.link, spot.type, place)) {
+        return frame.link.tree.expressions.add(new Subscript(spot.value, place));
+    }
+    // A separate bound or verifier proof covers this step. Device faults use scratch storage.
     const value = method1(frame.link.tree, spot.value, "unsafe_get", place);
     return deviceElement(frame, step, value, !spot.content.read());
+}
+
+// Mojo rejects an out-of-range literal even on a path that never runs.
+function withinArray(link: Link, type: TypeId, index: ExpressionId): boolean {
+    if (!link.program.types.kind(type).same(kindArray)) return false;
+    const value = link.tree.expressions.at(index);
+    if (!is<IntegerLiteral>(value)) return false;
+    const count = link.program.types.size(link.program.types.extent(type));
+    return count !== null && value.high === 0 && value.low < count;
 }
 
 // The arm of a stored union, or the loan of it in the loan of a union.
