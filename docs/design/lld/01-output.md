@@ -262,6 +262,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       programs.test.mjs       whole programs
       programs/               one folder for each program: sources, expected output, order of releases
       cases.test.mjs          the shared cases
+      lifetimes.test.mjs      combinations, lifetime proofs and thread transfers
       libraries.test.mjs
       libraries/              small Mojo packages, their descriptions; calls at the limits for `standard.ts`
       command.test.mjs        packages that the command builds
