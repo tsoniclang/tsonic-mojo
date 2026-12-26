@@ -82,12 +82,14 @@ Each body that waits or yields has a frame and a function that performs one step
             resume = 0
         frame.i.at() += 1
 
-- A group before a point has the test `resume == 0`. The last group of a block has none, because `resume` is 0 by then.
+- A group before a point has the test `resume == 0`. The last group of a block has no entry test. Reset the local `resume` for later groups and for the next round of a loop. Omit the store where no path from it reaches a test of the number. Use the existing point ranges and completion of the enclosing blocks. A point in the other arm of a branch cannot follow this one. A handler or finalizer can run even when an arm leaves early.
 - A branch with points computes its test before it, into a variable that is `False` first. It is taken if the test is true or if `resume` is one of its points: `if test or (2 <= resume and resume <= 3)`.
 - An operation with points that is followed by another point is skipped if `resume` is larger than its last one.
 - A `try` is entered again. The `try` around a group ([part 3](03-loans-and-releases.md#7-releases)) ends with the group.
 - A handler with points stands behind its `try`: the `except` keeps the error and sets a variable, and the block behind it is taken like a branch.
 - A step of a loop that contains a point is written once, behind an inner loop with one round for the body. A `continue` leaves the inner loop. Enter this round if `resume` is smaller than the first point of the step. The round has its own groups. Start the first group of the step **after** the round. Otherwise its test for zero hides the way back to a point in the body.
+
+**After the end.** A step returns `stepends` or fails. For a suspended task, `runframe` sets `head.ended` and `closeframe` skips the step of an ended frame. For a sequence, `nextitem` and `nextitemlooped` free the frame on end or failure. The local `resume` only directs the current step.
 
 **Check while writing.** `emit/control/resume` writes the equality test of each entry with its own number. These numbers must increase in the order written. Keep the last entry written at the start of each group. A test for zero must enclose no new entry. A test for an upper bound must admit the last entry inside it. Violation of either rule is a compiler error.
 
@@ -194,7 +196,7 @@ Each thread that runs async code has one `Loop`. When nothing can go on, the thr
 At a point, a frame that is closing writes the releases of the way `closed` and raises the failure `closed()`, which nobody sees outside of `closeframe`:
 
 - Follow the verified closed edge up to the nearest enclosing source finalizer, or to the end of the body if there is none. A handler that delays a return or jump has no finalizer to resume a close. Pass it when selecting both the release lists and the number of the pending exit. Repeat that selection when a finalizer finishes ([part 4](04-functions.md#11-errors)).
-- **Arrival at a loop.** A break or continue from a closing finalizer keeps the closing edge through every intervening finalizer. At its destination clear both closing and the local resume number before running a step, another round or the code after the loop. The loop must enclose the suspension. A jump inside a loop local to the finalizer cannot end the outer closing edge. A return continues outwards. This is the closed edge of part 9 of the shared specification.
+- **Arrival at a loop.** A break or continue from a closing finalizer keeps the closing edge through every intervening finalizer. At its destination clear closing. Reset the local resume number for a continue. For a break, reset it only if the code after this loop can test the number. The loop must enclose the suspension. A jump inside a loop local to the finalizer cannot end the outer closing edge. A return continues outwards. This is the closed edge of part 9 of the shared specification.
 - **While closing it passes every enclosing handler.** An `except` whose body contains a point begins with `if frame.base.head.closing: raise failure^`. A handler without points inside belongs to a finalizer or to what a finalizer calls and works as always. CLOSE01 of the shared compiler guarantees that the cleanup does not wait.
 - Closing the waiter also closes its inner sequence and clears the waiter link. No item goes to the closing waiter.
 - An error of the inner frame is kept while the outer one cleans up. The last one goes to whoever closed.

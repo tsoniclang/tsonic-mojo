@@ -51,6 +51,24 @@ test("an embedded build selects bounds checks on the same verified program", () 
     assert.equal(guards(), 0);
 });
 
+test("the resume number is reset only for a later test", () => {
+    function resets(body) {
+        const program = checked(`async function tick(): Task<void> {}
+export async function run(early: boolean): Task<void> { ${body} }`);
+        const text = emit(program, select(program)).files.find(file => file.path.endsWith("/entry.mojo")).text;
+        assert.match(text, /if resume == 1:/);
+        return (text.match(/^\s*resume = 0$/gm) ?? []).length;
+    }
+    assert.equal(resets("await tick();"), 0);
+    assert.equal(resets("await tick(); await tick();"), 1);
+    assert.equal(resets("try { await tick(); } finally { }"), 0);
+    const loop = "for (let i: int32 = 0; i < 2; i += 1) { await tick(); }";
+    assert.equal(resets(loop), 1);
+    assert.equal(resets(loop + " await tick();"), 2);
+    assert.equal(resets("if (early) { await tick(); return; } await tick();"), 0);
+    assert.equal(resets('try { await tick(); if (early) throw new Error("x"); } catch { await tick(); }'), 1);
+});
+
 function facts(...inputs) { return { fails: false, thread: "any", requires: "nothing", inputs }; }
 const read = { escapes: "no", calls: [] };
 function link(options, name, owner = "") {

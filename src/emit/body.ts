@@ -263,7 +263,7 @@ export class Writer {
         // A step with points is written once, behind a round of its own for the body.
         const later = this.points(loop.step);
         const round = later.any() ? roundOf(id) : null;
-        this.jumps.enter(new OpenLoop(loop.mark, loop.step, round, this.plan.points.within(id)));
+        this.jumps.enter(new OpenLoop(loop.mark, loop.step, round, id));
         this.frame.enter();
         if (round !== null) this.round(loop.body, round, later);
         const grouped = round === null ? loop.body : loop.step;
@@ -458,13 +458,14 @@ export class Writer {
         }
         if (is<ReturnExit>(exit)) return this.leaveBody(id, exit.value);
         if (is<BreakExit>(exit)) {
-            const points = this.jumps.loop(exit.loop).points;
-            this.resume.arrive(this.frame, points);
+            const owner = this.jumps.loop(exit.loop).operation;
+            if (owner !== null) this.resume.arrive(this.frame, this.plan.points.within(owner), this.plan.testsAfter(this.source, owner));
             return this.jumps.out(this.frame, exit.loop);
         }
         if (!is<ContinueExit>(exit)) throw new Error("Expected a way that is no error");
         const loop = this.jumps.loop(exit.loop);
-        this.resume.arrive(this.frame, loop.points);
+        const owner = loop.operation;
+        if (owner !== null) this.resume.arrive(this.frame, this.plan.points.within(owner), true);
         const round = loop.round;
         if (round !== null) return this.jumps.out(this.frame, round);
         if (!this.jumps.innermost(exit.loop)) return this.jumps.start(this.frame, exit.loop, true);
@@ -516,10 +517,7 @@ export class Writer {
         this.take(operation);
         const source: borrow<Source> = this.source;
         const waits = ask(this.frame, source, operation, number);
-        if (waits) {
-            const forward = this.resume.set(this.frame, number);
-            this.frame.statement(forward);
-        }
+        if (waits) this.resume.write(this.frame, number);
         this.resume.group(this.frame, null);
         this.frame.enter();
         this.frame.enter();
@@ -529,8 +527,7 @@ export class Writer {
         const part = headPart(this.frame, "closing");
         this.when(part, closing);
         if (waits) wait(this.frame, number);
-        const over = this.resume.set(this.frame, 0);
-        this.frame.statement(over);
+        if (this.plan.testsAfter(this.source, id)) this.resume.write(this.frame, 0);
         const inside = this.frame.leave();
         const here = this.resume.entry(this.frame, number);
         this.when(here, inside);

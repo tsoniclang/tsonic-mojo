@@ -2,6 +2,7 @@ import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { Uint32Vector } from "@base/identity/uint32-vector";
 import type { Block as CoreBlock } from "@core/storage/block";
+import type { OperationId } from "@core/operations/operation";
 import type { LoopId } from "@core/storage/marks";
 import { type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
@@ -9,7 +10,6 @@ import { Binding } from "../../tree/binding.js";
 import { intrinsicBool } from "../../tree/intrinsic.js";
 import { Assign, jumpBreak, type Statement, Variable } from "../../tree/statement.js";
 import { reference, truth } from "../frame/expression.js";
-import type { PointRange } from "../slots/point.js";
 import type { Frame } from "../frame/frame.js";
 
 // A way out of an outer loop. Mojo has no labels: `leave = True`, then `break`, and behind each loop on the way `if leave: break`.
@@ -37,11 +37,11 @@ export class OpenLoop implements ImplicitlyCopyable {
     // The round around the body, which `continue` leaves. Null if the step stands behind the body as it is.
     readonly round: LoopId | null;
 
-    // The points inside this loop of the source. An artificial loop has none.
-    readonly points: PointRange | null;
+    // The loop in the source. A single round has no loop operation.
+    readonly operation: OperationId | null;
 
-    constructor(mark: LoopId, step: CoreBlock | null, round: LoopId | null, points: PointRange | null) {
-        this.points = points;
+    constructor(mark: LoopId, step: CoreBlock | null, round: LoopId | null, operation: OperationId | null) {
+        this.operation = operation;
         this.mark = mark;
         this.step = step;
         this.round = round;

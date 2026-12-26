@@ -1,13 +1,13 @@
 import { Id } from "@base/identity/id";
 import { zeros } from "@base/identity/uint32-vector";
-import { Leave, Protect, ReturnExit } from "@core/operations/control";
+import { Choose, Leave, Loop, Protect, ReturnExit } from "@core/operations/control";
 import { wayLeft } from "@core/bodies/edge";
 import type { OperationId, OperationRow } from "@core/operations/operation";
 import type { ScopeExit } from "@core/bodies/release";
 import type { Slot, SlotId } from "@core/storage/slot";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { Exits } from "@program/targets/exits";
-import { Outline } from "@program/rows/outline";
+import { Outline, Spot } from "@program/rows/outline";
 import { Releases } from "@program/targets/releases";
 import { guarded } from "../control/finalizer.js";
 import { Appends } from "./append.js";
@@ -90,5 +90,27 @@ export class Plan {
         this.releases = move(releases);
         this.outline = move(outline);
         this.levels = move(levels);
+    }
+
+    // After a suspension or a loop that a break leaves, can a group still test the resume number?
+    testsAfter(source: Source, id: OperationId): boolean {
+        let at = id;
+        let through = true;
+        while (true) {
+            if (through && this.points.follows(at)) return true;
+            const block = this.levels.operation(at).block;
+            if (block === 0) return false;
+            at = new Id<OperationRow>(this.outline.owner(block) - 1);
+            const around = source.code.body.rows.operations.at(at).operation;
+            if (is<Loop>(around)) return true;
+            if (is<Protect>(around)) {
+                // An exit can still pass through a handler or finalizer.
+                if (this.points.within(at).last > this.points.within(id).last) return true;
+                through = true;
+            } else if (is<Choose>(around)) {
+                const last = new Spot(block, this.outline.size(block) - 1);
+                if (!source.completes(this.outline.operation(source.code.body.rows, last))) through = false;
+            }
+        }
     }
 }

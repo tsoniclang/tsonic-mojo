@@ -84,23 +84,30 @@ export class Resume {
         this.starts.append(frame.written());
     }
 
-    set(frame: mut<Frame>, number: uint32): Assign {
+    write(frame: mut<Frame>, number: uint32): void {
+        const assignment = this.set(frame, number);
+        frame.statement(assignment);
+    }
+
+    private set(frame: mut<Frame>, number: uint32): Assign {
         const name = reference(frame.link.tree, this.binding);
         const value = integer(frame.link.tree, number);
         return new Assign(name, value);
     }
 
     // Only a jump to a loop surrounding the suspension ends the closing edge.
-    arrive(frame: mut<Frame>, points: PointRange | null): void {
-        if (points === null || !points.any()) return;
+    arrive(frame: mut<Frame>, points: PointRange, reset: boolean): void {
+        if (!points.any()) return;
         const closing = headPart(frame, "closing");
         const inside = this.among(frame, points);
         const current = binary(frame.link.tree, operatorAnd, closing, inside);
         const no = truth(frame.link.tree, false);
-        const reset = this.set(frame, 0);
         let end = new IdList<Statement>();
         end.append(frame.link.tree.addStatement(new Assign(closing, no)));
-        end.append(frame.link.tree.addStatement(reset));
+        if (reset) {
+            const zero = this.set(frame, 0);
+            end.append(frame.link.tree.addStatement(zero));
+        }
         const block = frame.link.tree.block(end);
         frame.statement(new If(current, block, null));
     }
