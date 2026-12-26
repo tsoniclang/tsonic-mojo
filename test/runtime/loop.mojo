@@ -490,17 +490,30 @@ def refuses(mut loop: Loop, descriptor: Int32) -> String:
 
 
 def threads(mut checks: Checks, mut loop: Loop) raises Failure:
+    # Lower Linux RLIMIT_NPROC only after Mojo has started its own threads.
+    var saved = Array[UInt64, 2](fill=0)
+    checks.that(external_call["getrlimit", Int32](Int32(6), Pointer(to=saved)) == 0, "read task limit")
+    var limit: Array[UInt64, 2] = [1, saved[1]]
+    checks.that(external_call["setrlimit", Int32](Int32(6), Pointer(to=limit)) == 0, "limit tasks")
+    for _ in range(6):
+        var text = String()
+        try:
+            _ = loop.finish(loop.work(Text("must not run", 0)), "start")
+        except failure:
+            text = failure.text
+        checks.that(text == "The system has no thread left", "missing worker error: " + text)
+    _ = loop.finish(loop.sleep(1000), "timer")
+    checks.that(loop.waiting == 0, "a failed worker left a wait")
+    checks.that(external_call["setrlimit", Int32](Int32(6), Pointer(to=saved)) == 0, "restore task limit")
     checks.that(loop.finish(loop.work(Shutdown()), "worker") == 1, "worker cleans after failed end")
     var all = List[Pending[String]]()
     for i in range(200):
         all.append(loop.work(Text(String(i), 10)))
-    var right = 0
     while len(all) > 0:
         var number = len(all) - 1
         var text = must(loop, all.pop(), empty)
-        right += 1 if text == String(number) + ", a text that is too long to be stored in place" else 0
+        checks.that(text == String(number) + ", a text that is too long to be stored in place", "result " + String(number))
     all^.deinit_with(gone[String])
-    checks.that(right == 200, "two hundred results")
     var error = String()
     try:
         _ = loop.finish(loop.work(Text("bad", 0)), "main.ts:1:2")

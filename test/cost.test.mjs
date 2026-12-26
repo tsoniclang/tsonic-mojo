@@ -465,3 +465,24 @@ test("a call returning a suffix cannot become an extension of the full list", ()
     assert.match(text, /appendcopied\(/);
     assert.doesNotMatch(text, /xs\.(append|extend)\(/);
 });
+
+test("a short float interpolation uses no heap blocks", context => {
+    const output = compileFolder("test/cost/operations", { library: true });
+    const blocks = join(output.folder, "blocks.o");
+    assert.equal(limited("cc", ["-O2", "-c", "test/support/blocks.c", "-o", blocks]).code, 0);
+    write(output.folder, "number.mojo", `from std.ffi import external_call
+from tsonic_program.app.main import floatText
+
+def main():
+    var value = Float64(external_call["tsonic_unknown", Int](125)) / 10.0
+    var before = external_call["tsonic_blocks_made", Int]()
+    var result = floatText(value)
+    var made = external_call["tsonic_blocks_made", Int]() - before
+    print(made, result)
+`);
+    const app = buildMojo(join(output.folder, "number.mojo"), ["-I", output.folder, "-O3", "-Xlinker", blocks]);
+    const { code, out, errors } = limited(app, []);
+    assert.equal(code, 0, errors);
+    context.diagnostic("blocks and text " + out.trim());
+    assert.equal(out.trim(), "0 12.5");
+});

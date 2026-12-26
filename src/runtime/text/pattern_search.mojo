@@ -1,5 +1,7 @@
 # The search of a pattern in a text: the steps of `pattern_steps` on the bytes of UTF-8, with a list of the open ways.
 
+from std.os import abort
+
 from .pattern_steps import (
     endless, flagfolds, flaglines, headerflags, headerregisters, headersize, lineend, stepall, stepany, stepback, stepbegin, stepboundary,
     stepcharacter, stepend, stepfinish, stepfork, stephead, stepjump, steplook, steplooked, stepreference, steprun, stepsave, stepset, stepstart,
@@ -322,8 +324,15 @@ struct Range(ImplicitlyCopyable, RegisterPassable):
         self.end = end
 
 
+def checklength(size: Int):
+    """Positions saved for backtracking and captures must fit in a signed 32-bit offset."""
+    if size >= 1 << 31:
+        abort("A pattern search accepts at most 2147483647 bytes of text")
+
+
 def findmatch(code: Table, text: Span[UInt8, Read], start: Int, mut groups: List[Int32]) -> Range:
     """The first match from this place on. `groups` gets start and end of each group in bytes, or -1."""
+    checklength(len(text))
     var search = Search(Int(code[unsafe_offset=headerregisters]))
     var first = -1
     if code[unsafe_offset=headersize] == stepcharacter and code[unsafe_offset=headerflags] & flagfolds == 0:

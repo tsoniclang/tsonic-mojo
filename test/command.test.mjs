@@ -142,6 +142,9 @@ for (const [kind, hidden, raises] of [["loop", "mut loop: Loop, ", ""], ["state"
 }
 
 for (const [title, script, message] of [
+    ["four components", "echo 'Mojo 1.3.0.1'", /1\.3\.0.*1\.3\.0\.1/],
+    ["suffix", "echo 'Mojo 1.3.0-dev'", /1\.3\.0.*1\.3\.0-dev/],
+    ["prefix", "echo 'Mojo v1.3.0'", /There is no Mojo here.*1\.3\.0/],
     ["missing", "exit 127", /There is no Mojo here.*1\.3\.0/],
     ["failed", "echo 'Mojo 1.3.0'; exit 1", /There is no Mojo here.*1\.3\.0/],
     ["old", "echo 'Mojo 1.2.0'", /1\.3\.0.*1\.2\.0/],

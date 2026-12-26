@@ -23,6 +23,11 @@ for (const file of readdirSync("test/runtime").sort()) for (const [level, more] 
     test(file + " " + [level, ...more].join(" "), context => {
         const program = buildMojo(join(folder, file), [...options, level, ...more]);
         if (file === "events.mojo") return events(program);
+        if (level === "-O3" && file === "pattern.mojo") {
+            const beyond = limited(program, ["too-long"]);
+            assert.notEqual(beyond.code, 0);
+            assert.match(beyond.out, /ABORT: .*2147483647 bytes/);
+        }
         const { code, out, errors } = limited(program, inputs[file] ?? []);
         context.diagnostic(out.trim());
         assert.equal(code, 0, out + errors.slice(0, 4000));

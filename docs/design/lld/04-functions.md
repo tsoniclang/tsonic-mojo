@@ -425,7 +425,7 @@ These cannot fail, except for `Split` and a `Bound` beside them. Each is one pas
 
 After an empty match `findAll`, `replaceAll` and `split` go on by one character.
 
-**Limits.** 256 nested and 32,767 groups, which the reader checks. A text has no limit of its own.
+**Limits.** 256 nested and 32,767 groups, which the reader checks. A search accepts at most 2,147,483,647 bytes of UTF-8. The engine checks the byte length before looking for the first match and faults on a longer text. Its capture offsets and saved positions are signed 32-bit integers.
 
 ## 14. Tests
 

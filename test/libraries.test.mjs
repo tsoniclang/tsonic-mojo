@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { contentOf } from "../libraries/tool.mjs";
+import { contentOf, documentation } from "../libraries/tool.mjs";
 import { limited } from "./support/build.mjs";
 import { builtBy, command, folder, placed, run } from "./support/command.mjs";
 
@@ -34,18 +34,45 @@ test("what is left out has its reason", () => {
     }
 });
 
-// The reader takes every function of Mojo's own library: each one has a declaration that the frontend accepts, or is left out.
-test("the frontend accepts every declaration of `std`", () => {
+// Ask for every function, including the ones whose signatures the reader must reject.
+test("the frontend accepts every declaration of `std`", context => {
     const at = placed("std", "test/libraries/forms", []);
-    const modules = { "std.math": ["exp", "sqrt", "gcd", "floor", "fma", "copysign", "align_up", "iota", "mulhi", "mulwide", "factorial"], "std.time": ["sleep", "monotonic", "perf_counter_ns"],
-        "std.os": ["getenv", "setenv", "getuid", "listdir", "remove"], "std.collections.string": ["chr", "ord", "ascii", "atol", "atof"], "std.random": ["seed", "random_ui64", "random_float64"],
-        "std.bit": ["pop_count", "bit_reverse", "count_leading_zeros"], "std.base64": ["b64encode", "b64decode"], "std.tempfile": ["gettempdir", "mkdtemp"] };
-    const lines = Object.entries(modules).map(([module, names]) => `import { ${names.join(", ")} } from "${module}";\n`);
-    writeFileSync(join(at, "src/main.ts"), lines.join("") + 'export function main(): void { unsafe(() => sleep(0.0)); unsafe(() => gcd(4, 6)); }\n');
-    const { errors } = run(at, "check");
-    // A name that is left out is a finding at its import. Nothing else may be wrong.
-    const wrong = errors.split("\n").filter(line => line !== "" && !line.includes("LINK") && !line.startsWith("  "));
-    assert.deepEqual(wrong, []);
+    const doc = documentation(at, join(at, ".pixi/envs/default/lib/mojo/std.mojoc"), "");
+    const modules = new Map();
+    function collect(row, prefix) {
+        const path = row.name === "__init__" ? prefix : [prefix, row.name].filter(Boolean).join(".");
+        for (const fn of row.functions ?? []) {
+            if (!modules.has(path)) modules.set(path, new Set());
+            modules.get(path).add(fn.name);
+        }
+        for (const child of [...row.modules ?? [], ...row.packages ?? []]) collect(child, path);
+    }
+    collect(JSON.parse(doc).decl, "");
+    const lines = [], spellings = new Map();
+    for (const [module, names] of modules) {
+        let line = "import { ";
+        for (const name of names) {
+            if (line !== "import { ") line += ", ";
+            spellings.set(`${lines.length + 1}:${line.length + 1}`, name);
+            line += name + " as fn" + spellings.size;
+        }
+        lines.push(line + ' } from "' + module + '";');
+    }
+    assert.ok(modules.get("std.algorithm.backend.unswitch")?.has("unswitch"));
+    lines.push("export function main(): void {}");
+    writeFileSync(join(at, "src/main.ts"), lines.join("\n"));
+    const { code, errors } = run(at, "check", "--diagnostics", String(spellings.size + 1));
+    assert.equal(code, 1, errors);
+    const omitted = new Set();
+    for (const line of errors.trimEnd().split("\n")) {
+        const match = /^src\/main\.ts:(\d+:\d+) LINK10 "([^"]+)" /.exec(line);
+        assert.ok(match, line);
+        assert.equal(spellings.get(match[1]), match[2], line);
+        assert.ok(!omitted.has(match[1]), line);
+        omitted.add(match[1]);
+    }
+    assert.ok(omitted.size > 0 && omitted.size < spellings.size);
+    context.diagnostic(`${spellings.size} names in ${modules.size} modules, ${omitted.size} omissions`);
 });
 
 test("the manifest lists each described package once with its content", () => {
@@ -159,6 +186,14 @@ for (const [name, row, reason] of [
     const { code, errors } = recorded(name, moduleOf([signature("test", row)]), use("test", row.args ? "1" : ""));
     assert.equal(code, 1, errors);
     assert.match(errors, reason);
+});
+
+test("identical omitted overloads retain distinct identities", () => {
+    const row = signature("test", { async: true });
+    row.overloads.push({ ...row.overloads[0] }, { ...row.overloads[0] });
+    const { code, errors } = recorded("duplicate", moduleOf([row]), use("test"));
+    assert.equal(code, 1, errors);
+    assert.match(errors.trim(), /^src\/main\.ts:1:10 LINK10 "test" .*asynchronous.*$/);
 });
 
 test("the reader decodes documentation escapes before displaying the unsafe condition", () => {

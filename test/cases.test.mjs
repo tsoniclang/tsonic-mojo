@@ -139,3 +139,31 @@ test("two methods of one application read one array constant", () => {
     const code = projects.flatMap(project => project.files.map(file => file.text)).join("\n");
     assert.equal(code.match(/\[4, 5\]/g)?.length, 1);
 });
+
+test("a branch inside nested loops resumes with both counters and the accumulated value", async () => {
+    const source = [
+        'import { later } from "./turn";',
+        "export async function run(): Task<int32> {",
+        "    let total: int32 = 0;",
+        "    for (let outer: int32 = 0; outer < 3; outer += 1) {",
+        "        for (let inner: int32 = 0; inner < 2; inner += 1) {",
+        "            if (outer === inner) { await later(); total += outer + inner; }",
+        "            else { await later(); total += 10; }",
+        "        }",
+        "    }",
+        "    return total;",
+        "}",
+    ];
+    const { projects } = projectsOf({ source, library: true, turn: true, accepted: ["run"] });
+    const text = projects.flatMap(project => project.files.map(file => file.text)).join("\n");
+    for (const field of ["total", "outer", "inner"]) assert.match(text, new RegExp("var " + field + ": Keep\\[Int32\\]"));
+    const waits = [...text.matchAll(/if waits\(\w+\.base\.head, (\d+)\):\s+return stepwaits/g)].map(match => match[1]);
+    assert.equal(new Set(waits).size, 2);
+    assert.equal(waits.length, 2);
+    for (const point of waits) assert.match(text, new RegExp("resume == " + point + "\\b"));
+    const calls = [{ call: "run", gives: 42 }];
+    const row = { name: "nested loops", content: { source, calls, turn: true, library: true, accepted: ["run"] } };
+    const { ran, wrong } = await runCalls(compiler(), [row], { runAll });
+    assert.deepEqual(wrong, []);
+    assert.equal(ran, 1);
+});

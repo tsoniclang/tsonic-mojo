@@ -2,7 +2,23 @@
 
 from std.math import isfinite
 
-from .text import madetext
+# A shortest Float64 needs at most 17 significant digits. Leave room for the sign, point,
+# leading or trailing zeros in fixed notation, or a signed exponent of up to three digits.
+struct DecimalBuffer(Movable):
+    var bytes: Array[UInt8, 32]
+    var count: Int
+
+    def __init__(out self):
+        self.bytes = Array[UInt8, 32]()
+        self.count = 0
+
+    @always_inline
+    def append(mut self, digit: UInt8):
+        self.bytes[self.count] = digit
+        self.count += 1
+
+    def text(self) -> String:
+        return String(StringSpan(unsafe_from_utf8=Span(self.bytes).unsafe_subspan(offset=0, length=self.count)))
 
 
 def textof32(value: Float32) -> String:
@@ -24,7 +40,7 @@ def notation(text: String) -> String:
         return "NaN"
     if bytes.unsafe_get(at) == 0x69:
         return "-Infinity" if negative else "Infinity"
-    var digits = List[UInt8](capacity=20)
+    var digits = DecimalBuffer()
     # The place of the point, counted from the first digit that is kept.
     var point = 0
     var behind = False
@@ -34,25 +50,25 @@ def notation(text: String) -> String:
         if byte == 0x2E:
             behind = True
             continue
-        if len(digits) != 0 or byte != 0x30:
+        if digits.count != 0 or byte != 0x30:
             digits.append(byte)
             point += 0 if behind else 1
         elif behind:
             point -= 1
     if at < len(bytes):
         point += exponentof(text, at + 1)
-    while len(digits) != 0 and digits.unsafe_get(len(digits) - 1) == 0x30:
-        _ = digits.pop()
-    var written = List[UInt8](capacity=32)
+    while digits.count != 0 and digits.bytes.unsafe_get(digits.count - 1) == 0x30:
+        digits.count -= 1
+    var written = DecimalBuffer()
     if negative:
         written.append(0x2D)
-    if len(digits) == 0:
+    if digits.count == 0:
         written.append(0x30)
     elif point > 21 or point <= -6:
         withexponent(written, digits, point - 1)
     else:
         withoutexponent(written, digits, point)
-    return madetext(written)
+    return written.text()
 
 
 def exponentof(text: String, start: Int) -> Int:
@@ -66,26 +82,26 @@ def exponentof(text: String, start: Int) -> Int:
     return -value if negative else value
 
 
-def withoutexponent(mut into: List[UInt8], digits: List[UInt8], point: Int):
+def withoutexponent(mut into: DecimalBuffer, digits: DecimalBuffer, point: Int):
     if point <= 0:
         into.append(0x30)
         into.append(0x2E)
         for _ in range(-point):
             into.append(0x30)
-    for i in range(len(digits)):
+    for i in range(digits.count):
         if i == point and point > 0:
             into.append(0x2E)
-        into.append(digits.unsafe_get(i))
-    for _ in range(len(digits), point):
+        into.append(digits.bytes.unsafe_get(i))
+    for _ in range(digits.count, point):
         into.append(0x30)
 
 
-def withexponent(mut into: List[UInt8], digits: List[UInt8], exponent: Int):
-    into.append(digits.unsafe_get(0))
-    if len(digits) > 1:
+def withexponent(mut into: DecimalBuffer, digits: DecimalBuffer, exponent: Int):
+    into.append(digits.bytes.unsafe_get(0))
+    if digits.count > 1:
         into.append(0x2E)
-        for i in range(1, len(digits)):
-            into.append(digits.unsafe_get(i))
+        for i in range(1, digits.count):
+            into.append(digits.bytes.unsafe_get(i))
     into.append(0x65)
     into.append(UInt8(0x2D) if exponent < 0 else 0x2B)
     var size = abs(exponent)

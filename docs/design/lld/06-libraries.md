@@ -54,7 +54,7 @@ Read the defining package directly. Section 7 describes how the reader resolves 
 
 - A module of the description is a module of the package: `std.math`.
 - Keep the original spelling and append `_` to a reserved name, as in part 14, section 7.
-- The instance identifies the package. An overload id combines the defining module, the printed Mojo signature and the list of Tsonic input types. An omission uses `omitted` in place of that list. The ids in one description must be distinct, including when Mojo prints identical signatures.
+- The instance identifies the package. An overload id combines the defining module, the printed Mojo signature and the list of Tsonic input types. An omission uses `omitted` in place of that list. The ids in one description must be distinct, including when Mojo prints identical signatures. Keep the first omission id and number later occurrences of the same id from 2 in source order.
 
 ## 5. Forms
 
@@ -224,8 +224,8 @@ gives
 | Proof | Group |
 | --- | --- |
 | calls of the positional, numeric, text, span, list and optional forms in `acme`, with separate declaration and refusal cases for the rest of section 5 | libraries |
-| check the documented results and errors of each `standard` row at its limits in all three builds. The current negative cases rule out specific return values. Each refusal must also assert that an error was raised. | libraries |
-| the shared compiler must accept every declaration the reader makes for `std`. The fixed sample checks 34 names from eight modules and filters link diagnostics. Coverage of the remaining declarations is open. | libraries |
+| check the documented results and errors of each `standard` row at its limits in all three builds. Each refusal must raise an error. | libraries |
+| the shared compiler must accept every declaration the reader makes for `std`. Import every documented function name of every module in the installed package. Only LINK10 at the imported name is permitted. | libraries |
 | two implementations in either order with optional loop or state, a native file with a wrong convention, type or `raises`, one that is missing, and a folder without `__init__.mojo` | command |
 | native files: a failure, a result that comes later, a state between two calls, a class with a constructor and methods, `fs.ts` beside `fs/promises.ts` | command |
 | an installed package of Tsonic with its own native files | command |

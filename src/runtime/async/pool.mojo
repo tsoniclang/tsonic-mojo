@@ -19,7 +19,10 @@ struct Job[W: Work](Movable):
         self.work = work^
         self.sender = sender^
 
-    def run(deinit self):
+    def finish(deinit self, worker: Bool):
+        if not worker:
+            self.sender^.fail("The system has no thread left")
+            return
         try:
             self.sender^.send(self.work^.run())
         except error:
@@ -30,7 +33,7 @@ struct Order(Movable):
     """A job that does not know its type. One that is never run is released, and its sender gives an error."""
 
     var at: Raw
-    var run: def(Raw) thin -> None
+    var run: def(Raw, Bool) thin -> None
     var drop: Drop
 
     def __init__[W: Work](out self, var job: Job[W]):
@@ -43,15 +46,15 @@ struct Order(Movable):
     def __deinit__(deinit self):
         self.drop(self.at)
 
-    def execute(deinit self):
-        self.run(self.at)
+    def finish(deinit self, *, worker: Bool):
+        self.run(self.at, worker)
 
 
-def runjob[W: Work](at: Raw):
+def runjob[W: Work](at: Raw, worker: Bool):
     var job = at.unsafe_bitcast[Job[W]]()
     var value = job.unsafe_take_pointee()
     job.unsafe_free()
-    value^.run()
+    value^.finish(worker)
 
 
 def dropjob[W: Work](at: Raw):
@@ -146,7 +149,7 @@ struct PoolShare(Movable):
         if error == 0:
             _ = external_call["pthread_detach", Int32](thread)
             return
-        # The system has no thread left. If the pool has none at all, the work runs here.
+        # Another worker can take the job. With none, fail it outside the lock.
         _ = self.at[].owners.fetch_sub(1)
         self.at[].lock.enter()
         self.at[].queue.threads -= 1
@@ -155,7 +158,7 @@ struct PoolShare(Movable):
             order = self.at[].queue.next()
         self.at[].lock.leave()
         if order:
-            order.take().execute()
+            order.take().finish(worker=False)
 
     def close(self):
         """Work that has not begun is released, and nobody waits for the rest."""
@@ -177,7 +180,7 @@ def serve(at: Raw) abi(.c) -> Raw:
         var order = share.at[].queue.next()
         if order:
             share.at[].lock.leave()
-            order.take().execute()
+            order.take().finish(worker=True)
             share.at[].lock.enter()
         elif share.at[].queue.closed:
             break

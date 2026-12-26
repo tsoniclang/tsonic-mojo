@@ -317,7 +317,7 @@ On Linux the loop can also wait on a process (`pidfd_open`), a change of a folde
 
 **Waiting on Linux.** The first registration or call to `measureidle` creates the polling descriptor and the inbox with its `eventfd`. The poller registers a descriptor on its first wait and sleeps in `epoll_pwait2` until a wake or the earliest deadline. The loop reserves space for known wakes and ready descriptors. It collects inbox entries, local wakes, descriptor answers and due times in that order. Programs cannot depend on this order. A macOS port would implement polling with `kqueue`.
 
-**The pool** belongs to the loop, because Mojo has no variables outside of functions; a program with one loop has one pool. It is made at the first `work` and has at most 4 threads, each started when there is work and all others are busy. When the loop ends, work that has not begun is released, and nobody waits for work that runs: its thread releases the result.
+**The pool** belongs to the loop, because Mojo has no variables outside of functions; a program with one loop has one pool. It is made at the first `work` and has at most 4 threads, each started when there is work and all others are busy. If thread creation fails, undo the reservation. Existing workers can still take the job. With no worker, send an error to the waiting task and allow the next submission to try again. When the loop ends, work that has not begun is released, and nobody waits for work that runs: its thread releases the result.
 
 **State of a library.** The loop owns persistent state for each native state type.
 
@@ -401,11 +401,11 @@ Separate processes check normal end, handled and unhandled failures, a handler f
 
 | Proof | Group |
 | --- | --- |
-| frame, wait and resumption through nested loops and a branch | runtime and shared cases check behaviour. A direct check of the generated text is outstanding. |
+| frame, wait and resumption through nested loops and a branch | generated frame fields and resumption points in `test/cases.test.mjs`, with behaviour in the shared cases |
 | results, errors, order and closing of tasks, generators and async generators | cases: `concurrency`, `loops`, `failure` of the shared compiler |
 | 1,000,000 awaits of ended tasks without a growing stack; 1,000 tasks inside each other; a result from a library, an error from it, and a sender that goes away | programs: `tasks` |
 | unused sequences, waiting tasks, breaks after a yield and untaken task results. Inner and outer cleanups can fail. | programs: `closing` |
-| cancellation of a queued frame | runtime: `frame`. `P11_agen2` checks an untaken item in a prototype. A direct runtime check for this item remains outstanding. |
+| cancellation of a queued frame | runtime `frame` checks both queued cancellation and the release of a yielded item that nobody took. Runtime `loop` checks that a failed worker start still permits a timer and a later job. |
 | an entry that fails before it waits, fails later, fails and closes a task that fails too, waits for something that nothing can end | programs: `early`, `latefault`, `closing`, `stuck` |
 | a handler that fails while tasks, a sequence and a loop over it wait, with a cleanup that works and with one that fails too | programs: `handler`, `cleanup` |
 | an exported function with the loop as an input, called from Mojo, with one loop on each of two threads; with both checkers | programs: `loops` |

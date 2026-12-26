@@ -191,12 +191,18 @@ function describe(library: Library, specifier: string, name: string, module: mut
     const home: borrow<DocModule> = library.modules[homes[0]];
     // By the types of the inputs: the row that is described. One without a conversion comes first.
     let known = new Set<string>();
+    let omitted = new Map<string, uint32>();
     for (const converts of [false, true]) {
         for (const row of home.functions) {
             if (row.name !== name) continue;
             const overloads = overloadsOf(row);
             if (is<Omission>(overloads)) {
-                if (!converts) module.omissions.add(new DescribedOmission(functionId(home.path, row.signature, "omitted"), freeName(name), overloads.reason, overloads.apart ? row.inputs.count : null));
+                if (converts) continue;
+                const first = functionId(home.path, row.signature, "omitted");
+                const number: uint32 = omitted.has(first) ? omitted[first] + 1 : 1;
+                omitted.set(first, number);
+                const id = number === 1 ? first : `${first}#${number}`;
+                module.omissions.add(new DescribedOmission(id, freeName(name), overloads.reason, overloads.apart ? row.inputs.count : null));
                 continue;
             }
             for (const overload of overloads) {

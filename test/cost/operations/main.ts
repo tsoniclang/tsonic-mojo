@@ -149,3 +149,5 @@ export function owners(count: int32, seed: int32): int32 {
     for (let i: int32 = 0; i < count; i += 1) sum += read(copy(items[uint32((sum >> 3) & 1)]));
     return sum;
 }
+
+export function floatText(x: float64): string { return `${x}`; }
