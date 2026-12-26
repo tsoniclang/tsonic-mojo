@@ -332,3 +332,10 @@ test("a package accepts read spans with inferred, declared and explicit origins"
     assert.equal(code, 0, errors);
     assert.equal(out, "3\n3\n3\n");
 });
+
+test("a span with an extra argument is no standard read span", () => {
+    const doc = moduleOf([signature("extra", { args: [input("Span[Int32, ImmUnsafeAnyOrigin, 0]")] })]);
+    const { code, errors } = recorded("extra", doc, use("extra", "[1]"));
+    assert.equal(code, 1, errors);
+    assert.match(errors, /no form in Tsonic/);
+});

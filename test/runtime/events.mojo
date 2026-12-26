@@ -99,6 +99,12 @@ def program(mut loop: Loop, mode: String) raises Failure:
 def main() raises:
     var loop = Loop()
     var mode = argv()[1]
+    if mode == "two-endings":
+        onending(loop, Last(mode))
+        onending(loop, Last(mode))
+    if mode == "two-handlers":
+        onuncaught(loop, Errors(mode))
+        onuncaught(loop, Errors(mode))
     if mode == "worker":
         # A worker owns a separate loop. Only the launcher can deliver process events.
         var worker = Loop()

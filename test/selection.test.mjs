@@ -178,3 +178,7 @@ test("a native callback input may have only one wrapper", () => {
     api.linkNeeds(options, true, false, "");
     emit(program, options, /Duplicate native callback input/);
 });
+
+test("a selection index from outside the program must fit a uint32", () => {
+    for (const index of [-1, 2 ** 32, 1.5]) assert.throws(() => api.selectEntry(api.createOptions(), index), /Invalid position/);
+});

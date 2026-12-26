@@ -30,6 +30,11 @@ for (const file of readdirSync("test/runtime").sort()) for (const [level, more] 
 }
 
 function events(program) {
+    for (const [mode, message] of [["two-endings", "a second hook for program end"], ["two-handlers", "a second hook for uncaught errors"]]) {
+        const { code, out } = limited(program, [mode]);
+        assert.notEqual(code, 0, mode);
+        assert.ok(out.startsWith("ABORT: ") && out.endsWith(message + "\n"), mode + "\n" + out);
+    }
     const ended = "before 0\nexit 0\ndrop\nend\n";
     for (const [mode, status, output, error = ""] of [
         ["normal", 0, "before 0\nexit 0\ncancel\nend\n"],

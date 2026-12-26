@@ -417,3 +417,23 @@ test("next is inlined only for a single generator without another branch", () =>
         assert.doesNotMatch(text, /@always_inline\s+def release\(/);
     }
 });
+
+test("nested subscripts and moved prefixes keep their checks and ownership", () => {
+    const source = [
+        "class Item { @drop close(this: mut<Item>): void {} }",
+        "export function run(xs: mut<string[][]>, i: uint32, j: uint32, text: string): void {",
+        "    xs[i][j + 1] = xs[i][j + 1] + text;",
+        "    let values: string[] = [text];",
+        "    let names: string[] = [];",
+        "    names = [...move(values), \"abc\"];",
+        "    let items: Item[] = [];",
+        "    items = [...move(items), new Item()];",
+        "}",
+    ];
+    const { projects } = projectsOf({ source, accepted: ["run"], library: true });
+    const text = projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
+    assert.equal(text.match(/checkindex\(/g)?.length, 4, text);
+    assert.equal(text.match(/\bjoin\(/g)?.length, 1, text);
+    assert.equal(text.match(/appendlist\(/g)?.length, 2, text);
+    assert.doesNotMatch(text, /\.extend\(|\+= text/);
+});
