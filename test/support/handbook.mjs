@@ -76,7 +76,7 @@ export function application(projects) {
 }
 
 function install(place, packages) {
-    environment(place, packages.map(({ name, source, version }) => ({ name, version, tsonic: source, fixture: true })));
+    environment(place, packages.map(({ name, source, version, direct }) => ({ name, version, direct, tsonic: source, fixture: true })));
 }
 
 async function run(place, [program, ...args]) {
