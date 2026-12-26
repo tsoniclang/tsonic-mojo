@@ -4,24 +4,22 @@ from std.os import abort
 from std.sys import exit
 from std.time import perf_counter_ns
 
-from .block import Address, Block, freeblock, makeblock
+from .block import Address, Block
+from .callback import Callback, Called
+from .events import Events, ending, releasehooks, unhandled
 from .fault import Failure, report
 from .frame import headat
-from .inbox import InboxShare, Letter, Raw, Token
+from .inbox import InboxShare, Letter, Token
 from .poller import Poller
 from .pool import PoolShare
 from .task import Pending, Work
 
 
-trait Handler(Movable):
+trait Handler(Callback):
     """Something that the loop calls after a time."""
 
     def call(mut self, mut loop: Loop) raises Failure -> Optional[UInt64]:
         """Gives the nanoseconds until the next call, or nothing if there is none."""
-        ...
-
-    def end(deinit self, mut loop: Loop) raises Failure:
-        """Ends an isolated handler, including any function that it kept."""
         ...
 
 
@@ -47,26 +45,11 @@ def noend(at: Address, mut loop: Loop) raises Failure:
     noframe(at, loop)
 
 
-struct Called(Movable):
-    var at: Raw
-    var finish: def(Raw, mut Loop) raises Failure thin -> None
-    var call: def(Raw, mut Loop) raises Failure thin -> Optional[UInt64]
-
-    def __init__[H: Handler](out self, var handler: H):
-        self.at = makeblock(handler^).unsafe_bitcast[NoneType]()
-        self.finish = ended[H]
-        self.call = called[H]
+comptime Scheduled = Called[def(Address, mut Loop) raises Failure thin -> Optional[UInt64]]
 
 
-def called[H: Handler](at: Raw, mut loop: Loop) raises Failure -> Optional[UInt64]:
+def called[H: Handler](at: Address, mut loop: Loop) raises Failure -> Optional[UInt64]:
     return at.unsafe_bitcast[H]()[].call(loop)
-
-
-def ended[H: Handler](at: Raw, mut loop: Loop) raises Failure:
-    var pointer = at.unsafe_bitcast[H]()
-    var handler = pointer.unsafe_take_pointee()
-    freeblock(pointer)
-    handler^.end(loop)
 
 
 struct Kind(ImplicitlyCopyable, Movable):
@@ -106,7 +89,7 @@ struct Place(Movable):
     var letter: Optional[Letter]
     # The frame that waits here.
     var waiter: Optional[Address]
-    var called: Optional[Called]
+    var called: Optional[Scheduled]
     # Last deadline requested during a call.
     var restart: Optional[UInt64]
 
@@ -156,6 +139,7 @@ struct Outside(Movable):
 struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
     # Only the first thread supplies the status at the normal end of the program.
     var status: Optional[Int32]
+    var events: Optional[Events]
     # The functions that step and close a frame by its number. The program itself uses no address of a function, because Mojo
     # refuses that in a circle.
     var step: StepFrame
@@ -164,7 +148,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
     var ready: List[Optional[Address]]
     var resumed: Int
     var places: List[Place]
-    var detached: List[Called]
+    var detached: List[Scheduled]
     var free: List[UInt32]
     # How many waits have no answer yet.
     var waiting: Int
@@ -184,6 +168,7 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
 
     def __init__(out self, step: StepFrame = noframe, close: CloseFrame = noend):
         self.status = None
+        self.events = None
         self.step = step
         self.close = close
         self.ready = {}
@@ -303,14 +288,14 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
     def call[H: Handler](mut self, nanoseconds: UInt64, var handler: H) -> Timer:
         """Calls the handler after this time."""
         var token = self.begin(waitstime)
-        self.places[Int(token.slot)].called = Called(handler^)
+        self.places[Int(token.slot)].called = Scheduled(handler^, called[H])
         self.schedule(token, nanoseconds)
         return Timer(token)
 
     def register[H: Handler](mut self, var handler: H) -> Timer:
         """Keeps the handler until cancel or loop end. Refresh sets the first deadline."""
         var token = self.begin(waitsrefresh)
-        self.places[Int(token.slot)].called = Called(handler^)
+        self.places[Int(token.slot)].called = Scheduled(handler^, called[H])
         return Timer(token)
 
     def refresh(mut self, timer: Timer, nanoseconds: UInt64):
@@ -342,7 +327,10 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
                 if self.places[i].called:
                     self.cancel(Timer(Token(UInt32(i), self.places[i].turn)))
             if len(self.detached) == 0:
-                break
+                if not self.events:
+                    break
+                error = releasehooks(self, error^)
+                continue
             while len(self.detached) > 0:
                 var handler = self.detached.pop()
                 try:
@@ -475,7 +463,11 @@ struct Loop(Movable, not Deinitable else "end the loop on its own thread"):
             # A collected time superseded by refresh. The next collection follows this batch.
             if place.spot >= 0:
                 return
-            return self.run(token)
+            try:
+                self.run(token)
+            except failure:
+                unhandled(self, failure^, False)
+            return
         place.arrived = True
         place.letter = letter^
         self.waiting -= 1
@@ -585,6 +577,8 @@ def state[T: Defaultable & Deinitable & Movable](mut loop: Loop, number: Int) ->
 
 def endprogram(var loop: Loop, var previous: Optional[Failure] = None):
     """Release the first thread's loop before applying its status."""
+    if loop.events:
+        previous = ending(loop, previous^)
     var status = loop.status
     try:
         loop^.end()

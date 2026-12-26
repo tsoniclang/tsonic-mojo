@@ -33,7 +33,7 @@ The tests run after a piece of work is written, not after each change.
 | structure | section 5 | reads files |
 | selection | only selected functions require links, distinct module paths, native representations, requirements and refusals | calls the public emission API with checked programs |
 | output | the text of small bodies, one for each row of the tables in the design; codes of refusals with their places | compares texts |
-| runtime | each file of the runtime at its limits | programs in Mojo, with `-O3`, and with `-O1` and the address checker. Those with threads also run with the thread checker. |
+| runtime | each file of the runtime at its limits, process events with exact exit status, output and error | programs in Mojo, with `-O3`, and with `-O1` and the address checker. Those with threads also run with the thread checker. |
 | programs | shared applications with native printing, tests of the loop and the foreign interface, checks for live blocks and sanitizer errors | `mojo build`, section 4 |
 | cases | the results of the shared cases | section 3 |
 | libraries | descriptions, calls, the list for Mojo's own library | small packages in the folder |

@@ -22,8 +22,39 @@ const threaded = ["loop.mojo", "shared.mojo"];
 for (const file of readdirSync("test/runtime").sort()) for (const [level, more] of [["-O3", []], ["-O1", ["--sanitize", "address"]], ["-O1", ["--sanitize", "thread"]]]) {
     if (more[1] === "thread" && !threaded.includes(file)) continue;
     test(file + " " + [level, ...more].join(" "), context => {
-        const { code, out, errors } = limited(buildMojo(join(folder, file), [...options, level, ...more]), inputs[file] ?? []);
+        const program = buildMojo(join(folder, file), [...options, level, ...more]);
+        if (file === "events.mojo") return events(program);
+        const { code, out, errors } = limited(program, inputs[file] ?? []);
         context.diagnostic(out.trim());
         assert.equal(code, 0, out + errors.slice(0, 4000));
     });
+}
+
+function events(program) {
+    const ended = "before 0\nexit 0\ndrop\nend\n";
+    for (const [mode, status, output, error = ""] of [
+        ["normal", 0, "before 0\nexit 0\ncancel\nend\n"],
+        ["status", 7, "before 2\nexit 4\nend\n"],
+        ["plain", 1, "", "Error: main\n    at M\n"],
+        ["unhandled", 1, "exit 1\nend\n", "Error: main\n    at M\n"],
+        ["handled", 0, "error main\n" + ended],
+        ["handler", 0, "alarm\ncancel\nerror alarm\nalarm\ncancel\ncontinued\n" + ended],
+        ["task", 0, "task rejected\ncontinued\n" + ended],
+        ["declined", 1, "alarm\ncancel\nerror alarm\nexit 1\ncancel\ndrop\nend\n", "Error: alarm\n    at A\n"],
+        ["listener", 1, "alarm\ncancel\nerror alarm\nexit 1\ncancel\ndrop\nend\n", "Error: listener\n    at L\n"],
+        ["before-error", 1, "before 0\nexit 1\nend\n", "Error: before\n    at B\n"],
+        ["exit-error", 1, "error main\n" + ended, "Error: exit\n    at E\n"],
+        ["release", 1, "error main\n" + ended, "Error: release\n    at R\n"],
+        ["immediate", 3, ""],
+        ["direct", 5, "exit 5\n"],
+        ["direct-before", 12, "before 0\nexit 12\n"],
+        ["inside", 6, "before 0\nexit 0\n"],
+        ["direct-error", 1, "exit 5\n", "Error: exit\n    at E\n"],
+        ["only-errors", 0, "error alone\ndrop\n"],
+        ["worker", 0, "worker\nbefore 0\nexit 0\nend\n"],
+        ["detached", 0, "detached\n"],
+    ]) {
+        const { code, out, errors } = limited(program, [mode]);
+        assert.deepEqual({ code, out, errors }, { code: status, out: output, errors: error }, mode + "\n" + errors);
+    }
 }

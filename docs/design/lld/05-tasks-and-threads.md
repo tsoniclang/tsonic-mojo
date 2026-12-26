@@ -21,6 +21,8 @@ The coroutines of Mojo are not used. Their types are private since 1.1.0, and th
 | `emit/control/finalizer` | the ways that lead through a finalizer, and how each goes on behind it | |
 | `emit/types/frames` | the module `tsonic_frames` with `stepframes`, `closeframes` and `newloop` | |
 | `runtime/async/frame` | `Base`, `Keep`, one step and the close of a frame, `Task`, `AsyncSequence` | |
+| `runtime/async/callback` | the end of a callback and the owning block of a typed call | the meaning of a call |
+| `runtime/async/events` | the two hooks of the first thread, their delivery and immediate exit | lists of listeners |
 | `runtime/async/loop` | the loop of a thread: the queue of frames, tokens, the inbox, descriptors, times, what it keeps | |
 | `runtime/async/pool` | the threads for `loop.work` | |
 | `runtime/async/task` | `Pending`, `Sender`, `Signal` and `Work` for native code | |
@@ -290,7 +292,7 @@ On Linux a process (`pidfd_open`), a signal (`signalfd`) and a change of a folde
 - Remove the handler from its place while calling it. Put it back only if its token still names that wait and another call is due. After a last call, a failure or self-cancellation, detach the wait before ending the handler. An end that fails replaces the call error. Cancellation from outside detaches immediately and puts the handler aside for the start of the next turn or shutdown. It cannot fail or reenter the program.
 - Change a scheduled deadline by removing the old heap entry and inserting one for the same token. If the old time was already collected, discard its answer while the new time is in the heap. The loop empties its answers before collecting more. While a call is running, remember only the last requested deadline. Insert it after a successful return with a still valid token. A nested wait therefore cannot reenter the running handler.
 - On shutdown detach all remaining handlers and end them before releasing library states. Repeat for handlers registered by their ends. Run no further timer or task. Finish all ends even after failure and report the last error by section 11.
-- A failure of a `Handler` ends the program like an error of `main` that nobody caught. It leaves `loop.turn()`, so whoever turns the loop closes what it waits for, once, before the failure goes on: `finish` the frame of `main`, `loop.finish` its `Pending`.
+- Offer a failure from running a handler to the uncaught hook after the handler has ended. When accepted, the turn completes and its caller continues waiting. Otherwise the error leaves `loop.turn()`. Whoever turns the loop closes what it waits for once, before propagating the failure. See section 11.
 
 **Waiting.** The loop sleeps in `epoll_pwait2` until the earliest time. A descriptor is registered at its first wait. The inbox has an `eventfd` with which another thread wakes the loop. Both are made at the first wait for something outside, so a program without one opens nothing. After waking the loop handles the inbox, then the descriptors, then the times. Reserve room for the known batch of signals and ready descriptors before appending their answers. A program must not rely on this order. macOS needs `kqueue` in the same place.
 
@@ -353,15 +355,24 @@ The signature of the entry says whether it gives a task, not the form of its bod
         except failure:
             endprogram(loop^, failure^)
 
-**Normal completion.** The first thread owns the process status. `Loop.status` is an optional `Int32`, initially empty. The library can set it or clear it. An empty status reads as `null` and means zero at the end. When the entry uses a loop, `start.mojo` calls `endprogram(loop^)` of `runtime/async/loop` once after a normal return or after `finish`. This is where the planned `beforeExit` and `exit` listeners will run, before the loop is released. The function saves the status, releases the loop and calls `exit` for a nonzero status. An entry without a loop has no status to apply. A library that requests immediate exit does not wait for this point.
+**Program events.** The first thread owns the optional `Int32` in `Loop.status`. The library can set or clear it. Only this thread can register a hook. A worker releases its own loop without program events. When the entry uses a loop, the launcher calls `endprogram(loop^)` on a normal return or `endprogram(loop^, failure^)` on failure. An entry without a loop has no hooks or status.
 
-- **One consuming end.** A loop is `not Deinitable`. Every creator ends it with `loop^.end() raises Failure` on all paths. The end detaches and ends all handlers, closes the pool and inbox, drops answers, releases library states and then constants in reverse construction order, and only then gives the last failure to the caller. A worker can handle that failure without changing the process status. Only `endprogram` on the first thread reports an unhandled failure and applies the status. If `main` failed, pass that failure into `endprogram`. As in `finally`, a failure of the end replaces it.
+The loop keeps at most one `Called` for each of two hooks in `tsonic_runtime.events`. With no registrations there is no allocation and one test at dispatch. `onending(loop, hook^)` installs an `Ending` and `onuncaught(loop, hook^)` an `Uncaught`. The library registers each once and owns the listeners. Each hook implements `end(deinit self, mut loop: Loop) raises Failure` and has a read receiver during notification. Keep any mutable listener state separate from the hook, with no loan across a listener call.
+
+1. An error of the entry, a handler or a library task with no receiver goes to `Uncaught.call(self, mut loop: Loop, failure: Failure, task: Bool) raises Failure -> Bool`. The library calls `unhandled(loop, failure^, task=True)` for the last case. The library first tries rejection listeners for a task and falls back to uncaught listeners. Other failures go only to uncaught listeners. A true result accepts the error. Otherwise propagate it as before. The failure carries the fact that it was offered, including a replacement from the hook, so it cannot be offered a second time on its way out of a turn. An independent failure still gets its own decision.
+2. On normal completion or an accepted error, call `Ending.call(self, mut loop: Loop, before: Bool, code: Int32) raises Failure` once with `before=True` and the current status or zero. The library drains queued warnings before invoking `beforeExit`. Work started here gets no further turns.
+3. Call the ending hook once with `before=False` for `exit`, even on failure. Pass the current status if set, otherwise one on failure and zero on success. A listener may change the status. The library calls the remaining listeners after an error. An error of either phase replaces an earlier error. Save the resulting status, release the loop, then report an outstanding failure with code one or apply the saved status. A failure of release takes precedence.
+4. `exitnow(loop, code)` sets the status, runs only the exit phase, and ends the process immediately. A call from inside that phase ends the process directly. Abort and terminating signals run neither hook.
+
+- **One consuming end.** A loop is `not Deinitable`. Every creator ends it with `loop^.end() raises Failure` on all paths. The end detaches and ends all handlers and both hooks, closes the pool and inbox, drops answers, releases library states and then constants in reverse construction order, and only then gives the last failure to the caller. A worker can handle that failure without changing the process status. Only `endprogram` on the first thread reports an unhandled failure and applies the status. If `main` failed, pass that failure into `endprogram`. As in `finally`, a failure of the end replaces it.
 - **An error that nobody caught** is written as `Error: <text>` with its place to the error output, and the exit code is 1. `main` of Mojo could only raise its own `Error`. The report comes after the cleanup, because it ends the process. A failure after a wait gives the same text, place and code as one before it.
 - **If the loop fails while `main` waits**, because of a `Handler` or a wait that nothing can end, `finish` closes the task of `main` with all of its cleanup and then gives the failure on. If the cleanup fails too, its error is reported instead, as for every `finally` that fails.
 - **A wait that nothing can end** ([section 5](#5-the-loop-of-a-thread)) is reported in the same way. As long as a registration is there, the program sleeps without a limit of time.
 - A library as output has no start file.
 
 ## 12. Tests
+
+Separate processes check normal end, handled and unhandled failures, a handler failure followed by another turn, library rejection, a listener failure, immediate and nested exit, status changes, release and worker loop isolation.
 
 | Proof | Group |
 | --- | --- |

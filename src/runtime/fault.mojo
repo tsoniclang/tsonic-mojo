@@ -9,10 +9,13 @@ struct Failure(Copyable, Movable):
 
     var text: String
     var place: StaticString
+    # A failure leaving a handler must not be offered again at the entry.
+    var offered: Bool
 
     def __init__(out self, var text: String, place: StaticString):
         self.text = text^
         self.place = place
+        self.offered = False
 
 
 # The texts are the ones of `Fault` in the shared compiler, and `test/cases.test.mjs` compares them. They are constants, so an error of the language needs no memory.

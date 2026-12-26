@@ -44,6 +44,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
           inbox.mojo            what arrives from other threads, and the lock
           frame.mojo            the frame of a body that waits, tasks and async sequences
           loop.mojo             the loop of a thread
+          events.mojo           the two hooks of the first thread
           poller.mojo           waiting for descriptors
           pool.mojo             the threads for blocking work
           task.mojo             results from native code, tasks in a block
@@ -408,7 +409,7 @@ The package build collects the runtime sources by their module name across the s
 | `text` | compare, find, split, join (also with numbers as parts), trim, upper and lower, counts, bytes, characters | `fault`, `unicode` |
 | `position` | `Position` and its functions | `text`, `fault` |
 | `block` | `Block`: a value in a block that does not name its type. `Box`: a block with one owner; make, take, free. `Releases`: what is still to be released of types that contain themselves | `fault` |
-| `callback` | `Callback`, the trait of a function given to a native file | `fault`, `loop` |
+| `callback` | `Callback` and the block of a typed `Called` | `fault`, `loop`, `block` |
 | `place` | `lend`, `lendmut`, and `lendstate` for an `Atomic` or a `Mutex`: the only functions that make a loan. `UnionLoan` and `WideLoan`. `takefrom`, `fillplace` and `exchangeplace` for a place that Mojo does not follow. `Space`: storage of a variable that is empty on some ways. `Planned`: the trait of a type with a planned release, and the releases of an optional value, a list and an array of such a type. `Which`: the mark of a constructor. | `fault` |
 | `list` | append of copies and of moved elements, remove, resize, release of a list of planned elements, taking elements out for a pattern, an array with changes | `fault`, `place`, `slice` |
 | `slice` | arrays and lists as slices, the check of an index, checked part, split, exchange | `fault`, `place` |
@@ -419,7 +420,8 @@ The package build collects the runtime sources by their module name across the s
 | `mutex` | lock, guard, the failure if the owner locks again | `fault` |
 | `inbox` | `Token`, the lock, what arrives from other threads | |
 | `poller` | the waits for descriptors with `epoll` | `inbox` |
-| `loop` | `Loop`, times, `Handler` and `Timer`, constants and states that are made once | `inbox`, `poller`, `pool`, `task`, `fault` |
+| `loop` | `Loop`, times, `Handler` and `Timer`, constants and states that are made once | `block`, `callback`, `events`, `frame`, `inbox`, `poller`, `pool`, `task`, `fault` |
+| `events` | first thread hooks and immediate exit | `block`, `callback`, `fault`, `loop` |
 | `pool` | the threads for blocking work | `inbox`, `task` |
 | `task` | `Pending`, `Sender`, `Signal`, `Work` | `inbox`, `loop`, `fault` |
 | `frame` | `Base`, `Keep`, `Task`, `AsyncSequence`, a step and the close of a frame | `block`, `loop`, `place`, `task`, `fault` |
