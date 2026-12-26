@@ -1,10 +1,11 @@
 // Descriptions of Mojo packages: every form, what is left out, and the functions of `libraries/standard` at their limits.
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { contentOf } from "../libraries/tool.mjs";
-import { builtBy, placed, run } from "./support/command.mjs";
+import { limited } from "./support/build.mjs";
+import { builtBy, command, folder, placed, run } from "./support/command.mjs";
 
 const acme = { name: "acme", version: "1.4.2", mojo: "test/libraries/acme" };
 
@@ -78,4 +79,256 @@ test("a native write is visible when the call fails", () => {
     ].join("\n"));
     const { code, errors } = builtBy(at);
     assert.equal(code, 0, errors);
+});
+
+// Only the producer of the document is replaced. The command still finds the package, reads its
+// records, describes the requested modules, checks the declarations and displays the findings.
+function recorded(name, doc, source) {
+    const at = placed("doc-" + name, "test/libraries/forms", [acme]);
+    const bin = join(at, ".pixi/envs/default/bin/mojo");
+    writeFileSync(bin, '#!/bin/sh\ncase "$1" in\n--version) echo "Mojo 1.3.0";;\ndoc) cat answer.json;;\n*) exit 1;;\nesac\n');
+    writeFileSync(join(at, "answer.json"), typeof doc === "string" ? doc : JSON.stringify({ decl: doc }));
+    writeFileSync(join(at, "src/main.ts"), source);
+    return run(at, "check");
+}
+
+function signature(name, row = {}) {
+    return { name, overloads: [{ signature: "def " + name + "()", ...row }] };
+}
+
+function use(name, value = "", module = "acme") {
+    return 'import { ' + name + ' } from "' + module + '";\nexport function main(): void { unsafe(() => ' + name + '(' + value + ')); }\n';
+}
+
+function input(type, fields = {}) {
+    return { name: "value", type, convention: "imm", passingKind: "pos", ...fields };
+}
+
+const moduleOf = (functions, name = "acme") => ({ name, kind: "module", functions });
+const vector = [{ name: "dtype", type: "DType", passingKind: "inferred" }, { name: "size", type: "SIMDLength", passingKind: "inferred" }];
+
+test("the imported name can be absent, in a missing module or in two children", () => {
+    const child = name => moduleOf([signature("choose")], name);
+    const tree = { name: "acme", modules: [child("left"), child("right")] };
+    for (const [name, source, reason] of [
+        ["absent", use("absent"), /absent/],
+        ["missing", use("choose", "", "acme.other"), /has no module acme.other/],
+        ["ambiguous", use("choose"), /several modules of the package have it/],
+    ]) {
+        const { code, errors } = recorded(name, tree, source);
+        assert.equal(code, 1, errors);
+        assert.match(errors, reason);
+    }
+});
+
+test("descriptions distinguish defaulted keywords, no result and nested element types", () => {
+    const doc = moduleOf([
+        signature("take", { args: [input("List[Optional[Int32]]"), input("Bool", { name: "other", passingKind: "kw", default: "True" })], returns: { type: "NoneType" } }),
+        signature("triple", { args: [input("Array[Int32, Int(3)]")], returns: { type: "Int32" } }),
+        signature("done", { returns: null, parameters: false, description: 1 }),
+        null,
+    ]);
+    doc.traits = [false];
+    const { code, errors } = recorded("accepted", doc, [
+        'import { take, triple, done } from "acme";',
+        'export function main(): void {',
+        '    const items: (int32 | null)[] = [1, null];',
+        '    unsafe(() => take(items));',
+        '    const three: int32[3] = [3, 4, 5];',
+        '    unsafe(() => triple(three));',
+        '    unsafe(() => done());',
+        '}'
+    ].join("\n"));
+    assert.equal(code, 0, errors);
+});
+
+for (const [name, row, reason] of [
+    ["waiting", { async: true }, /asynchronous/],
+    ["named", { args: [input("Bool", { passingKind: "kw" })] }, /has to be named/],
+    ["condition", { signature: "def test() where dtype.is_signed()", parameters: vector }, /condition dtype.is_signed/],
+    ["foreign", { args: [input("Int", { convention: "mut" })] }, /no form/],
+    ["passing", { args: [input("String", { convention: "ref" })] }, /input is ref/],
+    ["inside", { args: [input("List[Int]")] }, /no form/],
+    ["twice", { args: [input("Optional[Optional[Bool]]")] }, /no form/],
+    ["arrow", { args: [input("def(Int32) -> Bool")] }, /no form/],
+    ["empty", { returns: { type: "List[]" } }, /no form/],
+    ["open", { returns: { type: "List[Bool" } }, /no form/],
+    ["tail", { returns: { type: "List[Bool]?" } }, /no form/],
+    ["result", { returns: { type: "Custom" } }, /no form/],
+]) test("an omitted declaration explains " + name, () => {
+    const { code, errors } = recorded(name, moduleOf([signature("test", row)]), use("test", row.args ? "1" : ""));
+    assert.equal(code, 1, errors);
+    assert.match(errors, reason);
+});
+
+test("the reader decodes documentation escapes before displaying the unsafe condition", () => {
+    const text = JSON.stringify({ decl: moduleOf([signature("explain", { summary: "words" })]) })
+        .replace("words", "a\\u0042\\u00cA\\uD83D\\ude04\\b\\f\\rZ");
+    const { code, errors } = recorded("escapes", text, use("explain").replace("unsafe(() => explain())", "explain()"));
+    assert.equal(code, 1, errors);
+    assert.match(errors, /aBÊ😄/);
+    assert.ok(errors.includes("\b\f\rZ"), JSON.stringify(errors));
+});
+
+for (const [name, text, reason] of [
+    ["escape", '{"a":"\\u0xyz"}', /wrong escape/],
+    ["cut", '{"a":"unfinished', /ends too early/],
+    ["colon", '{"a" 1}', /no JSON/],
+    ["key", '{0:true}', /field is a text/],
+    ["object", '[]', /no object/]
+]) test("invalid tool output reports the faulty package and reason for " + name, () => {
+    const { code, errors } = recorded("invalid-" + name, text, use("run"));
+    assert.equal(code, 1, errors);
+    assert.match(errors, /Mojo cannot read .*acme/);
+    assert.match(errors, reason);
+});
+
+test("a source package without a pixi record keeps its unversioned name", () => {
+    const at = placed("unversioned", "test/libraries/forms", []);
+    const root = join(at, ".pixi/envs/default");
+    cpSync(acme.mojo, join(root, "lib/mojo/acme"), { recursive: true });
+    writeFileSync(join(root, "conda-meta/history"), "not a record");
+    writeFileSync(join(at, "src/main.ts"), use("flip", "true", "acme.numbers"));
+    const { code, errors } = run(at, "build");
+    assert.equal(code, 0, errors);
+    const manifest = JSON.parse(readFileSync(join(at, "out/mojo/manifest.json"), "utf8"));
+    assert.deepEqual(manifest.packages.map(row => [row.name, row.version]), [["acme", ""]]);
+});
+
+function nativeInput(name, declaration, body, source) {
+    const at = placed("native-" + name, "test/command/callbacks", []);
+    const put = (path, text) => writeFileSync(join(at, "src", path), text + "\n");
+    put("edge.ts", "export declare function check(value: " + declaration + "): void;");
+    put("edge.rules.json", JSON.stringify({ check: { fails: false, inputs: [{ escapes: "no" }], thread: "program", requires: "nothing" } }));
+    put("edge.mojo", body);
+    put("main.ts", 'import { check } from "./edge";\nexport function main(): void { ' + source + ' }');
+    return at;
+}
+
+for (const [name, declaration, implementation, call, reason] of [
+    ["element", "int32[]", "value: List[Int64]", "check([1]);", /another check/],
+    ["state", "int32[]", "mut extra: Int32, value: List[Int32]", "check([1]);", /another check/],
+    ["record", "{ x: int32 }", "value: Int32", "check({ x: 1 });", /one of its types has no form/],
+    ["origin", "Slice<int32>", "value: MutSpan[Int32, MutUnsafeAnyOrigin]", "const xs: int32[] = [1]; check(xs);", /another check/],
+]) test("the native input rejects a mismatched " + name, () => {
+    const at = nativeInput(name, declaration, "def check(" + implementation + "):\n    pass", call);
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1, errors);
+    assert.match(errors, /MOJO_LINK/);
+    assert.match(errors, reason);
+});
+
+for (const [name, form] of [["inferred", "_"], ["explicit", "ImmUnsafeAnyOrigin"]]) {
+    test("a read slice matches an immutable span with " + name + " origin", () => {
+        const at = nativeInput("span-" + name, "Slice<int32>", "def check(value: ImmSpan[Int32, " + form + "]):\n    print(value[0])",
+            "const xs: int32[] = [3]; check(xs);");
+        const { code, out, errors } = builtBy(at);
+        assert.equal(code, 0, errors);
+        assert.equal(out, "3\n");
+    });
+}
+
+test("an immutable reference implements a read input", () => {
+    const at = nativeInput("ref", "string", "def check(ref value: String):\n    print(value)", 'check("yes");');
+    const { code, errors } = run(at, "build");
+    assert.equal(code, 0, errors);
+});
+
+test("a callback can refine a trait in the root of its native package", () => {
+    const at = placed("root-trait", "test/command/callbacks", [], "src/edge.mojo", text => text.replace("from .ticks import Tick", "from . import Tick"));
+    cpSync("test/command/callbacks/src/ticks.mojo", join(at, "src/__init__.mojo"));
+    const { code, errors } = run(at, "build");
+    assert.equal(code, 0, errors);
+});
+
+const greeter = { name: "greeter", version: "0.3.0", depends: ["acme >=1"], tsonic: "test/command/greeter" };
+for (const [name, from, to, reason] of [
+    ["receiver", "def total(self)", "def total(mut self)", /another total/],
+    ["result convention", "def parse(text: String) raises -> Int32:\n    return Int32(atol(text))", "def parse(text: String) -> ref[text] String:\n    return text", /another parse/],
+    ["result", "def largest() -> UInt32:\n        return UInt32.max", "def largest() -> UInt64:\n        return UInt64.max", /another largest/],
+]) test("a native declaration must match its " + name, () => {
+    const at = placed("native-decl-" + name, "test/command/natives", [greeter], "src/clock.mojo", text => text.replace(from, to));
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1, errors);
+    assert.match(errors, reason);
+});
+
+test("a method can consume another instance of Self", () => {
+    const at = placed("consumed", "test/command/natives", [greeter], "src/clock.mojo", text =>
+        text.replace("    def total(", "    def accept(self, deinit value: Self):\n        _ = value^\n\n    def total("));
+    const file = name => join(at, "src", name);
+    const clock = readFileSync(file("clock.ts"), "utf8");
+    writeFileSync(file("clock.ts"), clock.replace("    total()", "    accept(value: owned<Meter>): void;\n    total()"));
+    const rules = JSON.parse(readFileSync(file("clock.rules.json")));
+    rules["Meter.accept"] = { ...rules["Meter.total"], inputs: [{}] };
+    writeFileSync(file("clock.rules.json"), JSON.stringify(rules));
+    writeFileSync(file("main.ts"), 'import { Meter } from "./clock"; export function main(): void { const m = new Meter(2); m.accept(new Meter(3)); }');
+    const { code, errors } = run(at, "build");
+    assert.equal(code, 0, errors);
+});
+
+test("a program without a pixi environment names the missing search path", () => {
+    const at = join(folder, "no-pixi");
+    cpSync("test/libraries/forms", at, { recursive: true });
+    writeFileSync(join(at, "src/main.ts"), 'import { flip } from "acme.numbers"; export function main(): void { unsafe(() => flip(true)); }');
+    const path = dirname(process.env.TSONIC_MOJO ?? "mojo");
+    const options = { cwd: at, env: { ...process.env, PATH: path + ":" + process.env.PATH } };
+    const { code, errors } = limited(command[0], [...command.slice(1), "check"], options);
+    assert.equal(code, 1, errors);
+    assert.match(errors, /There is no environment of pixi here/);
+});
+
+test("a tool with no version number cannot supply a description", () => {
+    const at = placed("versionless", "test/command/hello", []);
+    writeFileSync(join(at, ".pixi/envs/default/bin/mojo"), "#!/bin/sh\necho unknown\n");
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1, errors);
+    assert.match(errors, /MOJO_VERSION.*There is no Mojo/);
+});
+
+for (const [name, parameters, type] of [
+    ["write", "", "Span[Int32, MutUnsafeAnyOrigin]"],
+    ["alias", "", "MutSpan[Int32, _]"],
+    ["fixed", "", "Span[Int32, ImmStaticOrigin]"],
+    ["mutable", "[o: MutOrigin, //]", "Span[Int32, o]"],
+]) test("an imported span cannot supply a read overload with origin " + name, () => {
+    const at = placed("origin-" + name, "test/libraries/forms", [acme]);
+    const body = name === "fixed" ? "print(value[0])" : "value[0] = 7";
+    writeFileSync(join(at, ".pixi/envs/default/lib/mojo/acme/change.mojo"),
+        "def change" + parameters + "(value: " + type + "):\n    " + body + "\n");
+    writeFileSync(join(at, "src/main.ts"), [
+        'import { change } from "acme.change";',
+        'export function main(): void {',
+        '    const xs: int32[] = [3];',
+        '    unsafe(() => change(xs));',
+        '    if (xs[0] !== 3) throw new Error("read input changed");',
+        '}',
+    ].join("\n"));
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1, errors);
+    assert.match(errors, /no form in Tsonic/);
+});
+
+test("a package accepts read spans with inferred, declared and explicit origins", () => {
+    const at = placed("origin-read", "test/libraries/forms", [acme]);
+    writeFileSync(join(at, ".pixi/envs/default/lib/mojo/acme/read.mojo"), [
+        "def inferred(value: Span[Int32, _]):",
+        "    print(value[0])",
+        "def declared[o: ImmOrigin, //](value: Span[Int32, o]):",
+        "    print(value[0])",
+        "def explicit(value: ImmSpan[Int32, ImmUnsafeAnyOrigin]):",
+        "    print(value[0])",
+    ].join("\n"));
+    writeFileSync(join(at, "src/main.ts"), [
+        'import { declared, explicit, inferred } from "acme.read";',
+        'export function main(): void {',
+        '    const xs: int32[] = [3];',
+        '    unsafe(() => inferred(xs));',
+        '    unsafe(() => declared(xs));',
+        '    unsafe(() => explicit(xs));',
+        '}',
+    ].join("\n"));
+    const { code, out, errors } = builtBy(at);
+    assert.equal(code, 0, errors);
+    assert.equal(out, "3\n3\n3\n");
 });

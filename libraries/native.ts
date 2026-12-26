@@ -2,6 +2,7 @@
 // Not here: which declarations are used and where their files are (`command/links`).
 // Design: LLD 06 section 8.
 import { DocFunction, DocInput, DocModule, DocParameter, DocStruct } from "./document";
+import { acceptsSpan } from "./forms";
 import { has } from "./homes";
 import { Before, CallbackLink, NativeLink, Requirement } from "./links";
 import { TypeText, typeText } from "./signatures";
@@ -91,11 +92,7 @@ function same(found: TypeText, wanted: TypeText, parameters: DocParameter[], mat
     if (match.chosen.has(found.name) && found.inputs.count === 0) return match.chosen[found.name] === wanted.text();
     // The binding of a span is read. Its origin decides whether the elements can change.
     if (wanted.name === "Span" || wanted.name === "MutSpan") {
-        const mutable = found.name === "MutSpan" && found.inputs.count === 1
-            || (found.name === "Span" || found.name === "MutSpan") && found.inputs.count === 2 && found.inputs[1].name === "MutUnsafeAnyOrigin";
-        const read = found.name === "ImmSpan" && found.inputs.count === 1
-            || found.name === "Span" && (found.inputs.count === 1 || found.inputs.count === 2 && !mutable);
-        if (wanted.name === "MutSpan" ? !mutable : !read) return false;
+        if (!acceptsSpan(found, parameters, wanted.name === "MutSpan")) return false;
         return same(found.inputs[0], wanted.inputs[0], parameters, match, [...path, 0]);
     }
     if (found.name !== wanted.name || found.inputs.count !== wanted.inputs.count) return false;

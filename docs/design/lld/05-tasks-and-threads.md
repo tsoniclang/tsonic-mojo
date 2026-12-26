@@ -279,7 +279,7 @@ A function that gives a `Task<T>` in its declaration returns a `Pending[T]`. The
         }
     }
 
-On Linux a process (`pidfd_open`), a signal (`signalfd`) and a change of a folder (`inotify`) are descriptors as well.
+On Linux the loop can also wait on a process (`pidfd_open`), a change of a folder (`inotify`) or the event counter (`eventfd`) to which the signal handler writes. A listener can be installed after other threads have started, so the library cannot rely on blocking the signal in every thread.
 
 **Rules for a native file.**
 

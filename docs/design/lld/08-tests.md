@@ -36,7 +36,7 @@ The tests run after a piece of work is written, not after each change.
 | runtime | each file of the runtime at its limits, process events with exact exit status, output and error | programs in Mojo, with `-O3`, and with `-O1` and the address checker. Those with threads also run with the thread checker. |
 | programs | shared applications with native printing, tests of the loop and the foreign interface, checks for live blocks and sanitizer errors | `mojo build`, section 4 |
 | cases | the results of the shared cases | section 3 |
-| libraries | descriptions, calls, the list for Mojo's own library | small packages in the folder |
+| libraries | package discovery, origins, declarations, omissions, calls and the list for Mojo's own library | small packages and recorded tool responses for incomplete or unsupported signatures |
 | contract | the shared command cases with the invented target, and new applications and libraries with the real command | the command built for Node |
 | command | what the command writes and says | runs the command in packages |
 | self | the compiler that Mojo built compiles itself, and its output is that of the compiler on Node, byte for byte; it works without Node | [part 7](07-command.md#6-how-the-command-is-built). The command needs `node:fs`, `node:path` and `node:process` on Mojo. `test/platform` has the few functions that it uses, so the test needs no library of another repository. Only with `TSONIC_SELF=1`, because it takes 9 GB and many minutes. |
