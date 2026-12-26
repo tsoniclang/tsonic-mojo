@@ -25,6 +25,8 @@ Which form a loan has in Mojo, which rules this backend checks for it, and how t
 
 ## 2. The forms of a loan
 
+Let the result type perform a permitted origin conversion. A read view of a mutable span is the span itself with read access. A stored loan, erased block or partly moved object retains its existing ownership proof. State the lifetime, active arm or initialized range beside any operation that relies on it.
+
 | Form | Mojo | Reads | Changes |
 | --- | --- | --- | --- |
 | value | the type itself | the value | no |
@@ -187,6 +189,8 @@ The shared applications `lent` and `holes` run with `-O0`, `-O3` and the [host m
 A place that was moved out and is filled again is followed by Mojo for variables and fields. For a place behind a pointer, `Program` proves that it is filled again before anybody reads it.
 
 ## 7. Releases
+
+For fixed arrays release element count minus one minus j for j from zero up to but excluding count. Continue after a failing release and keep the last error.
 
 **What Mojo releases and what we do.**
 

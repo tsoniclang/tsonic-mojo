@@ -71,6 +71,8 @@ Each closed instance gets its own struct or function. Only origin parameters rem
 
 ## 4. Absence and unions
 
+Copy the common prefix of the word arrays with equal-length spans. Leave the rest zero. For an optional tested at the same place, use value or take according to whether the payload is borrowed or moved. Keep an emptied owner empty through its final release.
+
 **Absence.** `Optional[T]` keeps absence inside the value for `String`, `List`, `Span` and pointers, so `string | null` has 24 bytes like `string`. `int32 | null` has 8 bytes. `null` inside `null` cannot exist in Tsonic. `Unknown | null` is an `Optional` of the struct for `Unknown`, so the two empty states stay apart.
 
 **Other unions.**
@@ -138,7 +140,9 @@ A slice is always a loan in the checked program. The emitter gets its type from 
 | larger `resize` | copies of the third input with the copy function of the type |
 | `part`, `partToChange` | a full view, or a checked span from `partfrom` with one limit and `partof` with two. The view preserves access. |
 | an array or a list as a slice | `viewarray`, `viewlist` of the runtime, with the access of the place |
-| `at[i]` | `checkindex(i, count, place)` when [`Bound.check(test)`](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/28-access.md) requests it, then `unsafe_get` without a second check |
+| `at[i]` | `checkindex(i, count, place)` when [`Bound.check(test)`](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/28-access.md) requests it. See the access rule below. |
+
+Evaluate the collection, index and length in program order. Apply `Bound.check(test)` at the specified point. A failing check raises `bounds(place)` before access. Mojo's CPU subscript may terminate the process and cannot report this error. Use the ordinary subscript for a fixed in-range literal or where the native check disappears behind the required check. Compare `Int(i)` to the original native length when both are available at that point. Never read a collection again to recover a length. When a separate `UInt32` count or a proof unavailable to Mojo would leave another check, use `unsafe_get` at that access and state the proof. Device checks follow part 09. Validate both indices of exchange before testing equality.
 
 **Recognizing an extension.** For a list or a text, check the producing operation and the following write once. The operation must be a join or a list addition or append. The write must use a temporary, with no intervening release. Compare the roots and the paths together. Mark the pair only after the checks for that kind of extension.
 
@@ -151,6 +155,8 @@ The source and the new tail are disjoint. Mojo 1.3 has no consuming `extend` for
 - The checks are ours and do not depend on Mojo, because the option `ASSERT=none` belongs to the user and removes those of Mojo (P20).
 
 ## 7. Text and positions
+
+Search a borrowed span of UTF-8 bytes with the origin of the input. Do not retain that span in a match.
 
 **Text** is `String` of Mojo. It is passed by reference, and the last use moves it. P10 compares copying and dropping a long text with a literal. The unit is the byte of UTF-8. `Program` counts units only through the operations `units`, `codeAt` and `width`, which here are the number of bytes, the character at a byte, and the number of bytes that it has.
 

@@ -73,6 +73,8 @@ When a file changes its owner, one representative operation is followed through 
 
 ## 3. Native forms
 
+Use the native operation when it preserves the language result, source failure, ownership and cost. Keep any unchecked access at the individual operation. Name the invariant that makes it valid there. An external pointer does not extend the lifetime of its owner.
+
 | Subject | Form | Reason | Part |
 | --- | --- | --- | --- |
 | instances | one struct or function for each closed instance | Mojo makes one copy for each instance as well (P12) | [2](lld/02-values.md#2-the-form-of-each-type) |

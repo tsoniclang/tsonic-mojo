@@ -170,6 +170,8 @@ A native declaration still needs a matching implementation.
 
 ## 7. Links and calls
 
+Pass a pointer to a live local directly to a synchronous native output parameter of the matching type. Pass the buffer extent in the unit required by the callee. Expose only the initialized prefix after checking the result. If a callback can outlive the call, keep its owner alive until the last callback. Never replace a checked length or a retained owner with an origin cast.
+
 A link records the module, owner if any, name, input and result conversions, `raises`, loop and state requirements, callback traits and parameter bounds. An absent conversion means identity. The command supplies links for imports and native declarations. `selection/links` requires one link per reached external function and class. A missing or repeated link gives MOJO_LINK. Unused links need no call.
 
 **Only one overload may fit.** Mojo resolves overloads in the output. Emit each input with the selected type. Convert `Int(x)` for `Int` and type numeric literals even for identity conversions. For the same Tsonic input types keep the first overload without conversions, or the first converted one if all require conversions.
