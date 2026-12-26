@@ -122,11 +122,8 @@ trait Get(Callback):
         ...
 
 
-def apply[F: Get, //](mut loop: Loop, f: F) raises -> Int32:
-    try:
-        return f.invoke(loop)
-    except failure:
-        raise Error(failure.text)
+def apply[F: Get, //](mut loop: Loop, f: F) raises Failure -> Int32:
+    return f.invoke(loop)
 `;
 
 const saved = `
@@ -168,15 +165,12 @@ def keep[F: Get, //](mut loop: Loop, mut saved: Saved, var f: F):
     saved.timer = loop.call(0, Kept[F](f^, answer^))
 
 
-def callKept(mut loop: Loop, mut saved: Saved) raises -> Int32:
+def callKept(mut loop: Loop, mut saved: Saved) raises Failure -> Int32:
     if not saved.timer:
-        raise Error("No saved callback")
+        raise Failure("No saved callback", "callKept")
     saved.timer = None
     var pending = Pending[Int32](0, saved.answer.take())
-    try:
-        return loop.finish(pending^, "callKept")
-    except failure:
-        raise Error(failure.text)
+    return loop.finish(pending^, "callKept")
 `;
 
 export function boundaryFiles(files, used) {

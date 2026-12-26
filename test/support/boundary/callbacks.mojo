@@ -18,24 +18,18 @@ def twice[F: Tick, //](mut loop: Loop, f: F):
         abort(failure.text)
 
 
-def invoke[F: Get, //](mut loop: Loop, var f: F) raises -> Int32:
+def invoke[F: Get, //](mut loop: Loop, var f: F) raises Failure -> Int32:
     try:
-        try:
-            return f.invoke(loop)
-        finally:
-            f^.end(loop)
-    except failure:
-        raise Error(failure.text)
+        return f.invoke(loop)
+    finally:
+        f^.end(loop)
 
 
-def transform[F: Transform, //](mut loop: Loop, values: Span[String, _], var f: F) raises -> List[String]:
+def transform[F: Transform, //](mut loop: Loop, values: Span[String, _], var f: F) raises Failure -> List[String]:
     var output = List[String]()
     try:
-        try:
-            for value in values:
-                output.append(f.invoke(loop, value))
-        finally:
-            f^.end(loop)
-    except failure:
-        raise Error(failure.text)
+        for value in values:
+            output.append(f.invoke(loop, value))
+    finally:
+        f^.end(loop)
     return output^

@@ -133,13 +133,13 @@ A link has the module, the name, one conversion for each input and the result, a
 
 **Where a name is.** A program writes `std.math`, and the function is in `std.math.math`. `mojo doc` does not say which names a package passes on. So a name is looked for in the module itself, then in the modules directly inside. If several of these have it, it is left out. The output imports it from the module that defines it.
 
-**Errors.** Evaluate the arguments of a raising native call before entering its handler. A failure of an argument belongs to the program and keeps its own place. Only the call itself needs conversion. A function that raises gives an `Error` of Mojo, and the program needs a `Failure` ([part 4](04-functions.md#11-errors)):
+**Errors.** Evaluate the arguments of a raising native call before entering its handler. A failure of an argument belongs to the program and keeps its own place. The one handler calls the overloaded `fromnative` in the runtime. Mojo resolves it from the caught type. A native file forwarding a callback error declares `raises Failure` and passes it on directly. This preserves its place and keeps an error that a listener has already seen from being offered twice. Every other error becomes a `Failure` at the call, with its written text or its type name ([part 4](04-functions.md#11-errors)). The generated call has this form.
 
     var value: Int64
     try:
         value = Int64(atol(text))
     except error:
-        raise Failure(String(error), "main.ts:3:9")
+        raise fromnative(error^, "main.ts:3:9")
 
 ## 8. Native files
 

@@ -9,11 +9,8 @@ trait MapOne(Callback):
         ...
 
 
-def apply[F: MapOne, //](mut loop: Loop, f: F, n: Int32) raises -> Int32:
-    try:
-        return f.invoke(loop, n)
-    except failure:
-        raise Error(failure.text)
+def apply[F: MapOne, //](mut loop: Loop, f: F, n: Int32) raises Failure -> Int32:
+    return f.invoke(loop, n)
 
 
 def log(n: Int32):

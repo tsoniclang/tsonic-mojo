@@ -1,0 +1,4 @@
+{
+    "opaque": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": []},
+    "signal": {"fails": true, "reenters": true, "thread": "program", "requires": "nothing", "inputs": []}
+}

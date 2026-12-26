@@ -201,6 +201,24 @@ test("native callbacks read, reenter, fail, cancel or end at shutdown", () => {
     assert.equal(out, "5\n6\n9\n8\n7\nstate\n");
 });
 
+test("a native failure crosses a user catch with its place and reaches a listener only once", () => {
+    const at = placed("forward", "test/command/callbacks", [], "src/main.ts", () => [
+        'import { opaque, signal } from "./problems";',
+        'import { log } from "./edge";',
+        'export function main(): void {',
+        '    try { opaque(); } catch (e) { if (e.message.endsWith("Opaque")) log(1); }',
+        '    try { signal(); } catch (e) {',
+        '        if (e.message === "hook") log(2);',
+        '        throw move(e);',
+        '    }',
+        '}'
+    ].join("\n"));
+    const { code, out, errors } = builtBy(at, ["-O1", "--sanitize", "address"]);
+    assert.equal(code, 1, errors);
+    assert.equal(out, "1\noffered listener\n2\n");
+    assert.equal(errors, "Error: hook\n    at library.ts:4:9\n");
+});
+
 test("native callback bounds must refine the runtime trait", () => {
     const at = placed("unrelated", "test/command/callbacks", [], "src/edge.mojo",
         text => text.replace("MapOne(Callback)", "MapOne(Movable)"));

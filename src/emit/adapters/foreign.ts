@@ -4,15 +4,15 @@ import type { ExternalId } from "@core/storage/key";
 import { type mut, type uint32 } from "@platform/core";
 import { numeric } from "@types/domains/domains";
 import type { TypeId } from "@types/rows/type-rows";
-import { runtimeAnswers, runtimeFailure, runtimeState } from "../../runtime/catalog.js";
+import { runtimeAnswers, runtimeFromnative, runtimeState } from "../../runtime/catalog.js";
 import { convertInt, convertNothing, convertUInt, type FunctionLink } from "../../selection/links.js";
 import { Binding } from "../../tree/binding.js";
 import { type Expression, Invoke, Specialize } from "../../tree/expression.js";
-import { intrinsicInt, intrinsicString, intrinsicStringSpan, intrinsicUInt } from "../../tree/intrinsic.js";
+import { intrinsicInt, intrinsicStringSpan, intrinsicUInt } from "../../tree/intrinsic.js";
 import { Handler, Protect, Raise, type Statement } from "../../tree/statement.js";
 import type { Type } from "../../tree/type.js";
 import { runtimeCall2, runtimeCalls } from "./apply.js";
-import { type ExpressionId, integer, invoke, invoke1, invoke2, load, member, reference, typeValue } from "../frame/expression.js";
+import { type ExpressionId, integer, invoke, invoke1, invoke2, load, member, reference, take, typeValue } from "../frame/expression.js";
 import { literal } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
 import { valueType } from "../types/typing.js";
@@ -115,13 +115,12 @@ export function foreignCall(link: mut<Link>, loop: ExpressionId | null, id: Exte
     return ofType(link, own, value);
 }
 
-// try: body, except error: raise Failure(String(error), "src/main.ts:3:5")
+// try: body, except error: raise fromnative(error^, "src/main.ts:3:5")
 export function caught(link: mut<Link>, body: IdList<Statement>, place: ExpressionId): Statement {
     const error = link.tree.bindings.add(new Binding("error"));
     const given = reference(link.tree, error);
-    const string = link.plain(intrinsicString);
-    const text = ofType(link, string, given);
-    const failure = runtimeCall2(link, runtimeFailure, text, place);
+    const moved = take(link.tree, given);
+    const failure = runtimeCall2(link, runtimeFromnative, moved, place);
     let rest = new IdList<Statement>();
     rest.append(link.tree.addStatement(new Raise(failure)));
     const handled = link.tree.block(rest);

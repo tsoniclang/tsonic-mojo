@@ -1,6 +1,7 @@
 # The error of every function that can fail, and the failures of the language.
 
 from std.os import abort
+from std.reflection import reflect
 from std.sys import exit, stderr
 
 
@@ -16,6 +17,18 @@ struct Failure(Copyable, Movable):
         self.text = text^
         self.place = place
         self.offered = False
+
+
+def fromnative(var error: Failure, place: StaticString) -> Failure:
+    """Keep the original place and the listener's decision across a native call."""
+    return error^
+
+
+def fromnative[T: Movable & Deinitable](var error: T, place: StaticString) -> Failure:
+    comptime if conforms_to(T, Writable):
+        return Failure(String(error), place)
+    else:
+        return Failure(String(reflect[T].name()), place)
 
 
 # The texts are the ones of `Fault` in the shared compiler, and `test/cases.test.mjs` compares them. They are constants, so an error of the language needs no memory.
