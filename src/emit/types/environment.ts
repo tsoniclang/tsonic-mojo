@@ -27,23 +27,8 @@ import { changesLoans, contentType, loopParameter, origin, pointerTo, readsLoans
 export const objectName = "object";
 const provedName = "release_known";
 
-// The name of a capture in the source.
-function wantedName(program: Program, id: ClosureId, position: uint32): string | null {
-    const name = captureSlot(program, id, position).name;
-    return name === null ? null : name.text;
-}
-
-// The name of a capture in the struct: the one in the source, or one with its position.
-export function captureName(program: Program, id: ClosureId, position: uint32): string {
-    const other = concat("capture_", decimal(position));
-    const wanted = wantedName(program, id, position);
-    if (wanted === null) return other;
-    for (let index: uint32 = 0; index < position; index += 1) {
-        const before = wantedName(program, id, index);
-        if (before !== null && before === wanted) return other;
-    }
-    return wanted;
-}
+// The same capture position names a field at construction, on access and at release.
+export function captureName(position: uint32): string { return concat("capture_", decimal(position)); }
 
 export function captureSlot(program: Program, id: ClosureId, position: uint32): Slot {
     const body: borrow<Body> = program.rows.closures.at(id).code.body;
@@ -128,7 +113,7 @@ function releasing(link: mut<Link>, id: ClosureId, proved: boolean): Method {
     for (let position = captureCount(link.program, id); position > 0; position -= 1) {
         const slot = captureSlot(link.program, id, position - 1);
         if (!slot.content.owned() || !link.layout.releasing.has(slot.type)) continue;
-        const name = captureName(link.program, id, position - 1);
+        const name = captureName(position - 1);
         const known = proved && link.layout.releasing.throws(slot.type)
             ? link.layout.environments.captured(link.program, link.layout.bodies, id, position - 1) : null;
         if (known === null) endField(link, endings, name, slot.type, loop);
@@ -153,7 +138,7 @@ export function writeEnvironment(link: mut<Link>, id: ClosureId): void {
     for (let position: uint32 = 0; position < captureCount(link.program, id); position += 1) {
         const slot = captureSlot(link.program, id, position);
         const form = contentType(link, slot.type, slot.content);
-        rows.append(link.tree.fields.add(new StructField(captureName(link.program, id, position), form)));
+        rows.append(link.tree.fields.add(new StructField(captureName(position), form)));
     }
     link.inside = false;
     const binding = link.environment(id);
@@ -179,7 +164,7 @@ export function settleCaptures(frame: mut<Frame>, source: Source, id: ClosureId,
         const slot = source.code.body.rows.pool.at<Slot>(source.code.body.captures, position);
         const row = source.slot(slot);
         const all = load(frame.link.tree, pointer, true);
-        const field = member(frame.link.tree, all, captureName(source.program, id, position));
+        const field = member(frame.link.tree, all, captureName(position));
         const held = heldAs(frame.link, row.type, row.content);
         const place = behind(frame.link.tree, field, held);
         frame.settle(slot, place);

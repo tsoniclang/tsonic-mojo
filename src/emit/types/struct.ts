@@ -102,11 +102,11 @@ function filling(link: mut<Link>, type: TypeId, number: uint32): Method {
     const self: Id<Type> | null = loans ? valueType(link, type) : null;
     for (let position: uint32 = 0; position < count; position += 1) {
         const field = fieldAt(link.program, type, position);
-        const form = contentType(link, field.type, field.content);
+        const form = valueType(link, field.type);
         const binding = link.tree.bindings.add(new Binding(field.name));
         inputs.append(link.tree.parameters.add(new Parameter(conventionOwn, binding, form)));
         const place = reference(link.tree, binding);
-        const value = field.content.owned() ? movedOut(link, field.type, place) : place;
+        const value = movedOut(link, field.type, place);
         const object = link.tree.expressions.add(receiver);
         const target = member(link.tree, object, field.name);
         statements.append(link.tree.addStatement(new Assign(target, value)));

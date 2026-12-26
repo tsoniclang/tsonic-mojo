@@ -2,7 +2,7 @@ import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { type Kind, kindArray, kindAsyncSequence, kindAtomic, kindBoolean, kindCallable, kindGuard, kindInterface, kindList, kindMap, kindMutex,
-    kindSequence, kindSet, kindShared, kindSlice, kindTask, kindVoid, kindWeak } from "@types/domains/domains";
+    kindSequence, kindSet, kindShared, kindTask, kindVoid, kindWeak } from "@types/domains/domains";
 import type { PassingMode, TypeId } from "@types/rows/type-rows";
 import { ownStruct } from "../../layout/class.js";
 import { loanForm, loanMaybe, loanUnion, loanValue, loanView, loanWide } from "../../layout/loan.js";
@@ -127,7 +127,6 @@ function made(link: mut<Link>, type: TypeId): Id<Type> {
 }
 
 function container(link: mut<Link>, type: TypeId, kind: Kind): Id<Type> {
-    if (kind.same(kindSlice)) return loanType(link, type, false);
     if (kind.same(kindCallable) || kind.same(kindInterface)) return dispatchType(link, type);
     if (kind.same(kindSequence)) {
         const binding = link.struct(type);

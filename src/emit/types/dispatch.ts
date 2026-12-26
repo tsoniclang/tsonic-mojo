@@ -384,14 +384,13 @@ export function writeDispatch(link: mut<Link>, type: TypeId): void {
     fields.append(link.tree.fields.add(new StructField(objectName, pointer)));
     if (link.layout.views.counts(type)) fields.append(link.tree.fields.add(new StructField(countName, code)));
     let methods = new IdList<Method>();
-    const used = rowCount(link.names.callables.of(type)) !== 0;
     if (seen === null) {
         const method = calling(link, type);
         methods.append(link.tree.methods.add(method));
     }
-    for (let position: uint32 = 0; used && seen !== null && position < seen.requirements.count; position += 1) {
+    for (let position: uint32 = 0; seen !== null && position < seen.requirements.count; position += 1) {
         const signature = requirement(link, type, position);
-        if (signature === null) continue;
+        if (signature === null) break;
         const method = requiring(link, type, position, signature);
         methods.append(link.tree.methods.add(method));
     }

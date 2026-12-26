@@ -67,7 +67,7 @@ function environment(step: mut<Step>, statements: mut<IdList<Statement>>, id: Cl
         const from = part(step, objectName);
         const pointer = applied(step.link, runtimeKnown, form, from);
         const all = load(step.link.tree, pointer, true);
-        const field = member(step.link.tree, all, captureName(step.link.program, id, position));
+        const field = member(step.link.tree, all, captureName(position));
         step.end(statements, type, field);
     }
 }

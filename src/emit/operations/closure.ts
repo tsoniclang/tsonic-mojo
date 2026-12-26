@@ -29,7 +29,7 @@ function captured(frame: mut<Frame>, source: Source, operation: ClosureBuild): E
         const value = source.code.body.rows.captures.at(source.code.body.rows.pool.at(operation.captures, position)).value;
         const slot = captureSlot(source.program, operation.body, position);
         const given = stored(frame, source, value, slot.type, slot.content);
-        inputs.append(named(frame.link.tree, captureName(source.program, operation.body, position), given));
+        inputs.append(named(frame.link.tree, captureName(position), given));
     }
     const type = environmentType(frame.link, operation.body);
     const callee = typeValue(frame.link.tree, type);
