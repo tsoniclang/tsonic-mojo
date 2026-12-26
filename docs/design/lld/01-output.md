@@ -398,7 +398,7 @@ A function value uses its named dispatch struct as described in [part 4](04-func
 - **Between modules.** Mojo has no name for an export that differs from the name of the function. So `selection/names` gives every function and constant of a module its name before any module is written. The printer gives the definition exactly this name and moves everything else out of its way.
 - **A constant of a class** is a constant of the module with the name of both: `Math.PI` is `Math_PI`. So two classes can have a constant with the same name, and a caller in Mojo recognises it. `Program` gives the class beside the name. If a name is taken, it gets a number like every other.
 - **Arrows.** `selection/closures` uses the enclosing function's name with `_closure` for the function and `_captures` for its environment. A collision adds a number.
-- **Records and unions** have no name in the source. They are structs of `tsonic_types.mojo` ([section 9](#9-files-of-a-build)): `Record_1`, `Union_1`, numbered in the order of `types()`. A comment above each struct has its type as the source writes it.
+- **Records and unions** have no name in the source. They are structs of `tsonic_types.mojo` ([section 9](#9-files-of-a-build)): `Record_1`, `Union_1`, numbered in the order of `types()`.
 - `selection/modules` uses `tsonic_program/library.mojo` for the empty module path of the language. If a file would collide with another file or folder, it appends a number.
 
 ## 7. Runtime
