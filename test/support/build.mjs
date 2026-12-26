@@ -11,6 +11,7 @@ const limits = ["--user", "--scope", "-q", "-p", "MemoryMax=8G", "-p", "MemorySw
 
 // Keep parallel clients inside their shared user scope. A new systemd scope would escape that budget.
 function launcher() {
+    if (process.platform === "darwin") return [process.execPath, join(import.meta.dirname, "darwin.mjs"), String(seconds), "8192"];
     if (process.env.TSONIC_MOJO_SCOPE !== "inherit") return ["systemd-run", ...limits];
     const group = readFileSync("/proc/self/cgroup", "utf8").trim().split("::")[1];
     const read = name => readFileSync(join("/sys/fs/cgroup", group, name), "utf8").trim();

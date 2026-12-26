@@ -31,7 +31,8 @@ Use `Verified.nextReached(start)` for the plan. Number suspension points in writ
 | `runtime/async/events` | the two hooks of the first thread, their delivery and immediate exit | lists of listeners |
 | `runtime/async/loop` | ready queue, places and tokens, timers, delivery, loop state and shutdown | stepping a frame |
 | `runtime/async/inbox` | `Token`, `Letter`, the shared inbox, its lock and wake descriptor | delivery on the receiving loop |
-| `runtime/async/poller` | descriptor watches, the kernel wait and its optional idle time | delivery to a handler |
+| `runtime/async/poller` | the kernel interface, descriptor watches, the deadline and optional idle time | delivery to a handler |
+| `runtime/async/epoll`, `runtime/async/kqueue` | kernel registration, wait, readiness and wake of the inbox | scheduling |
 | `runtime/async/pool` | the threads for `loop.work` | |
 | `runtime/async/task` | `Pending`, `Sender`, `Signal` and `Work` for native code | |
 | `project/start` | the start of the program | |
@@ -176,7 +177,7 @@ Each thread that runs async code has one `Loop`. When nothing can go on, the thr
 - **The loop as an input.** `layout/layout` combines the shared `Callers.startsTask()` and `Callers.uses(...)` results. Starting a task, calling unknown code, using a constant stored by the loop or calling a native function that needs loop access can require the loop. The decision propagates through calls, releases, function values and interface dispatch. The loop is the first input of the generated source function.
 - **An exported function** that needs the loop has it as a visible first input: `def load(mut loop: Loop, name: String)`. Code of Mojo makes a loop for its thread with `newloop` and passes it. So such a function cannot be called without one.
 - **Idle time** belongs to the poller of one loop. Native files import `measureidle(mut loop: Loop)` and `idletime(loop: Loop) -> UInt64` from `tsonic_runtime.poller`. The first call of `measureidle` starts the count at zero. Repeating it keeps the count. Before that call `idletime` returns zero and the poller tests just the flag. Count monotonic nanoseconds around a kernel wait with a positive timeout or no deadline. Exclude a zero timeout, delivery, callbacks and time spent running tasks.
-- **Sleeping** is in [section 9](#9-results-from-other-threads). The sender writes to the `eventfd` after posting its entry under the inbox mutex. This preserves a wake that precedes sleep.
+- **Sleeping** is in [section 9](#9-results-from-other-threads). The sender rings the system bell after posting its entry under the inbox mutex. This preserves a wake that precedes sleep.
 - **Cross-thread state.** The inbox and pool shares use raw addresses. Each lock and condition has its own block. Only the protected queue is borrowed for mutation. Passing the whole pool as `mut self` would permit an optimized build to write an old copy over concurrent changes to the lock and owner count.
 
 **When the loop may sleep.** Count outstanding sender waits, descriptor waits and timers. Count signals once woken and registered handlers while scheduled. A sender dropped without an answer posts an error. If no frame, answer or counted wait remains, `finish` reports a wait that cannot end. Background draining stops instead.
@@ -305,7 +306,7 @@ On Linux the loop can also wait on a process (`pidfd_open`), a change of a folde
 **Rules for a native file.**
 
 - A descriptor has at most one wait for reading and one for writing. A second one raises. Keep the descriptor open until the waits have ended, were given up, or were detached by `interrupt`.
-- On close, change the state of the stream first and interrupt before closing or reusing the descriptor. The poller removes both registrations in one operation. An answer already collected has no registration left. As with a signal, a waiter resumes on a later turn. It checks its own state before using the descriptor. A side that is still open can try again and register another wait. A wait given up before delivery cannot affect a new wait in the same slot.
+- On close, change the state of the stream first and interrupt before closing or reusing the descriptor. The poller detaches both registrations before returning. An answer already collected has no registration left. As with a signal, a waiter resumes on a later turn. It checks its own state before using the descriptor. A side that is still open can try again and register another wait. A wait given up before delivery cannot affect a new wait in the same slot.
 - A function that begins something keeps no loan of an input. It takes copies.
 - `Work`, its result and what a `Sender` sends change their thread. The author states that they can.
 - `Work.run` and a sender have no access to the submitting loop or its borrowed inputs. A worker calling a generated export makes its own loop, as in `test/programs/loops/use.mojo`.
@@ -315,7 +316,12 @@ On Linux the loop can also wait on a process (`pidfd_open`), a change of a folde
 - On shutdown detach all remaining handlers and end them before releasing library states. Repeat for handlers registered by their ends. Run no further timer or task. Finish all ends even after failure and report the last error by section 11.
 - Offer a failure from running a handler to the uncaught hook after the handler has ended. When accepted, the turn completes and its caller continues waiting. Otherwise the error leaves `loop.turn()`. Whoever turns the loop closes what it waits for once, before propagating the failure. See section 11.
 
-**Waiting on Linux.** The first registration or call to `measureidle` creates the polling descriptor and the inbox with its `eventfd`. The poller registers a descriptor on its first wait and sleeps in `epoll_pwait2` until a wake or the earliest deadline. The loop reserves space for known wakes and ready descriptors. It collects inbox entries, local wakes, descriptor answers and due times in that order. Programs cannot depend on this order. A macOS port would implement polling with `kqueue`.
+**Waiting.** The first registration or call to `measureidle` creates the polling descriptor and inbox. Pass a relative timespec until the earliest deadline, zero time for a pending local wake and no timespec for an unlimited wait. A signal that interrupts the wait returns control to the loop to recompute the deadline. The loop collects inbox entries, local wakes, descriptor answers and due times in that order. Programs cannot depend on this order.
+
+- Linux uses `epoll_pwait2`. The inbox owns an `eventfd` and the poller watches it. Each descriptor has one one-shot registration for its active directions. Rearm a direction still waiting after delivery or cancellation of the other.
+- On Darwin the inbox owns one close-on-exec `kqueue`. Register `EVFILT_USER` once with `EV_CLEAR`. Trigger it after posting under the lock. It stays pending until the loop collects it, even if the post preceded the wait. A surviving sender keeps the descriptor alive. Use separate one-shot read and write filters. Cancel only a live filter. `loop.readable` can watch a private queue of a library, including process, signal and file watches. The library reads the events and closes its own queue.
+- Native files use `tsonic_runtime.kqueue` for the Darwin event record and the calls `queue`, `change` and `events`. The last takes an optional address of a timespec. Absent means no deadline.
+- The inbox and pool use a native mutex (40 bytes on Linux, 64 on Darwin) and condition (48 on both). Use the zero static initializer on Linux. Initialize the objects with pthread calls on Darwin and destroy them on both systems.
 
 **The pool** belongs to the loop, because Mojo has no variables outside of functions; a program with one loop has one pool. It is made at the first `work` and has at most 4 threads, each started when there is work and all others are busy. If thread creation fails, undo the reservation. Existing workers can still take the job. With no worker, send an error to the waiting task and allow the next submission to try again. When the loop ends, work that has not begun is released, and nobody waits for work that runs: its thread releases the result.
 
@@ -409,7 +415,7 @@ Separate processes check normal end, handled and unhandled failures, a handler f
 | an entry that fails before it waits, fails later, fails and closes a task that fails too, waits for something that nothing can end | programs: `early`, `latefault`, `closing`, `stuck` |
 | a handler that fails while tasks, a sequence and a loop over it wait, with a cleanup that works and with one that fails too | programs: `handler`, `cleanup` |
 | an exported function with the loop as an input, called from Mojo, with one loop on each of two threads; with both checkers | programs: `loops` |
-| a sender that goes away, two waits for one descriptor, a closed pipe, interruption before and after collection, both directions and one side still open, a number of a descriptor that is used again, a regular file, 200 results of threads, work that fails, work that is closed while it runs, work that runs when the loop ends, a handler that fails, also during a wait, or cancels itself, a state | runtime: `loop` |
+| a sender that goes away, two waits for one descriptor, a closed pipe, interruption before and after collection, both directions and one side still open, a number of a descriptor that is used again, a regular file, six failed worker creations under Linux `RLIMIT_NPROC` (Darwin limits processes only), 200 results of threads, work that fails, work that is closed while it runs, work that runs when the loop ends, a handler that fails, also during a wait, or cancels itself, a state | runtime: `loop` |
 | idle time off until requested, unchanged on repeated requests, excluding zero-time polls and active work, including a 20 ms wait | runtime: `poller` |
-| interruption before the first wait, invalid descriptors, a reader rearmed after a writer completes or is cancelled | runtime: `poller` |
+| interruption before the first wait, invalid descriptors, a reader still waiting after a writer completes or is cancelled, and a private kqueue on Darwin | runtime: `poller` |
 | items of a sequence, five nested awaits | cost |

@@ -8,8 +8,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
-function ran(folder, command, words) {
-    const { status, stdout, stderr, error } = spawnSync(command, words, { cwd: folder, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+function ran(folder, command, words, env = process.env) {
+    const { status, stdout, stderr, error } = spawnSync(command, words, { cwd: folder, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     if (status !== 0) throw new Error(`${command} ends with ${status ?? error}\n${stderr.slice(-8000)}`);
     return stdout;
 }
@@ -20,9 +20,12 @@ const threads = "4";
 export async function nativeCommand(folder, output, [command, ...words], javascript = null) {
     const line = ran(folder, command, [...words, "build"]).split("\n").find(text => text.startsWith("mojo build "));
     const prefix = await realpath(folder) + "/";
+    const darwin = process.platform === "darwin";
+    const target = darwin ? ["--target-triple", "arm64-apple-macosx11.0", "--target-cpu", "apple-m1"] : [];
+    const env = darwin ? { ...process.env, MACOSX_DEPLOYMENT_TARGET: "11.0" } : process.env;
     ran(folder, join(folder, ".pixi/envs/default/bin/mojo"), [
-        "build", "-O3", "--num-threads", threads, "-strip-file-prefix", prefix, ...line.split(" ").slice(2),
-    ]);
+        "build", "-O3", "--num-threads", threads, "-strip-file-prefix", prefix, ...target, ...line.split(" ").slice(2),
+    ], env);
     await installCommand(join(folder, "app"), output, javascript);
 }
 

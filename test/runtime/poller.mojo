@@ -1,5 +1,7 @@
 # The wait for writing can end while the same descriptor is still waiting for a byte.
 from std.ffi import external_call
+from std.sys import CompilationTarget
+from tsonic_runtime.kqueue import Event, queue, change, events
 
 from tsonic_runtime.fault import Failure
 from tsonic_runtime.loop import Loop, endprogram
@@ -41,6 +43,25 @@ def concurrent(mut loop: Loop, cancel: Bool) raises Failure:
         raise Failure("wait remains", "end")
 
 
+def private_queue(mut loop: Loop) raises Failure:
+    var fd = queue()
+    if fd < 0:
+        raise Failure("kqueue", "start")
+    try:
+        if change(fd, Event(5, -10, 0x21)) != 0:
+            raise Failure("EVFILT_USER", "register")
+        var pending = wait(loop, fd, False)
+        if change(fd, Event(5, -10, 0, 0x01000000)) != 0:
+            pending^.close(loop)
+            raise Failure("NOTE_TRIGGER", "trigger")
+        _ = loop.finish(pending^, "private")
+        var event = Event(0, 0, 0)
+        if events(fd, Pointer(to=event), 1, None) != 1 or event.ident != 5:
+            raise Failure("wrong event", "private")
+    finally:
+        _ = external_call["close", Int32](fd)
+
+
 def measured(mut loop: Loop) raises Failure:
     if idletime(loop) != 0 or loop.outside:
         raise Failure("reading idle time started the poller", "first")
@@ -80,6 +101,8 @@ def main() raises:
             raise Failure("invalid descriptor kept a wait", "negative")
         concurrent(loop, True)
         concurrent(loop, False)
+        comptime if not CompilationTarget.is_linux():
+            private_queue(loop)
         var other = Loop()
         measureidle(other)
         if idletime(other) != 0:

@@ -41,7 +41,9 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         files.ts              module names used by the catalog
         async/                tasks, suspension and threads
           callback.mojo         the common end of a native callback
+          epoll.mojo            Linux descriptor waits and event counter
           inbox.mojo            what arrives from other threads, and the lock
+          kqueue.mojo           Darwin descriptor waits and user event
           frame.mojo            the frame of a body that waits, tasks and async sequences
           loop.mojo             the loop of a thread
           events.mojo           the two hooks of the first thread
@@ -58,7 +60,9 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         sharing/              shared ownership and locking
           block.mojo            a block with one owner, and the list of a release by steps
           count.mojo            the two counts of a block with several owners
+          futex.mojo            Linux lock
           mutex.mojo            lock and guard
+          unfair.mojo           Darwin lock
           shared.mojo           `Shared` and `Weak`
         text/                 text and patterns
           pattern.mojo          `RegExp`, `Match` and their operations
@@ -298,6 +302,7 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
         blocks.c              counts blocks of the heap
         cases.mjs             the shared cases without Mojo: how many are emitted, or the output of some
         build.mjs             `mojo build` with limits for memory, time and processes
+        darwin.mjs            time, resident memory and output of a macOS process group
         client.mjs            builds and runs a client of an installed library
         command.mjs           the command, and packages that it builds
         environment.mjs       installed npm packages and a Pixi environment
@@ -466,9 +471,11 @@ The package build collects the runtime sources by their module name across the s
 | `object` | the object of a function value or an interface value: in the frame or in a block, and with its type again | `block`, `place` |
 | `count` | the strong and the weak count at the beginning of a block, plain or atomic | |
 | `shared` | `Shared`, `Weak`, with atomic or plain counts | `block`, `count`, `place` |
-| `mutex` | lock, guard, the failure if the owner locks again | `fault`, `place` |
-| `inbox` | `Token`, the lock, what arrives from other threads | |
-| `poller` | the waits for descriptors with `epoll` | `inbox`, `loop` |
+| `mutex` | lock, guard, the failure if the owner locks again | `fault`, `place`, `futex`, `unfair` |
+| `futex`, `unfair` | the system lock selected by `mutex` | `mutex`, `place` |
+| `inbox` | `Token`, the lock, what arrives from other threads | `poller` |
+| `poller` | waits, cancellation and idle time and the kernel interface | `inbox`, `loop`, `epoll`, `kqueue` |
+| `epoll`, `kqueue` | native waits and wakes selected by the compilation target | `inbox`, `poller` |
 | `loop` | `Loop`, times, `Handler` and `Timer`, constants and states that are made once | `block`, `callback`, `events`, `frame`, `inbox`, `poller`, `pool`, `task`, `fault` |
 | `events` | first thread hooks and immediate exit | `block`, `callback`, `fault`, `loop` |
 | `pool` | the threads for blocking work | `inbox`, `task` |

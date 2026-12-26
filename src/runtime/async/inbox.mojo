@@ -3,6 +3,11 @@
 from std.atomic import Atomic
 from std.ffi import external_call
 from std.memory.alloc import unsafe_alloc
+from std.os import abort
+from std.sys import CompilationTarget
+from .poller import Kernel
+
+comptime MutexBytes = Array[UInt64, 5 if CompilationTarget.is_linux() else 8]
 
 
 comptime Raw = Pointer[NoneType, MutUntrackedOrigin]
@@ -22,15 +27,18 @@ struct Token(ImplicitlyCopyable, Movable):
 
 
 struct Lock(Movable):
-    """The mutex of the operating system: 40 bytes on Linux x64, and zero is an open one. Other threads write these bytes
+    """The mutex of the operating system. Other threads write these bytes
     while this one waits. So they have a block of their own, and only its address is here: a loan of them for change would
     tell the compiler that nobody else touches them."""
 
-    var at: Pointer[Array[UInt64, 5], MutUntrackedOrigin]
+    var at: Pointer[MutexBytes, MutUntrackedOrigin]
 
     def __init__(out self):
-        self.at = unsafe_alloc[Array[UInt64, 5]](1)
-        self.at.unsafe_write(Array[UInt64, 5](fill=0))
+        self.at = unsafe_alloc[MutexBytes](1)
+        self.at.unsafe_write(MutexBytes(fill=0))
+        comptime if not CompilationTarget.is_linux():
+            if external_call["pthread_mutex_init", Int32](self.at, Int(0)) != 0:
+                abort("Cannot initialize a lock for the loop")
 
     def __deinit__(deinit self):
         _ = external_call["pthread_mutex_destroy", Int32](self.at)
@@ -46,13 +54,16 @@ struct Lock(Movable):
 
 
 struct Condition(Movable):
-    """The condition of the operating system: 48 bytes on Linux x64. The bytes are in a block like those of a lock."""
+    """The condition of the operating system: 48 bytes on both systems. The bytes are in a block like those of a lock."""
 
     var at: Pointer[Array[UInt64, 6], MutUntrackedOrigin]
 
     def __init__(out self):
         self.at = unsafe_alloc[Array[UInt64, 6]](1)
         self.at.unsafe_write(Array[UInt64, 6](fill=0))
+        comptime if not CompilationTarget.is_linux():
+            if external_call["pthread_cond_init", Int32](self.at, Int(0)) != 0:
+                abort("Cannot initialize a condition for the loop")
 
     def __deinit__(deinit self):
         _ = external_call["pthread_cond_destroy", Int32](self.at)
@@ -114,8 +125,7 @@ struct Inbox(Movable):
         self.lock = Lock()
         self.letters = {}
         self.closed = False
-        # EFD_CLOEXEC | EFD_NONBLOCK
-        self.bell = external_call["eventfd", Int32](UInt32(0), Int32(0o2004000))
+        self.bell = Kernel.openbell()
         self.owners = Atomic[Int32](1)
 
 
@@ -141,13 +151,12 @@ struct InboxShare(Movable):
 
     def post(self, var letter: Letter):
         """On any thread. A letter that comes too late is released by the sender."""
-        var one: UInt64 = 1
         self.at[].lock.enter()
         var closed = self.at[].closed
         if not closed:
             self.at[].letters.append(letter^)
             # The loop owns the bell until it closes the inbox, which needs the lock.
-            _ = external_call["write", Int](self.at[].bell, Pointer(to=one), UInt64(8))
+            Kernel.ring(self.at[].bell)
             self.at[].lock.leave()
             return
         self.at[].lock.leave()
@@ -155,9 +164,8 @@ struct InboxShare(Movable):
 
     def collect(self) -> List[Letter]:
         """Everything that has arrived, in its order."""
-        var count: UInt64 = 0
         var all = List[Letter]()
-        _ = external_call["read", Int](self.at[].bell, Pointer(to=count), UInt64(8))
+        Kernel.drain(self.at[].bell)
         self.at[].lock.enter()
         swap(all, self.at[].letters)
         self.at[].lock.leave()

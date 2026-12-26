@@ -1,7 +1,7 @@
 # The loop: times, descriptors, threads, handlers, what is kept.
 
 from std.ffi import external_call
-from std.sys import exit
+from std.sys import CompilationTarget, exit
 from tsonic_runtime.fault import Failure
 from tsonic_runtime.loop import Handler, Loop, Moment, Timer, state
 from tsonic_runtime.task import Pending, Signal, Work
@@ -420,7 +420,7 @@ def descriptors(mut checks: Checks, mut loop: Loop) raises:
     must(loop, waits(loop, False, pipe[0]), none)
     _ = external_call["close", Int32](pipe[0])
     _ = external_call["close", Int32](pipe[1])
-    var path = String("/proc/self/exe\0")
+    var path = String("/bin/sh\0")
     var file = external_call["open", Int32](path.unsafe_ptr(), Int32(0))
     must(loop, waits(loop, False, file), none)
     _ = external_call["close", Int32](file)
@@ -490,21 +490,21 @@ def refuses(mut loop: Loop, descriptor: Int32) -> String:
 
 
 def threads(mut checks: Checks, mut loop: Loop) raises Failure:
-    # Lower Linux RLIMIT_NPROC only after Mojo has started its own threads.
-    var saved = Array[UInt64, 2](fill=0)
-    checks.that(external_call["getrlimit", Int32](Int32(6), Pointer(to=saved)) == 0, "read task limit")
-    var limit: Array[UInt64, 2] = [1, saved[1]]
-    checks.that(external_call["setrlimit", Int32](Int32(6), Pointer(to=limit)) == 0, "limit tasks")
-    for _ in range(6):
-        var text = String()
-        try:
-            _ = loop.finish(loop.work(Text("must not run", 0)), "start")
-        except failure:
-            text = failure.text
-        checks.that(text == "The system has no thread left", "missing worker error: " + text)
-    _ = loop.finish(loop.sleep(1000), "timer")
-    checks.that(loop.waiting == 0, "a failed worker left a wait")
-    checks.that(external_call["setrlimit", Int32](Int32(6), Pointer(to=saved)) == 0, "restore task limit")
+    comptime if CompilationTarget.is_linux():
+        var saved = Array[UInt64, 2](fill=0)
+        checks.that(external_call["getrlimit", Int32](Int32(6), Pointer(to=saved)) == 0, "read task limit")
+        var limit: Array[UInt64, 2] = [1, saved[1]]
+        checks.that(external_call["setrlimit", Int32](Int32(6), Pointer(to=limit)) == 0, "limit tasks")
+        for _ in range(6):
+            var text = String()
+            try:
+                _ = loop.finish(loop.work(Text("must not run", 0)), "start")
+            except failure:
+                text = failure.text
+            checks.that(text == "The system has no thread left", "missing worker error: " + text)
+        _ = loop.finish(loop.sleep(1000), "timer")
+        checks.that(loop.waiting == 0, "a failed worker left a wait")
+        checks.that(external_call["setrlimit", Int32](Int32(6), Pointer(to=saved)) == 0, "restore task limit")
     checks.that(loop.finish(loop.work(Shutdown()), "worker") == 1, "worker cleans after failed end")
     var all = List[Pending[String]]()
     for i in range(200):

@@ -87,7 +87,7 @@ manifest or task and invokes no platform command.
 - The [build inputs](../../../README.md#requirements) are siblings. The released compiler uses the platform declarations from `src/platform/catalog.ts` of the shared compiler. Its `core` module supplies the names the released compiler needs, and `list`, `strings` and `unicode` have the same declarations as in the JavaScript build. `scripts/target.mjs` supplies the repository root to `targetInputs` from `@tsonic/host/build` to get the format declarations with their `uint32` import. The command package uses `portable()` to obtain those modules for a compiler that knows the names of the language. The package resolves imports directly against the current file names.
 - The command tests use a JavaScript build on Node. `TSONIC_MOJO_COMMAND` can supply its absolute path to reuse one build.
 - For the native command, compile the same sources with `tsonic-mojo build` in the package that `scripts/command-package.mjs` writes, then `mojo build -O3`. `scripts/native-command.mjs` does both and puts the program and its files into a new folder, in the layout of its npm binary package: `bin/tsonic-mojo`, and `share/tsonic-mojo` with `version` and `mojo/tsonic_runtime`. The program finds them through its own path.
-- The same builder can take the sources of the JavaScript target. Both commands use `libraries/installation.mojo` for their directory and version, `command/package/metadata.ts` for metadata and `platform/backend/bytes.ts` for input. The builder resolves `@mojo/bytes` to the input source. The JavaScript command owns its reader and its files in `share/tsonic-js`, specified in part 7 of that target. Only a request that needs JavaScript analysis or Node resolution starts the reader process.
+- The same builder can take the sources of the JavaScript target. Both commands use `libraries/installation.mojo` for their directory and version (resolve `/proc/self/exe` on Linux and the path from `_NSGetExecutablePath` on Darwin through `realpath`), `command/package/metadata.ts` for metadata and `platform/backend/bytes.ts` for input. The builder resolves `@mojo/bytes` to the input source. The JavaScript command owns its reader and its files in `share/tsonic-js`, specified in part 7 of that target. Only a request that needs JavaScript analysis or Node resolution starts the reader process.
 - **`platform`** keeps the replacements for the shared compiler at the top level and those for the Mojo backend in `backend/`. It has for Mojo what the shared compiler and `src` declare and leave to the platform. The package has these files in the place of the declarations, with the same names. What the language can say is written in Tsonic, and only the rest has a native file.
 
 | File of `platform` | In Tsonic | Native |
@@ -111,7 +111,10 @@ manifest or task and invokes no platform command.
 
 The builder passes the canonical project directory with a trailing slash as
 `-strip-file-prefix` to Mojo. The release check rejects paths to the build
-host in the executable or its library search path.
+host in the executable or its library search path. For a release command on
+Apple silicon, set `MACOSX_DEPLOYMENT_TARGET=11.0` for linking and compile
+with `--target-triple arm64-apple-macosx11.0 --target-cpu apple-m1`.
+The compiler never appends these flags to a user's build line.
 
 `launcher/archives.mjs` in the shared compiler stages both backend packages
 and checks the runtime libraries, licences and notices. The [release

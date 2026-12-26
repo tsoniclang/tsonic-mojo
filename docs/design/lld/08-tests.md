@@ -14,6 +14,7 @@ The tests run after a piece of work is written, not after each change.
 | `support/boundary` | native operations used by shared cases and their links | outcomes and user libraries |
 | `support/target` | a Tsonic target file for a boundary operation that uses a program type or returns a function | calls, outcomes, case names |
 | `support/build` | `mojo build` with the limits of section 7 | |
+| `support/darwin` | the macOS process group and its limits | test concurrency |
 | `support/program` | compiles the sources of a folder and writes the output | `mojo build` |
 | `support/natives` | hand-written facts and links for the native files of test programs | the package reader |
 | `support/client` | installation, build and execution of a library client, section 8 | clients and expectations |
@@ -131,14 +132,16 @@ Each backend times the same function in Tsonic and by hand in the target languag
 
 ## 7. Limits of a run
 
-The default test launcher caps each child at 600 seconds, six logical processors, 8 GiB of memory and 400 tasks with swap disabled. The inherited scope in section 8 can share its limits across clients. A limit must fail the run.
+The default Linux test launcher caps each child at 600 seconds, six logical processors, 8 GiB of memory and 400 tasks with swap disabled. The inherited scope in section 8 can share its limits across clients. A limit must fail the run.
+
+On Darwin the Mojo and library tests use one supervisor, `test/support/darwin.mjs SECONDS MiB COMMAND ARG...`. Start an isolated process group. Sample its aggregate resident memory every 100 ms. Bound its elapsed time, resident memory and combined standard output and error (256 MiB). On crossing a bound, stop the whole group and report the reason. Preserve the command's normal output and status. Use 600 seconds and 8192 MiB by default. The outer runner admits at most six concurrent jobs on the Mac.
 
 ## 8. Clients of installed libraries
 
 The reference package owns the clients, data, servers and comparisons in `test/support/run.mjs` and its helpers. Each provider’s `test/support/language.mjs` supplies the driver and provider paths together as `TSONIC_DRIVER` and `TSONIC_PROVIDER`. Run every shared client in the group. Any unexpected result or build failure fails the group. The driver knows no client names.
 
 - `await runClient(folder, provider, options = [])` takes two absolute paths and optional arguments for the printed Mojo build line. The ordinary build needs none. Use `["-O1", "--sanitize", "address"]` in a second fresh folder for the address checker. The runner has written `src/main.ts` and the data of the client in a fresh folder. The driver writes the package description and creates an environment there with `support/environment`. It installs the provider by its npm name and version under `node_modules`, including `package.json`, `tsonic.json`, `src` and any `pixi.toml`. Native tools and package records belong to the Pixi environment. A client can live under the provider's own temporary folder.
-- For a group of clients, `TSONIC_MOJO_COMMAND` names the absolute path to the command built once for the group. Under `TSONIC_MOJO_SCOPE=inherit` all child processes stay in the same guarded user scope, sharing its processor, memory, process and time limits. Require at most 14 GiB, zero swap, a finite task limit and either an affinity or a quota of at most eight logical processors. Each child also has the time limit of section 7. Without these settings the driver builds its command and gives each child its own scope.
+- For a group of clients, `TSONIC_MOJO_COMMAND` names the absolute path to the command built once for the group. On Linux under `TSONIC_MOJO_SCOPE=inherit` all child processes stay in the same guarded user scope, sharing its processor, memory, process and time limits. Require at most 14 GiB, zero swap, a finite task limit and either an affinity or a quota of at most eight logical processors. Each child also has the time limit of section 7. Without these settings the driver builds its command and gives each child its own scope.
 
 - The driver uses the command of `support/command`, built once. It runs `build`, the build line that the command prints and the resulting application in the client's folder. These steps are asynchronous so a local server in the runner can answer the client. Each has the limits of section 7.
 - The result has `ok`, `code`, `output` and `errors`. A successful build also gives `command`, the absolute application path in an argument list for another run of that installed client. A normal exit gives `ok: true`, the numeric exit code, standard output and standard error, including line breaks. A build failure gives `ok: false`, code `"build"`, the numeric exit status of the failed command in `buildCode` and the diagnostics. Failure to execute or a limit also fails the run. Only an application exit can satisfy a test of an error exit.

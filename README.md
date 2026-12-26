@@ -6,7 +6,7 @@ executable with Mojo. The resulting program runs without Node.js.
 ## Install and run a program
 
 The next release uses npm to install the compiler and Pixi to install
-the platform tools and libraries. For Linux x64 with glibc 2.38 or later,
+the platform tools and libraries. For Linux x64 with glibc 2.38 or later or macOS 13.5 or later on Apple silicon,
 run these commands in an empty project after installing Node 26.13.1 and Pixi.
 
 ```sh
