@@ -131,8 +131,8 @@ function site(declaration, argument, factsOf = { escapes: "no" }) {
 
 test("native representations of arrays, runtime types, optionals and callback results", () => {
     assert.equal(site("int32[3]", "new int32[3]()"), "Array[Int32, 3]");
-    assert.equal(site("string | null", "null"), "");
-    assert.equal(site("Error", 'new Error("x")'), "");
+    assert.equal(site("string | null", "null"), "Optional[Pointer[String, ImmUnsafeAnyOrigin]]");
+    assert.equal(site("Error", 'new Error("x")'), "Failure");
     const callback = { escapes: "no", calls: ["during"], accepts: "passes" };
     assert.equal(site("() => Task<int32>", "async (): Task<int32> => 1", callback), "");
     assert.equal(site("() => int32 | null", "(): int32 | null => 1", callback), "Callback");
