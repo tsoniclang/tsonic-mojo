@@ -35,7 +35,8 @@ export class FrameFields {
         this.slots = zeros(slots);
         this.rows = createList<FrameField>();
         let names = new TakenNames();
-        // The names of the runtime.
+        // The receiver of the fieldwise initializer and the runtime members.
+        names.take(0, "self");
         names.take(0, "base");
         names.take(0, "step");
         names.take(0, "drop");
