@@ -155,6 +155,15 @@ Leave container subscripts off the list. A result observed in a probe, such as `
 - The rest follows from the signature.
 - It replaces only the missing evidence about memory. Where a loan goes, whether inputs overlap and threads need their own statement. A function with such a condition is no function value.
 
+### Conditions on Tsonic code
+
+The shared command also accepts a whole-operation `requires.text` on a
+Tsonic function, constructor or method with a body, or on an interface
+method. The shared checker checks the chosen declaration, including a
+call through a bound. Emit the checked body or the selected implementation
+as usual. The condition supplies neither a native link nor a runtime test.
+A native declaration still needs a matching implementation.
+
 ## 7. Links and calls
 
 A link records the module, owner if any, name, input and result conversions, `raises`, loop and state requirements, callback traits and parameter bounds. An absent conversion means identity. The command supplies links for imports and native declarations. `selection/links` requires one link per reached external function and class. A missing or repeated link gives MOJO_LINK. Unused links need no call.
@@ -201,6 +210,25 @@ A callback may install a callback of the same type, including from a release. Pa
 The author can name numbers, texts and native types. A signature requiring a type of the program, or an asynchronous result, gives MOJO_LINK at the declaration. Keep the callback with such values in Tsonic and pass a function such as `() => f(value)` across the boundary. Never hold a loan of loop state across `invoke`. The callback may enter the same library. An owned callback kept for later runs belongs to a [handler of the loop](05-tasks-and-threads.md) generic in its type. On cancellation or completion the handler ends it. A failure follows the handler's ordinary failure path.
 
 **Files for a target.** `name.mojo.ts` is the form of the module `name` for this target, and it can import every Mojo package, also `std`. The shared command chooses it, and nothing of the choice reaches the reader or the backend.
+
+### Vectors, storage and addresses
+
+- [`@tsonic/simd`](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/29-simd.md)
+  supplies `Vector` and `Mask` on the CPU. `gpu:core` exports the same types.
+  `vector.mojo` uses exactly the requested number of elements, with scalar
+  alignment. It operates on power-of-two SIMD blocks and handles the tail
+  without reading padding. Keep the checks and reduction order of the
+  library. A CPU import needs no GPU provider.
+- [`@tsonic/memory`](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/30-memory.md)
+  uses `List[T](unsafe_uninit_length=…)` or `Array[T, N](uninitialized=True)`.
+  The element type must be `Plain`. The caller must initialize each element
+  before reading it, even when the allocation happens to contain zeros.
+- `@tsonic/pointers` wraps a native pointer with an untracked mutable origin.
+  An offset counts elements. A read or write transfers a complete element.
+  There is no length to check, even with `--test`. The caller keeps the
+  original storage live and stationary. The owning list and box hold a
+  reading loan of the allocator through release. Only their initialized
+  storage can be exposed by a checked view.
 
 ## 9. Left out: loops over a library
 

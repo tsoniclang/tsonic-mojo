@@ -428,7 +428,7 @@ A function value uses its named dispatch struct as described in [part 4](04-func
 
   The decorator is fixed syntax in Mojo 1.3.0. It is printed literally, and a function with the same name can stand beside it. `Movable` is a name of the prelude, so it is imported under another name where the module hides it. `Copyable` is added if the language can copy the type ([part 2](02-values.md#10-copies)).
 - The module pass declares all bindings before the first import is written, so a type can be used before its definition.
-- **Warnings.** The printer writes `_ = …` for a discarded result. `test/support/build.mjs` rejects build warnings except those for unused assignments, constant conditions or operands, dead expressions, unreachable code and unconditional self-recursion.
+- **Warnings.** The printer writes `_ = …` for a discarded result. `test/support/build.mjs` rejects build warnings except those for unused assignments, constant conditions or operands, dead expressions, unreachable code and unconditional self-recursion. A program that requests deprecation warnings must produce the exact diagnostics specified by its test ([part 8](08-tests.md)).
 - **Depth.** `Frame.push` names an expression when its height would exceed 100. Literals have height zero.
 
 ## 6. Names

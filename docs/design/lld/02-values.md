@@ -138,7 +138,7 @@ A slice is always a loan in the checked program. The emitter gets its type from 
 | larger `resize` | copies of the third input with the copy function of the type |
 | `part`, `partToChange` | a full view, or a checked span from `partfrom` with one limit and `partof` with two. The view preserves access. |
 | an array or a list as a slice | `viewarray`, `viewlist` of the runtime, with the access of the place |
-| `at[i]` | `checkindex(i, count, place)` of the runtime, then `unsafe_get` without a second check |
+| `at[i]` | `checkindex(i, count, place)` when [`Bound.check(test)`](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/28-access.md) requests it, then `unsafe_get` without a second check |
 
 **Recognizing an extension.** For a list or a text, check the producing operation and the following write once. The operation must be a join or a list addition or append. The write must use a temporary, with no intervening release. Compare the roots and the paths together. Mark the pair only after the checks for that kind of extension.
 

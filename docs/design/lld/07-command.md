@@ -17,9 +17,9 @@ What `tsonic-mojo` adds to the command line of the shared compiler. [Part 21](ht
 
 ## 2. Settings
 
-For both `check` and `build`, pass `Plan.test` to `MojoOptions`.
-The public operation `testBuild(options)` selects the same behavior for
-an embedded compiler. The default is an ordinary build. At the single
+For both `check` and `build`, set `options.test` from `Plan.test`.
+An embedded compiler sets the same boolean field on `MojoOptions`.
+The field defaults to false. At the single
 emission site for `Bound`, ask `Bound.check(test)` before emitting either
 a host check or a device comparison. Preserve operand evaluation.
 [Part 28](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/28-access.md)
@@ -117,6 +117,11 @@ host in the executable or its library search path.
 and checks the runtime libraries, licences and notices. The [release
 design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#release-archives)
 specifies which files may appear in the archives and how to check the installed packages.
+
+The shared packager runs `scripts/editor.mjs` on staged Tsonic library
+sources. It ships overloads and target-specific declarations under `types/`.
+The launcher supplies `types/index.d.ts`. These files serve the editor.
+Neither the Mojo reader nor native linking uses them as package inputs.
 
 Install the compiler and Tsonic libraries from their npm archives with scripts
 disabled. The target lists in `tsonic.json` stay intact. Use the project's
