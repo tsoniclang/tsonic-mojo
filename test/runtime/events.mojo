@@ -27,6 +27,8 @@ struct Last(Ending, not Deinitable):
                 raise Failure("exit", "E")
             if self.mode == "status":
                 loop.status = Int32(7)
+            if self.mode == "clear":
+                loop.status = None
             if self.mode == "inside":
                 exitnow(loop, 6)
 
@@ -74,7 +76,7 @@ def program(mut loop: Loop, mode: String) raises Failure:
         onending(loop, Last(mode))
     if mode == "unhandled" or mode == "plain":
         raise Failure("main", "M")
-    if mode == "direct" or mode == "direct-error":
+    if mode == "direct" or mode == "direct-error" or mode == "clear":
         exitnow(loop, 5)
     if mode == "status":
         loop.status = Int32(2)

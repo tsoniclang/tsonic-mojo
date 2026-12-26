@@ -46,6 +46,7 @@ function events(program) {
         ["release", 1, "error main\n" + ended, "Error: release\n    at R\n"],
         ["immediate", 3, ""],
         ["direct", 5, "exit 5\n"],
+        ["clear", 0, "exit 5\n"],
         ["direct-before", 12, "before 0\nexit 12\n"],
         ["inside", 6, "before 0\nexit 0\n"],
         ["direct-error", 1, "exit 5\n", "Error: exit\n    at E\n"],
