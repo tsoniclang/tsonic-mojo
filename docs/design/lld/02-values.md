@@ -153,6 +153,7 @@ The source and the new tail are disjoint. Mojo 1.3 has no consuming `extend` for
 | Operation | Form |
 | --- | --- |
 | `===`, `compare`, `contains`, `startsWith`, `endsWith`, `find` | comparison of bytes. The order of UTF-8 bytes is that of the characters. |
+| `join` on a list of texts | Call `String.join` on the separator with the borrowed span of texts, without copying them into a second list. |
 | `+` and templates (`Join`) | For an extension of a place see below. Otherwise use `join` of the runtime. It measures all parts, takes one block and writes them. Numbers are written into the block without a text of their own. |
 | `trim`, `upper`, `lower` | the runtime with the tables of `unicode`: the 25 characters of White_Space, which include U+0085 and not U+FEFF, and the full default case conversion of Unicode 17.0 with the final sigma |
 | `split`, `replaceAll` with a text, `toBytes`, `fromBytes`, `fromCode`, `parse` | the runtime. `fromBytes` gives `null` for bytes that are no UTF-8. An empty text to look for fails in `split` and in `replaceAll` with the same fault. |
@@ -172,12 +173,12 @@ Evaluate all later operands in order before changing the destination, including 
 
 A suspension between the write and this read keeps the optional in a field of the task or generator. Taking the whole optional from a `Keep` clears its occupied bit before extracting the arm. Closing the frame then skips the field. If the frame closes at the suspension, the field is still occupied and ends with the frame. A field with a planned release uses a `Space`. Its release list takes the field on cancellation or on the empty arm. After the move the field is absent from the list.
 
-**`Position`** has the text and the offset in bytes. A position is at a character boundary. Before the end of a valid text, the first byte alone gives the width of that character. `nextplace`, `offset16` and `place16` use that width. Only a four-byte character takes two units of UTF-16, and the offset between those units gives no position. Reading the code still decodes the character. A position of an unequal text fails with the fault of the language. The comparison of the texts is first one of the pointer and the count, and only if they differ one of the bytes.
+**`Position`** has the text and the offset in bytes. A position is at a character boundary. Before the end of a valid text, the first byte alone gives the width of that character. `nextplace`, `offset16` and `place16` use that width. Only a four-byte character takes two units of UTF-16, and the offset between those units gives no position. Reading the code still decodes the character. A position of an unequal text fails with the fault of the language. Mojo `String` equality checks the two lengths and accepts the same address immediately. At equal lengths but different addresses it compares the bytes.
 
 | Operation | Form, all in `runtime/text/position` |
 | --- | --- |
 | `start`, `end` | the text with the offset 0 or its count of bytes |
-| `find`, `findLast` | the search in the bytes; the position or `None` |
+| `find`, `findLast` | Use `String.find` with the starting byte for a forward search. Check the starting position first when supplied. Search backward for `findLast`. Both give a position or `None`. |
 | `after(b)` | comparison of the bytes at the offset; the position behind them or `None` |
 | `next`, `previous` | the offset moves by the bytes of one character; `None` at the end or the start |
 | `code` | the character at the offset, or `None` at the end |
