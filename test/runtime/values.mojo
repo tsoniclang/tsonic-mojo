@@ -9,7 +9,7 @@ from tsonic_runtime.map import (OrderedMap, Present, clearmap, excludekey, getco
     releasemap)
 from tsonic_runtime.place import *
 from tsonic_runtime.position import *
-from tsonic_runtime.slice import exchangeat, firstpart, partfrom, partof, secondpart, splitcheck, readview, viewarray, viewlist
+from tsonic_runtime.slice import checkedelement, exchangeat, firstpart, partfrom, partof, secondpart, splitcheck, readview, viewarray, viewlist
 from tsonic_runtime.text import (characterat, comparetexts, containstext, countbytes, countcharacters, endstext, jointexts, splittext, startstext,
     textbytes, textfromcode)
 from tsonic_runtime.unknown import absentvalue, handlevalue, numbervalue, unknownabsent, unknownnumber, unknowntext
@@ -83,7 +83,7 @@ def places(mut r: Report):
 
 def lists(mut r: Report) raises Failure:
     var fixed: Array[Int32, 2] = [1, 2]
-    viewarray(fixed)[1] = 17
+    checkedelement(viewarray(fixed), 1, "fixed:1") = 17
     r.same(readview(viewarray(fixed))[1], 17)
     r.same(fixed[1], 17)
     try:
@@ -93,6 +93,13 @@ def lists(mut r: Report) raises Failure:
         r.text(failure.text, "The index is out of range")
         r.text(String(failure.place), "fixed:2")
     var numbers: List[Int32] = [1, 2, 3, 4, 5]
+    try:
+        checkedelement(viewlist(numbers), 5, "numbers:5") = 12
+        r.same(True, False)
+    except failure:
+        r.text(failure.text, "The index is out of range")
+        r.text(String(failure.place), "numbers:5")
+    r.same(checkedelement(readview(viewlist(numbers)), 4, "numbers:4"), 5)
     r.same(poplast(numbers).value(), 5)
     r.same(removeat(numbers, 1, "p"), 2)
     resizelist(numbers, 5, Int32(9))

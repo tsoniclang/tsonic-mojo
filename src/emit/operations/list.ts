@@ -1,3 +1,4 @@
+import { selectElement } from "./element.js";
 import { IdList } from "@base/identity/list";
 import { BuiltInTarget, type Call } from "@core/operations/call";
 import type { Bound } from "@core/operations/compute";
@@ -168,6 +169,7 @@ export function bound(frame: mut<Frame>, source: Source, id: OperationId, operat
     const length = operand(frame, source, operation.length);
     if (!operation.check(frame.link.test)) return;
     if (frame.link.gpu.device !== null) return deviceBound(frame, source, id, index, length);
+    if (selectElement(frame, source, id, operation, index)) return;
     let inputs = new IdList<Expression>();
     inputs.append(index);
     inputs.append(length);

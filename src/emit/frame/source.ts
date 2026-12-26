@@ -1,3 +1,4 @@
+import { ElementUses } from "@core/bodies/element-uses";
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
@@ -57,6 +58,7 @@ export class Source {
     private readonly tasks: Uint32Vector;
     // The object that a constructor makes, or null.
     readonly object: SlotId | null;
+    readonly elements: ElementUses;
     private readonly nesting: Nesting;
     // One more than the place named by a loan or an implicit copy that the call only reads, or zero.
     private names: Uint32Vector;
@@ -83,6 +85,7 @@ export class Source {
         this.form = layout.bodies.form(program, body);
         this.tasks = this.form.waits ? producers(program, layout, code) : zeros(0);
         this.object = constructed(code.body);
+        this.elements = new ElementUses(code);
         this.nesting = lateNesting(layout.contents, code);
         this.names = zeros(count);
         this.kept = zeros(count);

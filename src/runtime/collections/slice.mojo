@@ -28,6 +28,13 @@ def checkindex(at: UInt32, count: UInt32, place: StaticString) raises Failure:
         raise bounds(place)
 
 
+@always_inline
+def checkedelement[T: AnyType, o: Origin](values: Span[T, o], at: UInt32, place: StaticString) raises Failure -> ref[o] T:
+    if Int(at) >= len(values):
+        raise bounds(place)
+    return values[Int(at)]
+
+
 struct PartBounds(ImplicitlyCopyable):
     var start: UInt32
     var end: UInt32

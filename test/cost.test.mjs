@@ -309,7 +309,9 @@ test("list extensions use the destination while a different prefix is still copi
     const text = projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
     assert.equal(text.match(/this\.rows\.append\(/g)?.length, 2, text);
     assert.match(text, /a\.append\(/);
-    assert.match(text, /xs\.unsafe_get\(.*\)\.append\(/);
+    const selected = text.match(/var (\w+): .* = lendmut\(checkedelement\(viewlist\(xs\),/);
+    assert.ok(selected, text);
+    assert.ok(text.includes(selected[1] + "[].append(n)"), text);
     assert.equal(text.match(/appendcopied\(/g)?.length, 1, text);
 });
 
@@ -323,7 +325,8 @@ test("text writes keep the checks and only reuse matching selections", () => {
     ];
     const { projects } = projectsOf({ source, accepted: ["run"], library: true });
     const text = projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
-    assert.equal(text.match(/checkindex\(/g)?.length, 5, text);
+    assert.equal(text.match(/checkindex\(/g)?.length, 3, text);
+    assert.equal(text.match(/checkedelement\(/g)?.length, 2, text);
     assert.equal(text.match(/\+= part/g)?.length, 2, text);
     assert.equal(text.match(/\bjoin\(/g)?.length, 1, text);
 });
@@ -544,7 +547,8 @@ test("nested subscripts and moved prefixes keep their checks and ownership", () 
     ];
     const { projects } = projectsOf({ source, accepted: ["run"], library: true });
     const text = projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
-    assert.equal(text.match(/checkindex\(/g)?.length, 4, text);
+    assert.equal(text.match(/checkindex\(/g)?.length, 3, text);
+    assert.equal(text.match(/checkedelement\(/g)?.length, 1, text);
     assert.equal(text.match(/\bjoin\(/g)?.length, 1, text);
     assert.equal(text.match(/appendlist\(/g)?.length, 2, text);
     assert.doesNotMatch(text, /\.extend\(|\+= text/);

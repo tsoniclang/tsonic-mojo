@@ -3,7 +3,7 @@ import { IdList } from "@base/identity/list";
 import { Block } from "@core/storage/block";
 import { Build, ClosureBuild, Complete } from "@core/operations/build";
 import { Call } from "@core/operations/call";
-import { Compute } from "@core/operations/compute";
+import { Bound, Compute } from "@core/operations/compute";
 import { Advance, Await, Background, BreakExit, Choose, ContinueExit, type Exit, Leave, Loop, Protect, ReturnExit, Scope, Start, ThrowExit,
     Yield } from "@core/operations/control";
 import { type EdgeWay, wayEnded, wayNo, wayYes } from "@core/bodies/edge";
@@ -86,7 +86,6 @@ export class Writer {
 
     private arrive(this: mut<Writer>, block: Block): void { if (this.points(block).any()) this.resume.enter(this.frame); }
     private depart(this: mut<Writer>, block: Block): void { if (this.points(block).any()) this.resume.leave(); }
-
     private points(block: Block): PointRange { return this.plan.points.inside(this.source.code.body, block); }
 
     private block(this: mut<Writer>, block: Block): void {
@@ -101,6 +100,10 @@ export class Writer {
             if (this.plan.points.within(id).any() && !is<Scope>(operation)) this.suspended(id, operation);
             else {
                 this.declarations.write(this.frame, this.source, this.plan.homes, id);
+                if (is<Bound>(operation)) {
+                    const next = this.source.elements.following(this.source.code, block, position, this.frame.link.test);
+                    this.frame.following = next !== null && !this.plan.appends.skip(next) && !this.source.spared(next) ? next : null;
+                }
                 this.operation(id);
             }
         }

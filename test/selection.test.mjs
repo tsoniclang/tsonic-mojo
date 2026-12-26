@@ -43,7 +43,7 @@ test("an embedded build selects bounds checks on the same verified program", () 
     assert.equal(options.test, false);
     const guards = () => emit(program, options).files
         .filter(file => file.path.endsWith("/entry.mojo"))
-        .flatMap(file => file.text.match(/checkindex\(/g) ?? []).length;
+        .flatMap(file => file.text.match(/checkedelement\(viewlist\(xs\)/g) ?? []).length;
     assert.equal(guards(), 0);
     options.test = true;
     assert.equal(guards(), 1);

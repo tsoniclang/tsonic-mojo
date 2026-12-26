@@ -134,6 +134,9 @@ export class Frame {
     // The open expressions, in the order of their operations, and how many are inside each other in each of them.
     private open: List<Open>;
     private heights: Uint32Vector;
+    // The access that the bound in hand joins, and the checked elements by their bounds.
+    following: OperationId | null;
+    selections: PairIndex;
     // What the current operation took, how much of it was read, its height, and whether all of it can be read late.
     private taken: List<Open>;
     private position: uint32;
@@ -142,6 +145,8 @@ export class Frame {
 
     constructor(link: mut<Link>, slots: uint32) {
         this.link = link;
+        this.following = null;
+        this.selections = new PairIndex();
         this.loop = null;
         this.fields = new FrameFields(slots);
         this.current = new Id<OperationRow>(0);

@@ -1,3 +1,4 @@
+import type { Expression } from "../../tree/expression.js";
 import { Id } from "@base/identity/id";
 import type { Constant } from "@core/storage/constant";
 import type { Field } from "@core/storage/layout";
@@ -114,6 +115,10 @@ export function field(link: mut<Link>, source: Source, spot: Spot, position: uin
 
 // The index of an element: `Int(i)` for a list and a slice.
 function element(frame: mut<Frame>, source: Source, spot: Spot, step: ElementStep): ExpressionId {
+    if (step.bound !== null) {
+        const selected = frame.selections.lookup(step.bound, 0);
+        if (selected !== null) return new Id<Expression>(selected);
+    }
     const index = step.index;
     let place = is<Id<Constant>>(index) ? constantValue(frame.link, source.program, index) : slotValue(frame, source, index);
     if (!source.program.types.kind(spot.type).same(kindArray) && !literal(frame.link.tree, place)) {

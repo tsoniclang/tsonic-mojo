@@ -546,17 +546,17 @@ test("only the acknowledged index loses its check, including in an instance", ()
         '    if (inc(xs,ys,0) !== 9) throw new Error("update");',
         "}",
     ].join("\n"));
-    const guards = () => readFileSync(join(at, "out/mojo/tsonic_program/project/main.mojo"), "utf8").match(/checkindex\(/g)?.length;
+    const guards = () => readFileSync(join(at, "out/mojo/tsonic_program/project/main.mojo"), "utf8").match(/check(?:index|edelement)\(/g) ?? [];
     assert.notEqual(run(at, "check", "--test", "--test").code, 0);
     assert.equal(run(at, "check", "--test", "--diagnostics", "2").code, 0);
     assert.equal(existsSync(join(at, "out")), false);
     const ordinary = builtBy(at);
     assert.equal(ordinary.code, 0, ordinary.errors);
-    assert.equal(guards(), 2);
-    assert.match(readFileSync(join(at, "out/mojo/tsonic_program/project/main.mojo"), "utf8"), /checkindex\([^\n]+len\(xs\)/);
+    assert.deepEqual(guards(), ["checkedelement(", "checkedelement("]);
+    assert.match(readFileSync(join(at, "out/mojo/tsonic_program/project/main.mojo"), "utf8"), /checkedelement\(viewlist\(xs\), \w+, "[^"]*main.ts:6:31"/);
     const checked = run(at, "build", "--diagnostics", "2", "--test");
     assert.equal(checked.code, 0, checked.errors);
-    assert.equal(guards(), 6);
+    assert.deepEqual(guards(), ["checkindex(", ...Array(5).fill("checkedelement(")]);
 });
 
 test("an acknowledged invalid store fails before its right side under --test", () => {
