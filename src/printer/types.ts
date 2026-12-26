@@ -5,7 +5,7 @@ import type { Binding } from "../tree/binding.js";
 import { Intrinsic, NumberName } from "../tree/intrinsic.js";
 import type { Run } from "../tree/run.js";
 import type { Tree } from "../tree/tree.js";
-import { ComputedName, type Convention, conventionPlace, CountName, type OriginName, Signature, TextName, TruthName,
+import { ComputedName, type Convention, conventionPlace, CountName, type OriginName, TextName, TruthName,
     type Type } from "../tree/type.js";
 import { Names } from "./names.js";
 import { identifier, quote } from "./words.js";
@@ -31,7 +31,6 @@ export class TypePrinter {
         const name = row.name;
         if (is<Id<Binding>>(name)) this.name(name);
         else if (is<ComputedName>(name)) this.name(name.callee);
-        else if (is<Signature>(name)) this.signature(name);
         else if (is<CountName>(name)) this.out.text(decimal(name.value));
         else if (is<TruthName>(name)) this.out.text(name.value ? "True" : "False");
         else if (is<TextName>(name)) quote(this.out, name.value);
@@ -64,23 +63,6 @@ export class TypePrinter {
         this.out.text("[");
         this.intrinsic("ImmUnsafeAnyOrigin");
         this.out.text("] ");
-    }
-
-    // def(Int32, mut String) raises Failure thin -> Int32
-    private signature(this: mut<TypePrinter>, row: Signature): void {
-        this.out.text("def(");
-        for (let position: uint32 = 0; position < row.parameters.count; position += 1) {
-            if (position !== 0) this.out.text(", ");
-            const input = this.tree.signatures.at(this.tree.signatures.item(row.parameters, position));
-            this.convention(input.convention);
-            this.type(input.type);
-        }
-        this.out.text(")");
-        this.raises(row.outcome.error);
-        this.out.text(" thin -> ");
-        const value = row.outcome.value;
-        if (value === null) this.out.text("None");
-        else this.type(value);
     }
 
     raises(this: mut<TypePrinter>, error: Id<Type> | null): void {

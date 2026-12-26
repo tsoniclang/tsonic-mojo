@@ -350,11 +350,9 @@ function callbackEnd(link: mut<Link>, type: TypeId, owns: boolean): Method {
 // Only the argument of a native call carries the trait and the obligation to end it.
 function writeEdge(link: mut<Link>, type: TypeId, edge: Edge): void {
     const binding = link.common(edge.name);
-    let traits = new IdList<Binding>();
-    traits.append(link.library(edge.trait.module, edge.trait.name));
-    const run = link.tree.bindings.run(traits);
+    const trait = link.library(edge.trait.module, edge.trait.name);
     const end = edge.owned ? new StructEnd(null, null) : null;
-    const form = new StructForm(true, false, copyNever, end, run);
+    const form = new StructForm(true, false, copyNever, end, trait);
     let fields = new IdList<StructField>();
     link.inside = true;
     const value = valueType(link, type);
@@ -398,7 +396,7 @@ export function writeDispatch(link: mut<Link>, type: TypeId): void {
         const method = releasing(link, type);
         methods.append(link.tree.methods.add(method));
     }
-    const form = structForm(link, type, copyBits, null);
+    const form = structForm(link, type, copyBits);
     const all = link.tree.fields.run(fields);
     const functions = link.tree.methods.run(methods);
     link.item(new StructItem(binding, form, all, functions));

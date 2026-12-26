@@ -1,6 +1,6 @@
-# Numbers as text, in the form that a program has at run time.
+# Source literals. JavaScript reads a number as a double, also for the rounded value of a single.
 from std.memory import bitcast
-from tsonic_runtime.number_text import textof32, textof64
+from tsonic_runtime.number_text import textof64
 
 
 def concat(a: String, b: String) -> String:
@@ -13,7 +13,7 @@ def decimal(value: UInt32) -> String:
 
 def binaryDigits(high: UInt32, low: UInt32, single: Bool) -> String:
     if single:
-        return textof32(bitcast[DType.float32](low))
+        return textof64(Float64(bitcast[DType.float32](low)))
     return textof64(bitcast[DType.float64]((UInt64(high) << 32) | UInt64(low)))
 
 

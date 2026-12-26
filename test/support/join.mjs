@@ -160,9 +160,12 @@ function signature(files, module, symbol) {
     const found = new RegExp("^def (`?" + name + "`?)\\((.*)\\)(?: raises \\w+)?(?: -> (.*))?:$", "m").exec(file.text);
     if (found === null) throw new Error("no function " + symbol + " in " + module);
     const parameters = found[2] === "" ? [] : found[2].split(/, (?=(?:mut |var |ref |read )?`?\w+`?: )/);
-    const types = parameters.map(input => input.slice(input.indexOf(": ") + 2));
+    const aliases = new Map();
+    for (const [, original, alias] of file.text.matchAll(/^from std\.prelude import (\w+) as (\w+)$/gm)) aliases.set(alias, original);
+    const outside = type => type.replace(/\b\w+\b/g, word => aliases.get(word) ?? word);
+    const types = parameters.map(input => outside(input.slice(input.indexOf(": ") + 2)));
     const mutable = parameters.map(input => input.startsWith("mut "));
-    return { name: found[1], mutable, types, result: found[3] ?? null };
+    return { name: found[1], mutable, types, result: found[3] === undefined ? null : outside(found[3]) };
 }
 
 // The arms of each union of an output, with their numbers.

@@ -251,7 +251,7 @@ export function writeUnion(link: mut<Link>, type: TypeId): void {
     const scalar = scalarUnion(link.program, type);
     const bits = link.layout.bitsOnly(type);
     const copies = link.program.copies(type);
-    const form = structForm(link, type, scalar ? copySilent : copies ? copyWritten : copyNever, null);
+    const form = structForm(link, type, scalar ? copySilent : copies ? copyWritten : copyNever);
     const count = wordCount(link, type);
     const word = link.plain(intrinsicUInt64);
     let fields = new IdList<StructField>();

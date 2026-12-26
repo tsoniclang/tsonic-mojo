@@ -71,18 +71,7 @@ export class Outcome implements ImplicitlyCopyable {
     }
 }
 
-// The type of the address of a function.
-export class Signature implements ImplicitlyCopyable {
-    readonly parameters: Run<SignatureInput>;
-    readonly outcome: Outcome;
-
-    constructor(parameters: Run<SignatureInput>, outcome: Outcome) {
-        this.parameters = parameters;
-        this.outcome = outcome;
-    }
-}
-
-export type TypeName = Intrinsic | NumberName | CountName | TruthName | TextName | OriginName | ComputedName | Signature | Id<Binding>;
+export type TypeName = Intrinsic | NumberName | CountName | TruthName | TextName | OriginName | ComputedName | Id<Binding>;
 
 // A type of Mojo, such as `Int32` or `List[Int32]`. The inputs stand in brackets.
 export class Type implements ImplicitlyCopyable {

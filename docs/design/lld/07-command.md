@@ -97,7 +97,7 @@ records. Every existing workspace keeps the platform it selected.
 | `strings` | | a unit is a byte. A position inside of a character is none. |
 | `ieee` | the pair of words | the bits of a float |
 | `wide` | the pair of words | whole numbers of any size: a sign and a `List[UInt32]`, the lowest word first. A conversion or a shift that computes the length in words allocates the result once. Division is the one of Knuth (volume 2, 4.3.1, algorithm D). |
-| `backend/format` | | numbers as text, with `runtime/numbers/number_text` |
+| `backend/format` | | numbers for source literals. Both targets use the exact value widened to `float64` before formatting. On the JavaScript target the literal itself must give the rounded `float32` value. The language conversion to text keeps the original width. |
 
 - **Offsets.** Inside of the finished command an offset counts bytes, and on Node units of UTF-16. The shared compiler converts what it gives to a caller ([part 1 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/01-source-to-signatures.md#2-base-and-source)), so both write the same lines and columns.
 - The finished command needs neither Node nor npm (principle 6 in part 13).

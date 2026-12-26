@@ -92,15 +92,15 @@ export class StructForm implements ImplicitlyCopyable {
     readonly copies: CopyForm;
     // Null if Mojo releases the values by itself.
     readonly end: StructEnd | null;
-    // The runtime trait of a frame or the native traits of a function type.
-    readonly traits: Run<Binding> | null;
+    // The runtime trait of a frame or the native trait of a callback wrapper.
+    readonly trait: Id<Binding> | null;
 
-    constructor(reads: boolean, changes: boolean, copies: CopyForm, end: StructEnd | null, traits: Run<Binding> | null) {
+    constructor(reads: boolean, changes: boolean, copies: CopyForm, end: StructEnd | null, trait: Id<Binding> | null) {
         this.reads = reads;
         this.changes = changes;
         this.copies = copies;
         this.end = end;
-        this.traits = traits;
+        this.trait = trait;
     }
 }
 

@@ -357,16 +357,19 @@ One `Tree` for each output module: rows that refer to each other by position, li
 | --- | --- |
 | expression | reference, intrinsic, literal, `None`, member, element, load (`p[]`), call with named inputs, a type as a function, unary, binary, choice (`a if c else b`), move (`x^`), list |
 | statement | evaluate, discard (`_ =`), declare (`var x: T`, `var x: T = …`), assign, return, raise, if, while, break, continue, try with one `except`, a `finally`, or both, the check of a name given with `-D` |
-| type | name with arguments, a number as an argument, function type, origin parameter, wildcard |
+| type | name with arguments, a computed count, a number, truth value or text as an argument, origin parameter, wildcard |
 | item | import, struct with parameters, traits, fields and functions, function, `comptime` constant |
 
-**A struct** is `StructItem(binding, fields)` with a run of `StructField(name, type)` in `Tree.fields`. The run follows the order of the fields also if other rows come between them in the pool. The name of a field is that of the member and takes no name of the module. The emitter supplies one byte for a class without fields ([part 2](02-values.md#3-classes-and-records)), so an empty run is an internal error. The other parts of a struct are its form (`StructForm`: origin parameters, whether it can be copied, whether its release is planned) and a run of `Method`: `__init__` and `release`, each with the convention of `self`. Every other function of a class is a function of the module.
+A function value uses its named dispatch struct as described in [part 4](04-functions.md#6-function-values). A computed count such as `unionwords[A, B]()` uses a named binding and a list of type arguments.
+
+**A struct** is `StructItem(binding, form, fields, methods)` with a run of `StructField(name, type)` in `Tree.fields`. The run follows the order of the fields also if other rows come between them in the pool. The name of a field is that of the member and takes no name of the module. The emitter supplies one byte for a class without fields ([part 2](02-values.md#3-classes-and-records)), so an empty run is an internal error. The other parts of a struct are its form (`StructForm`: origin parameters, whether it can be copied, whether its release is planned and the single trait for a frame or a native callback, if any) and a run of `Method`: `__init__` and `release`, each with the convention of `self`. Every other function of a class is a function of the module.
 
 ## 5. Printer
 
 - Indentation of four spaces, one statement on a line, parentheses only where they are needed. `mojo format` is not run: it would add a tool to step 1 and changes nothing in the meaning.
 - **A comparison inside another one always has parentheses.** `a < b < c` compares twice in Mojo.
 - **A literal has no type of its own** and is exact without a limit, so `emit` gives one of two literals a type: `Int32(1) + 2`.
+- Both compiler hosts give the printer the same digits, including the sign of zero. For a float without a decimal point or exponent the printer appends `.0`.
 - **A struct without a constructor of the program** is printed with `@fieldwise_init`. This one has no planned release:
 
       @fieldwise_init

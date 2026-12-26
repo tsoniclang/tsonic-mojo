@@ -57,6 +57,25 @@ test("the compiler that Mojo built gives the same output as Node over two genera
     same(reference, contents(output, "second-output"));
 });
 
+test("the two hosts give identical source literals for both widths of float", { skip }, () => {
+    const at = placed("literals", "test/command/hello", [], "src/main.ts", () => [
+        "const value: float32 = 0.1;",
+        "const tiny: float32 = 1.40129846e-45;",
+        "const negative: float64 = -0.0;",
+        "const zero: float32 = -0.0;",
+        "export function main(): void {",
+        "    if (float64(value) <= 0.1 || tiny <= 0.0) throw new Error(\"single\");",
+        "    if (1.0 / negative > 0.0 || 1.0 / zero > 0.0) throw new Error(\"zero\");",
+        "}"
+    ].join("\n"));
+    function build([program, ...args], name) {
+        const { code, errors } = limited(program, [...args, "build"], { cwd: at });
+        assert.equal(code, 0, errors);
+        return contents(join(at, "out/mojo"), name);
+    }
+    same(build(command, "node-literals"), build([join(finished, "bin/tsonic-mojo")], "native-literals"));
+});
+
 test("the finished command works where neither `node` nor `npm` can be found", { skip }, () => {
     const at = placed("alone", "test/command/hello", []), empty = join(folder, "empty"), env = { ...process.env, PATH: "/usr/bin:/bin" };
     mkdirSync(empty);
