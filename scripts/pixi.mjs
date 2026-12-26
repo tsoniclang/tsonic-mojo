@@ -138,15 +138,15 @@ function client(command, label, libraries, source, wanted) {
     mkdirSync(folder);
     run(folder, command, ["new"]);
     const path = join(folder, "pixi.toml");
-    const manifest = addChannel(read(path)) + libraries.map(lib => `${name(lib)} = "*"\n`).join("");
+    const packages = [executable, ...libraries.map(name)].map(id => `${id} = "*"`).join("\n");
+    const manifest = addChannel(read(path)).replace("[dependencies]", "[dependencies]\n" + packages);
     writeFileSync(path, manifest);
     writeFileSync(join(folder, "src/main.ts"), source);
     run(folder, "pixi", ["install"]);
     for (const library of libraries) verifyLibrary(environment(folder), library, manifest);
-    const build = run(folder, "pixi", ["run", command, "build"]);
-    const line = build.split("\n").find(text => text.startsWith("mojo build "));
-    assert.ok(line, build);
-    run(folder, "pixi", ["run", ...line.split(" ")]);
+    const compiler = record(environment(folder), executable, manifest);
+    assert.equal(compiler.version, metadata(root).version);
+    run(folder, "pixi", ["run", "build"]);
     assert.equal(run(folder, join(folder, "app"), []), wanted);
     console.log(label, "passed");
 }
