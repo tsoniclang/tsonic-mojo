@@ -1,11 +1,11 @@
-// Writes `src/runtime/unicode.mojo` from the tables of the shared compiler:
+// Writes `src/runtime/text/unicode.mojo` from the tables of the shared compiler:
 //   node scripts/unicode.mjs
 // A character is three bytes with seven bits each, so every table is a text of ASCII in static memory, and a search reads it in place.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const { unicode, version } = await import(new URL("../scripts/unicode.mjs", import.meta.resolve("@tsonic/host/build")));
-export const file = fileURLToPath(new URL("../src/runtime/unicode.mojo", import.meta.url));
+export const file = fileURLToPath(new URL("../src/runtime/text/unicode.mojo", import.meta.url));
 
 const three = code => String.fromCharCode(code >> 14, code >> 7 & 127, code & 127);
 const ranges = rows => rows.map(([first, last]) => three(first) + three(last)).join("");
@@ -38,7 +38,10 @@ comptime sets: StaticString = ${literal(ranges(tables.sets.flat()))}
 comptime names: StaticString = ${literal(names(tables))}
 
 
-def codeat(table: StaticString, at: Int) -> UInt32:
+${lookups}${conversions}${properties}`;
+}
+
+const lookups = `def codeat(table: StaticString, at: Int) -> UInt32:
     """The character that begins at a byte of a table."""
     var bytes = table.as_bytes()
     return UInt32(bytes.unsafe_get(at)) << 14 | UInt32(bytes.unsafe_get(at + 1)) << 7 | UInt32(bytes.unsafe_get(at + 2))
@@ -78,7 +81,8 @@ def ignorablecode(code: UInt32) -> Bool:
     return within(ignorable, code, 0, ignorable.byte_length() // 6)
 
 
-def changed(table: StaticString, code: UInt32, mut into: List[UInt32]):
+`;
+const conversions = `def changed(table: StaticString, code: UInt32, mut into: List[UInt32]):
     var row = rowof(table, code, 0, table.byte_length() // 12, 12)
     if row < 0 or codeat(table, row) != code:
         into.append(code)
@@ -107,7 +111,8 @@ def foldcode(code: UInt32) -> UInt32:
     return codeat(folding, row + 3) if row >= 0 and codeat(folding, row) == code else code
 
 
-struct PropertySet(ImplicitlyCopyable, RegisterPassable):
+`;
+const properties = `struct PropertySet(ImplicitlyCopyable, RegisterPassable):
     """The ranges of a property in \`sets\`: where they begin and how many they are."""
 
     var start: Int
@@ -119,12 +124,6 @@ struct PropertySet(ImplicitlyCopyable, RegisterPassable):
 
     def has(self, code: UInt32) -> Bool:
         return within(sets, code, self.start * 6, self.count)
-
-    def first(self, range: Int) -> UInt32:
-        return codeat(sets, (self.start + range) * 6)
-
-    def last(self, range: Int) -> UInt32:
-        return codeat(sets, (self.start + range) * 6 + 3)
 
 
 def propertyset(kind: Int, name: String) -> Optional[PropertySet]:
@@ -146,6 +145,5 @@ def propertyset(kind: Int, name: String) -> Optional[PropertySet]:
         at += 1
     return PropertySet(start, number)
 `;
-}
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) writeFileSync(file, source());

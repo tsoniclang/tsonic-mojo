@@ -1,12 +1,13 @@
-import { Id } from "@base/id";
-import type { Instance } from "@core/function";
-import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
+import { Id } from "@base/identity/id";
+import type { Instance } from "@core/bodies/function";
+import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/storage/key";
 import { type borrow, Error, move, type owned, type uint32 } from "@platform/core";
-import { appendRow, createList, type List, rowAt } from "@platform/list";
-import type { ModuleConstant } from "@program/boundary";
-import type { Program } from "@program/program";
-import type { Reach } from "@program/reach";
+import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
+import type { ModuleConstant } from "@program/rows/boundary";
+import type { Program } from "@program/rows/program";
+import type { Reach } from "@program/targets/reach";
 import type { Layout } from "../layout/layout.js";
+import { homeOf, HostInstances } from "./kernels.js";
 import { concat } from "../platform/format.js";
 import { Callables } from "./callables.js";
 import { ClosureNames } from "./closures.js";
@@ -27,8 +28,10 @@ export class OutputNames {
     readonly closures: ClosureNames;
     readonly callables: Callables;
     readonly frames: FrameNames;
+    readonly variants: HostInstances;
     // By instance and by module constant. Null if the output does not have it.
     private instances: List<string | null>;
+    private hosts: List<string>;
     private constants: List<string | null>;
 
     constructor(program: Program, reach: Reach, layout: Layout, functions: owned<FunctionLinks>) {
@@ -41,7 +44,7 @@ export class OutputNames {
         // A class keeps its name before a function gets it.
         const structs = new OutputStructs(program, reach, layout, names);
         const constructors = new Constructors(program, reach);
-        this.modules = new OutputModules(program, reach, structs, constructors);
+        this.modules = new OutputModules(program, reach, structs);
         for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
             const row: borrow<Instance> = program.rows.instances.at(new Id<InstanceKey>(position));
             const own = reach.instances.at(position) !== 0 && constructors.type(new Id<InstanceKey>(position)) === null;
@@ -54,14 +57,21 @@ export class OutputNames {
         }
         this.closures = new ClosureNames(program, reach, layout.bodies, names);
         this.callables = new Callables(program, reach, layout.bodies);
-        this.frames = new FrameNames(program, reach, layout.bodies, names);
+        this.variants = new HostInstances(program);
+        this.frames = new FrameNames(program, reach, layout.bodies, names, this.variants);
         this.structs = move(structs);
+        this.hosts = createList<string>();
+        for (let i: uint32 = 0; i < rowCount(program.kernels.hosts); i += 1) {
+            const body = rowAt(program.kernels.hosts, i).body;
+            appendRow(this.hosts, names.free(homeOf(program, body).position, "launch"));
+        }
         this.constructors = move(constructors);
     }
 
     // Whether the program can call it. The hook of a type whose values are never made is none of these.
     reached(id: InstanceId): boolean { return rowAt(this.instances, id.position) !== null; }
     instance(id: InstanceId): string { return known(rowAt(this.instances, id.position)); }
+    host(index: uint32): string { return rowAt(this.hosts, index); }
     constant(id: ModuleConstantId): string { return known(rowAt(this.constants, id.position)); }
 }
 

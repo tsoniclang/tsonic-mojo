@@ -1,7 +1,7 @@
 # Places, lists, slices, maps, blocks, positions and functions of the runtime, with owners that count their releases.
 from std.memory import ArcPointer
 from std.sys import exit
-from tsonic_runtime.arm import armloan, armof, droparm, loanarm, loanwide, putarm, takearm, unionarm, widearm
+from tsonic_runtime.arm import armloan, armof, droparm, loanarm, loanwide, putarm, putbits, takearm, unionarm, widearm
 from tsonic_runtime.block import Box, Releases, freeblock, makeblock
 from tsonic_runtime.fault import Failure
 from tsonic_runtime.list import clearplanned, poplast, removeat, resizelist, shrinkplanned, spentlist, tailof, takeelement
@@ -65,6 +65,14 @@ def places(mut r: Report):
     r.text(loanarm[Pointer[String, Read]](loan)[], "other")
     r.same(loanwide[Int64](widearm(Int64(-9), 1)), -9)
     var words = Array[UInt64, 3](fill=0)
+    var nine = Array[UInt8, 9](fill=37)
+    putbits(words, lend(nine))
+    r.same(unionarm[Array[UInt8, 16]](words)[8], UInt8(37))
+    r.same(unionarm[Array[UInt8, 16]](words)[9], UInt8(0))
+    var one = UInt8(42)
+    putbits(words, lend(one))
+    r.same(unionarm[UInt8](words), UInt8(42))
+    r.same(unionarm[Array[UInt8, 16]](words)[1], UInt8(37))
     putarm(words, String("in the words of a union, longer than the small form"))
     r.text(unionarm[String](words), "in the words of a union, longer than the small form")
     droparm[String](words)
@@ -107,6 +115,43 @@ def lists(mut r: Report) raises Failure:
     releasearray(pair^)
     r.ordered("2 1 ")
 
+# The source cases close tasks through the loop. A native owner can fail without a loop too.
+def failedreleases(mut r: Report) raises Failure:
+    var items = List[Owner]()
+    for i in range(1, 5): items.append(Owner(Int32(i), r))
+    try:
+        shrinkplanned(items, 1)
+        r.same(True, False)
+    except failure: r.text(failure.text, "three")
+    r.same(len(items), 1)
+    r.ordered("4 3 2 ")
+    items.append(Owner(3, r))
+    try:
+        releaselist(items^)
+        r.same(True, False)
+    except failure: r.text(failure.text, "three")
+    r.ordered("3 1 ")
+    var fixed: Array[Owner, 3] = [Owner(2, r), Owner(3, r), Owner(4, r)]
+    try:
+        releasearray(fixed^)
+        r.same(True, False)
+    except failure: r.text(failure.text, "three")
+    r.ordered("4 3 2 ")
+    var values = OrderedMap[Int32, Owner]()
+    try:
+        putplanned(values, 1, Owner(3, r))
+        try:
+            putplanned(values, 1, Owner(7, r))
+            r.same(True, False)
+        except failure: r.text(failure.text, "three")
+        r.ordered("3 ")
+        var at = values.find(1)
+        r.same(at >= 0, True)
+        if at >= 0: r.same(values.valueat(at).id, 7)
+    finally:
+        releasemap(values^)
+    r.ordered("7 ")
+
 def maps(mut r: Report) raises Failure:
     var map = OrderedMap[String, Int32]()
     for i in range(1000): putentry(map, String(i), Int32(i))
@@ -143,7 +188,25 @@ def maps(mut r: Report) raises Failure:
     except failure: r.text(failure.text, "three")
     r.ordered("5 4 3 2 1 ")
 
+def widths(mut r: Report) raises Failure:
+    var text = String("aä中😀!")
+    var bytes: List[Int] = [0, 1, 3, 6, 10, 11]
+    var units: List[UInt32] = [0, 1, 2, 3, 5, 6]
+    var position = textstart(text)
+    for i in range(len(bytes)):
+        r.same(position.at, bytes[i])
+        r.number(offset16(text, position, "p"), units[i])
+        r.same(place16(text, units[i]).value().at, bytes[i])
+        if i + 1 < len(bytes):
+            position = nextplace(position).value()
+    r.same(nextplace(position) is None, True)
+    r.same(place16(text, 4) is None, True)
+    r.same(place16(text, 7) is None, True)
+    r.same(nextplace(textstart("")) is None, True)
+
+
 def positions(mut r: Report) raises Failure:
+    widths(r)
     var text = String("äb😀c")
     var second = nextplace(textstart(text)).value()
     r.same(second.at, 2)
@@ -157,6 +220,11 @@ def positions(mut r: Report) raises Failure:
     r.same(findlastplace("abab", "ab").value().at, 2)
     r.same(findplace("abab", "ba").value().at, 1)
     r.same(findplace("abab", "bb") is None, True)
+    r.same(findplacefrom(text, "😀", second, "p").value().at, 3)
+    r.same(findplacefrom(text, "ä", second, "p") is None, True)
+    r.same(findplacefrom(text, "", textend(text), "p").value().at, 8)
+    r.same(findplace("", "").value().at, 0)
+    r.same(findplacefrom("abab", "ab", Position("abab", 1), "p").value().at, 2)
     r.same(sameplace(second, second, "p"), True)
     r.same(compareplaces(textstart(text), second, "p") < 0, True)
 
@@ -219,7 +287,7 @@ def blocks(mut r: Report):
 def main():
     var r = Report()
     try:
-        places(r); lists(r); maps(r); positions(r); texts(r); unknowns(r); blocks(r)
+        places(r); lists(r); failedreleases(r); maps(r); positions(r); texts(r); unknowns(r); blocks(r)
     except failure:
         print("failed", failure.text, failure.place)
         r.wrong += 1

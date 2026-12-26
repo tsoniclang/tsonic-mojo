@@ -1,16 +1,17 @@
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { ClosureKey, ExternalId, InstanceKey } from "@core/key";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { ClosureKey, ExternalId, InstanceKey } from "@core/storage/key";
 import { Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import type { BodyList } from "@program/body-list";
-import type { Program } from "@program/program";
-import type { Reach } from "@program/reach";
+import type { BodyList } from "@program/rows/body-list";
+import type { Program } from "@program/rows/program";
+import type { Reach } from "@program/targets/reach";
 import type { ModuleId } from "@source/project";
-import { kindTask } from "@types/domains";
-import type { TypeId } from "@types/type-rows";
+import { kindTask } from "@types/domains/domains";
+import type { TypeId } from "@types/rows/type-rows";
 import type { Layout } from "../layout/layout.js";
 import { concat } from "../platform/format.js";
+import type { HostInstances } from "./kernels.js";
 import type { TakenNames } from "./taken.js";
 
 // The module that steps and closes a frame by its number.
@@ -57,10 +58,12 @@ export class FrameNames {
     private rows: List<FrameName>;
     // By body: its number, or zero.
     private positions: Uint32Vector;
+    private hosts: Uint32Vector;
 
-    constructor(program: Program, reach: Reach, bodies: BodyList, names: mut<TakenNames>) {
+    constructor(program: Program, reach: Reach, bodies: BodyList, names: mut<TakenNames>, variants: HostInstances) {
         this.rows = createList<FrameName>();
         this.positions = zeros(bodies.count);
+        this.hosts = zeros(rowCount(program.kernels.hosts));
         for (let position: uint32 = 0; position < reach.bodies.count(); position += 1) {
             const body = reach.bodies.at(position);
             const form = bodies.form(program, body);
@@ -71,10 +74,16 @@ export class FrameNames {
             const instance = closure ? program.rows.closures.at(arrow).owner : new Id<InstanceKey>(body);
             const result = closure ? program.rows.closures.at(arrow).signature.result : program.rows.instances.at(instance).signature.result;
             const owner = program.rows.instances.at(instance).name;
-            const name = names.free(module.position, concat(owner, "_frame"));
-            const step = names.free(module.position, concat(owner, "_step"));
-            appendRow(this.rows, new FrameName(body, module, name, step, result));
-            this.positions.replace(body, rowCount(this.rows));
+            for (let i: uint32 = 0; ; i += 1) {
+                const host = variants.at(body, i);
+                if (host === null && i !== 0) break;
+                const name = names.free(module.position, concat(owner, "_frame"));
+                const step = names.free(module.position, concat(owner, "_step"));
+                appendRow(this.rows, new FrameName(body, module, name, step, result));
+                if (i === 0) this.positions.replace(body, rowCount(this.rows));
+                if (host === null) break;
+                this.hosts.replace(host, rowCount(this.rows));
+            }
         }
         let answers = createList<AnswerName>();
         for (let position: uint32 = 0; position < reach.externals.count(); position += 1) {
@@ -107,7 +116,11 @@ export class FrameNames {
     }
 
     // The number of the frame of a body. The first one has 1.
-    number(body: uint32): uint32 { return this.positions.at(body); }
+    number(body: uint32, host: uint32 | null): uint32 {
+        const number = host === null ? this.positions.at(body) : this.hosts.at(host);
+        if (number === 0) throw new Error("A body without a selected frame");
+        return number;
+    }
 
     // Whether the loop has a frame to step.
     stepped(layout: Layout): boolean {
@@ -117,11 +130,11 @@ export class FrameNames {
     }
 
     // The generators of a type of a sequence.
-    of(type: TypeId): List<FrameName> {
-        let result = createList<FrameName>();
+    of(type: TypeId): List<uint32> {
+        let result = createList<uint32>();
         for (let position: uint32 = 0; position < this.count(); position += 1) {
             const row = this.row(position);
-            if (row.result.same(type)) appendRow(result, row);
+            if (row.result.same(type)) appendRow(result, position);
         }
         return move(result);
     }

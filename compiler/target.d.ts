@@ -1,6 +1,6 @@
-export type MojoOptions = Handle<"MojoOptions">;
+export type MojoOptions = Handle<"MojoOptions"> & { test: boolean };
 
-export type TargetCode = "MOJO_EXPORT" | "MOJO_LINK";
+export type TargetCode = "MOJO_EXPORT" | "MOJO_LINK" | "MOJO_ATTRIBUTE";
 
 export interface ExternalSite {
     readonly id: string;
@@ -9,12 +9,13 @@ export interface ExternalSite {
     readonly start: number;
     readonly name: string;
     readonly method: boolean;
+    readonly intrinsic: boolean;
     readonly fails: boolean;
     readonly inputs: readonly ExternalInput[];
     readonly result: ExternalInput;
 }
 // `imm`, `mut` or `var`, and the type as Mojo writes it. An empty type has no form there.
-export interface ExternalInput { readonly convention: string; readonly type: string }
+export interface ExternalInput { readonly convention: string; readonly type: string; readonly callback: boolean; readonly listOfCallbacks: boolean; readonly projected: boolean }
 export interface ExternalType {
     readonly id: string;
     readonly instance: string;
@@ -22,6 +23,7 @@ export interface ExternalType {
     readonly start: number;
     readonly name: string;
     readonly parameters: number;
+    readonly identity: boolean;
 }
 export interface MojoFile { readonly path: string; readonly text: string }
 export interface MojoExport {
@@ -29,16 +31,15 @@ export interface MojoExport {
     readonly module: string;
     readonly symbol: string;
     readonly fails: boolean;
+    readonly waits: boolean;
 }
 export interface MojoManifest {
     readonly start: boolean;
     readonly files: readonly string[];
     readonly exports: readonly MojoExport[];
-    readonly options: readonly string[];
 }
 export interface MojoProject {
     readonly files: readonly MojoFile[];
-    readonly runtime: readonly string[];
     readonly manifest: MojoManifest;
 }
 export interface MojoDiagnostic {
@@ -56,6 +57,11 @@ export function externals(program: Program): readonly ExternalSite[];
 export function externalClasses(program: Program): readonly ExternalType[];
 export function linkFunction(options: MojoOptions, id: string, module: string, owner: string, name: string): void;
 export function linkValue(options: MojoOptions, conversion: "" | "Int" | "UInt" | "StringSpan"): void;
+export function linkCallback(options: MojoOptions, input: number, module: string, trait: string): void;
 export function linkNeeds(options: MojoOptions, raises: boolean, looped: boolean, state: string): void;
+export function linkTrait(options: MojoOptions, id: string, trait: string): void;
+export function linkBound(options: MojoOptions, id: string, position: number, trait: string): void;
+export function linkExplicit(options: MojoOptions, site: number, ordinal: number): void;
+export function linkParameter(options: MojoOptions, site: number, input: number, path: readonly number[], trait: string): void;
 export function linkClass(options: MojoOptions, id: string, module: string, name: string): void;
 export function emitMojo(program: Program, options: MojoOptions): MojoEmission;

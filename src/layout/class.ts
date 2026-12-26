@@ -1,10 +1,9 @@
-import type { Field } from "@core/layout";
-import type { Run } from "@core/run";
+import type { Field } from "@core/storage/layout";
+import type { Run } from "@core/storage/run";
 import { Error, type uint32 } from "@platform/core";
-import type { Program } from "@program/program";
-import { kindRecord } from "@types/domains";
-import type { TypeId } from "@types/type-rows";
-import { foreign } from "./release.js";
+import type { Program } from "@program/rows/program";
+import { kindRecord } from "@types/domains/domains";
+import type { TypeId } from "@types/rows/type-rows";
 import { tagged } from "./union.js";
 
 // The fields of a class or a record, in the order of the struct.
@@ -21,7 +20,8 @@ export function fieldAt(program: Program, type: TypeId, position: uint32): Field
 // Whether the output has a struct of its own for the type: a class of the program, a record, or a union with a tag.
 export function ownStruct(program: Program, type: TypeId): boolean {
     if (program.types.kind(type).same(kindRecord) || tagged(program, type)) return true;
-    return program.rows.classLayout(type) !== null && !foreign(program, type);
+    const layout = program.rows.classLayout(type);
+    return layout !== null && layout.form.external === null;
 }
 
 // The field that gives an object without fields an address of its own.
