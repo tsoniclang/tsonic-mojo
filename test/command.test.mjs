@@ -445,3 +445,23 @@ test("the task and printed line use the output of an existing application", () =
     assert.equal(invoked.code, 0, invoked.errors);
     assert.equal(limited(join(at, "app"), []).code, 0);
 });
+
+test("a library manifest preserves a quote and control codes in a file name", () => {
+    const stem = 'label"\u0005\u001f', file = "src/" + stem + ".ts";
+    const at = exporting("control-codes", { [file]: ["value"] });
+    writeFileSync(join(at, file), "export function value(): int32 { return 7; }\n");
+    const { code, errors } = run(at, "build");
+    assert.equal(code, 0, errors);
+    const manifest = JSON.parse(readFileSync(join(at, "out/mojo/manifest.json"), "utf8"));
+    assert.equal(manifest.exports[0].module, "tsonic_program.project." + stem);
+    assert.ok(manifest.files.includes("tsonic_program/project/" + stem + ".mojo"));
+});
+
+test("a native class outside a Mojo package names the missing package file", () => {
+    const at = placed("no-type-package", "test/command/hello", [], "src/main.ts",
+        () => 'import { Meter } from "./clock";\nexport function main(): void { const m = new Meter(1); }\n');
+    for (const name of ["clock.ts", "clock.rules.json", "clock.mojo"]) cpSync(join("test/command/natives/src", name), join(at, "src", name));
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1, errors);
+    assert.match(errors, /MOJO_LINK .*clock\.mojo.*needs a file __init__\.mojo/);
+});

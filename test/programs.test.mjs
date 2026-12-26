@@ -4,7 +4,7 @@ import { join as pathOf } from "node:path";
 import test from "node:test";
 import { buildMojo, join, limited, production, scratch } from "./support/build.mjs";
 import { functions } from "./support/natives.mjs";
-import { createOptions, emitMojo, selectEntry } from "@tsonic/mojo";
+import { createOptions, emitMojo, externals, linkCallback, linkFunction, selectEntry } from "@tsonic/mojo";
 import { checkedProgram, compileFolder, write } from "./support/program.mjs";
 
 const blocks = pathOf(scratch("blocks"), "blocks.o"), optimized = ["-O3", "-Xlinker", blocks];
@@ -94,4 +94,35 @@ test("a selection error in the options has no source site", () => {
     assert.equal(project, null);
     assert.equal(diagnostic.code, "MOJO_EXPORT");
     assert.equal(diagnostic.site, null);
+});
+
+test("a caller must select at least one existing library entry", () => {
+    const at = scratch("selection");
+    write(at, "main.ts", "export function first(): int32 { return 1; }");
+    const library = checkedProgram(at, { library: true });
+    for (const [entries, reason] of [[[], /Nothing of the library/], [[1], /another program/], [[0, 0], /Several selected functions/]]) {
+        const options = createOptions();
+        for (const entry of entries) selectEntry(options, entry);
+        const { project, diagnostic } = emitMojo(library, options);
+        assert.equal(project, null);
+        assert.equal(diagnostic.code, "MOJO_EXPORT");
+        assert.match(diagnostic.message, reason);
+        assert.equal(diagnostic.site !== null, entries.length === 2);
+    }
+});
+
+test("a native function needs one link and callbacks on function inputs", () => {
+    const program = checkedProgram(fault, { functions });
+    const [site] = externals(program);
+    for (const [input, reason] of [[null, /Two links/], [1, /Missing callback input/], [0, /Expected a function input/]]) {
+        const options = createOptions();
+        linkFunction(options, site.id, "console", "", "line");
+        if (input === null) linkFunction(options, site.id, "console", "", "line");
+        else linkCallback(options, input, "console", "Sink");
+        const { project, diagnostic } = emitMojo(program, options);
+        assert.equal(project, null);
+        assert.equal(diagnostic.code, "MOJO_LINK");
+        assert.match(diagnostic.message, reason);
+        assert.equal(diagnostic.site.start, readFileSync(pathOf(fault, "main.ts"), "utf8").indexOf("print("));
+    }
 });
