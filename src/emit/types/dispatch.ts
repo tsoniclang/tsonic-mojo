@@ -6,7 +6,6 @@ import type { CallSignature } from "@core/storage/signature";
 import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
-import { requirementAt } from "@program/targets/callers";
 import { kindNever, kindSlice, kindVoid } from "@types/domains/domains";
 import type { PassingMode, TypeId } from "@types/rows/type-rows";
 import { plainType } from "../../layout/shape.js";
@@ -40,7 +39,7 @@ const countName = "count";
 
 // A slot has a contract even when the output has no dispatch destination.
 export function requirement(link: Link, type: TypeId, position: uint32): CallSignature {
-    return link.program.rows.requirements.at(requirementAt(link.program, type, position)).signature;
+    return link.program.rows.requirements.at(link.program.rows.requirementAt(type, position)).signature;
 }
 
 // What a call gives: a value, nothing, or it never comes back.

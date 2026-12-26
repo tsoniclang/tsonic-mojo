@@ -4,7 +4,7 @@ import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { ClosureKey, InstanceKey } from "@core/storage/key";
 import { move, type uint32 } from "@platform/core";
 import { BodyList } from "@program/rows/body-list";
-import { Callers, type Reached, requirementAt } from "@program/targets/callers";
+import { Callers, type Reached } from "@program/targets/callers";
 import type { Program } from "@program/rows/program";
 import { TypeContents } from "@program/types/type-contents";
 import type { TypeId, TypeRow } from "@types/rows/type-rows";
@@ -95,7 +95,7 @@ export class Layout {
     // The same for a call of a value of this function type, and of a function that an interface asks for.
     valueLooped(type: TypeId): boolean { return this.tasks.value(type) || this.kept.value(type); }
     requirementLooped(program: Program, type: TypeId, position: uint32): boolean {
-        const id = requirementAt(program, type, position);
+        const id = program.rows.requirementAt(type, position);
         return this.tasks.requirement(id) || this.kept.requirement(id);
     }
     releaseLooped(type: TypeId): boolean { return this.tasks.release(type) || this.kept.release(type); }
