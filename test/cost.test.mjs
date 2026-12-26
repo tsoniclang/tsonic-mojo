@@ -437,3 +437,23 @@ test("nested subscripts and moved prefixes keep their checks and ownership", () 
     assert.equal(text.match(/appendlist\(/g)?.length, 2, text);
     assert.doesNotMatch(text, /\.extend\(|\+= text/);
 });
+
+test("a call returning a suffix cannot become an extension of the full list", () => {
+    const source = [
+        "class Offset { at: uint32; constructor(at: uint32) { this.at = at; } }",
+        "function suffix(xs: Slice<string>, start: Offset): borrow<Slice<string>, xs> {",
+        "    return xs.slice(start.at);",
+        "}",
+        "export function run(tail: string): string {",
+        "    let xs: string[] = [\"first\", \"second\"];",
+        "    const offset = new Offset(1);",
+        "    xs = [...suffix(xs, offset), tail];",
+        "    return xs[0];",
+        "}",
+    ];
+    const { projects } = projectsOf({ source, accepted: ["run"], library: true });
+    const text = projects[0].files.find(file => file.path.endsWith("/entry.mojo")).text;
+    assert.match(text, /suffix\(viewlist\(xs\), offset\)/);
+    assert.match(text, /appendcopied\(/);
+    assert.doesNotMatch(text, /xs\.(append|extend)\(/);
+});
