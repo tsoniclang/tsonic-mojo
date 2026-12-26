@@ -11,7 +11,7 @@ import { Entry, Plan } from "@command/project/plan";
 import { Question } from "@command/project/question";
 import { Fields } from "@command/settings/fields";
 import { installed } from "@command/package/npm";
-import { Installed, NewFile, Target } from "@command/target";
+import { Installed, Target } from "@command/target";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createOptions, emitMojo, selectEntry } from "../src/index";
@@ -22,7 +22,6 @@ import { input } from "../libraries/bytes";
 import { pinned } from "../libraries/standard";
 import { program, runtime } from "../libraries/tool";
 import { buildLine } from "./build";
-import { created } from "./create";
 import { describe } from "./describe";
 import { link } from "./links";
 import { manifestText } from "./manifest";
@@ -61,7 +60,7 @@ export class Mojo implements Target {
         if (project !== null) write(project, output, plan.output, this.reader.packages());
     }
 
-    created(folder: string, library: boolean, output: string): NewFile[] { return created(library, output); }
+    handbook(): string { return "mojo"; }
 }
 
 function write(project: MojoProject, output: mut<Output>, folder: string, packages: Slice<PackageIdentity>): void {

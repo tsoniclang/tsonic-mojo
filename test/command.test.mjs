@@ -26,36 +26,21 @@ test("a package is checked, built, and the printed line builds its program", () 
     for (const name of readdirSync(source)) assert.deepEqual(readFileSync(join(output, name)), readFileSync(join(source, name)), name);
 });
 
-test("a new workspace meets the command's glibc and Mojo requirements", () => {
-    const at = join(folder, "platform");
-    mkdirSync(at);
-    const { code, errors } = run(at, "new");
-    assert.equal(code, 0, errors);
-    const glibc = "2.38";
-    const compiler = readFileSync("libraries/standard.ts", "utf8").match(/^export const pinned = "([0-9.]+)";$/m)[1];
-    const manifest = readFileSync(join(at, "pixi.toml"), "utf8").split("\n");
-    assert.ok(manifest.includes(`platforms = [{ subdir = "linux-64", glibc = "${glibc}" }, "osx-arm64"]`));
-    assert.ok(manifest.includes(`mojo = "==${compiler}"`));
+test("new writes only Tsonic files and points to manual setup", () => {
+    for (const library of [true, false]) {
+        const at = join(folder, library ? "new-lib" : "new-app");
+        mkdirSync(at);
+        const result = library ? run(at, "new", "--library", "helpers") : run(at, "new");
+        assert.equal(result.code, 0, result.errors);
+        assert.match(result.out, /Set up the platform project yourself\. See https:\/\/tsonic\.org\/handbook\/mojo\/build\/\n$/);
+        assert.deepEqual(readdirSync(at).sort(), ["src", "tsconfig.json", "tsonic.json"]);
+        assert.deepEqual(readdirSync(join(at, "src")), [library ? "index.ts" : "main.ts"]);
+        const settings = JSON.parse(readFileSync(join(at, "tsconfig.json"), "utf8"));
+        assert.deepEqual(settings.compilerOptions.moduleSuffixes, [".mojo", ""]);
+    }
 });
 
-test("the build task of a new application uses the printed line and a library has no task", () => {
-    const at = join(folder, "new-app"), library = join(folder, "new-lib");
-    mkdirSync(at);
-    mkdirSync(library);
-    const setup = run(at, "new"), made = run(library, "new", "--library", "helpers");
-    assert.equal(setup.code, 0, setup.errors);
-    assert.equal(made.code, 0, made.errors);
-    assert.doesNotMatch(readFileSync(join(library, "pixi.toml"), "utf8"), /\[tasks\]/);
-    const task = readFileSync(join(at, "pixi.toml"), "utf8").split("[tasks]\n")[1];
-    environment(at, [], { manifest: false });
-    const { code, errors, out } = run(at, "build");
-    assert.equal(code, 0, errors);
-    const line = out.split("\n").find(row => row.startsWith("mojo build "));
-    assert.equal(line, "mojo build -I out/mojo out/mojo/start.mojo -o app");
-    assert.equal(task, 'build = "tsonic build && ' + line + '"\n');
-});
-
-test("a new package has the files of Mojo, and a `pixi.toml` that is there stays", () => {
+test("new keeps the existing platform project", () => {
     const at = join(folder, "new"), own = "[workspace]\n";
     mkdirSync(at);
     writeFileSync(join(at, "pixi.toml"), own);
@@ -485,7 +470,7 @@ test("a missing std gives one instruction even for many native declarations", ()
     assert.match(errors.trim(), /^.*MOJO_LINK .*could not find std.*pixi run\.$/);
 });
 
-test("the task and printed line use the output of an existing application", () => {
+test("the printed Mojo command uses the existing application output", () => {
     const at = join(folder, "configured");
     mkdirSync(join(at, "src"), { recursive: true });
     const output = 'made by "A" and B\'s/{target}';
@@ -494,13 +479,12 @@ test("the task and printed line use the output of an existing application", () =
     writeFileSync(join(at, "src/main.ts"), "export function main(): void {}\n");
     const made = run(at, "new");
     assert.equal(made.code, 0, made.errors);
-    const task = readFileSync(join(at, "pixi.toml"), "utf8").split("[tasks]\nbuild = ")[1];
-    environment(at, [], { manifest: false });
+    assert.equal(existsSync(join(at, "pixi.toml")), false);
+    environment(at);
     const { code, errors, out } = run(at, "build");
     assert.equal(code, 0, errors);
     const line = out.split("\n").find(row => row.startsWith("mojo build "));
     assert.ok(line);
-    assert.equal(JSON.parse(task), "tsonic build && " + line);
     assert.ok(existsSync(join(at, output.replace("{target}", "mojo"), "start.mojo")));
     const invoked = limited("sh", ["-c", 'PATH="$PWD/.pixi/envs/default/bin:$PATH"\n' + line], { cwd: at });
     assert.equal(invoked.code, 0, invoked.errors);

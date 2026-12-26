@@ -11,9 +11,9 @@ await checkContract((cwd, words, options) => launch(process.execPath, [invented]
 const { checkPackages } = await shared("packages.mjs");
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 checkPackages(folder, {
-    name: "mojo", version, platform: "pixi.toml",
+    name: "mojo", version, handbook: "mojo",
     next: "mojo build -I out/mojo out/mojo/start.mojo -o app",
-    prepare: cwd => environment(cwd, [], { manifest: false }),
+    prepare: cwd => environment(cwd),
     command: (cwd, words) => launch(command[0], command.slice(1), cwd, words),
     start(cwd, output) {
         const result = runBuilt(cwd, output);

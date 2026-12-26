@@ -251,7 +251,6 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       unicode.mjs             writes `unicode.mojo` from the tables of the shared compiler
     command/
       build.ts                the build line for an application
-      create.ts               the files of `new`
       describe.ts             the answers of the reader as calls of the shared command
       links.ts                the links of the reader as calls of the backend
       main.ts                 `tsonic-mojo`: makes the target and runs the shared command

@@ -11,8 +11,7 @@ What `tsonic-mojo` adds to the command line of the shared compiler. [Part 21](ht
 | `describe` | the rows of the reader as calls of `Answer` | reading a package |
 | `links` | the rows of the reader and the functions of native files as links of the backend | which functions are reached |
 | `manifest` | the text of `manifest.json` | its data, which `project/manifest` has |
-| `build` | quoting the Mojo invocation shared by the task and the next step printed by `build` | selecting the output folder |
-| `create` | the files of `new` | formatting the invocation of Mojo |
+| `build` | quoting the Mojo invocation printed by `build` | selecting the output folder |
 
 `command` is the only folder that knows both `src` and `libraries`.
 
@@ -29,14 +28,11 @@ What `tsonic-mojo` adds to the command line of the shared compiler. [Part 21](ht
 
 ## 3. New packages
 
-For a fresh package the shared command writes `tsonic.json` and `src/main.ts` or `src/index.ts`. If that source already exists, it writes nothing. For an existing package, `new` adds only missing target files. Mojo supplies `package.json` for npm dependencies, `pixi.toml` with its channels, pinned version and platform requirements, plus `tsconfig.json` with `"moduleSuffixes": [".mojo", ""]` so the editor resolves target files first ([part 13, section 4](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md)).
-
-For a new application, `pixi.toml` has a `build` task. It runs `tsonic build` and only on success the line for `mojo build` of section 4. Use the same formatter as the printed line. The shared command supplies the output folder from the settings or the shared default. Use the shared `output/line` formatter to quote each shell argument including both paths. Then quote the complete task text for TOML. A library has no launcher and gets no such task. Keep an existing `pixi.toml` unchanged.
-
-Use `platforms = [{ subdir = "linux-64", glibc = "2.38" }, "osx-arm64"]`. The solver
-targets these platform requirements even on a newer host. A bare
-`linux-64` selects a baseline below the one needed for the native
-command. A library lists its native requirements in `pixi.toml`. Existing workspaces keep their selected platform.
+The shared command creates `tsonic.json`, an initial source and a
+missing `tsconfig.json`. Its editor settings use `"moduleSuffixes": [".mojo", ""]`.
+The target supplies `mojo` for the handbook link. The author creates
+the npm and Pixi projects separately. `new` creates no platform
+manifest or task and invokes no platform command.
 
 ## 4. Check and build
 
@@ -48,7 +44,7 @@ command. A library lists its native requirements in `pixi.toml`. Existing worksp
 | `installed` | the shared npm resolver of part 13 returns each direct dependency with its identity and real folder |
 | `describe` | runs `mojo --version` once even with no imports, checks all reached npm packages for missing or incompatible native dependencies (MOJO_DEPENDENCY), then runs `mojo doc` once per imported Mojo package |
 | `emit` | select entries, link imports and native declarations, call `emitMojo` and collect generated files, the copied runtime package and manifest |
-| `created` | the files of section 3 |
+| `handbook` | `mojo`, for the build page of the target |
 
 - For applications and libraries with selected entries, `check` and `build` both emit and check the destination. Only `build` writes the output. A source library with no selected entry stops after checking. Its `build` reports that there is nothing to build and exits with code 2.
 - **`build`** writes the folder of [part 1](01-output.md#9-files-of-a-build), with a link to the native files of each package (`output.link`), and never starts `mojo build` (rule B1).
@@ -120,14 +116,13 @@ requirements of the installed Tsonic packages come from their own
 
 Before release, `scripts/pixi.mjs` packs the launcher, backend, local
 binary, `@tsonic/json`, `@tsonic/globals-mojo` and `@tsonic/node-mojo`.
-Install the archives offline with npm scripts disabled. Run
-`tsonic new mojo` in two projects. The first uses JSON and the
+Install the archives offline with npm scripts disabled. Create two projects with `npm init`, `pixi init` and `pixi add`. Install their local npm archives, then run `tsonic new mojo`. The first uses JSON and the
 second both providers. Compare the installed versions, manifests and
 listed files with each source package. Run `pixi install` for the
 project's native dependencies and `tsonic check`. When the command
 reports missing or outdated native dependencies, pass the arguments of
 its one `pixi add` suggestion to Pixi and check again. Require a clean
-check before `pixi run build`, then run the executable and compare its
+check before `tsonic build`. Run the printed Mojo invocation in the Pixi environment, then run the executable and compare its
 output. Pixi resolves the native dependencies from the project channels.
 The trial runs separately from `npm test` and publishes nothing.
 
@@ -137,7 +132,7 @@ The trial runs separately from `npm test` and publishes nothing.
 | --- | --- |
 | At the count and one above it, exchange and replacement fail without changing any row. Check texts and the release of each owner exactly once. | command |
 | packages that `check` and `build` accept and refuse; the files, the messages, the exit code; the printed line builds the program | command |
-| `new` in an empty folder and with an existing `pixi.toml`. The shared package scenario repeats `new` and checks the three supplied files are reported as kept. | command, contract |
+| `new` in an empty folder and with an existing `pixi.toml`. Check that the command invokes no platform tool and leaves platform files unchanged. Repeat `new` and check that it keeps editor settings. | command, contract |
 | an installed package imports a package that only the application depends on: refused | command |
 | `check` must report the same findings as `build` before any write. The version tests exercise both. The missing native function test runs `check`. | command |
 | one version query with and without imports, refusal for missing or wrong Mojo, none for `--version` | command |
