@@ -30,8 +30,8 @@ function numeric(parts: string[]): boolean {
 function component(left: string, right: string): int32 {
     let a = left.start;
     let b = right.start;
-    while (a.code === "0".code) a = a.next() ?? a;
-    while (b.code === "0".code) b = b.next() ?? b;
+    while ((a.code ?? 0) === "0".code) a = a.next() ?? a;
+    while ((b.code ?? 0) === "0".code) b = b.next() ?? b;
     let difference: int32 = 0;
     while (a.code !== null && b.code !== null) {
         const x = a.code ?? 0;
@@ -114,7 +114,7 @@ export function requirements(folders: string[], installed: Installation): string
         const version = installed.version(entry.key);
         let satisfied = !version.isEmpty;
         if (!entry.value.isEmpty) {
-            for (const bound of entry.value.split(",")) if (matches(version, bound) !== true) satisfied = false;
+            for (const bound of entry.value.split(",")) if (!(matches(version, bound) ?? false)) satisfied = false;
         }
         if (!satisfied) missing.add(`"${entry.key}${entry.value}"`);
     }
