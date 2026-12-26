@@ -256,7 +256,6 @@ This is the complete list. `test/structure.test.mjs` compares it with the disk i
       links.ts                the links of the reader as calls of the backend
       main.ts                 `tsonic-mojo`: makes the target and runs the shared command
       manifest.ts             the text of `manifest.json`
-      settings.ts             the fields of `mojo` in `tsonic.json`
       target.ts               the class that implements `Target`
     test/
       architecture/
