@@ -1,13 +1,36 @@
-// Run one command and its descendants as a group. The caller limits concurrent jobs.
-import { execFileSync, spawn } from "node:child_process";
-import { constants } from "node:os";
+// Run one command and its descendants as a group. All checkouts on this Mac share the slots.
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { closeSync, mkdirSync, openSync } from "node:fs";
+import { constants, homedir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
-const [seconds, mib, command, ...args] = process.argv.slice(2);
+const [seconds, mib, ...words] = process.argv.slice(2);
+const build = words[0] === "--build" || words[1] === "build";
+const [command, ...args] = words[0] === "--build" ? words.slice(1) : words;
 if (![seconds, mib].every(value => Number.isSafeInteger(Number(value)) && Number(value) > 0) || !command) {
     throw new Error("Expected seconds, MiB, command and its arguments");
 }
 
-const child = spawn(command, args, { detached: true, stdio: ["inherit", "pipe", "pipe"] });
+// lockf locks the open file description shared with this supervisor and its child.
+// Closing a descriptor for a losing attempt cannot unlock another supervisor.
+async function acquire(kind, count) {
+    const dir = join(homedir(), "tsoniclang/tools/slots");
+    mkdirSync(dir, { recursive: true });
+    for (;;) {
+        for (let index = 0; index < count; index++) {
+            const fd = openSync(join(dir, kind + "-" + index), "a+");
+            const lock = spawnSync("/usr/bin/lockf", ["-s", "-t", "0", "3"], { stdio: ["ignore", "ignore", "pipe", fd] });
+            if (lock.status === 0) return fd;
+            closeSync(fd);
+            if (lock.status !== 75) throw lock.error ?? new Error("Cannot lock " + kind + " slot " + index);
+        }
+        await delay(100);
+    }
+}
+
+const slot = await (build ? acquire("build", 2) : acquire("run", 6));
+const child = spawn(command, args, { detached: true, stdio: ["inherit", "pipe", "pipe", slot] });
 let bytes = 0, failed = false;
 function end(reason, code) {
     if (failed) return;
@@ -56,7 +79,18 @@ for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
 copy(child.stdout, process.stdout);
 copy(child.stderr, process.stderr);
 child.on("error", error => end(error.message, 127));
-child.on("close", (code, signal) => {
+child.on("close", async (code, signal) => {
+    // The leader may exit before a descendant that redirected its standard streams.
+    while (child.pid) {
+        try {
+            process.kill(-child.pid, 0);
+        } catch (error) {
+            if (error.code !== "ESRCH") throw error;
+            break;
+        }
+        await delay(100);
+    }
+    closeSync(slot);
     clearInterval(sample);
     clearTimeout(deadline);
     if (!failed) process.exitCode = code ?? 128 + constants.signals[signal];

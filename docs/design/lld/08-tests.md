@@ -14,7 +14,7 @@ The tests run after a piece of work is written, not after each change.
 | `support/boundary` | native operations used by shared cases and their links | outcomes and user libraries |
 | `support/target` | a Tsonic target file for a boundary operation that uses a program type or returns a function | calls, outcomes, case names |
 | `support/build` | `mojo build` with the limits of section 7 | |
-| `support/darwin` | the macOS process group and its limits | test concurrency |
+| `support/darwin` | shared macOS slots, the process group and its limits | selection of tests |
 | `support/program` | compiles the sources of a folder and writes the output | `mojo build` |
 | `support/natives` | hand-written facts and links for the native files of test programs | the package reader |
 | `support/client` | installation, build and execution of a library client, section 8 | clients and expectations |
@@ -134,7 +134,7 @@ Each backend times the same function in Tsonic and by hand in the target languag
 
 The default Linux test launcher caps each child at 600 seconds, six logical processors, 8 GiB of memory and 400 tasks with swap disabled. The inherited scope in section 8 can share its limits across clients. A limit must fail the run.
 
-On Darwin the Mojo and library tests use one supervisor, `test/support/darwin.mjs SECONDS MiB COMMAND ARG...`. Start an isolated process group. Sample its aggregate resident memory every 100 ms. Bound its elapsed time, resident memory and combined standard output and error (256 MiB). On crossing a bound, stop the whole group and report the reason. Preserve the command's normal output and status. Use 600 seconds and 8192 MiB by default. The outer runner admits at most six concurrent jobs on the Mac.
+On Darwin the Mojo and library tests use one supervisor, `test/support/darwin.mjs SECONDS MiB COMMAND ARG...`. Start an isolated process group. Sample its aggregate resident memory every 100 ms. Bound its elapsed time, resident memory and combined standard output and error (256 MiB). On crossing a bound, stop the whole group and report the reason. Preserve the command's normal output and status. Use 600 seconds and 8192 MiB by default. Admit at most two simultaneous native builds and six runs of finished programs across all worktrees on one Mac. A direct `build` subcommand takes a build slot. For a build through another command, give `--build` before the command. Keep the shared slot files under `~/tsoniclang/tools/slots`. Acquire an exclusive descriptor lock before spawning the process group. Waiting for admission does not count against the command's limit. Release the lock when the group has ended, even after an interruption. Do not unlink lock files.
 
 ## 8. Clients of installed libraries
 
