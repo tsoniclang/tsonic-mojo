@@ -4,7 +4,7 @@ How a body that waits becomes a frame with a step, and what runs it. The rules o
 
 Each body has a struct with a state. It can close at every point, including when nobody awaits its task. Mojo 1.3.0 has no way to release an unawaited coroutine with its captured owners. Nested awaits also fail to compile for some return types and optimization levels ([P34](../measurements.md)).
 
-Immediate close of an owned task is a Mojo guarantee. The common checker proves the safety of closing on every target. The [upgrade criteria](../HLD.md#when-to-use-mojos-native-async) require stable async, nested chains at both optimization levels, ordered immediate release and speed at least equal to these frames. Run both P34 probes on each upgrade.
+Immediate close of an owned task is a Mojo guarantee. The common checker proves the safety of closing on every target. The [upgrade criteria](../HLD.md#when-to-use-mojos-native-async) require stable async, nested chains at both optimization levels and memory-safe release of every owner. Refuse or document differences of timing and order. Report performance and defer on cost only for a severalfold slowdown of an ordinary await. Run both P34 probes on each upgrade.
 
 ## 1. Files
 
@@ -390,7 +390,7 @@ The loop keeps at most one `Called` for each of two hooks in `tsonic_runtime.eve
 
 ## 12. Tests
 
-Run all immediate-close cases in `test/cases` with the original calls and trace order. [The case table](https://github.com/tsoniclang/tsonic-js/blob/main/docs/design/async-cases.md) distinguishes the named-owner variants from shared background calls. Exercise already completed, suspended and failing tasks, worker and entry drain, release after the last turn, explicit exit and failure shutdown. Compare known and indirect producers with the same results and cleanup. Keep the reference's one block per task and the existing cost limit.
+Run all immediate-close cases in `test/cases` with the original calls and trace order. Use named owners to test immediate close. Stand-alone background calls belong to the shared cases ([test design](08-tests.md)). Exercise already completed, suspended and failing tasks, worker and entry drain, release after the last turn, explicit exit and failure shutdown. Compare known and indirect producers with the same results and cleanup. Keep the reference's one block per task and the existing cost limit.
 
 Separate processes check normal end, handled and unhandled failures, a handler failure followed by another turn, library rejection, a listener failure, immediate and nested exit, status changes, release and worker loop isolation.
 

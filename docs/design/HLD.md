@@ -100,7 +100,7 @@ When a file changes its owner, one representative operation is followed through 
 
 ### When to use Mojo's native async
 
-At every Mojo upgrade rerun the [nested await and unawaited release probes](measurements.md) (P34). Switch when async is stable, a nested chain in a loop compiles at both `-O0` and `-O3`, releasing a suspended task runs cleanup immediately in the right order, and the native form is at least as fast as our frames. Until then use one frame representation. No cache or alternate path for the first step.
+At every Mojo upgrade rerun the [nested await and unawaited release probes](measurements.md) (P34). Switch when async is stable, a nested chain in a loop compiles at both `-O0` and `-O3`, and dropping a suspended task is memory safe and releases its owners. Diagnose a known incompatible use or document differences in cleanup order or timing. Measure and report the cost. Speed alone warrants postponing the switch only when an ordinary await becomes several times slower. Until then use one frame representation. No cache or alternate path for the first step.
 
 The affected code is `selection/frames`, `emit/types/{activation,frames,sequence}`, `emit/control/{suspend,resume,finalizer}`, `emit/slots/{field,home,point}`, `emit/frame`, `project/start` and `runtime/async`. The shared compiler gives suspension points, live places, background transfers and call identities. It has no Mojo frame layout.
 
