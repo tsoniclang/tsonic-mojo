@@ -510,7 +510,7 @@ The codes are in [section 5 of the HLD](../HLD.md#5-limits-and-refusals).
 
 ### Source attributes
 
-Use [shared part 27](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/27-attributes.md).
+Use [shared part 27](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/27-attributes.md).
 Read the checked marker and place kinds. A foreign marker has no meaning
 in Mojo. Report a refusal with the requested marker, target and source
 site. Selection checks the actual representation after naming and before

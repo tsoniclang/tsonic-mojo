@@ -22,7 +22,7 @@ The public operation `testBuild(options)` selects the same behavior for
 an embedded compiler. The default is an ordinary build. At the single
 emission site for `Bound`, ask `Bound.check(test)` before emitting either
 a host check or a device comparison. Preserve operand evaluation.
-[Part 28](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/28-access.md)
+[Part 28](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/28-access.md)
 defines the decision and its effect on cleanup.
 
 | Field | Default | Meaning |
