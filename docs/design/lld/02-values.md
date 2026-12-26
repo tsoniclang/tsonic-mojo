@@ -90,7 +90,7 @@ Each closed instance gets its own struct or function. Only origin parameters rem
 - `Widen` of an owned value is `Union_2(armof(x^, 7))` or `Union_2(x^.open())`. After a test the destination can have fewer arms, also only `T | null`: `optionalof[T](x^.open(), 7)`. The shared compiler uses a write for identical types. Two different optional types can share only absence, which a test has already selected before the conversion. `Widen` of a loan is in [part 3](03-loans-and-releases.md#4-loans-that-can-be-missing).
 - **From a value that is only `null`** a union needs nothing. What gave it, such as a call of a function whose result is `null`, still runs: it is a statement of its own at its place, and the union is `None` or `noarm`.
 - A union of only numbers and truth values has the trait `ImplicitlyCopyable`, because its bits are the whole value.
-- **A test** is `x is not None` or a comparison of the tag. A test with several arms, such as `has<{ name: string }>(x)`, compares the tag with each of them, or with the first and the last if they follow each other.
+- **A test** is `x is not None` or a comparison of the tag. A test with several arms, such as `has<{ name: string }>(x)`, compares the tag with each of them. Combine the equalities with `or`. For example, Mojo 1.3.0 at `-O3` on Linux x86-64 compiles the three `UInt32` tests for 4, 5 and 6 to a single unsigned range check, `tag - 4 < 3`.
 
 | Other form | Why it is not used |
 | --- | --- |
