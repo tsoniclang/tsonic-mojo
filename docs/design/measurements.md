@@ -5,7 +5,7 @@ What was run and measured with Mojo. The other parts refer to the ids.
 ## 1. How it was measured
 
 - Use Mojo 1.3.0 (build 421b1046).
-- The machine runs Linux x64 with 24 logical processors. The 26 December probe reruns used one or two logical processors, up to 12 GiB of memory and no swap. Section 4 gives the conditions for the client builds.
+- The machine runs Linux x64 with 24 logical processors. The probe reruns used one or two logical processors, up to 12 GiB of memory and no swap. Section 4 gives the conditions for the client builds.
 - Times without a unit are nanoseconds per operation at `-O3`. Other work ran on the same machine. Small differences in these samples do not establish an advantage.
 - The [probes](../../test/cost/probes) are small hand-written programs. They test particular operations in isolation. P35 uses the backend and the current runtime.
 - To run P8 from the repository root use `mojo build -O3 test/cost/probes/values/P8.mojo -o .temp/p8` and `.temp/p8`. For other probes substitute the source in its subject folder. For an address or thread check use `-O1 --sanitize address` or `-O1 --sanitize thread`.
@@ -48,7 +48,7 @@ What was run and measured with Mojo. The other parts refer to the ids.
 | P31 | choosing a function at run time | Mojo 1.3.0 refuses the address cycle in `P31_circle`. In three runs of 100 million calls, a number with five branches takes 1.83–1.84 and an address 1.51–1.52. In `P31_moved` Mojo refuses to consume `o` after taking a reference with its exact origin while the wildcard lives. | `P31_circle`, `P31_numbers`, `P31_moved` |
 | P32 | text loan in a branch | The shared case formats present and missing paths. Each pair must give one bracketed number and one empty pair of brackets. This case needs an optimized run as well as the address checker. The checker missed an earlier read after a conversion temporary ended. | `loans/choices/constant-choices:present-and-absent-paths` in the shared corpus |
 | P33 | native callbacks | The generated types module imports a native trait. `mojo doc` records the bound `Tick` and the parent `Callback`. Three samples of 100 million calls each give equal results and one end, 1.06–1.07 ns per direct call and per call through the trait. | Build `test/cost/probes/libraries/P33/main.mojo` or run `mojo doc` on `timers.mojo` there. Both need `-I dist/mojo -I test/cost/probes/libraries/P33`. |
-| P34 | native coroutines, 2026-12-26 | With Mojo 1.3.0 `g1` completes two nested calls in about 3 ns per pair. `g5` adds a third call and the build fails on a tail call with incompatible return types. `h3` builds with `-O3` and fails with `-O0`. `h5` cannot dispose of the unawaited coroutine with its owned input. | `coroutines/g1`, `g5`, `h3`, `h5` |
+| P34 | native coroutines | With Mojo 1.3.0 `g1` completes two nested calls in about 3 ns per pair. `g5` adds a third call and the build fails on a tail call with incompatible return types. `h3` builds with `-O3` and fails with `-O0`. `h5` cannot dispose of the unawaited coroutine with its owned input. | `coroutines/g1`, `g5`, `h3`, `h5` |
 | P35 | generator dispatch | For ten million indices, yielding those indivisible by three, the best of 15 runs took 14.98 ms or 1.50 ns per input index. The hand-written loop took 20.22 ms. Both versions counted zero allocations. One million runs of five nested awaits took 231.51 ms and 182.62 ms, with 5,000,001 and 5,000,000 allocations. | `node --test --test-name-pattern 'the cost of waits' test/cost.test.mjs` |
 
 P26 to P30 gave the same output with `-O0`, `-O3`, and with the address checker at `-O1`, except for `P26_cost`, which ran only with `-O3`.
@@ -68,7 +68,7 @@ In `P17_chain` a single frame advancing immediately took 35.81 for ready results
 
 ## 4. Release runs in a fetch client
 
-On 26 December 2026 the same sources and installed libraries of the shared `fetch/request` client were built on Linux x64 with Mojo 1.3.0. Each build used up to eight processors and 14 GiB with swap off. These are individual measurements while other work ran. Peak RSS is from GNU time. The text column is from `size`. The three completed executables printed `records-request ok`.
+The same sources and installed libraries of the shared `fetch/request` client were built on Linux x64 with Mojo 1.3.0. Each build used up to eight processors and 14 GiB with swap off. These are individual measurements while other work ran. Peak RSS is from GNU time. The text column is from `size`. The three completed executables printed `records-request ok`.
 
 | Form | Optimization | Seconds | Peak RSS (KiB) | Text (bytes) | File (bytes) |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -78,3 +78,22 @@ On 26 December 2026 the same sources and installed libraries of the shared `fetc
 | Flat releases | -O3 | 16.06 | 688,456 | 809,362 | 1,032,256 |
 
 Mojo source excluding the runtime grew from 11,220 lines (464,003 bytes) to 12,313 lines (488,768 bytes). The main module grew from 3,162 lines to 4,194. Its 557 native finalizers became six, each with one store. Keeping the last failure in a variable lets Mojo generate each release once per exit. Emitted text still grows with both the number of exits and the number of live owners. The current check is `node --test --test-name-pattern 'the size of a run of releases' test/cost.test.mjs`. For 10, 20 and 40 owners it counts 331, 1,061 and 3,721 lines. It bounds the size per exit. It does not reproduce the earlier compiler.
+
+## 5. CPU vectors
+
+The [SIMD comparison](https://github.com/tsoniclang/libs/blob/main/simd/docs/design.md#checks)
+pairs each operation with handwritten Mojo. The Linux x64 run used
+Mojo 1.3.0. After one warmup, take the minimum of 15 measurements
+for each side. Times below are milliseconds per batch. The ratio
+divides the vector time by the handwritten time. The [limit](lld/08-tests.md#6-cost)
+applies to each operation separately.
+
+| Operation | Vector (ms) | Handwritten (ms) | Ratio |
+| --- | ---: | ---: | ---: |
+| Checked dot product | 0.098772 | 0.098312 | 1.0047 |
+| Checked multiply-add | 0.050730 | 0.060681 | 0.8360 |
+| Unchecked dot product | 0.098611 | 0.098452 | 1.0016 |
+| Unchecked multiply-add | 0.050521 | 0.051060 | 0.9894 |
+| Shuffle | 0.021091 | 0.044630 | 0.4726 |
+| Saturating addition | 0.029770 | 0.040031 | 0.7437 |
+| Masked load | 0.047001 | 0.064391 | 0.7299 |

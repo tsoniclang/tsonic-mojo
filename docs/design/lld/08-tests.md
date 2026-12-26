@@ -118,7 +118,7 @@ The self-build test also builds the JavaScript target with this host. The execut
 
 ## 6. Cost
 
-Each backend times the same function in Tsonic and by hand in the target language, with the same checks. Read the five shared inputs from the [compiler cost suite](https://github.com/tsoniclang/tsonic/tree/main/test/cost). Keep the native controls and limits with the target. Report each ratio as generated time divided by hand time. Aim for 1.1 or less. Any higher limit needs a reason beside it. A ratio above 1.5 is a defect. Check results and allocations even when timing passes.
+Each backend times the same function in Tsonic and by hand in the target language, with the same checks. Read the five shared inputs from the [compiler cost suite](https://github.com/tsoniclang/tsonic/tree/main/test/cost). Keep the native controls and limits with the target. Report each ratio as generated time divided by hand time. Apply the [shared cost rule](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#cost-on-each-target). The default is 1.1. The exceptions below apply only to these Mojo comparisons. A ratio above its own limit is a defect. Check results and allocations even when timing passes.
 
 - For scalar unions check the two assignments of the implicit copy. For a tagged union of a small struct, a scalar and absence, and for nested bitwise copies, check that Mojo supplies the copy. Neither form needs an explicit destructor. For two further text-bearing arms, count the tests for copying, copying a loan, lending and ending.
 - The cost suite counts the emitted release steps and the size of the body per failure site for 10, 20 and 40 owners. A run cannot place a release tail inside a Mojo `finally`. The shared program fails after each of 40 acquisitions and checks the complete release order and which failure arrives. See the [build measurements](../measurements.md#4-release-runs-in-a-fetch-client).
@@ -131,6 +131,9 @@ Each backend times the same function in Tsonic and by hand in the target languag
 - For a labelled break, copy one shared owner per row and use it in an inner loop. Vary the stop across all cells and past the last cell. Release the owner on the jump and on ordinary completion. Compare with a hand loop that leaves both loops with a flag. The `Space` for the owner must add no allocation. The time limit is 1.1.
 - Keep 1.5 for map removals, which preserve insertion order and maintain the gaps in the entry arrays. Use 1.5 for short cuts where each position keeps the source text and the byte index. Compare the long cut with a hand version that keeps both texts and checks that both positions belong to equal text and are in order. Also report the time against the raw byte offsets and check that answer. The raw loop does not incur the two retains and releases of the texts, so the checked function sets the limit. Use 1.1 for the remaining operations.
 - For a size comparison build each operation twice at `-O3` with the same driver and one implementation at a time. Print the result. Record the byte counts of both executables alongside time and allocation counts. Use the same link options. The timed pair in one executable cannot give the size of either program on its own.
+
+The [CPU vector measurements](../measurements.md#5-cpu-vectors) use
+the library runner. All seven Mojo comparisons have the 1.1 limit.
 
 ## 7. Limits of a run
 
