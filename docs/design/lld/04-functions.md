@@ -161,7 +161,7 @@ else:
 - A result that is a loan has the form of [part 3](03-loans-and-releases.md#3-which-form-a-loan-gets): a `Pointer` with the access that the signature states, the loan of a union, a view, or the value of a number.
 - **Overlap.** Mojo may assume that a `mut` input overlaps with no other input. The shared compiler has proved this for every call, and G4 keeps the proof.
 - `Layout.looped` adds a loop input for operations such as starting a task or using a retained constant. It follows any closure environment or constructor selector and precedes the source arguments ([part 5](05-tasks-and-threads.md#5-the-loop-of-a-thread)).
-- Mojo decides whether to inline ordinary source functions. The generated `next` method for a single generator without the match iterator requests `@always_inline`.
+- Mojo decides whether to inline ordinary source functions. [Part 5 §7](05-tasks-and-threads.md) gives the generator-specific requests.
 - **A known target.** `ValueTarget.known` permits a direct call to an instance or closure. Only a closure with captures takes the extra environment input.
 
 `operations/call` selects the built-in target once. Each family receives
@@ -353,7 +353,7 @@ These cannot fail, except for `Split` and a `Bound` beside them. Each is one pas
 | shifts | the operator for a proved count without overflow checks, otherwise a runtime call |
 | `>>>` of a signed integer | the same check, then through the unsigned type of the same width for the four signed integer domains of the shared compiler, as in `Int32(UInt32(x) >> n)` |
 | `**` of integers | `power` of the runtime: at most two products for each bit of the exponent. It wraps, and with `checked` it fails. The exponent 0 gives 1. |
-| `**` of floats | `**` of Mojo. Programs cannot rely on its last digits. |
+| `**` of floats | `**` of Mojo at run time. [VALUES.md](https://github.com/tsoniclang/tsonic/blob/main/spec/current/VALUES.md) rules out compile-time evaluation and specifies the limits of agreement. |
 | `checked(…)` | functions of the runtime that find an overflow |
 | comparison | the operator. For object identity compare addresses, or use `is` or `is not` for an external class with identity. |
 
