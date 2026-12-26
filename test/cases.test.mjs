@@ -9,12 +9,15 @@ import { signatures } from "./support/signatures.mjs";
 // The cases and their runner belong to the repository of the shared compiler.
 const load = name => import(new URL("../test/cases/" + name, import.meta.resolve("@tsonic/host/build")));
 const { calledCases, runCalls } = await load("runner.mjs");
+const { checkForms } = await load("evidence/check.mjs");
 
 test("the output of every shared case gives the results of its calls", async context => {
-    const { ran, wrong } = await runCalls(compiler(), await calledCases(), { runAll });
+    const cases = await calledCases();
+    const { ran, wrong } = await runCalls(compiler(), cases, { runAll });
     context.diagnostic(ran + " cases ran");
     assert.equal(wrong.length, 0, wrong.map(text => JSON.stringify(text) + ",").join("\n"));
-    assert.ok(ran > 0);
+    assert.equal(ran, cases.length);
+    context.diagnostic(checkForms(cases));
 });
 
 test("tasks and sequences end with their owners on Mojo", async context => {
@@ -58,12 +61,23 @@ test("Mojo accepts each kind of type in each place of a signature", context => {
     assert.equal(wrong.length, 0, wrong.join("\n"));
 });
 
-test("four forms of each generic function agree and release all values", async context => {
-    const { compareForms } = await load("generated/forms/programs.mjs");
-    const size = process.env.TSONIC_FULL === "1" ? 37 : 8;
-    const counts = await compareForms(compiler(), size, { runAll });
-    context.diagnostic(JSON.stringify(counts));
-});
+// Every seed has a Bad hook. The task fixture preserves its original close and handover sites.
+const closing = {
+    start: 'async function start(): Task<void> { try { await none(); } finally { throw new Error("x"); } }',
+    close: "const t = start();",
+    await: () => "",
+};
+for (const [kind, fixture] of [["sequence"], ["task", closing]]) {
+    test(`four forms of each generic function agree and release all values (${kind})`, async context => {
+        const { compareForms } = await load("generated/forms/programs.mjs");
+        const size = process.env.TSONIC_FULL === "1" ? 37 : 8;
+        const counts = await compareForms(compiler(), size, { runAll }, fixture);
+        assert.equal(counts.programs, size * 4);
+        assert.equal(counts.refused, 4);
+        assert.equal(counts.calls, (size - 1) * 4);
+        context.diagnostic(JSON.stringify(counts));
+    });
+}
 
 // Repeat the same release comparisons with Mojo's immediate close of a suspended task.
 const tasks = {
