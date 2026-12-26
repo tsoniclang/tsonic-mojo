@@ -69,7 +69,7 @@ export class ExternalSite {
                 continue;
             }
             if (device !== null && position >= first && encodedField(program, input.type) !== null) {
-                appendRow(this.inputs, new ExternalInput("imm", nativeClass(program, input.type, "DeviceType"), false, false, true));
+                appendRow(this.inputs, new ExternalInput("imm", nativeClass(program, external, input.type, "DeviceType"), false, false, true));
                 continue;
             }
             if (input.content.mutable() && program.types.kind(input.type).same(kindSlice)) {
@@ -142,10 +142,10 @@ export class ExternalType implements ImplicitlyCopyable {
 // A native trait cannot refer to a generated type or to the frame of an asynchronous result.
 function nativeCallback(program: Program, type: TypeId): boolean {
     const result = program.types.resultType(type);
-    if (program.types.kind(result).same(kindTask) || nativeType(program, result) === "") return false;
+    if (program.types.kind(result).same(kindTask) || signatureType(program, null, result) === "") return false;
     for (let position: uint32 = 0; position < program.types.parameterCount(type); position += 1) {
         const input = program.types.input(type, position).type;
-        if (program.types.kind(input).same(kindTask) || nativeType(program, input) === "") return false;
+        if (program.types.kind(input).same(kindTask) || signatureType(program, null, input) === "") return false;
     }
     return true;
 }
@@ -161,49 +161,47 @@ function readType(program: Program, external: External, type: TypeId): string {
 
 function around(name: string, inside: string): string { return inside === "" ? "" : concat(concat(concat(name, "["), inside), "]"); }
 
-// A native generic can refer to its own arguments even when their concrete types belong to this program.
-// The same symbol at two positions means the very same argument. It is never a name of the generated output.
-function argumentName(program: Program, type: TypeId): string {
-    const count = nativeCount(program, type);
-    if (count !== null) return decimal(count);
-    const known = nativeType(program, type);
-    return known === "" ? concat("Argument", decimal(type.position)) : known;
-}
-
-function signatureType(program: Program, external: External, type: TypeId): string {
+// A program type can pass through a native generic without a name in its source.
+// Only the same closed argument may stand for it at another position.
+function actual(program: Program, external: External, type: TypeId): boolean {
     const owner = external.application.owner;
     if (owner !== null) {
         for (let i: uint32 = 0; i < program.types.argumentCount(owner); i += 1) {
-            if (type.same(program.types.argument(owner, i))) return argumentName(program, type);
+            if (type.same(program.types.argument(owner, i))) return true;
         }
     }
     const actuals = external.application.actuals;
     for (let i: uint32 = 0; i < actuals.count; i += 1) {
-        if (type.same(program.rows.pool.at(actuals, i))) return argumentName(program, type);
+        if (type.same(program.rows.pool.at(actuals, i))) return true;
     }
-    const arm = onlyArm(program, type);
-    if (arm !== null) return around("Optional", signatureType(program, external, arm));
-    const kind = program.types.kind(type);
-    if (kind.same(kindList) || kind.same(kindSlice)) {
-        const item = signatureType(program, external, program.types.argument(type, 0));
-        return around(kind.same(kindList) ? "List" : "Span", item);
-    }
-    return nativeType(program, type);
+    return false;
 }
 
-function nativeClass(program: Program, type: TypeId, name: string): string {
+function argumentName(type: TypeId): string { return concat("Argument", decimal(type.position)); }
+
+function nativeClass(program: Program, external: External | null, type: TypeId, name: string): string {
     const count = program.types.argumentCount(type);
     if (count === 0) return name;
     let text = concat(name, "[");
     for (let i: uint32 = 0; i < count; i += 1) {
         if (i !== 0) text = concat(text, ", ");
-        text = concat(text, argumentName(program, program.types.argument(type, i)));
+        const part = program.types.argument(type, i);
+        const value = nativeCount(program, part);
+        const known = value === null ? signatureType(program, external, part) : decimal(value);
+        text = concat(text, known === "" ? argumentName(part) : known);
     }
     return concat(text, "]");
 }
 
-// `List[Optional[Int32]]`, or an empty text for a type that only the output has.
-function nativeType(program: Program, type: TypeId): string {
+// Keep the same application through every container. A callback trait has no such parameters.
+function signatureType(program: Program, external: External | null, type: TypeId): string {
+    const known = nativeType(program, external, type);
+    if (known !== "" || external === null || !actual(program, external, type)) return known;
+    const count = nativeCount(program, type);
+    return count === null ? argumentName(type) : decimal(count);
+}
+
+function nativeType(program: Program, external: External | null, type: TypeId): string {
     const kind = program.types.kind(type);
     const name = typeName(program, type);
     if (name !== null) {
@@ -211,14 +209,14 @@ function nativeType(program: Program, type: TypeId): string {
         return name.name;
     }
     const layout = foreignClass(program, type);
-    if (layout !== null) return nativeClass(program, type, layout.name);
+    if (layout !== null) return nativeClass(program, external, type, layout.name);
     const arm = onlyArm(program, type);
-    if (arm !== null) return around("Optional", nativeType(program, arm));
-    if (kind.same(kindList)) return around("List", nativeType(program, program.types.argument(type, 0)));
-    if (kind.same(kindTask)) return around("Pending", nativeType(program, program.types.argument(type, 0)));
-    if (kind.same(kindSlice)) return around("Span", nativeType(program, program.types.argument(type, 0)));
-    if (!kind.same(kindArray)) return "";
-    const inside = nativeType(program, program.types.argument(type, 0));
+    if (arm !== null) return around("Optional", signatureType(program, external, arm));
+    if (!kind.same(kindList) && !kind.same(kindTask) && !kind.same(kindSlice) && !kind.same(kindArray)) return "";
+    const inside = signatureType(program, external, program.types.argument(type, 0));
+    if (kind.same(kindList)) return around("List", inside);
+    if (kind.same(kindTask)) return around("Pending", inside);
+    if (kind.same(kindSlice)) return around("Span", inside);
     const size = program.types.size(program.types.extent(type));
     return inside === "" || size === null ? "" : around("Array", concat(concat(inside, ", "), decimal(size)));
 }

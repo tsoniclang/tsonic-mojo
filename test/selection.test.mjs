@@ -141,6 +141,21 @@ test("native representations of arrays, runtime types, optionals and callback re
     assert.equal(site("(values: Slice<int32>) => int32", "(values: Slice<int32>): int32 => values[0]", callback), "Callback");
 });
 
+test("a generic argument has one identity inside a task, a list and a fixed array", () => {
+    const program = checked([
+        'import { fetch } from "./edge";',
+        'type A = { x: int32 }; type B = { y: uint32 };',
+        'export function run(): Task<A[2][]> { return fetch<A, B>([], []); }'
+    ].join("\n"), input("edge", "export declare function fetch<T, U>(xs: T[], ys: U[]): Task<T[2][]>;",
+        { fetch: { ...facts(read, read), types: [{ takes: "any" }, { takes: "any" }] } }));
+    const [site] = api.externals(program);
+    const [xs, ys] = site.inputs.map(row => row.type);
+    assert.match(xs, /^List\[Argument\d+\]$/);
+    assert.match(ys, /^List\[Argument\d+\]$/);
+    assert.notEqual(xs, ys);
+    assert.equal(site.result.type, "Pending[Array[" + xs + ", 2]]");
+});
+
 test("the native type's own declared traits participate in bounds", () => {
     const program = checked('import { inspect, Key } from "./edge"; export function run(): uint32 { return inspect<Key>([]); }',
         input("edge", "export declare class Key implements ImplicitlyCopyable {} export declare function inspect<T>(items: T[]): uint32;",

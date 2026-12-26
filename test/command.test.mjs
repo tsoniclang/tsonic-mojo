@@ -305,6 +305,27 @@ test("a native generic class keeps its parameters across modules, method argumen
     assert.equal(code, 0, errors);
 });
 
+test("a native generic can return the caller's records inside an asynchronous list", () => {
+    const at = placed("pending-list", "test/command/types", []);
+    const back = { types: [{ takes: "any" }], fails: false, thread: "program", requires: "nothing", inputs: [{ keeps: true }] };
+    writeFileSync(join(at, "src/box.rules.json"), JSON.stringify({ back }));
+    writeFileSync(join(at, "src/box.ts"), "export declare function back<T>(items: owned<T[]>): Task<T[]>;\n");
+    writeFileSync(join(at, "src/box.mojo"), `from tsonic_runtime.task import Pending
+
+def back[T: Movable & Deinitable, //](var items: List[T]) -> Pending[List[T]]:
+    return Pending[List[T]](items^)
+`);
+    writeFileSync(join(at, "src/main.ts"), `import { back } from "./box";
+type Point = { x: int32, y: int32 };
+export async function main(): Task<void> {
+    const points = await back<Point>([{ x: 3, y: 5 }]);
+    if (points[0].x !== 3 || points[0].y !== 5) throw new Error("Changed record");
+}
+`);
+    const { code, errors } = builtBy(at);
+    assert.equal(code, 0, errors);
+});
+
 test("a native generic class accepts an argument with its own documented trait", () => {
     const at = placed("native-trait", "test/command/types", [], "src/box.mojo", text =>
         text.replace("Movable & Deinitable", "Movable & Deinitable & ImplicitlyCopyable"));
