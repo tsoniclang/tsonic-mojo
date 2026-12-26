@@ -156,7 +156,9 @@ before the command. Keep the shared slot files under `~/tsoniclang/tools/slots`.
 Acquire an exclusive descriptor lock before spawning the process group.
 Waiting for admission does not count against the command's limit.
 Release the lock when the group has ended, even after an interruption.
-Leave the slot files in place.
+Leave the slot files in place. Run `caffeinate -i -s -w <supervisor PID>`
+while the group occupies its slot, retry missed samples and report status
+125 if 30 seconds pass without a measurement.
 
 ### Memory checks
 

@@ -31,6 +31,8 @@ async function acquire(kind, count) {
 }
 
 const slot = await (build ? acquire("build", 2) : acquire("run", 6));
+const awake = spawn("/usr/bin/caffeinate", ["-i", "-s", "-w", String(process.pid)], { stdio: "ignore" });
+awake.unref();
 const options = { detached: true, stdio: ["inherit", "pipe", "pipe", slot] };
 const child = leaks
     ? spawn("/usr/bin/leaks", ["-quiet", "--atExit", "--", command, ...args], {
@@ -53,6 +55,7 @@ function end(reason, code) {
     }
 }
 
+let measured = performance.now();
 function sampleGroup() {
     try {
         const table = execFileSync("/bin/ps", ["-axo", "pgid=,rss=,stat="], { encoding: "utf8", timeout: 3000 });
@@ -63,10 +66,12 @@ function sampleGroup() {
             active = true;
             kib += Number(rss);
         }
+        measured = performance.now();
         if (kib > Number(mib) * 1024) end("Resident memory exceeded " + mib + " MiB", 125);
         return active;
     } catch (error) {
-        end("Cannot read process group sizes. " + error.message, 125);
+        if (performance.now() - measured < 30000) return true;
+        end("Cannot measure resident memory for 30 s. " + error.message, 125);
         return false;
     }
 }
@@ -95,6 +100,8 @@ for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
 }
 copy(child.stdout, process.stdout);
 copy(child.stderr, process.stderr);
+awake.on("error", error => end(error.message, 125));
+awake.on("exit", () => end("caffeinate ended before the supervisor", 125));
 child.on("error", error => end(error.message, 127));
 child.on("close", async (code, signal) => {
     clearInterval(sample);
