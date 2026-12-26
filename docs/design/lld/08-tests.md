@@ -138,6 +138,13 @@ The default Linux test launcher caps each child at 600 seconds, six logical proc
 
 On Darwin the Mojo and library tests use one supervisor, `test/support/darwin.mjs SECONDS MiB COMMAND ARG...`. Start an isolated process group. Sample its aggregate resident memory every 100 ms. Bound its elapsed time, resident memory and combined standard output and error (256 MiB). On crossing a bound, stop the whole group and report the reason. Preserve the command's normal output and status. Use 600 seconds and 8192 MiB by default. Admit at most two simultaneous native builds and six runs of finished programs across all worktrees on one Mac. A direct `build` subcommand takes a build slot. For a build through another command, give `--build` before the command. Keep the shared slot files under `~/tsoniclang/tools/slots`. Acquire an exclusive descriptor lock before spawning the process group. Waiting for admission does not count against the command's limit. Release the lock when the group has ended, even after an interruption. Do not unlink lock files.
 
+For an additional macOS leak check, give `--leaks` before a finished
+program. Run `/usr/bin/leaks -quiet --atExit --` with `MallocScribble`
+and `MallocStackLogging` set to 1. Use a run slot and the same group
+limits. Require a successful exit and the tool's report of zero leaked
+blocks and bytes. A missing report fails the check. The normal execution
+checks the program's own output and status separately.
+
 ## 8. Clients of installed libraries
 
 The reference package owns the clients, data, servers and comparisons in `test/support/run.mjs` and its helpers. Each provider’s `test/support/language.mjs` supplies the driver and provider paths together as `TSONIC_DRIVER` and `TSONIC_PROVIDER`. Run every shared client in the group. Any unexpected result or build failure fails the group. The driver knows no client names.
