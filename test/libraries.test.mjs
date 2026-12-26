@@ -399,7 +399,9 @@ libxml = "==2.9"
     const { code, errors } = run(at, "check");
     assert.equal(code, 1, errors);
     assert.equal(errors.match(/MOJO_DEPENDENCY/g)?.length, 1, errors);
-    assert.match(errors.trim(), /tsonic\.json[^\n]*MOJO_DEPENDENCY[^\n]*Run pixi add "openssl>=3\.5,<4" "icu>=74,<100"$/);
+    assert.match(errors, /tsonic\.json[^\n]*MOJO_DEPENDENCY/);
+    assert.ok(errors.trim().endsWith('Native requirements: https://tsonic.org/handbook/mojo/build/\n' +
+        'Run pixi add "openssl>=3.5,<4" "icu>=74,<100"'), errors);
 });
 
 test("native versions compare components numerically and only reached libraries contribute", () => {
