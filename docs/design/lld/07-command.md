@@ -121,9 +121,11 @@ requirements of the installed Tsonic packages come from their own
 
 Before release, `scripts/pixi.mjs` packs the launcher, backend, local
 binary, `@tsonic/json`, `@tsonic/globals-mojo` and `@tsonic/node-mojo`.
-Install the archives offline with npm scripts disabled. Create two projects with `npm init`, `pixi init` and `pixi add`. Install their local npm archives, then run `tsonic new mojo`. The first uses JSON and the
+Create two projects with `pixi init`, `pixi add` and `npm init`.
+Install their local npm archives offline with npm scripts disabled, then
+run `npx tsonic new mojo`. The first uses JSON and the
 second both providers. Compare the installed versions, manifests and
-listed files with each source package. Run `pixi install` for the
+listed files with each source package. Use the Pixi environment for the
 project's native dependencies and `tsonic check`. When the command
 reports missing or outdated native dependencies, pass the arguments of
 its one `pixi add` suggestion to Pixi and check again. Require a clean

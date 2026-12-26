@@ -54,9 +54,7 @@ function installCommand() {
     assert.equal(metadata(prefix).version, version);
     assert.equal(run(trial, command, ["--version"]).trim(), executable + " " + version);
     verifyRuntime(prefix, command);
-    const bin = join(modules, ".bin");
-    env.PATH = bin + ":" + env.PATH;
-    return join(bin, "tsonic");
+    return packages;
 }
 
 function verifyRuntime(prefix, command) {
@@ -99,9 +97,13 @@ function verifyLibrary(folder, library) {
     console.log(name, version, listed.length, "files verified");
 }
 
-function checkNative(folder, command) {
+function tsonic(folder, ...words) {
+    return run(folder, "pixi", ["run", "npx", "--offline", "tsonic", ...words]);
+}
+
+function checkNative(folder) {
     try {
-        run(folder, command, ["check"]);
+        tsonic(folder, "check");
     } catch (error) {
         const text = error.stderr ?? "";
         if (error.status !== 1 || !text.includes("MOJO_DEPENDENCY")) throw error;
@@ -110,29 +112,33 @@ function checkNative(folder, command) {
         const args = [...lines[0][1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
         console.log(lines[0][0]);
         run(folder, "pixi", ["add", ...args]);
-        run(folder, command, ["check"]);
+        tsonic(folder, "check");
     }
 }
 
-function client(command, label, libraries, source, wanted) {
+function client(packages, label, libraries, source, wanted) {
     const folder = join(trial, label);
     mkdirSync(folder);
-    writeFileSync(join(folder, "package.json"), '{"private":true}');
-    run(folder, command, ["new", "mojo"]);
-    installArchives(folder, libraries.map(library => pack(library, trial)));
+    run(folder, "pixi", ["init", "-c", "https://conda.modular.com/max/", "-c", "conda-forge"]);
+    run(folder, "pixi", ["add", "mojo"]);
+    console.log(run(folder, "pixi", ["run", "mojo", "--version"]).trim());
+    run(folder, "npm", ["init", "-y"]);
+    installArchives(folder, [...packages, ...libraries.map(library => pack(library, trial))]);
+    run(folder, "npx", ["--offline", "tsonic", "new", "mojo"]);
     for (const library of libraries) verifyLibrary(folder, library);
     writeFileSync(join(folder, "src/main.ts"), source);
-    run(folder, "pixi", ["install"]);
-    checkNative(folder, command);
-    run(folder, "pixi", ["run", "build"]);
+    checkNative(folder);
+    const printed = tsonic(folder, "build").trim().split("\n").at(-1);
+    assert.equal(printed, "mojo build -I out/mojo out/mojo/start.mojo -o app");
+    run(folder, "pixi", ["run", ...printed.split(" ")]);
     assert.equal(run(folder, join(folder, "app"), []), wanted);
     console.log(label, "passed");
 }
 
-const command = installCommand();
+const packages = installCommand();
 const example = read(join(json, "README.md")).match(/^```ts\n([\s\S]+?)^```$/m)[1];
-client(command, "json", [json], example, "");
-client(command, "combined", [globals, node], `import { Math, console } from "js:globals";
+client(packages, "json", [json], example, "");
+client(packages, "combined", [globals, node], `import { Math, console } from "js:globals";
 import { basename } from "node:path";
 
 export function main(): void {

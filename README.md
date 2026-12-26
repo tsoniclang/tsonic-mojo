@@ -18,9 +18,12 @@ the platform tools and libraries. For Linux x64 with glibc 2.38 or later,
 run these commands in an empty project after installing Node and Pixi.
 
 ```sh
+pixi init -c https://conda.modular.com/max/ -c conda-forge
+pixi add mojo
+pixi run mojo --version
+npm init -y
 npm install --save-dev tsonic @tsonic/mojo
 npx tsonic new mojo
-pixi install
 ```
 
 Replace `src/main.ts` with this program.
@@ -38,14 +41,16 @@ export function main(): void {
 Build the program and run it.
 
 ```sh
-npx tsonic check
-npm exec --offline --call="pixi run build"
+pixi run npx tsonic check
+pixi run npx tsonic build
+pixi run mojo build -I out/mojo out/mojo/start.mojo -o app
 ./app
 ```
 
-The program exits without printing anything on success. The `build`
-task generates Mojo source under `out/mojo` and compiles it into `app`.
-When you change the output folder, also update both paths in the task.
+The program exits without printing anything on success. The Tsonic
+command generates Mojo source under `out/mojo` and prints the command
+for compiling it. Run that command in Pixi. Use `npx tsonic help mojo`
+to see setup steps again.
 
 For the compiler and target design, see the [overview](docs/design/HLD.md)
 and [current state](docs/design/HLD.md#6-state).
