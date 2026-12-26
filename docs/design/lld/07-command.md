@@ -32,9 +32,9 @@ What `tsonic-mojo` adds to the command line of the shared compiler. [Part 21](ht
 
 For a fresh package the shared command writes `tsonic.json` and `src/main.ts` or `src/index.ts`. If that source already exists, it writes nothing. For an existing package, `new` adds only missing target files. Mojo supplies `pixi.toml` with its channels, pinned version and platform requirements, plus `tsconfig.json` with `"moduleSuffixes": [".mojo", ""]` so the editor resolves target files first ([part 13, section 4](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md)).
 
-For a new application, `pixi.toml` has a `build` task. It runs `tsonic-mojo build` and only on success the line for `mojo build` of section 4. Use the same formatter as the printed line. The shared command supplies the output folder from the settings or the shared default. Quote a folder outside the shared `plainName` alphabet for the shell, then quote the task text for TOML. A library has no launcher and gets no such task. Keep an existing `pixi.toml` unchanged.
+For a new application, `pixi.toml` has a `build` task. It runs `tsonic build` and only on success the line for `mojo build` of section 4. Use the same formatter as the printed line. The shared command supplies the output folder from the settings or the shared default. Quote a folder outside the shared `plainName` alphabet for the shell, then quote the task text for TOML. A library has no launcher and gets no such task. Keep an existing `pixi.toml` unchanged.
 
-Use `platforms = [{ subdir = "linux-64", glibc = "2.38" }]`. The solver
+Use `platforms = [{ subdir = "linux-64", glibc = "2.38" }, "osx-arm64"]`. The solver
 targets these platform requirements even on a newer host. A bare
 `linux-64` selects a baseline below the one needed for the native
 command. Check the version against the command recipe's virtual

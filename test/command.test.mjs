@@ -35,7 +35,7 @@ test("a new workspace meets the command's glibc and Mojo requirements", () => {
     const glibc = recipe.match(/- __glibc >=([0-9.]+)$/m)[1];
     const compiler = recipe.match(/- mojo-compiler ==([0-9.]+)$/m)[1];
     const manifest = readFileSync(join(at, "pixi.toml"), "utf8").split("\n");
-    assert.ok(manifest.includes(`platforms = [{ subdir = "linux-64", glibc = "${glibc}" }]`));
+    assert.ok(manifest.includes(`platforms = [{ subdir = "linux-64", glibc = "${glibc}" }, "osx-arm64"]`));
     assert.ok(manifest.includes(`mojo = "==${compiler}"`));
 });
 
@@ -53,7 +53,7 @@ test("the build task of a new application uses the printed line and a library ha
     assert.equal(code, 0, errors);
     const line = out.split("\n").find(row => row.startsWith("mojo build "));
     assert.equal(line, "mojo build -I out/mojo out/mojo/start.mojo -o app");
-    assert.equal(task, 'build = "tsonic-mojo build && ' + line + '"\n');
+    assert.equal(task, 'build = "tsonic build && ' + line + '"\n');
 });
 
 test("a new package has the files of Mojo, and a `pixi.toml` that is there stays", () => {
@@ -501,7 +501,7 @@ test("the task and printed line use the output of an existing application", () =
     assert.equal(code, 0, errors);
     const line = out.split("\n").find(row => row.startsWith("mojo build "));
     assert.ok(line);
-    assert.equal(JSON.parse(task), "tsonic-mojo build && " + line);
+    assert.equal(JSON.parse(task), "tsonic build && " + line);
     assert.ok(existsSync(join(at, output.replace("{target}", "mojo"), "start.mojo")));
     const invoked = limited("sh", ["-c", 'PATH="$PWD/.pixi/envs/default/bin:$PATH"\n' + line], { cwd: at });
     assert.equal(invoked.code, 0, invoked.errors);
