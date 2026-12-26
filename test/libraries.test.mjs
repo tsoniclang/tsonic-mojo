@@ -218,7 +218,7 @@ for (const [name, text, reason] of [
     assert.match(errors, reason);
 });
 
-test("a source package without a pixi record keeps its unversioned name", () => {
+test("a native Mojo source package without a pixi record keeps its unversioned name", () => {
     const at = placed("unversioned", "test/libraries/forms", []);
     const root = join(at, ".pixi/envs/default");
     cpSync(acme.mojo, join(root, "lib/mojo/acme"), { recursive: true });
@@ -276,7 +276,7 @@ test("a callback can refine a trait in the root of its native package", () => {
     assert.equal(code, 0, errors);
 });
 
-const greeter = { name: "greeter", version: "0.3.0", depends: ["acme >=1"], tsonic: "test/command/greeter" };
+const greeter = { name: "greeter", version: "0.3.0", tsonic: "test/command/greeter" };
 for (const [name, from, to, reason] of [
     ["receiver", "def total(self)", "def total(mut self)", /another total/],
     ["result convention", "def parse(text: String) raises -> Int32:\n    return Int32(atol(text))", "def parse(text: String) -> ref[text] String:\n    return text", /another parse/],
@@ -373,4 +373,58 @@ test("a span with an extra argument is no standard read span", () => {
     const { code, errors } = recorded("extra", doc, use("extra", "[1]"));
     assert.equal(code, 1, errors);
     assert.match(errors, /no form in Tsonic/);
+});
+
+// Tsonic sources come from npm. The reached source packages can require native Pixi dependencies.
+function requirements(name, packages = [greeter]) {
+    const at = placed(name, "test/command/natives", packages);
+    const library = join(at, "node_modules/greeter");
+    const records = join(at, ".pixi/envs/default/conda-meta");
+    const record = (name, version) => writeFileSync(join(records, name + "-" + version + "-0.json"),
+        JSON.stringify({ name, version, depends: [] }));
+    const need = text => writeFileSync(join(library, "pixi.toml"), "[dependencies]\n" + text);
+    return { at, record, need };
+}
+
+test("all unsatisfied native requirements of a reached source package give one ordered command", () => {
+    const { at, record, need } = requirements("native-requirements");
+    need(`openssl = ">=3.5,<4"
+icu = '>=74,<100'
+zlib = "*"
+libxml = "==2.9"
+`);
+    record("openssl", "3.4.9");
+    record("zlib", "1.3");
+    record("libxml", "2.9.0");
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1, errors);
+    assert.equal(errors.match(/MOJO_DEPENDENCY/g)?.length, 1, errors);
+    assert.match(errors.trim(), /tsonic\.json[^\n]*MOJO_DEPENDENCY[^\n]*Run pixi add "openssl>=3\.5,<4" "icu>=74,<100"$/);
+});
+
+test("native versions compare components numerically and only reached libraries contribute", () => {
+    const other = { name: "other", version: "1.0.0", tsonic: "test/command/other" };
+    const { at, record, need } = requirements("satisfied-native", [greeter, other]);
+    need('openssl = ">=3.5,<4"\nicu = "=74.1"\n');
+    record("openssl", "3.10.0");
+    record("icu", "74.1.0");
+    writeFileSync(join(at, "node_modules/other/pixi.toml"), '[dependencies]\nunreached = "*"\n');
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 0, errors);
+});
+
+test("an unsupported native range identifies the package file and line", () => {
+    const { at, need } = requirements("unsupported-range");
+    need('openssl = "^3.5"\n');
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 1, errors);
+    assert.match(errors, /greeter[/\\]pixi\.toml:2\b/);
+});
+
+test("only providers of the current target participate in a Tsonic import", () => {
+    const alternate = { ...greeter, name: "@example/greeter-js" };
+    const { at } = requirements("other-target", [alternate, greeter]);
+    writeFileSync(join(at, "node_modules/@example/greeter-js/tsonic.json"), JSON.stringify({ name: "greeter", targets: ["js"] }));
+    const { code, errors } = run(at, "check");
+    assert.equal(code, 0, errors);
 });

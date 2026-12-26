@@ -19,7 +19,7 @@ The tests run after a piece of work is written, not after each change.
 | `support/client` | installation, build and execution of a library client, section 8 | clients and expectations |
 | `support/handbook` | assembling and running handbook projects, section 9 | reading pages |
 | `support/command` | the command, built once, and packages that it builds | |
-| `support/environment` | a folder as pixi makes it, with Mojo and packages | pixi |
+| `support/environment` | installed npm sources and native Pixi packages in a project | running installers |
 | `support/emission` | outputs, missing entries and emission failures for accepted cases | building Mojo |
 | `support/cases` | reporting the emission results, optionally for one prefix | running calls |
 | `support/entries` | the groups of entries that a single output can export | what the shared case expects |
@@ -126,20 +126,27 @@ The default test launcher caps each child at 600 seconds, six logical processors
 
 The reference package owns the clients, data, servers and comparisons in `test/support/run.mjs` and its helpers. Each provider’s `test/support/language.mjs` supplies the driver and provider paths together as `TSONIC_DRIVER` and `TSONIC_PROVIDER`. Run every shared client in the group. Any unexpected result or build failure fails the group. The driver knows no client names.
 
-- `await runClient(folder, provider, options = [])` takes two absolute paths and optional arguments for the printed Mojo build line. The ordinary build needs none. Use `["-O1", "--sanitize", "address"]` in a second fresh folder for the address checker. The runner has written `src/main.ts` and the data of the client in a fresh folder. The driver writes the package description and creates an environment there with `support/environment`. It takes the unscoped name and version from the provider's package and installs only `tsonic.json` and `src` under `share/tsonic`. A client can live under the provider's own temporary folder.
+- `await runClient(folder, provider, options = [])` takes two absolute paths and optional arguments for the printed Mojo build line. The ordinary build needs none. Use `["-O1", "--sanitize", "address"]` in a second fresh folder for the address checker. The runner has written `src/main.ts` and the data of the client in a fresh folder. The driver writes the package description and creates an environment there with `support/environment`. It installs the provider by its npm name and version under `node_modules`, including `package.json`, `tsonic.json`, `src` and any `pixi.toml`. Native tools and package records belong to the Pixi environment. A client can live under the provider's own temporary folder.
 - For a group of clients, `TSONIC_MOJO_COMMAND` names the absolute path to the command built once for the group. Under `TSONIC_MOJO_SCOPE=inherit` all child processes stay in the same guarded user scope, sharing its processor, memory, process and time limits. Require at most 14 GiB, zero swap, a finite task limit and either an affinity or a quota of at most eight logical processors. Each child also has the time limit of section 7. Without these settings the driver builds its command and gives each child its own scope.
 
 - The driver uses the command of `support/command`, built once. It runs `build`, the build line that the command prints and the resulting application in the client's folder. These steps are asynchronous so a local server in the runner can answer the client. Each has the limits of section 7.
 - The result has `ok`, `code`, `output` and `errors`. A successful build also gives `command`, the absolute application path in an argument list for another run of that installed client. A normal exit gives `ok: true`, the numeric exit code, standard output and standard error, including line breaks. A build failure gives `ok: false`, code `"build"`, the numeric exit status of the failed command in `buildCode` and the diagnostics. Failure to execute or a limit also fails the run. Only an application exit can satisfy a test of an error exit.
 - Before choosing the number of concurrent builds, measure elapsed time and peak memory of one client at low optimization and at `-O3`. Keep simultaneous builds within the available memory. Run the affected group during work and the complete set at the end of the group.
 
+The command fixtures exercise imports from installed npm packages with
+native files and reject dependencies visible only to the application.
+The library fixtures check target selection, native version comparisons,
+unsupported ranges with source locations and one ordered `pixi add` command
+for missing or incompatible packages. An unused library contributes no
+requirements.
+
 ## 9. Handbook examples
 
-The shared compiler owns the handbook, fences and outcomes in [part 10 §5](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/10-self-build.md#5-handbook). Its checker with `--target=mojo` calls `test/support/handbook.mjs` in this checkout. Use the client environment, command and printed build line of section 8. The driver supplies the Tsonic caller for a page, with each project's files unchanged in a separate folder. It checks each value of a list of calls separately, takes a task at each `await` and compares an error by its message. Run a program that prints, a project with its own commands or a check of acceptance or refusal in its own folder. The checker compares the exit status, output and diagnostic codes. The driver runs the printed build with `-j 1 -O1`. It implements the supported Pixi command sequences in the prepared environment. The real solver and channel trial is separate ([part 7](07-command.md#packages-for-pixi)).
+The shared compiler owns the handbook, fences and outcomes in [part 10 §5](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/10-self-build.md#5-handbook). Its checker with `--target=mojo` calls `test/support/handbook.mjs` in this checkout. Use the client environment, command and printed build line of section 8. The driver supplies the Tsonic caller for a page, with each project's files unchanged in a separate folder. It checks each value of a list of calls separately, takes a task at each `await` and compares an error by its message. Run a program that prints, a project with its own commands or a check of acceptance or refusal in its own folder. The checker compares the exit status, output and diagnostic codes. The driver runs the printed build with `-j 1 -O1`. It implements the supported Pixi command sequences in the prepared environment. The real npm and Pixi trial is separate ([part 7](07-command.md#packages-for-pixi)).
 
 Use the GPU package's `test/support/install.mjs` with the Mojo target
-for examples importing `gpu:`. It installs the Mojo manifest and records
-that dependency in the prepared environment. Other packages follow the
+for examples importing `gpu:`. It installs the common npm package and
+prepares the native dependencies for the Mojo target. Other packages follow the
 ordinary client path. In the test environment, link
 `std.mojoc` from the selected compiler and `max.mojoc` from the same
 folder when present. A compiler installation without MAX can still run

@@ -8,7 +8,7 @@ import { environment } from "./support/environment.mjs";
 import { runClient } from "./support/client.mjs";
 import { builtBy, folder, placed, run } from "./support/command.mjs";
 
-const greeter = { name: "greeter", version: "0.3.0", depends: ["acme >=1"], tsonic: "test/command/greeter" };
+const greeter = { name: "greeter", version: "0.3.0", tsonic: "test/command/greeter" };
 const other = { name: "other", version: "1.0.0", tsonic: "test/command/other" };
 
 test("a package is checked, built, and the printed line builds its program", () => {
@@ -105,7 +105,7 @@ for (const [title, path, change, wanted] of [
 
 test("a package that only the application depends on cannot be imported by an installed one", () => {
     const wrong = text => text.replace('"./frame"', '"other"');
-    const at = placed("foreign", "test/command/natives", [greeter, other], ".pixi/envs/default/share/tsonic/greeter/src/index.ts", wrong);
+    const at = placed("foreign", "test/command/natives", [greeter, other], "node_modules/greeter/src/index.ts", wrong);
     const { code, errors } = run(at, "check");
     assert.equal(code, 1);
     assert.match(errors, /greeter\/src\/index\.ts:1:.*other/);

@@ -14,14 +14,15 @@ function kernel(name, title, source, inspect) {
         const project = join(folder, name);
         await mkdir(join(project, "src"), { recursive: true });
         await writeFile(join(project, "tsonic.json"), JSON.stringify({ main: "src/main.ts", targets: ["mojo"] }));
-        await writeFile(join(project, "pixi.toml"), '[workspace]\nname = "test"\n\n[dependencies]\ngpu = "*"\n');
+        const { name: packageName, version } = JSON.parse(await readFile(join(provider, "package.json"), "utf8"));
+        await writeFile(join(project, "package.json"), JSON.stringify({ private: true, dependencies: { [packageName]: version } }));
+        await writeFile(join(project, "pixi.toml"), '[workspace]\nname = "test"\n\n[dependencies]\n');
         await writeFile(join(project, "src/main.ts"), source);
         await install(project, ["mojo"]);
         const made = run(project, "build");
         assert.equal(made.code, 0, made.errors);
         const root = join(project, "out/mojo/tsonic_program");
-        const { version } = JSON.parse(await readFile(join(provider, "package.json"), "utf8"));
-        const module = "gpu@" + version.replaceAll(".", "_");
+        const module = (packageName + "@" + version + ":node_modules/" + packageName).replaceAll(".", "_");
         inspect(await readFile(join(root, module, "core.mojo"), "utf8"), await readFile(join(root, "project/main.mojo"), "utf8"));
         const result = runBuilt(project, made.out);
         assert.equal(result.code, 0, result.errors);
@@ -148,6 +149,10 @@ function first(pair: {first: Buffer<uint32>; second: Buffer<uint32>}): Buffer<ui
     return pair.first;
 }
 
+function fromBank(group: {items: Buffer<uint32>[2]}, i: uint32): Buffer<uint32> {
+    return group.items[i];
+}
+
 function optional(b: Buffer<uint32>, yes: boolean): Buffer<uint32> | null {
     return yes ? b : null;
 }
@@ -164,6 +169,8 @@ export async function main(): Task<void> {
     const out = gpu.empty<uint32>(2);
     const pair = { first: a, second: out };
     const bank: Buffer<uint32>[2] = [a, b];
+    const group = { items: bank };
+    const choose = (i: uint32): Buffer<uint32> => bank[i];
     const maybe = optional(a, true);
     const other = variant(b, true);
     gpu.each(2, at => {
@@ -177,8 +184,14 @@ export async function main(): Task<void> {
         const cells = at.cells(out);
         if (is<Buffer<uint32>>(other)) cells.store(at.index, cells.load(at.index) + at.read(other)[at.index]);
     });
+    gpu.each(2, at => {
+        const cells = at.cells(out);
+        const x = at.read(fromBank(group, at.index))[at.index];
+        const y = at.read(choose(at.index))[at.index];
+        cells.store(at.index, cells.load(at.index) + x + y);
+    });
     const result = await out.read();
-    if (result[0] !== 6 || result[1] !== 12) throw new Error("Encoded captures");
+    if (result[0] !== 8 || result[1] !== 20) throw new Error("Encoded captures");
 }
 `, core => {
     assert.match(core, /\.first\.native, 1\)/);
