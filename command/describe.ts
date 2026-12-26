@@ -14,8 +14,10 @@ import { version } from "../libraries/tool";
 export function describe(reader: mut<Reader>, question: Question, answer: mut<Answer>): void {
     const installed = version(question.folder);
     if (installed !== pinned) {
-        return answer.refuse("MOJO_VERSION", installed === "" ? `There is no Mojo here. This target needs ${pinned}.`
-            : `This target needs Mojo ${pinned}, and ${installed} is installed.`);
+        const reason = installed === "" ? `There is no Mojo here. This target needs ${pinned}.`
+            : `This target needs Mojo ${pinned}, and ${installed} is installed.`;
+        answer.refuse("MOJO_VERSION", `${reason} Run pixi add mojo==${pinned}. See https://tsonic.org/handbook/mojo/build/`);
+        return;
     }
     const installation = new Installation(question.folder);
     const problem = requirements(question.libraries, installation);

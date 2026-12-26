@@ -32,7 +32,10 @@ test("new writes only Tsonic files and points to manual setup", () => {
         mkdirSync(at);
         const result = library ? run(at, "new", "--library", "helpers") : run(at, "new");
         assert.equal(result.code, 0, result.errors);
-        assert.match(result.out, /Set up the platform project yourself\. See https:\/\/tsonic\.org\/handbook\/mojo\/build\/\n$/);
+        const help = run(at, "help");
+        assert.equal(help.code, 0, help.errors);
+        assert.match(help.out, /^Set up the platform project yourself\.\npixi init /);
+        assert.ok(result.out.endsWith(help.out));
         assert.deepEqual(readdirSync(at).sort(), ["src", "tsconfig.json", "tsonic.json"]);
         assert.deepEqual(readdirSync(join(at, "src")), [library ? "index.ts" : "main.ts"]);
         const settings = JSON.parse(readFileSync(join(at, "tsconfig.json"), "utf8"));
@@ -109,6 +112,7 @@ test("another version of Mojo is refused with both versions", () => {
     const { code, errors } = run(at, "check");
     assert.equal(code, 1);
     assert.match(errors, /MOJO_VERSION .*1\.3\.0.*1\.2\.0/);
+    assert.match(errors, /Run pixi add mojo==1\.3\.0\. See https:\/\/tsonic\.org\/handbook\/mojo\/build\//);
 });
 
 for (const [kind, hidden, raises] of [["loop", "mut loop: Loop, ", ""], ["state", "mut counts: Counts, ", " raises"]]) {

@@ -60,6 +60,15 @@ export class Mojo implements Target {
         if (project !== null) write(project, output, plan.output, this.reader.packages());
     }
 
+    setup(): string {
+        return `pixi init -c https://conda.modular.com/max/ -c conda-forge
+pixi add mojo
+pixi run mojo --version
+npm init -y
+npm install --save-dev tsonic @tsonic/mojo
+npm install @tsonic/globals-mojo @tsonic/node-mojo
+npx tsonic new mojo`;
+    }
     handbook(): string { return "mojo"; }
 }
 

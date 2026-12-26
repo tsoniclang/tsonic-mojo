@@ -30,7 +30,10 @@ What `tsonic-mojo` adds to the command line of the shared compiler. [Part 21](ht
 
 The shared command creates `tsonic.json`, an initial source and a
 missing `tsconfig.json`. Its editor settings use `"moduleSuffixes": [".mojo", ""]`.
-The target supplies `mojo` for the handbook link. The author creates
+The target supplies `mojo` for the handbook link and the Pixi and npm
+commands of the build chapter for `new` and `help`. A missing or
+incompatible compiler names the `pixi add` command and the same page.
+The author creates
 the npm and Pixi projects separately. `new` creates no platform
 manifest or task and invokes no platform command.
 
@@ -44,7 +47,7 @@ manifest or task and invokes no platform command.
 | `installed` | the shared npm resolver of part 13 returns each direct dependency with its identity and real folder |
 | `describe` | runs `mojo --version` once even with no imports, checks all reached npm packages for missing or incompatible native dependencies (MOJO_DEPENDENCY), then runs `mojo doc` once per imported Mojo package |
 | `emit` | select entries, link imports and native declarations, call `emitMojo` and collect generated files, the copied runtime package and manifest |
-| `handbook` | `mojo`, for the build page of the target |
+| `setup`, `handbook` | platform commands and `mojo`, for the build page of the target |
 
 - For applications and libraries with selected entries, `check` and `build` both emit and check the destination. Only `build` writes the output. A source library with no selected entry stops after checking. Its `build` reports that there is nothing to build and exits with code 2.
 - **`build`** writes the folder of [part 1](01-output.md#9-files-of-a-build), with a link to the native files of each package (`output.link`), and never starts `mojo build` (rule B1).
